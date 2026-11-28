@@ -186,9 +186,14 @@ Install order:
 Until step 2 completes, `/v1/shielded-pools/sources` returns 503. The
 incremental run re-reads from the UTC day before the last covered block through
 today, and from 1000 blocks earlier when the stored tip hash changed. A change
-of `CLASSIFIER_VERSION`, exchange-category `address_labels` or the registry's
-funding-stream addresses (`server/api/mining-pools.js`) stops incremental
-writes and marks reads stale until `--rebuild`.
+to exchange-category `address_labels` is repaired in place (migration 049
+stores the label snapshot): only pool-moving transactions touching changed
+addresses are re-classified, the old classification subtracted and the new one
+added in one transaction, up to 200,000 transactions. A change of
+`CLASSIFIER_VERSION` or the registry's funding-stream addresses
+(`server/api/mining-pools.js`) stops incremental writes and marks reads stale
+until `--rebuild`. Apply migration 049 before deploying the label repair; the
+first incremental run then writes the snapshot from the live labels.
 
 Measured locally (2026-11-26, PostgreSQL 14, laptop SSD) on a synthetic fixture
 of 103,680 blocks and 300,000 pool-moving transactions with 600,000 inputs:

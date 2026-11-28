@@ -15,9 +15,12 @@
  *                                            interrupted rebuild of the same version
  *     --batch-days=N   days per rebuild batch (default 7)
  *
- * The incremental run does nothing until a --rebuild has completed, and stops
- * (data reads stale) when the classifier, exchange labels or funding-stream
- * registry changed: run --rebuild again.
+ * The incremental run does nothing until a --rebuild has completed. An
+ * exchange-label change is repaired in place: only transactions touching the
+ * changed addresses are re-classified (old labels subtracted, new added; up to
+ * 200,000 transactions, else a rebuild is needed). A classifier or
+ * funding-stream registry change stops incremental writes (reads stale) until
+ * --rebuild.
  *
  * Cron (after the owner approves the migration and first rebuild):
  *   *\/10 * * * * cd /root/cipherscan/server/jobs && node refresh-pool-sources.js >> /var/log/refresh-pool-sources.log 2>&1
@@ -56,8 +59,8 @@ async function main() {
         log(`Rebuild done: ${r.batches} batches, ${r.txs} txs, ${r.rows} rows, from ${r.coverageFrom} through ${r.tip.height}; read ${r.readMs}ms write ${r.writeMs}ms; skipped ${JSON.stringify(r.skipped)}`);
       } else {
         const r = await store.refresh(c, { ctx, log });
-        if (r.action !== 'incremental') log(`Nothing written: ${r.action}. Run with --rebuild.`);
-        else log(`Days ${r.fromDay}..${r.toDay}${r.reorged ? ' (tip reorg)' : ''}: ${r.txs} txs, ${r.inserted} rows, ${r.deleted} replaced; skipped ${JSON.stringify(r.skipped)}`);
+        if (r.action !== 'incremental') log(`Nothing written: ${r.action}${r.reason ? ` (${r.reason})` : ''}. Run with --rebuild.`);
+        else log(`${r.repair ? `Label repair: ${r.repair.addresses} addresses, ${r.repair.txs} txs, ${r.repair.keys} daily keys; ` : ''}Days ${r.fromDay}..${r.toDay}${r.reorged ? ' (tip reorg)' : ''}: ${r.txs} txs, ${r.inserted} rows, ${r.deleted} replaced; skipped ${JSON.stringify(r.skipped)}`);
       }
     });
     log(`=== Done in ${((Date.now() - start) / 1000).toFixed(2)}s ===`);

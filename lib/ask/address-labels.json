@@ -1,6 +1,6 @@
 {
  "source": "https://api.zecblock.com/v1/labels",
- "retrieved": "2026-11-22",
+ "retrieved": "2026-11-28",
  "labels": [
   {
    "address": "t1a1MNkXAQFRuAfgknqzTd33obACVPYycvZ",
@@ -160,6 +160,11 @@
   {
    "address": "t1aQKE2GJw7rTRDaiqGdYD1Yxf5ctS5qNXL",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1arbxXoLiKrMmBij7fzUHxh51LwUX9TniQ",
+   "label": "Grayscale Zcash Trust",
    "category": "exchange"
   },
   {
@@ -355,6 +360,11 @@
   {
    "address": "t1btik5tbFMfmrUpyt7tYCesUyGPTxycppb",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1buK2T66Wrkf8TTc1Um2Y9co9dR3Pb5uFW",
+   "label": "Bitget Deposit",
    "category": "exchange"
   },
   {
@@ -768,6 +778,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1fFh6Zy59XceAKfSjqWAqFT5SpStXkQ5hY",
+   "label": "Coinbase Prime Custody",
+   "category": "exchange"
+  },
+  {
    "address": "t1fGzvKTLy2CwWP4tzBacLyKvzkRZ7RpsJr",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -880,6 +895,11 @@
   {
    "address": "t1gdZc124AvPpb66CRnx2k3JPQvuVogSeuN",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1gH8kwDu1euQky74m2CS15vtopntebdKX5",
+   "label": "Coinbase Prime Custody",
    "category": "exchange"
   },
   {
@@ -1018,6 +1038,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1KcqGM7QXUEjVQaWoFhQycavtbHL2gB3f6",
+   "label": "Coinbase Prime Custody",
+   "category": "exchange"
+  },
+  {
    "address": "t1KgeVDX85fdf6u99GimWGqmNDcyt9SB9zL",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1025,6 +1050,11 @@
   {
    "address": "t1Kkf7mfaxGXYUWv67bJdckoVAkNw1bFMYb",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1KNV8DZPapZeNnmt6Bzx7J71RejPRACqRk",
+   "label": "Coinbase Prime Custody",
    "category": "exchange"
   },
   {
@@ -1213,6 +1243,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1MyisuNveKK7QcZWXbRrjqkx6XiwXjsKq6",
+   "label": "Grayscale Zcash Trust",
+   "category": "exchange"
+  },
+  {
    "address": "t1N2F4bEe175yKhCxT5WbRa5i1ByDBJNiMr",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1220,6 +1255,11 @@
   {
    "address": "t1N3SZKfqjGMLrWmiGPE8iRQ5zgAov9XUyY",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1N7GfJ22i3L7GFHpt3BzZdpkASBUiyoVtQ",
+   "label": "Coinbase Prime Custody",
    "category": "exchange"
   },
   {
@@ -1288,6 +1328,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1NuCztsAfdTWfuowWCKneUPDys5S4puiBW",
+   "label": "Gate Cold Wallet",
+   "category": "exchange"
+  },
+  {
    "address": "t1NufHD2XFnuMmEYZNB4EhQ4wfgFoRk2ZcA",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1353,6 +1398,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1PqSbFrj7M3ttYGFc4epHJaJewxdpokv2q",
+   "label": "Coinbase Prime Custody",
+   "category": "exchange"
+  },
+  {
    "address": "t1PUGDoVpcYBu4eJ15p2zZsu59Su62Tafzx",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1385,6 +1435,11 @@
   {
    "address": "t1QFL4HaqAFjmXW34hHYSmmp9M4LhWnSYck",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1QfYXCJ8T7Eee7TTZ7pzXQ8mdikbJfDCQg",
+   "label": "Coinbase Prime Custody",
    "category": "exchange"
   },
   {
@@ -1583,6 +1638,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1TQDWckzPtJYxYJq8vYZ2hGDVxjTPhNbjL",
+   "label": "Grayscale Zcash Trust",
+   "category": "exchange"
+  },
+  {
    "address": "t1TqFsuTqJTEQNWZ9aB1eerL12sScH1DkDE",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1650,6 +1710,11 @@
   {
    "address": "t1UZTw9yiiPWrEp2Yn2xNkxSAjxPo1Q6QiL",
    "label": "Hyperunit Deposit",
+   "category": "exchange"
+  },
+  {
+   "address": "t1V2tPpb8cj5z9itXywWVGtTtZK9jP7fEMz",
+   "label": "Coinbase Prime Custody",
    "category": "exchange"
   },
   {
@@ -1938,6 +2003,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1ZQKpSQn49NpL8AgusVFnRejiW5EdGgTum",
+   "label": "Grayscale Zcash Trust",
+   "category": "exchange"
+  },
+  {
    "address": "t1ZQNtbZMENxBNuLKMjRD56zgSLKU3mJXDM",
    "label": "Hyperunit Deposit",
    "category": "exchange"
@@ -1973,6 +2043,11 @@
    "category": "foundation"
   },
   {
+   "address": "t3fbJDFn6mBdpFAgGdNPnMGRjEdGS2GB6JE",
+   "label": "OKX",
+   "category": "exchange"
+  },
+  {
    "address": "t3fygNh4yTRdhirVn6qu1QAtTUvZNFmGtbH",
    "label": "Gemini Custody",
    "category": "exchange"
@@ -1990,6 +2065,11 @@
   {
    "address": "t3SvZNJqBJZQx5t7o4nDb9YP1VqJ2R2md88",
    "label": "Gemini Custody",
+   "category": "exchange"
+  },
+  {
+   "address": "t3U4CFPtnLoAjL9fSsQE2PMc49RAGbmfn5n",
+   "label": "KuCoin Deposit",
    "category": "exchange"
   },
   {

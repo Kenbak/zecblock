@@ -16,10 +16,26 @@ def decision(config,report,free,total):
     reasons=[]
     if config.get('slot_required') and not any(s['name']==SLOT for s in own):
         reasons.append('main_slot_missing')
-    if free<256*1024**3 or free/total<0.20: reasons.append('source_disk_headroom')
     if any(s.get('status') in ('lost','unreserved') for s in own): reasons.append('slot_continuity_lost_or_at_risk')
     if any(int(s.get('retained',0))>=48*1024**3 for s in own): reasons.append('retained_wal_48gib')
+    # Dropping a slot frees only the WAL that slot retains, and a dropped slot can
+    # only be recovered by a full resnapshot. Low headroom caused by something
+    # else (for example node maintenance) must not destroy the feed: then the
+    # guard only warns. It acts on headroom only in an emergency, and only when
+    # this feed's own slots hold enough WAL for the drop to relieve the disk.
+    # PostgreSQL's max_slot_wal_keep_size (64 GB, checked above) still caps the
+    # worst case for a stalled slot.
+    retained=sum(int(s.get('retained',0)) for s in own)
+    if (free<64*1024**3 or free/total<0.05) and retained>=1024**3:
+        reasons.append('source_disk_emergency')
     return own,reasons
+
+def warnings(free,total,reasons):
+    """Journal-only advisories that never cause an administrative action."""
+    out=[]
+    if 'source_disk_emergency' not in reasons and (free<256*1024**3 or free/total<0.20):
+        out.append('source_disk_headroom_low_feed_kept')
+    return out
 
 def query(sql):
     p=subprocess.run(['/usr/bin/psql','-X','-w','-At','-v','ON_ERROR_STOP=1','-d','zcash_explorer_mainnet','-c',sql],capture_output=True,text=True,timeout=12)
@@ -54,6 +70,9 @@ SELECT json_build_object('database',current_database(),'standby',pg_is_in_recove
         own,reasons=decision(config,report,disk.f_bavail*disk.f_frsize,disk.f_blocks*disk.f_frsize)
         result['slots']=[{'name':s['name'],'retained_bytes':s['retained'],'status':s['status']} for s in own]
         result['reasons']=reasons
+        result['free_bytes']=disk.f_bavail*disk.f_frsize
+        advisories=warnings(disk.f_bavail*disk.f_frsize,disk.f_blocks*disk.f_frsize,reasons)
+        if advisories: result['warnings']=advisories
         if reasons:
             # No standby promotion, arbitrary role/slot input, transaction skipping,
             # source-data write or automatic recreation. Disable this login first,

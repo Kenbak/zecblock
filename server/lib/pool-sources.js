@@ -228,6 +228,9 @@ const TX_SQL = `SELECT t.txid, t.block_time, t.is_coinbase, t.fee::text AS fee, 
     AND (t.value_balance_sprout IS DISTINCT FROM 0 OR t.value_balance_sapling IS DISTINCT FROM 0
       OR t.value_balance_orchard IS DISTINCT FROM 0 OR t.value_balance_ironwood IS DISTINCT FROM 0)`;
 
+// The same columns for explicit transactions (label repair), canonical and pool-moving only.
+const TX_BY_TXIDS_SQL = TX_SQL.replace('WHERE t.block_time >= $1 AND t.block_time < $2', 'WHERE t.txid = ANY($1::text[])');
+
 // Each input with whether it spends a block-reward output and that block's miner address.
 const INPUT_SQL = `SELECT i.txid, i.address, i.value::text AS value, p.is_coinbase AS from_coinbase, pb.miner_address
   FROM transaction_inputs i
@@ -253,19 +256,26 @@ async function legsFor(db, sql, txids) {
  * [fromS, toS). Returns { days: Map key -> { amount, txs }, txs, skipped }
  * keyed by `day|pool|direction|category|detail`.
  */
-async function readWindow(db, ctx, fromS, toS) {
-  const { rows } = await db.query(TX_SQL, [fromS, toS]);
+/** Transaction rows (TX_SQL columns) with their legs, ready to classify. */
+async function withLegs(db, rows) {
   const inputs = await legsFor(db, INPUT_SQL, rows.filter(r => !r.is_coinbase && Number(r.vin_count) > 0).map(r => r.txid));
   const outputs = await legsFor(db, OUTPUT_SQL, rows.filter(r => Number(r.vout_count) > 0).map(r => r.txid));
-  const agg = new Map();
-  const skipped = {};
-  for (const r of rows) {
+  return rows.map(r => {
     const tx = { txid: r.txid, time: Number(r.block_time), isCoinbase: Boolean(r.is_coinbase), fee: big(r.fee),
       vb: { sprout: big(r.vb_sprout), sapling: big(r.vb_sapling), orchard: big(r.vb_orchard), ironwood: big(r.vb_ironwood) },
       inputs: inputs.get(r.txid) || [], outputs: outputs.get(r.txid) || [] };
     // A transaction the index says has legs but whose legs are missing is unresolved.
     if (!tx.isCoinbase && Number(r.vin_count) > 0 && !inputs.has(r.txid)) tx.inputs = [{ address: null, value: null }];
     if (Number(r.vout_count) > 0 && !outputs.has(r.txid)) tx.outputs = [{ address: null, value: null }];
+    return tx;
+  });
+}
+
+async function readWindow(db, ctx, fromS, toS) {
+  const { rows } = await db.query(TX_SQL, [fromS, toS]);
+  const agg = new Map();
+  const skipped = {};
+  for (const tx of await withLegs(db, rows)) {
     const result = classify(tx, ctx);
     if (result.skipped) skipped[result.skipped] = (skipped[result.skipped] || 0) + 1;
     const day = dayOf(tx.time);
@@ -299,7 +309,7 @@ async function chainTip(db) {
 /** Load the classification context (exchange labels, funding registry) and its version. */
 async function loadContext(db) {
   const labels = await x.loadLabels(db);
-  return { labels: labelMap(labels), funding: new Set(FUNDING_ADDRESSES), version: versionOf(labels), labelCount: labels.addresses.length };
+  return { labels: labelMap(labels), labelSet: labels, funding: new Set(FUNDING_ADDRESSES), version: versionOf(labels), labelCount: labels.addresses.length };
 }
 
 /** Replace the daily rows of [fromDay, toDay) with `days` and run `after` in one transaction. */
@@ -369,21 +379,163 @@ async function rebuild(client, { ctx, batchDays = BATCH_DAYS, log = () => {}, no
       through_hash = $4, through_time = $5, rebuild_version = NULL, rebuild_next_day = NULL, last_run_at = now(), last_skipped = $6,
       updated_at = now() WHERE id = 1`,
   [ctx.version, coverageFrom, tip.height, tip.hash, tip.time, { rebuild: ctx.version, counts: skipped }]);
+  if (ctx.labelSet) await writeLabelSnapshot(client, ctx.labelSet);
   return { ...totals, skipped, tip, coverageFrom, elapsedMs: now() - started };
+}
+
+// ─── Label repair ───────────────────────────────────────────────────────────
+
+const MAX_REPAIR_TXS = 200_000;
+const versionParts = v => { const [classifier, labels, funding] = String(v || '').split(':'); return { classifier, labels, funding }; };
+/** True when two versions differ only in their exchange-label fingerprint. */
+function labelsOnlyChange(stored, live) {
+  const a = versionParts(stored), b = versionParts(live);
+  return a.classifier === b.classifier && a.funding === b.funding && a.labels !== b.labels;
+}
+
+async function readLabelSnapshot(db) {
+  try {
+    const { rows } = await db.query('SELECT address, entity FROM shielded_pool_source_labels ORDER BY address');
+    return x.labelSet(rows.map(r => r.address), rows.map(r => r.entity));
+  } catch (error) {
+    if (error.code === '42P01') return null; // migration 049 not applied yet
+    throw error;
+  }
+}
+
+async function writeLabelSnapshot(db, labels) {
+  try {
+    await db.query('DELETE FROM shielded_pool_source_labels');
+    if (labels.addresses.length) await db.query('INSERT INTO shielded_pool_source_labels(address, entity) SELECT * FROM unnest($1::text[], $2::text[])',
+      [labels.addresses, labels.entities]);
+  } catch (error) {
+    if (error.code !== '42P01') throw error;
+  }
+}
+
+/** Write the live labels as the snapshot when none exists (rows already use them). */
+async function ensureLabelSnapshot(db, labels) {
+  const stored = await readLabelSnapshot(db);
+  if (stored && stored.fingerprint !== labels.fingerprint && stored.addresses.length === 0) await writeLabelSnapshot(db, labels);
+}
+
+/** Addresses whose entity differs between two label sets (added, removed or remapped). */
+function changedAddresses(before, after) {
+  const a = new Map(before.addresses.map((addr, i) => [addr, before.entities[i]]));
+  const b = new Map(after.addresses.map((addr, i) => [addr, after.entities[i]]));
+  const out = [];
+  for (const [addr, e] of a) if (b.get(addr) !== e) out.push(addr);
+  for (const addr of b.keys()) if (!a.has(addr)) out.push(addr);
+  return out.sort();
+}
+
+/**
+ * Exact per-key deltas from re-classifying `txs` under `oldCtx` then `newCtx`:
+ * every old row is subtracted and every new row added, amounts and counts.
+ */
+function labelDeltas(txs, oldCtx, newCtx) {
+  const delta = new Map();
+  const add = (tx, ctx, sign) => {
+    const day = dayOf(tx.time);
+    for (const row of classify(tx, ctx).rows) {
+      const key = [day, row.pool, row.direction, row.category, row.detail].join('|');
+      const cur = delta.get(key) || { amount: 0n, txs: 0 };
+      cur.amount += BigInt(sign) * row.amount; cur.txs += sign;
+      delta.set(key, cur);
+    }
+  };
+  for (const tx of txs) { add(tx, oldCtx, -1); add(tx, newCtx, 1); }
+  for (const [key, d] of delta) if (d.amount === 0n && d.txs === 0) delta.delete(key);
+  return delta;
+}
+
+/** Apply deltas to the daily rows; rows that reach zero are removed. Throws on any inconsistency. */
+async function applyDeltas(client, delta) {
+  if (!delta.size) return { updated: 0, inserted: 0, deleted: 0 };
+  const cols = { day: [], pool: [], direction: [], category: [], detail: [], amount: [], txs: [] };
+  for (const [key, d] of delta) {
+    const [day, pool, direction, category, detail] = key.split('|');
+    cols.day.push(day); cols.pool.push(pool); cols.direction.push(direction); cols.category.push(category);
+    cols.detail.push(detail); cols.amount.push(d.amount.toString()); cols.txs.push(d.txs);
+  }
+  const params = [cols.day, cols.pool, cols.direction, cols.category, cols.detail, cols.amount, cols.txs];
+  const U = `unnest($1::date[], $2::text[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::int[]) AS u(day, pool, direction, category, detail, a, n)`;
+  const match = 'd.day = u.day AND d.pool = u.pool AND d.direction = u.direction AND d.category = u.category AND d.detail = u.detail';
+  const { rows: [bad] } = await client.query(`SELECT count(*)::int AS n FROM ${U}
+    LEFT JOIN shielded_pool_source_daily d ON ${match}
+    WHERE COALESCE(d.amount_zat, 0) + u.a < 0 OR COALESCE(d.tx_count, 0) + u.n < 0
+      OR ((COALESCE(d.amount_zat, 0) + u.a = 0) <> (COALESCE(d.tx_count, 0) + u.n = 0))`, params);
+  if (bad.n > 0) throw new Error(`label repair would leave ${bad.n} inconsistent daily rows`);
+  const del = await client.query(`DELETE FROM shielded_pool_source_daily d USING ${U}
+    WHERE ${match} AND d.amount_zat + u.a = 0`, params);
+  const upd = await client.query(`UPDATE shielded_pool_source_daily d SET amount_zat = d.amount_zat + u.a, tx_count = d.tx_count + u.n
+    FROM ${U} WHERE ${match} AND d.amount_zat + u.a > 0`, params);
+  const ins = await client.query(`INSERT INTO shielded_pool_source_daily(day, pool, direction, category, detail, amount_zat, tx_count)
+    SELECT u.day, u.pool, u.direction, u.category, u.detail, u.a, u.n FROM ${U}
+    WHERE u.a > 0 AND NOT EXISTS (SELECT 1 FROM shielded_pool_source_daily d WHERE ${match})`, params);
+  return { updated: upd.rowCount, inserted: ins.rowCount, deleted: del.rowCount };
+}
+
+/**
+ * Re-classify only the pool-moving transactions (before `beforeS`) touching
+ * addresses whose label changed, from the stored snapshot to the live labels,
+ * and adopt the new labels, all in one transaction. Later days are re-read
+ * by the incremental run with the new labels anyway.
+ */
+async function repairLabels(client, { state, ctx, beforeS, maxAffected = MAX_REPAIR_TXS, log = () => {} }) {
+  const snapshot = await readLabelSnapshot(client);
+  if (!snapshot || snapshot.fingerprint !== versionParts(state.version).labels) return { action: 'version-changed', reason: 'no-label-snapshot' };
+  const changed = changedAddresses(snapshot, ctx.labelSet);
+  const { rows } = await client.query(`SELECT DISTINCT at.txid FROM address_transactions at
+    WHERE at.address = ANY($1::text[]) AND at.block_time < $2`, [changed, beforeS]);
+  const txids = rows.map(r => r.txid).sort();
+  log(`Labels changed: ${changed.length} addresses, ${txids.length} transactions to re-classify`);
+  if (txids.length > maxAffected) return { action: 'version-changed', reason: 'too-many-affected', affected: txids.length };
+  const oldCtx = { labels: labelMap(snapshot), funding: ctx.funding };
+  const delta = new Map();
+  for (let i = 0; i < txids.length; i += TXID_BATCH) {
+    const { rows: txRows } = await client.query(TX_BY_TXIDS_SQL, [txids.slice(i, i + TXID_BATCH)]);
+    for (const [key, d] of labelDeltas(await withLegs(client, txRows), oldCtx, ctx)) {
+      const cur = delta.get(key) || { amount: 0n, txs: 0 };
+      cur.amount += d.amount; cur.txs += d.txs; delta.set(key, cur);
+    }
+  }
+  await client.query('BEGIN');
+  try {
+    const applied = await applyDeltas(client, delta);
+    await writeLabelSnapshot(client, ctx.labelSet);
+    await client.query('UPDATE shielded_pool_source_state SET version = $1, updated_at = now() WHERE id = 1', [ctx.version]);
+    await client.query('COMMIT');
+    log(`Label repair: ${changed.length} addresses, ${txids.length} transactions, ${delta.size} daily keys changed`);
+    return { action: 'repaired', addresses: changed.length, txs: txids.length, keys: delta.size, ...applied };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  }
 }
 
 /**
  * Incremental run: re-read from the day before the last covered block (or
  * further back after a tip reorg) through today and replace those days.
  */
-async function refresh(client, { ctx, log = () => {}, now = () => Date.now() } = {}) {
+async function refresh(client, { ctx, log = () => {}, now = () => Date.now(), maxAffected = MAX_REPAIR_TXS } = {}) {
   const state = await readState(client);
   if (!state) throw new Error('shielded_pool_source_state missing: apply migration 048 first');
   if (state.rebuild_version) return { action: 'rebuild-in-progress' };
   if (!state.ready) return { action: 'not-built' };
-  if (state.version !== ctx.version) return { action: 'version-changed' };
-  const tip = await chainTip(client);
   let fromDay = addDays(dayOf(state.through_time), -1);
+  let repair = null;
+  if (state.version !== ctx.version) {
+    // Only an exchange-label change can be repaired in place; a classifier or
+    // funding-registry change needs a full rebuild.
+    if (!labelsOnlyChange(state.version, ctx.version) || !ctx.labelSet) return { action: 'version-changed' };
+    repair = await repairLabels(client, { state, ctx, beforeS: dayStart(fromDay), maxAffected, log });
+    if (repair.action !== 'repaired') return repair;
+  } else if (ctx.labelSet) {
+    // Bootstrap the snapshot after migration 049: rows already match the live labels.
+    await ensureLabelSnapshot(client, ctx.labelSet);
+  }
+  const tip = await chainTip(client);
   const { rows: [h] } = await client.query('SELECT hash FROM blocks WHERE height = $1', [state.through_height]);
   const reorged = !h || h.hash !== state.through_hash;
   if (reorged) {
@@ -398,7 +550,7 @@ async function refresh(client, { ctx, log = () => {}, now = () => Date.now() } =
     `UPDATE shielded_pool_source_state SET through_height = $1, through_hash = $2, through_time = $3, last_run_at = now(),
       last_skipped = $4, updated_at = now() WHERE id = 1`,
     [tip.height, tip.hash, tip.time, { from: fromDay, to: toDay, counts: read.skipped }]));
-  return { action: 'incremental', fromDay, toDay, reorged, txs: read.txs, ...w, skipped: read.skipped };
+  return { action: 'incremental', fromDay, toDay, reorged, txs: read.txs, ...w, skipped: read.skipped, repair };
 }
 
 // ─── Readers ────────────────────────────────────────────────────────────────
@@ -570,5 +722,5 @@ async function poolSources(db, query, { now = Date.now() } = {}) {
 module.exports = {
   CLASSIFIER_VERSION, POOLS, IN_CATEGORIES, OUT_CATEGORIES, DAY_S, REORG_WINDOW, BATCH_DAYS, STALE_LAG_BLOCKS, PERIODS, GRANULARITIES,
   FUNDING_ADDRESSES, apportion, fillMatrix, versionOf, labelMap, classify, readWindow, readState, chainTip, loadContext,
-  replaceDays, rebuild, refresh, status, PoolSourceQueryError, parseQuery, bucketOf, detailLabel, poolSources, dayOf, addDays,
+  replaceDays, rebuild, refresh, status, labelsOnlyChange, changedAddresses, labelDeltas, applyDeltas, repairLabels, readLabelSnapshot, PoolSourceQueryError, parseQuery, bucketOf, detailLabel, poolSources, dayOf, addDays,
 };

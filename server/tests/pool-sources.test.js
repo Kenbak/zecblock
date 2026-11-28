@@ -145,3 +145,23 @@ test('real mainnet transactions: ViaBTC reward sweep into Sapling and a Sapling 
     ['sapling', 'out', 'fee', '', 4_000n],
   ]);
 });
+
+test('only an exchange-label change is repairable in place; classifier or funding changes need a rebuild', () => {
+  assert.equal(ps.labelsOnlyChange('c1:aaaa:ffff', 'c1:bbbb:ffff'), true);
+  assert.equal(ps.labelsOnlyChange('c1:aaaa:ffff', 'c2:bbbb:ffff'), false);
+  assert.equal(ps.labelsOnlyChange('c1:aaaa:ffff', 'c1:bbbb:eeee'), false);
+  assert.equal(ps.labelsOnlyChange('c1:aaaa:ffff', 'c1:aaaa:ffff'), false);
+  assert.deepEqual(ps.changedAddresses({ addresses: ['a', 'b', 'c'], entities: ['x', 'y', 'z'] }, { addresses: ['b', 'c', 'd'], entities: ['y', 'q', 'w'] }), ['a', 'c', 'd']);
+});
+
+test('label deltas subtract the old classification and add the new one, cancelling when unchanged', () => {
+  const t = tx({ vb: { ironwood: 20_000n }, fee: 10_000n, outputs: [{ address: USER, value: 10_000n }] });
+  const plain = { labels: new Map(), funding: new Set() };
+  const kraken = { labels: new Map([[USER, 'kraken']]), funding: new Set() };
+  assert.equal(ps.labelDeltas([t], plain, plain).size, 0);
+  const d = ps.labelDeltas([t], plain, kraken);
+  const day = ps.dayOf(t.time);
+  assert.deepEqual(d.get(`${day}|ironwood|out|transparent|`), { amount: -10_000n, txs: -1 });
+  assert.deepEqual(d.get(`${day}|ironwood|out|exchange|kraken`), { amount: 10_000n, txs: 1 });
+  assert.equal(d.has(`${day}|ironwood|out|fee|`), false);
+});

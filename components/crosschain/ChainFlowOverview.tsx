@@ -201,7 +201,7 @@ export function ChainFlowOverview({
                               row.natives[0].inflow_native != null &&
                               row.natives[0].outflow_native != null && (
                                 <span
-                                  className="text-[10px] font-mono tabular-nums text-muted truncate max-w-full"
+                                  className="text-caption font-mono tabular-nums text-muted truncate max-w-full"
                                   title={`${formatNative(Number(row.natives[0].outflow_native), row.natives[0].token)} out of ZEC · ${formatNative(Number(row.natives[0].inflow_native), row.natives[0].token)} into ZEC`}
                                 >
                                   <span className="text-cipher-orange">

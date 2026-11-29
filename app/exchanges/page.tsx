@@ -5,13 +5,15 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { EntityLogo } from '@/components/EntityLogo';
 import { ExchangeFlowChart } from '@/components/exchanges/ExchangeFlowChart';
+import { ExchangeBubbles, type BubbleDatum } from '@/components/exchanges/ExchangeBubbles';
+import { ExchangeHeatmap, type HeatRow } from '@/components/exchanges/ExchangeHeatmap';
 import { isMainnet } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiResponse } from '@/lib/api-client';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import {
-  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, type DailyResponse, type ExchangeWindow,
-  chartBuckets, entityById, exactZec, formatZec, parseSelection, selectionHref, sumDays, totalsOf, windowRange,
+  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, type DailyResponse, type ExchangeWindow, type PriceMap,
+  chartBuckets, entityById, exactZec, formatSignedUSD, formatUSD, formatZec, parseSelection, selectionHref, sumDays, totalsOf, usdAt, usdOf, windowRange,
 } from '@/lib/exchange-flows-view';
 
 export const revalidate = 60;
@@ -19,6 +21,8 @@ export const revalidate = 60;
 const TITLE = 'ZEC Exchange Flows: Deposits and Withdrawals | ZecBlock';
 const DESCRIPTION = 'Daily ZEC deposits into and withdrawals out of labelled exchange wallets, by exchange, with the largest movements linked to their transactions.';
 const WINDOW_LABEL: Record<ExchangeWindow, string> = { '7d': '7D', '30d': '30D', '90d': '90D', '1y': '1Y', all: 'All' };
+// Smallest /v1/valuation/history period holding every completed day of the window.
+const PRICE_PERIOD: Record<ExchangeWindow, string> = { '7d': '30d', '30d': '30d', '90d': '90d', '1y': '1y', all: 'all' };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -67,10 +71,15 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
   const { from, to } = windowRange(window);
   const range = `from=${from}&to=${to}`;
-  const [perEntity, events] = await Promise.all([
+  const [perEntity, events, history, spot] = await Promise.all([
     Promise.all(EXCHANGE_ENTITIES.map(e => read<DailyResponse>(`/v1/exchange-flows/daily?entity=${e.id}&${range}`))),
     read<EventsResponse>(`/v1/exchange-flows/events?entity=${exchange ?? 'all'}&sort=amount&limit=${exchange ? 10 : 25}&${range}`),
+    read<{ points: { date: string; priceUsd: number | null }[] }>(`/v1/valuation/history?period=${PRICE_PERIOD[window]}`),
+    read<{ price: number | null }>('/v1/network/price'),
   ]);
+  // Each completed UTC day is valued at that day's close; today, still open, at the spot price.
+  const prices: PriceMap = new Map((history?.points ?? []).flatMap(p => (p.priceUsd && p.priceUsd > 0 ? [[p.date, p.priceUsd] as const] : [])));
+  if (spot?.price && spot.price > 0) prices.set(to, spot.price);
   const daily = new Map(EXCHANGE_ENTITIES.map((e, i) => [e.id, perEntity[i]]));
   const selected = exchange ? entityById(exchange)! : null;
   const headlineSeries = (selected ? [selected.id] : HEADLINE_IDS).map(id => daily.get(id)).filter((d): d is DailyResponse => d != null);
@@ -86,7 +95,20 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
   const rows = EXCHANGE_ENTITIES.map(e => ({ entity: e, data: daily.get(e.id) ?? null, totals: daily.get(e.id) ? totalsOf(daily.get(e.id)!.days) : null }))
     .sort((a, b) => Number((b.totals?.depositsZat ?? BigInt(0)) + (b.totals?.withdrawalsZat ?? BigInt(0)) - ((a.totals?.depositsZat ?? BigInt(0)) + (a.totals?.withdrawalsZat ?? BigInt(0)))));
-  const tableRows = [...rows.filter(r => r.entity.kind !== 'bridge'), ...rows.filter(r => r.entity.kind === 'bridge')];
+  const tableRows = [...rows.filter(r => r.entity.kind !== 'bridge'), ...rows.filter(r => r.entity.kind === 'bridge')]
+    .map(r => ({ ...r, usd: r.data ? usdOf(r.data.days, prices) : null }));
+  const usd = usdOf(days, prices);
+  const usdNote = usd.unpricedDays ? ` · ${usd.unpricedDays} day${usd.unpricedDays === 1 ? '' : 's'} without a price left out` : '';
+  const zecOf = (z: bigint) => Number(z) / 1e8;
+  const bubbles: BubbleDatum[] = tableRows.filter(r => r.totals).map(r => ({
+    entity: r.entity, href: selectionHref(window, r.entity.kind === 'bridge' ? null : r.entity.id),
+    inZec: zecOf(r.totals!.depositsZat), outZec: zecOf(r.totals!.withdrawalsZat),
+    inUsd: r.usd?.inUsd ?? null, outUsd: r.usd?.outUsd ?? null,
+  }));
+  const heatGranularity = chart.granularity;
+  const heatRows: HeatRow[] = tableRows.filter(r => r.data).map(r => ({
+    entity: r.entity, href: selectionHref(window, r.entity.kind === 'bridge' ? null : r.entity.id), buckets: chartBuckets(r.data!.days).buckets,
+  }));
 
   return (
     <div className="min-h-screen py-8 sm:py-12 px-4">
@@ -131,22 +153,45 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
             <div className="grid gap-4 sm:grid-cols-3">
               {[
-                { label: 'In', value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), note: `${totals.deposits.toLocaleString('en-US')} deposits` },
-                { label: 'Out', value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals` },
-                { label: 'Net', value: formatZec(totals.netZat, { signed: true }), exact: exactZec(totals.netZat), note: totals.netZat >= BigInt(0) ? 'More ZEC went in than came out' : 'More ZEC came out than went in' },
+                { label: 'In', value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), usd: prices.size ? formatUSD(usd.inUsd) : null,
+                  note: `${totals.deposits.toLocaleString('en-US')} deposits`, tone: 'text-cipher-green' },
+                { label: 'Out', value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), usd: prices.size ? formatUSD(usd.outUsd) : null,
+                  note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals`, tone: 'text-cipher-orange' },
+                { label: 'Net', value: formatZec(totals.netZat, { signed: true }), exact: exactZec(totals.netZat), usd: prices.size ? formatSignedUSD(usd.netUsd) : null,
+                  note: totals.netZat >= BigInt(0) ? 'More ZEC went in than came out' : 'More ZEC came out than went in',
+                  tone: totals.netZat >= BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange' },
               ].map(m => (
                 <Card key={m.label}><CardBody>
                   <p className="text-caption text-muted">{m.label}</p>
-                  <p className="font-mono text-2xl tabular-nums mt-1" title={m.exact}>{m.value}</p>
+                  <p className={`font-mono text-2xl tabular-nums mt-1 ${m.tone}`} title={m.exact}>{m.value}</p>
+                  {m.usd && <p className="font-mono text-sm tabular-nums text-secondary mt-0.5" title="Each day valued at that day's ZEC close">{m.usd}</p>}
                   <p className="text-caption text-muted mt-1">{m.note}</p>
                 </CardBody></Card>
               ))}
             </div>
+            {prices.size > 0 && <p className="text-caption text-muted -mt-3">USD values each day&apos;s flow at that day&apos;s ZEC close; today uses the current price{usdNote}.</p>}
 
-            <Card><CardBody>
-              <h2 className="chart-title mb-4">In and out, by {chart.granularity}</h2>
-              <ExchangeFlowChart buckets={chart.buckets} granularity={chart.granularity} />
-            </CardBody></Card>
+            <div className={`grid gap-6 ${selected ? '' : 'lg:grid-cols-5'}`}>
+              {!selected && (
+                <Card className="lg:col-span-2"><CardBody>
+                  <h2 className="chart-title mb-1">Where ZEC moved</h2>
+                  <p className="text-caption text-muted mb-3">Size is ZEC moved, colour is the net direction. Select an exchange to open it.</p>
+                  <ExchangeBubbles data={bubbles} />
+                </CardBody></Card>
+              )}
+              <Card className={selected ? '' : 'lg:col-span-3'}><CardBody>
+                <h2 className="chart-title mb-4">In and out, by {chart.granularity}</h2>
+                <ExchangeFlowChart buckets={chart.buckets} granularity={chart.granularity} />
+              </CardBody></Card>
+            </div>
+
+            {!selected && heatRows.length > 0 && (
+              <Card><CardBody>
+                <h2 className="chart-title mb-1">Net flow by exchange, by {heatGranularity}</h2>
+                <p className="text-caption text-muted mb-4">Each square is one exchange on one {heatGranularity}. Hover for the amounts.</p>
+                <ExchangeHeatmap rows={heatRows} granularity={heatGranularity} />
+              </CardBody></Card>
+            )}
           </>
         )}
 
@@ -162,11 +207,11 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                   <th className="py-2 px-4 sm:px-2 font-normal text-right">Net</th>
                 </tr></thead>
                 <tbody>
-                  {tableRows.map(({ entity, totals: t }, i) => (
+                  {tableRows.map(({ entity, totals: t, usd: u }, i) => (
                     <tr key={entity.id} className={`border-b border-cipher-border/50 ${entity.kind === 'bridge' && tableRows[i - 1]?.entity.kind !== 'bridge' ? 'border-t-2' : ''}`}>
                       <td className="py-2 px-4 sm:px-2">
                         <span className="inline-flex items-center gap-2">
-                          <EntityLogo label={entity.name} category={entity.kind === 'bridge' ? 'bridge' : 'exchange'} />
+                          <EntityLogo label={entity.name} category={entity.kind === 'bridge' ? 'bridge' : 'exchange'} logoUrl={`/brands/entities/${entity.logo}`} />
                           {entity.kind === 'bridge'
                             ? <span>{entity.name} <span className="text-caption text-muted">bridge custody, not in the totals · <Link href="/crosschain" className="hover:underline">cross-chain</Link></span></span>
                             : <Link href={selectionHref(window, entity.id)} className="hover:underline" prefetch={false}>{entity.name}</Link>}
@@ -174,9 +219,15 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                         </span>
                       </td>
                       {t ? <>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.depositsZat)}>{formatZec(t.depositsZat)}</td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.withdrawalsZat)}>{formatZec(t.withdrawalsZat)}</td>
-                        <td className={`py-2 px-4 sm:px-2 text-right font-mono tabular-nums ${t.netZat < BigInt(0) ? 'text-muted' : ''}`} title={exactZec(t.netZat)}>{formatZec(t.netZat, { signed: true })}</td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.depositsZat)}>
+                          {formatZec(t.depositsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.inUsd)}</span>}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.withdrawalsZat)}>
+                          {formatZec(t.withdrawalsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.outUsd)}</span>}
+                        </td>
+                        <td className={`py-2 px-4 sm:px-2 text-right font-mono tabular-nums ${t.netZat < BigInt(0) ? 'text-cipher-orange' : t.netZat > BigInt(0) ? 'text-cipher-green' : ''}`} title={exactZec(t.netZat)}>
+                          {formatZec(t.netZat, { signed: true })}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatSignedUSD(u.netUsd)}</span>}
+                        </td>
                       </> : <td colSpan={3} className="py-2 px-4 sm:px-2 text-right text-muted">Unavailable</td>}
                     </tr>
                   ))}
@@ -200,6 +251,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                   <th className="py-2 px-4 sm:px-2 font-normal">Day</th>
                   <th className="py-2 px-2 font-normal">Exchange</th>
                   <th className="py-2 px-2 font-normal text-right">ZEC</th>
+                  <th className="py-2 px-2 font-normal text-right">USD</th>
                   <th className="py-2 px-2 font-normal">Other side</th>
                   <th className="py-2 px-4 sm:px-2 font-normal">Transaction</th>
                 </tr></thead>
@@ -208,8 +260,11 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                     <tr key={`${e.txid}-${e.entity}-${e.direction}`} className="border-b border-cipher-border/50">
                       <td className="py-2 px-4 sm:px-2 font-mono tabular-nums text-muted">{e.date}</td>
                       <td className="py-2 px-2">{e.entityName}</td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(e.amountZat)}>
+                      <td className={`py-2 px-2 text-right font-mono tabular-nums ${e.direction === 'deposit' ? 'text-cipher-green' : 'text-cipher-orange'}`} title={exactZec(e.amountZat)}>
                         {e.direction === 'deposit' ? 'In ' : 'Out '}{formatZec(BigInt(e.amountZat))}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono tabular-nums text-secondary">
+                        {(() => { const v = usdAt(e.amountZat, e.date, prices); return v == null ? '—' : formatUSD(v); })()}
                       </td>
                       <td className="py-2 px-2 text-muted">{COUNTERPARTY[e.counterparty]}</td>
                       <td className="py-2 px-4 sm:px-2 font-mono">

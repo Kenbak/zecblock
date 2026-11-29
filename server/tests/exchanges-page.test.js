@@ -46,3 +46,28 @@ test('ZEC formatting stays exact in zatoshis and signs net', () => {
   assert.equal(view.exactZec('4322456120550'), '43,224.5612055 ZEC');
   assert.equal(view.exactZec(-100000000n), '−1 ZEC');
 });
+
+test('USD values each day at its own close; unpriced days are counted, never valued at zero', () => {
+  const days = [day('2026-11-01', 'complete', '200000000', '100000000'), day('2026-11-02', 'complete', '100000000', '0'), day('2026-11-03', 'none', null, null)];
+  const usd = view.usdOf(days, new Map([['2026-11-01', 1000]]));
+  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: 1000, unpricedDays: 1 });
+  assert.equal(view.usdAt('150000000', '2026-11-01', new Map([['2026-11-01', 700]])), 1050);
+  assert.equal(view.usdAt('150000000', '2026-11-09', new Map()), null);
+  assert.equal(view.formatUSD(1_458_300_000), '$1.46B');
+  assert.equal(view.formatSignedUSD(-3_590_000), '−$3.59M');
+  assert.equal(view.formatSignedUSD(27_300), '+$27.3K');
+});
+
+test('bubble packing is deterministic and circles never overlap; area follows volume', () => {
+  const items = [5000, 4200, 3000, 900, 400, 120, 60, 30, 10, 2, 0].map((value, i) => ({ id: `e${i}`, value }));
+  const a = view.packCircles(items, 120), b = view.packCircles(items, 120);
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 10, 'zero volume gets no bubble');
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    assert.ok(Math.hypot(a[i].x - a[j].x, a[i].y - a[j].y) >= a[i].r + a[j].r, `${a[i].id} overlaps ${a[j].id}`);
+  }
+  assert.ok(Math.abs(a[1].r / a[0].r - Math.sqrt(4200 / 5000)) < 1e-9);
+  assert.equal(view.heatIntensity(0, 100), 0);
+  assert.equal(view.heatIntensity(-100, 100), -1);
+  assert.ok(view.heatIntensity(10, 1000) > 0.3, 'small days stay visible on the log scale');
+});

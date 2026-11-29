@@ -21,9 +21,9 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
   return (
     <>
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mb-3" aria-hidden="true">
-      <li><span style={{ color: c.yellow }}>■</span> In</li>
-      <li><span style={{ color: c.purple }}>■</span> Out</li>
-      <li><span style={{ color: c.tooltipText }}>—</span> Net</li>
+      <li><span style={{ color: "var(--color-cipher-green)" }}>■</span> In</li>
+      <li><span style={{ color: "var(--color-cipher-orange)" }}>■</span> Out</li>
+      <li><span style={{ color: c.axis }}>—</span> Net</li>
     </ul>
     <div className="h-[280px] sm:h-[320px]" role="img"
       aria-label={`ZEC into and out of labelled exchanges by ${granularity}, ${buckets[0]?.from ?? ''} to ${buckets.at(-1)?.from ?? ''}`}>
@@ -40,9 +40,9 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
             }}
             formatter={(value, name) => [typeof value === 'number' ? (name === 'Net' ? `${value >= 0 ? '+' : '−'}${full(value)}` : full(value)) : 'Unknown', name]}
           />
-          <Bar dataKey="inZec" name="In" stackId="flow" fill={c.yellow} isAnimationActive={false} />
-          <Bar dataKey="outZec" name="Out" stackId="flow" fill={c.purple} isAnimationActive={false} />
-          <Line dataKey="netZec" name="Net" stroke={c.tooltipText} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+          <Bar dataKey="inZec" name="In" stackId="flow" fill="var(--color-cipher-green)" isAnimationActive={false} />
+          <Bar dataKey="outZec" name="Out" stackId="flow" fill="var(--color-cipher-orange)" isAnimationActive={false} />
+          <Line dataKey="netZec" name="Net" stroke={c.axis} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

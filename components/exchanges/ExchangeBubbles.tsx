@@ -1,0 +1,63 @@
+import Link from 'next/link';
+import { formatSignedUSD, formatUSD, packCircles, type ExchangeEntity } from '@/lib/exchange-flows-view';
+
+export interface BubbleDatum {
+  entity: ExchangeEntity; href: string;
+  inZec: number; outZec: number; inUsd: number | null; outUsd: number | null;
+}
+
+const GREEN = (a: number) => `rgb(var(--color-green-rgb) / ${a})`;
+const ORANGE = (a: number) => `rgb(var(--color-orange-rgb) / ${a})`;
+const zec = (v: number) => `${Math.round(v).toLocaleString('en-US')} ZEC`;
+const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1)}K` : v.toFixed(0));
+
+/**
+ * One bubble per exchange: area is volume (in + out), colour is the direction
+ * of the net flow and its strength the share of volume that was net.
+ * Server-rendered SVG; colours follow the theme through CSS variables.
+ */
+export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
+  const bubbles = packCircles(data.map(d => ({ id: d.entity.id, value: d.inZec + d.outZec })), 118);
+  if (!bubbles.length) return <p className="text-secondary">No movements in this window.</p>;
+  const byId = new Map(data.map(d => [d.entity.id, d]));
+  const pad = 8;
+  const minX = Math.min(...bubbles.map(b => b.x - b.r)) - pad, maxX = Math.max(...bubbles.map(b => b.x + b.r)) + pad;
+  const minY = Math.min(...bubbles.map(b => b.y - b.r)) - pad, maxY = Math.max(...bubbles.map(b => b.y + b.r)) + pad;
+  return (
+    <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} className="w-full h-auto max-h-[520px]" role="img"
+      aria-label="Exchanges sized by ZEC moved in this window and coloured by net direction">
+      {bubbles.map(b => {
+        const d = byId.get(b.id)!;
+        const net = d.inZec - d.outZec, vol = d.inZec + d.outZec;
+        const share = vol ? Math.abs(net) / vol : 0;
+        const fill = net >= 0 ? GREEN(0.12 + 0.6 * share) : ORANGE(0.12 + 0.6 * share);
+        const stroke = net >= 0 ? GREEN(0.9) : ORANGE(0.9);
+        const bridge = d.entity.kind === 'bridge';
+        const logo = Math.min(28, b.r * 0.42);
+        const netUsd = d.inUsd != null && d.outUsd != null ? d.inUsd - d.outUsd : null;
+        const title = `${d.entity.name}${bridge ? ' (bridge custody, not in exchange totals)' : ''}\nIn ${zec(d.inZec)}${d.inUsd != null ? ` · ${formatUSD(d.inUsd)}` : ''}\nOut ${zec(d.outZec)}${d.outUsd != null ? ` · ${formatUSD(d.outUsd)}` : ''}\nNet ${net >= 0 ? '+' : '−'}${zec(Math.abs(net))}${netUsd != null ? ` · ${formatSignedUSD(netUsd)}` : ''}`;
+        return (
+          <Link key={b.id} href={d.href} prefetch={false} aria-label={title.replace(/\n/g, '; ')}>
+            <g className="transition-opacity hover:opacity-80">
+              <title>{title}</title>
+              <circle cx={b.x} cy={b.y} r={b.r} fill={fill} stroke={stroke} strokeWidth={1.5} strokeDasharray={bridge ? '5 4' : undefined} />
+              {b.r >= 30 && (
+                <image href={`/brands/entities/${d.entity.logo}`} x={b.x - logo / 2} y={b.y - logo - (b.r >= 52 ? 10 : 2)} width={logo} height={logo} />
+              )}
+              {b.r >= 52 ? (
+                <>
+                  <text x={b.x} y={b.y + 12} textAnchor="middle" style={{ fill: "var(--color-text-primary)", fontSize: Math.min(15, b.r / 5), fontWeight: 600 }}>{d.entity.name}</text>
+                  <text x={b.x} y={b.y + 12 + Math.min(15, b.r / 5) + 3} textAnchor="middle" style={{ fontSize: Math.min(12, b.r / 6.5), fill: stroke }} className="font-mono">
+                    {net >= 0 ? '+' : '−'}{short(Math.abs(net))}
+                  </text>
+                </>
+              ) : b.r < 30 ? (
+                <text x={b.x} y={b.y + 4} textAnchor="middle" style={{ fontSize: 10, fill: "var(--color-text-muted)" }}>{d.entity.name.slice(0, 4)}</text>
+              ) : null}
+            </g>
+          </Link>
+        );
+      })}
+    </svg>
+  );
+}

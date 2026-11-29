@@ -80,6 +80,7 @@ export const CORE_PATHS = [
   '/rich-list',
   '/reorgs',
   '/crosschain',
+  '/exchanges',
   '/ironwood',
   '/governance',
   '/governance/retroactive-grants-q4-2026',

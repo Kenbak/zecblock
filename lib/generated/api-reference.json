@@ -87,6 +87,7 @@
             "pools",
             "ironwood",
             "crosschain",
+            "exchanges",
             "pulse",
             "miner_zodl",
             "network",
@@ -4246,7 +4247,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "The events behind /v1/exchange-flows/daily, from the same classifier, labels and job: one event per txid, entity and direction. Requires migration 046 and a completed rebuild; until then 503 with reason not-built or rebuild-in-progress, never an empty list. entity is all (default) or a named entity id; direction is all (default), deposit or withdrawal. from/to are UTC YYYY-MM-DD by block time, default the last 30 days, at most 4000 days. minZat is an integer zatoshi floor (default 1). sort=time (default) is newest block first; sort=amount is largest first, ties newest first. limit 1-100, default 25. nextCursor is opaque, bound to the filters and null on the last page; a cursor reused with other filters is 400. amountZat is a decimal string; events never carry a sign: deposits add to the entity and withdrawals leave it. counterparty is transparent, shielded or mixed: the pool type of the other side of the transaction. coverage.range is complete (every requested day is classified, so an empty list means no events), partial (the range starts before coverage or includes the day holding coverage.throughTime) or none (outside coverage: unknown, not zero). status and staleReason as for the daily route. Excludes the same transactions as the daily route: own-wallet moves, change, transactions between two labelled entities, inputs mixing an entity with unlabelled addresses, Sprout and unresolved transactions. Labelled transparent wallets only; an event is not proof of who the customer is.",
+    "note": "The events behind /v1/exchange-flows/daily, from the same classifier, labels and job: one event per txid, entity and direction. Requires migration 046 and a completed rebuild; until then 503 with reason not-built or rebuild-in-progress, never an empty list. entity is all (default), exchanges (every named entity except Hyperunit, whose wallets are bridge custody; filtered before sort and limit) or a named entity id; direction is all (default), deposit or withdrawal. from/to are UTC YYYY-MM-DD by block time, default the last 30 days, at most 4000 days. minZat is an integer zatoshi floor (default 1). sort=time (default) is newest block first; sort=amount is largest first, ties newest first. limit 1-100, default 25. nextCursor is opaque, bound to the filters and null on the last page; a cursor reused with other filters is 400. amountZat is a decimal string; events never carry a sign: deposits add to the entity and withdrawals leave it. counterparty is transparent, shielded or mixed: the pool type of the other side of the transaction. coverage.range is complete (every requested day is classified, so an empty list means no events), partial (the range starts before coverage or includes the day holding coverage.throughTime) or none (outside coverage: unknown, not zero). status and staleReason as for the daily route. Excludes the same transactions as the daily route: own-wallet moves, change, transactions between two labelled entities, inputs mixing an entity with unlabelled addresses, Sprout and unresolved transactions. Labelled transparent wallets only; an event is not proof of who the customer is.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4283,6 +4284,7 @@
           "type": "string",
           "enum": [
             "all",
+            "exchanges",
             "binance",
             "kraken",
             "coinbase",
@@ -4297,7 +4299,7 @@
           ],
           "default": "all"
         },
-        "description": "Named entity id, or all for every named entity."
+        "description": "Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody."
       },
       {
         "name": "from",

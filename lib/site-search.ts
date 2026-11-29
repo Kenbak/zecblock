@@ -34,6 +34,8 @@ const ALIASES: Record<string, string[]> = {
   '/txs': ['tx', 'txs', 'latest transactions'],
   '/mempool': ['unconfirmed', 'queue'],
   '/crosschain': ['swap', 'bridge', 'crosschain'],
+  // Not exchange names: those search the labelled addresses.
+  '/exchanges': ['exchange flows', 'exchange deposits', 'exchange withdrawals', 'cex'],
   '/rich-list': ['rich list', 'richlist', 'whales', 'holders', 'balances'],
   '/reorgs': ['orphan', 'orphaned', 'reorg', 'reorganization', 'competing', 'stale', 'fork'],
   '/chain': ['finalized'],

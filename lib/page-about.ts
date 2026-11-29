@@ -64,6 +64,17 @@ export const PAGE_ABOUT: Record<string, HomeAbout> = {
     intro: ['Zcash changes its consensus rules through network upgrades, each activating at a set block height. This page covers every upgrade from Overwinter to NU7 and links to trackers for their effects: block speed, the NSM reserve and fees, shielded pools, transactions and funding.'],
     items: [],
   },
+  '/exchanges': {
+    heading: 'About ZEC exchange flows',
+    intro: ['Exchanges hold their customers’ ZEC in known transparent wallets. This page counts the ZEC moving into and out of the wallets ZecBlock labels, one classified transaction at a time, by UTC day and by exchange, and lists the largest single movements.'],
+    items: [{
+      question: 'Is this how much ZEC exchanges hold?',
+      answer: ['No. Only labelled wallets count, and moves between an exchange’s own wallets are left out, so these are flows, not balances, and the true totals are higher. Labelled exchange balances are on the ', { href: '/rich-list', text: 'Top Addresses' }, ' list.'],
+    }, {
+      question: 'Does ZEC sent to an exchange mean someone is selling?',
+      answer: ['Often, but not always. Deposits are usually read as coins heading to market and withdrawals as coins moving to self-custody. A deposit can also be for trading into another coin or for collateral, and custody services such as Coinbase Prime and Grayscale store ZEC rather than trade it.'],
+    }],
+  },
   '/crosschain': {
     heading: 'About ZEC cross-chain swaps',
     intro: ['Native ZEC can be swapped to and from other chains through NEAR Intents, Maya and THORChain. This page tracks those swaps for each venue, with charts, transaction records and the historical coverage of each source.'],

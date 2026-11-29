@@ -436,7 +436,10 @@ function decodeCursor(q, cursor) {
 }
 
 function parseEventsQuery(query = {}, now = Date.now()) {
-  const base = parseDailyQuery(query, now, EVENT_DEFAULT_DAYS);
+  // entity=exchanges is the explorer's headline set; it is filtered in SQL, before sort and limit.
+  const exchanges = query.entity === 'exchanges';
+  const parsed = parseDailyQuery(exchanges ? { ...query, entity: 'all' } : query, now, EVENT_DEFAULT_DAYS);
+  const base = exchanges ? { ...parsed, entity: 'exchanges' } : parsed;
   const direction = query.direction == null || query.direction === '' ? 'all' : String(query.direction);
   if (!EVENT_DIRECTIONS.includes(direction)) throw new ExchangeFlowQueryError('direction must be all, deposit or withdrawal');
   const sort = query.sort == null || query.sort === '' ? 'time' : String(query.sort);
@@ -463,7 +466,7 @@ async function flowEvents(db, query, { now = Date.now() } = {}) {
   if (st.status === 'unavailable') throw new ExchangeFlowQueryError('Exchange flow history is not available yet', 503, { reason: st.reason });
   const s = st.state, fromDay = dayOf(s.coverage_from_time), throughDay = dayOf(s.through_time);
   const fromS = Date.parse(`${q.from}T00:00:00Z`) / 1000, toS = Date.parse(`${q.to}T00:00:00Z`) / 1000 + DAY_S;
-  const ids = q.entity === 'all' ? x.ENTITY_IDS : [q.entity];
+  const ids = q.entity === 'all' ? x.ENTITY_IDS : q.entity === 'exchanges' ? x.EXCHANGE_SET_IDS : [q.entity];
   const params = [fromS, toS, ids, q.minZat];
   const where = ['block_time >= $1::bigint', 'block_time < $2::bigint', 'entity = ANY($3::text[])', 'amount_zat >= $4::bigint'];
   if (q.direction !== 'all') { params.push(q.direction); where.push(`direction = $${params.length}`); }

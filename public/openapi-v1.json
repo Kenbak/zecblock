@@ -550,6 +550,7 @@
                       "pools",
                       "ironwood",
                       "crosschain",
+                      "exchanges",
                       "pulse",
                       "miner_zodl",
                       "network",
@@ -17306,6 +17307,7 @@
               "type": "string",
               "enum": [
                 "all",
+                "exchanges",
                 "binance",
                 "kraken",
                 "coinbase",
@@ -17320,7 +17322,7 @@
               ],
               "default": "all"
             },
-            "description": "Named entity id, or all for every named entity."
+            "description": "Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody."
           },
           {
             "name": "from",

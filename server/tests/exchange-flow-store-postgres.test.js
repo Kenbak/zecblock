@@ -241,6 +241,15 @@ test('events reader on PostgreSQL: keyset pages over ties, filters, filter-bound
   assert.deepEqual(await pages({ sort: 'amount' }), [...spec].sort(byAmount).map(key), 'largest first, ties newest first');
   assert.deepEqual(await pages({ entity: 'kraken', direction: 'deposit' }), ['5:kraken:deposit', '3:kraken:deposit', '1:kraken:deposit']);
   assert.deepEqual(await pages({ minZat: '500', direction: 'withdrawal' }), ['7:hyperunit:withdrawal', '2:kraken:withdrawal']);
+  assert.deepEqual(await pages({ entity: 'exchanges' }), [...spec].filter(r => r[1] !== 'hyperunit').sort(byTime).map(key),
+    'exchanges is every named entity except Hyperunit');
+  // Hyperunit holds the largest row: the exchanges set must drop it before the limit, not after.
+  const topAll = await store.flowEvents(db, { limit: '1', sort: 'amount' }, { now });
+  const topExchanges = await store.flowEvents(db, { entity: 'exchanges', limit: '1', sort: 'amount' }, { now });
+  assert.equal(topAll.events[0].entity, 'hyperunit');
+  assert.deepEqual([topExchanges.events[0].entity, topExchanges.events[0].amountZat, topExchanges.filters.entity], ['kraken', '900', 'exchanges']);
+  assert.ok(!topExchanges.entities.some(e => e.id === 'hyperunit'));
+  await assert.rejects(store.flowEvents(db, { entity: 'exchanges', limit: '1', sort: 'amount', cursor: topAll.nextCursor }, { now }), /Cursor does not match/);
 
   const first = await store.flowEvents(db, { limit: '1', sort: 'amount' }, { now });
   assert.deepEqual([first.events[0].amountZat, first.events[0].entityName, first.events[0].date, first.events[0].txid], ['2000', 'Hyperunit', '2026-11-22', txid('7')]);

@@ -376,6 +376,7 @@ paths:
                     - pools
                     - ironwood
                     - crosschain
+                    - exchanges
                     - pulse
                     - miner_zodl
                     - network
@@ -11557,6 +11558,7 @@ paths:
             type: string
             enum:
               - all
+              - exchanges
               - binance
               - kraken
               - coinbase
@@ -11569,7 +11571,9 @@ paths:
               - gate
               - hyperunit
             default: all
-          description: Named entity id, or all for every named entity.
+          description: >-
+            Named entity id, all for every named entity, or exchanges for every named entity except
+            Hyperunit bridge custody.
         - name: from
           in: query
           required: false

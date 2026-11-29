@@ -55,6 +55,9 @@ const ENTITIES = Object.freeze({
     labels: ['Hyperunit Hot Wallet', 'Hyperunit Deposit'] },
 });
 const ENTITY_IDS = Object.freeze(Object.keys(ENTITIES));
+// Exchanges and custodians without Hyperunit, whose wallets are bridge custody for
+// Hyperliquid, not an exchange's own float. The explorer's exchange totals use this set.
+const EXCHANGE_SET_IDS = Object.freeze(ENTITY_IDS.filter(id => id !== 'hyperunit'));
 const LABEL_ENTITY = new Map(Object.entries(ENTITIES).flatMap(([id, e]) => e.labels.map(l => [l.toLowerCase(), id])));
 
 /** Entity id for an exchange-category label; unknown labels form their own unnamed entity. */
@@ -221,6 +224,6 @@ async function readEventsByTxids(db, labels, txids) {
   return classifyRows(rows);
 }
 
-module.exports = { CLASSIFIER_VERSION, ENTITIES, ENTITY_IDS, entityOfLabel, postable, fingerprintOf, labelSet, loadLabels,
+module.exports = { CLASSIFIER_VERSION, ENTITIES, ENTITY_IDS, EXCHANGE_SET_IDS, entityOfLabel, postable, fingerprintOf, labelSet, loadLabels,
   FLOW_ROWS, FLOW_ROWS_BY_HEIGHT, FLOW_ROWS_BY_TXIDS, groupRows, classify, classifyRows,
   readEvents, readEventsByHeight, readEventsByTxids };

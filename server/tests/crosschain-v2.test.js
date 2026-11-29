@@ -494,6 +494,9 @@ test(
       assert.equal(data.tokenFlows[0].token, "ETH");
       assert.equal(data.tokenFlows[0].swaps, 3);
       assert.equal(data.tokenFlows[0].inflow_zec, "3.23456789");
+      // Native counterparty-token amounts: ETH spent into ZEC, ETH received out of ZEC.
+      assert.equal(Number(data.tokenFlows[0].inflow_native), 0.02);
+      assert.equal(Number(data.tokenFlows[0].outflow_native), 1.23456789);
       assert.deepEqual(data.chainHistory, [
         {
           bucket: "2026-09-14T00:00:00.000Z",

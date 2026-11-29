@@ -16,6 +16,7 @@ import { ChartTooltip } from "@/components/charts/ChartTooltip";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getChartColors, getChartTooltipStyle } from "@/lib/chart-theme";
 import { Analytics, CHAINS, Unit, href, value } from "./model";
+import { formatNative, nativeSymbol } from "./format";
 import { objectRowsCsv } from "@/components/charts/PanelShareControl";
 import { PeriodPillTags } from "@/components/ui/PeriodPillTags";
 
@@ -35,6 +36,13 @@ export function ChainFlowOverview({
   const [metric, setMetric] = useState<"volume" | "count">("volume");
   const { theme } = useTheme();
   const colors = getChartColors(theme);
+  type TokenFlow = NonNullable<Analytics["tokenFlows"]>[number];
+  // Native amounts only add when they share one token, so a chain row lists
+  // its tokens separately rather than summing BTC with USDC.
+  const nativesFor = (chain: string) =>
+    (tokenFlows || [])
+      .filter((t) => t.chain === chain)
+      .sort((a, b) => b.swaps - a.swaps);
   const grouped =
     group === "chains"
       ? flows.map((f) => ({
@@ -42,11 +50,25 @@ export function ChainFlowOverview({
           token: f.chain,
           asset: null as string | null,
           label: CHAINS[f.chain] || f.chain,
+          natives: nativesFor(f.chain),
         }))
       : (tokenFlows || []).map((f) => ({
           ...f,
           label: `${f.token} · ${CHAINS[f.chain] || f.chain}`,
+          natives: [f] as TokenFlow[],
         }));
+  const nativeLine = (
+    natives: TokenFlow[],
+    side: "inflow_native" | "outflow_native",
+  ) => {
+    const known = natives.filter((t) => t[side] != null && Number(t[side]) > 0);
+    if (!known.length) return null;
+    const shown = known
+      .slice(0, 3)
+      .map((t) => formatNative(Number(t[side]), t.token))
+      .join(" · ");
+    return known.length > 3 ? `${shown} · +${known.length - 3} more` : shown;
+  };
   const rows = grouped
     .map((f) => ({
       ...f,
@@ -89,7 +111,7 @@ export function ChainFlowOverview({
     <section>
       <ChartCard
         title={group === "chains" ? "Flow by chain" : "Flow by token"}
-        share={{ title: group === "chains" ? "ZEC cross-chain flow by chain" : "ZEC cross-chain flow by token", fileName: `zecblock-crosschain-flow-by-${group === "chains" ? "chain" : "token"}`, csv: () => objectRowsCsv(visible) }}
+        share={{ title: group === "chains" ? "ZEC cross-chain flow by chain" : "ZEC cross-chain flow by token", fileName: `zecblock-crosschain-flow-by-${group === "chains" ? "chain" : "token"}`, csv: () => objectRowsCsv(visible.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "natives")))) }}
         height={180}
         controls={
           <PeriodPillTags
@@ -173,7 +195,26 @@ export function ChainFlowOverview({
                           }
                           aria-label={`View swaps for ${row.label}`}
                         >
-                          <span className="truncate">{row.label}</span>
+                          <span className="flex min-w-0 flex-col items-end leading-tight">
+                            <span className="truncate max-w-full">{row.label}</span>
+                            {row.natives.length === 1 &&
+                              row.natives[0].inflow_native != null &&
+                              row.natives[0].outflow_native != null && (
+                                <span
+                                  className="text-caption font-mono tabular-nums text-muted truncate max-w-full"
+                                  title={`${formatNative(Number(row.natives[0].outflow_native), row.natives[0].token)} out of ZEC · ${formatNative(Number(row.natives[0].inflow_native), row.natives[0].token)} into ZEC`}
+                                >
+                                  <span className="text-cipher-orange">
+                                    {formatNative(Number(row.natives[0].outflow_native), row.natives[0].token, true)}
+                                  </span>
+                                  {" · "}
+                                  <span className="text-cipher-green">
+                                    {formatNative(Number(row.natives[0].inflow_native), row.natives[0].token, true)}
+                                  </span>{" "}
+                                  {nativeSymbol(row.natives[0].token)}
+                                </span>
+                              )}
+                          </span>
                           <TokenChainIcon
                             token={row.token}
                             chain={row.chain}
@@ -196,10 +237,20 @@ export function ChainFlowOverview({
                           Out of ZEC: {value(row[`outflow_${unit}`], unit)} ·{" "}
                           {row.sell_swaps.toLocaleString()} swaps
                         </p>
+                        {nativeLine(row.natives, "outflow_native") && (
+                          <p className="text-muted mb-1">
+                            Received {nativeLine(row.natives, "outflow_native")}
+                          </p>
+                        )}
                         <p className="text-cipher-green">
                           Into ZEC: {value(row[`inflow_${unit}`], unit)} ·{" "}
                           {row.buy_swaps.toLocaleString()} swaps
                         </p>
+                        {nativeLine(row.natives, "inflow_native") && (
+                          <p className="text-muted">
+                            Spent {nativeLine(row.natives, "inflow_native")}
+                          </p>
+                        )}
                       </div>
                     ) : null;
                   }}

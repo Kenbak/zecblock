@@ -1,0 +1,75 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+const code = ts.transpileModule(fs.readFileSync('lib/exchange-flows-view.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+const view = {}; new Function('exports', 'module', code)(view, { exports: view });
+const { ENTITY_IDS, EXCHANGE_SET_IDS } = require('../lib/exchange-flows');
+
+const day = (date, coverage, d, w) => ({ date, coverage, depositsZat: d, withdrawalsZat: w, depositCount: d == null ? null : 1, withdrawalCount: w == null ? null : 1 });
+
+test('exchanges page entities match the classifier; Hyperunit is bridge custody outside the totals', () => {
+  assert.deepEqual([...view.EXCHANGE_ENTITIES.map(e => e.id)].sort(), [...ENTITY_IDS].sort());
+  assert.equal(view.entityById('hyperunit').kind, 'bridge');
+  assert.ok(!view.HEADLINE_IDS.includes('hyperunit'));
+  // The hub's largest movements use entity=exchanges, so its set must be the headline set.
+  assert.deepEqual([...view.HEADLINE_IDS].sort(), [...EXCHANGE_SET_IDS].sort());
+});
+
+test('uncovered days are unknown, never zero, in totals and summed series', () => {
+  const a = [day('2016-10-27', 'none', null, null), day('2016-10-28', 'complete', '300000000', '100000000')];
+  const b = [day('2016-10-27', 'complete', '5', '5'), day('2016-10-28', 'partial', '100000000', '0')];
+  const sum = view.sumDays([a, b]);
+  assert.deepEqual(sum.map(d => [d.coverage, d.depositsZat]), [['none', null], ['partial', '400000000']]);
+  const t = view.totalsOf(sum);
+  assert.deepEqual([t.depositsZat, t.withdrawalsZat, t.netZat, t.coveredDays, t.uncoveredDays], [400000000n, 100000000n, -300000000n, 1, 1]);
+  const chart = view.chartBuckets(sum);
+  assert.equal(chart.buckets[0].inZec, null);
+  assert.deepEqual([chart.buckets[1].inZec, chart.buckets[1].outZec, chart.buckets[1].partial], [-4, 1, true]);
+});
+
+test('selection: unknown windows or exchanges are invalid; tracking params are ignored; links are canonical', () => {
+  assert.equal(view.parseSelection({ window: '2y' }), null);
+  assert.equal(view.parseSelection({ exchange: 'ftx' }), null);
+  assert.equal(view.parseSelection({ window: ['7d', '30d'] }), null);
+  assert.deepEqual(view.parseSelection({ utm_source: 'x', fbclid: 'y' }), { window: '30d', exchange: null });
+  assert.equal(view.selectionHref('30d', null), '/exchanges');
+  assert.equal(view.selectionHref('7d', 'kraken'), '/exchanges?window=7d&exchange=kraken');
+  assert.deepEqual(view.windowRange('7d', Date.parse('2026-11-29T12:00:00Z')), { from: '2026-11-22', to: '2026-11-29' });
+  assert.equal(view.windowRange('all').from, '2016-10-28');
+});
+
+test('ZEC formatting stays exact in zatoshis and signs net', () => {
+  assert.equal(view.formatZec(-5_165_400_000_000n), '−51,654 ZEC');
+  assert.equal(view.formatZec(150_000_000n, { signed: true }), '+2 ZEC');
+  assert.equal(view.exactZec('4322456120550'), '43,224.5612055 ZEC');
+  assert.equal(view.exactZec(-100000000n), '−1 ZEC');
+});
+
+test('USD values each day at its own close; unpriced days are counted, never valued at zero', () => {
+  const days = [day('2026-11-01', 'complete', '200000000', '100000000'), day('2026-11-02', 'complete', '100000000', '0'), day('2026-11-03', 'none', null, null)];
+  const usd = view.usdOf(days, new Map([['2026-11-01', 1000]]));
+  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: -1000, unpricedDays: 1 });
+  assert.equal(view.usdAt('150000000', '2026-11-01', new Map([['2026-11-01', 700]])), 1050);
+  assert.equal(view.usdAt('150000000', '2026-11-09', new Map()), null);
+  assert.equal(view.formatUSD(1_458_300_000), '$1.46B');
+  assert.equal(view.formatSignedUSD(-3_590_000), '−$3.59M');
+  assert.equal(view.formatSignedUSD(27_300), '+$27.3K');
+});
+
+test('bubble packing is deterministic and circles never overlap; area follows volume', () => {
+  const items = [5000, 4200, 3000, 900, 400, 120, 60, 30, 10, 2, 0].map((value, i) => ({ id: `e${i}`, value }));
+  const a = view.packCircles(items, 120), b = view.packCircles(items, 120);
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 10, 'zero volume gets no bubble');
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    assert.ok(Math.hypot(a[i].x - a[j].x, a[i].y - a[j].y) >= a[i].r + a[j].r, `${a[i].id} overlaps ${a[j].id}`);
+  }
+  assert.ok(Math.abs(a[1].r / a[0].r - Math.sqrt(4200 / 5000)) < 1e-9);
+  assert.equal(view.heatIntensity(0, 100), 0);
+  assert.equal(view.heatIntensity(-100, 100), -1);
+  assert.ok(view.heatIntensity(10, 1000) > 0.3, 'small days stay visible on the log scale');
+});

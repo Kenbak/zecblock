@@ -166,7 +166,11 @@ test('exchange flow tool and OpenAPI entity lists match the classifier entities'
   const { ENTITY_IDS } = require('../../../lib/exchange-flows');
   const { getQueryConstraint } = require('../../v1/inventory/parameter-schemas');
   assert.deepEqual(EXCHANGE_ENTITY_IDS, ENTITY_IDS);
-  for (const route of ['/v1/exchange-flows/daily', '/v1/exchange-flows/events']) {
-    assert.deepEqual(getQueryConstraint(route, 'entity').schema.enum, ['all', ...ENTITY_IDS], route);
-  }
+  assert.deepEqual(getQueryConstraint('/v1/exchange-flows/daily', 'entity').schema.enum, ['all', ...ENTITY_IDS]);
+  // Events also accept exchanges: every named entity except Hyperunit bridge custody.
+  assert.deepEqual(getQueryConstraint('/v1/exchange-flows/events', 'entity').schema.enum, ['all', 'exchanges', ...ENTITY_IDS]);
+  const events = getTools('mainnet').find(tool => tool.name === 'exchange_flow_events');
+  assert.equal(events.schema.safeParse({ entity: 'exchanges' }).success, true);
+  const daily = getTools('mainnet').find(tool => tool.name === 'exchange_flows_daily');
+  assert.equal(daily.schema.safeParse({ entity: 'exchanges' }).success, false);
 });

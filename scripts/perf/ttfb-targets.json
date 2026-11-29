@@ -154,6 +154,12 @@
       "core": true
     },
     {
+      "id": "exchanges",
+      "routeGroup": "/exchanges",
+      "path": "/exchanges",
+      "core": true
+    },
+    {
       "id": "valuation",
       "routeGroup": "/valuation",
       "path": "/valuation",

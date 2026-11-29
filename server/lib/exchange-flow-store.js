@@ -17,6 +17,7 @@
 //   - a covered day with no daily row is a true zero; a day outside
 //     [coverage_from_time, through_time] is unknown (null).
 
+const crypto = require('crypto');
 const x = require('./exchange-flows');
 
 const DAY_S = 86_400;
@@ -330,13 +331,13 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = d => DATE.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_S * 1000).toISOString().slice(0, 10);
 
-function parseDailyQuery(query = {}, now = Date.now()) {
+function parseDailyQuery(query = {}, now = Date.now(), defaultDays = 90) {
   const entity = query.entity == null || query.entity === '' ? 'all' : String(query.entity);
   if (entity !== 'all' && !x.ENTITY_IDS.includes(entity)) throw new ExchangeFlowQueryError('Unknown entity');
   const today = new Date(now).toISOString().slice(0, 10);
   const to = query.to == null || query.to === '' ? today : String(query.to);
   if (!validDate(to)) throw new ExchangeFlowQueryError('to must be YYYY-MM-DD');
-  const from = query.from == null || query.from === '' ? addDays(to, -89) : String(query.from);
+  const from = query.from == null || query.from === '' ? addDays(to, -(defaultDays - 1)) : String(query.from);
   if (!validDate(from)) throw new ExchangeFlowQueryError('from must be YYYY-MM-DD');
   if (from > to) throw new ExchangeFlowQueryError('from must not be after to');
   const span = (Date.parse(to) - Date.parse(from)) / (DAY_S * 1000) + 1;
@@ -385,6 +386,114 @@ async function dailyFlows(db, query, { now = Date.now() } = {}) {
   };
 }
 
+// ─── Events API read ────────────────────────────────────────────────────────
+
+const EVENT_DIRECTIONS = ['all', 'deposit', 'withdrawal'];
+const EVENT_SORTS = ['time', 'amount'];
+const EVENT_DEFAULT_DAYS = 30;
+const EVENT_DEFAULT_LIMIT = 25;
+const EVENT_MAX_LIMIT = 100;
+const INT64_MAX = 9223372036854775807n;
+const UINT = /^(0|[1-9]\d{0,18})$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const CURSOR_MAX = 512;
+
+// Keyset order, newest/largest first. The trailing keys are the primary key,
+// so the order is total and pages never skip or repeat a row.
+const SORT_KEYS = {
+  time: ['block_time', 'block_height', 'txid', 'entity', 'direction'],
+  amount: ['amount_zat', 'block_time', 'block_height', 'txid', 'entity', 'direction'],
+};
+const KEY_CASTS = { amount_zat: 'bigint', block_time: 'bigint', block_height: 'integer', txid: 'text', entity: 'text', direction: 'text' };
+
+const filterKey = q => crypto.createHash('sha256')
+  .update(JSON.stringify([q.entity, q.direction, q.from, q.to, q.minZat, q.sort])).digest('hex').slice(0, 16);
+
+function encodeCursor(q, row) {
+  const k = SORT_KEYS[q.sort].map(c => (c === 'amount_zat' ? String(row.amount_zat)
+    : c === 'block_time' || c === 'block_height' ? Number(row[c]) : row[c]));
+  return Buffer.from(JSON.stringify({ v: 1, f: filterKey(q), k })).toString('base64url');
+}
+
+function decodeCursor(q, cursor) {
+  const bad = () => new ExchangeFlowQueryError('Invalid cursor');
+  if (typeof cursor !== 'string' || cursor.length > CURSOR_MAX || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw bad();
+  let c;
+  try { c = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')); } catch { throw bad(); }
+  if (!c || c.v !== 1 || !Array.isArray(c.k)) throw bad();
+  if (c.f !== filterKey(q)) throw new ExchangeFlowQueryError('Cursor does not match these filters');
+  if (c.k.length !== SORT_KEYS[q.sort].length) throw bad();
+  SORT_KEYS[q.sort].forEach((col, i) => {
+    const v = c.k[i];
+    const ok = col === 'amount_zat' ? typeof v === 'string' && UINT.test(v) && BigInt(v) <= INT64_MAX
+      : col === 'block_time' || col === 'block_height' ? Number.isSafeInteger(v) && v >= 0
+        : col === 'txid' ? typeof v === 'string' && HEX64.test(v)
+          : col === 'entity' ? x.ENTITY_IDS.includes(v)
+            : v === 'deposit' || v === 'withdrawal';
+    if (!ok) throw bad();
+  });
+  return c.k;
+}
+
+function parseEventsQuery(query = {}, now = Date.now()) {
+  const base = parseDailyQuery(query, now, EVENT_DEFAULT_DAYS);
+  const direction = query.direction == null || query.direction === '' ? 'all' : String(query.direction);
+  if (!EVENT_DIRECTIONS.includes(direction)) throw new ExchangeFlowQueryError('direction must be all, deposit or withdrawal');
+  const sort = query.sort == null || query.sort === '' ? 'time' : String(query.sort);
+  if (!EVENT_SORTS.includes(sort)) throw new ExchangeFlowQueryError('sort must be time or amount');
+  const min = query.minZat == null || query.minZat === '' ? '1' : String(query.minZat);
+  if (!UINT.test(min) || BigInt(min) > INT64_MAX) throw new ExchangeFlowQueryError('minZat must be a non-negative integer number of zatoshis');
+  const limitText = query.limit == null || query.limit === '' ? String(EVENT_DEFAULT_LIMIT) : String(query.limit);
+  const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : NaN;
+  if (!(limit >= 1 && limit <= EVENT_MAX_LIMIT)) throw new ExchangeFlowQueryError(`limit must be 1 to ${EVENT_MAX_LIMIT}`);
+  // Every stored amount is > 0, so minZat 0 and 1 select the same rows; normalise so their cursors agree.
+  const q = { ...base, direction, sort, minZat: min === '0' ? '1' : min, limit };
+  return { ...q, after: query.cursor == null || query.cursor === '' ? null : decodeCursor(q, String(query.cursor)) };
+}
+
+/**
+ * Individual classified events (one per txid, entity and direction), newest
+ * first (sort=time) or largest first (sort=amount), with a keyset cursor bound
+ * to the filters. coverage.range says whether a short or empty list is a true
+ * absence (complete) or partly or wholly unknown (partial, none).
+ */
+async function flowEvents(db, query, { now = Date.now() } = {}) {
+  const q = parseEventsQuery(query, now);
+  const st = await status(db);
+  if (st.status === 'unavailable') throw new ExchangeFlowQueryError('Exchange flow history is not available yet', 503, { reason: st.reason });
+  const s = st.state, fromDay = dayOf(s.coverage_from_time), throughDay = dayOf(s.through_time);
+  const fromS = Date.parse(`${q.from}T00:00:00Z`) / 1000, toS = Date.parse(`${q.to}T00:00:00Z`) / 1000 + DAY_S;
+  const ids = q.entity === 'all' ? x.ENTITY_IDS : [q.entity];
+  const params = [fromS, toS, ids, q.minZat];
+  const where = ['block_time >= $1::bigint', 'block_time < $2::bigint', 'entity = ANY($3::text[])', 'amount_zat >= $4::bigint'];
+  if (q.direction !== 'all') { params.push(q.direction); where.push(`direction = $${params.length}`); }
+  const keys = SORT_KEYS[q.sort];
+  if (q.after) {
+    const slots = q.after.map((v, i) => { params.push(v); return `$${params.length}::${KEY_CASTS[keys[i]]}`; });
+    where.push(`(${keys.join(', ')}) < (${slots.join(', ')})`);
+  }
+  params.push(q.limit + 1);
+  // No casts on sort columns: ORDER BY resolves output aliases first, so a
+  // `::text AS amount_zat` would sort amounts as strings. pg returns bigint as a string anyway.
+  const { rows } = await db.query(`SELECT txid, entity, direction, amount_zat, block_height, block_hash, block_time,
+      day::text AS day_text, counterparty
+    FROM exchange_flows WHERE ${where.join(' AND ')}
+    ORDER BY ${keys.map(k => `${k} DESC`).join(', ')} LIMIT $${params.length}`, params);
+  const page = rows.slice(0, q.limit);
+  const range = q.to < fromDay || q.from > throughDay ? 'none' : q.from >= fromDay && q.to < throughDay ? 'complete' : 'partial';
+  return {
+    success: true, status: st.status, staleReason: st.reason, unit: 'zatoshi',
+    filters: { entity: q.entity, direction: q.direction, from: q.from, to: q.to, minZat: q.minZat, sort: q.sort, limit: q.limit },
+    entities: ids.map(id => ({ id, name: x.ENTITIES[id].name, kind: x.ENTITIES[id].kind })),
+    labelVersion: s.label_version, currentLabelVersion: st.currentLabelVersion,
+    coverage: { fromDate: fromDay, throughDate: throughDay, throughHeight: s.through_height, throughHash: s.through_hash,
+      throughTime: s.through_time, tipHeight: st.tipHeight, lagBlocks: st.lagBlocks, range },
+    events: page.map(r => ({ ...rowEvent(r), entityName: x.ENTITIES[r.entity].name, date: r.day_text })),
+    nextCursor: rows.length > q.limit ? encodeCursor(q, page[page.length - 1]) : null,
+  };
+}
+
 module.exports = { DAY_S, REORG_WINDOW, OVERLAP_BLOCKS, BATCH_BLOCKS, TXID_BATCH, MAX_AUTO_AFFECTED, STALE_LAG_BLOCKS, RANK_WINDOW_S, BINS_PER_DECADE, MAX_DAYS,
   dayOf, readState, chainTip, storedLabels, changedAddresses, recomputeDays, replaceRows, rebuild, repairLabels, refresh,
-  status, recentEvents, rankStored, netStored, ExchangeFlowQueryError, parseDailyQuery, dailyFlows };
+  status, recentEvents, rankStored, netStored, ExchangeFlowQueryError, parseDailyQuery, dailyFlows,
+  EVENT_MAX_LIMIT, parseEventsQuery, flowEvents };

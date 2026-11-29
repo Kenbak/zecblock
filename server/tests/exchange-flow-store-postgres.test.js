@@ -201,3 +201,57 @@ test('stored rank on PostgreSQL: other events in the same block count, the ranke
   const inMemory = all.filter(e => e !== later);
   for (const e of [small, big]) assert.deepEqual(await store.rankStored(db, e), botX.rankEvent(e, inMemory));
 }));
+
+test('events reader on PostgreSQL: keyset pages over ties, filters, filter-bound cursor, coverage range', {
+  skip: process.env.ACTIVITY_TEST_POSTGRES !== '1' && !process.env.TEST_ACTIVITY_DATABASE_URL,
+}, async () => withDatabase(async db => {
+  await db.query(SCHEMA);
+  await db.query(MIGRATION);
+  const now = (T0 + 3600) * 1000; // 2026-11-22
+  const DAY = 86400;
+  // [txid char, entity, direction, zat, height, time]: equal amounts and equal times force the tie-breakers.
+  const spec = [
+    ['1', 'kraken', 'deposit', 500, 100, T0 - 3 * DAY], ['2', 'kraken', 'withdrawal', 500, 101, T0 - 3 * DAY],
+    ['3', 'binance', 'deposit', 900, 102, T0 - 2 * DAY], ['3', 'kraken', 'deposit', 900, 102, T0 - 2 * DAY],
+    ['4', 'gemini', 'withdrawal', 70, 103, T0 - DAY], ['5', 'kraken', 'deposit', 500, 104, T0],
+    ['6', 'okx', 'deposit', 1, 104, T0], ['7', 'hyperunit', 'withdrawal', 2000, 105, T0 + 60],
+  ];
+  for (const [t, entity, direction, zat, h, time] of spec) await db.query(`INSERT INTO exchange_flows VALUES ($1,$2,$3,$4,$5,$6::bigint,
+    (to_timestamp($6::bigint) AT TIME ZONE 'UTC')::date,$7,'transparent','v')`, [txid(t), entity, direction, h, `h${h}`, time, String(zat)]);
+  await db.query('INSERT INTO blocks VALUES (105, $1, $2)', ['h105', T0 + 60]);
+  const { version } = await x.loadLabels(db);
+  await db.query(`UPDATE exchange_flow_state SET ready = true, label_version = $1, coverage_from_height = 100, coverage_from_time = $2,
+    through_height = 105, through_hash = 'h105', through_time = $3`, [version, T0 - 3 * DAY, T0 + 60]);
+
+  const pages = async query => {
+    const out = []; let cursor = null, n = 0;
+    do {
+      const r = await store.flowEvents(db, { ...query, limit: '2', ...(cursor ? { cursor } : {}) }, { now });
+      assert.equal(r.status, 'ok');
+      assert.ok(r.events.length <= 2);
+      out.push(...r.events); cursor = r.nextCursor; n++;
+    } while (cursor && n < 20);
+    return out.map(e => `${e.txid[0]}:${e.entity}:${e.direction}`);
+  };
+  const key = ([t, entity, direction]) => `${t}:${entity}:${direction}`;
+  const desc = (...cols) => (a, b) => { for (const c of cols) { const d = c(b) < c(a) ? -1 : c(b) > c(a) ? 1 : 0; if (d) return d; } return 0; };
+  const byTime = desc(r => r[5], r => r[4], r => txid(r[0]), r => r[1], r => r[2]);
+  const byAmount = desc(r => r[3], r => r[5], r => r[4], r => txid(r[0]), r => r[1], r => r[2]);
+  assert.deepEqual(await pages({}), [...spec].sort(byTime).map(key), 'newest first, every row once');
+  assert.deepEqual(await pages({ sort: 'amount' }), [...spec].sort(byAmount).map(key), 'largest first, ties newest first');
+  assert.deepEqual(await pages({ entity: 'kraken', direction: 'deposit' }), ['5:kraken:deposit', '3:kraken:deposit', '1:kraken:deposit']);
+  assert.deepEqual(await pages({ minZat: '500', direction: 'withdrawal' }), ['7:hyperunit:withdrawal', '2:kraken:withdrawal']);
+
+  const first = await store.flowEvents(db, { limit: '1', sort: 'amount' }, { now });
+  assert.deepEqual([first.events[0].amountZat, first.events[0].entityName, first.events[0].date, first.events[0].txid], ['2000', 'Hyperunit', '2026-11-22', txid('7')]);
+  await assert.rejects(store.flowEvents(db, { limit: '1', sort: 'time', cursor: first.nextCursor }, { now }), /Cursor does not match/);
+  await assert.rejects(store.flowEvents(db, { cursor: 'not-a-cursor' }, { now }), /Invalid cursor/);
+  // minZat 0 and the default select the same rows, so their cursors are interchangeable.
+  const zero = await store.flowEvents(db, { limit: '1', minZat: '0' }, { now });
+  assert.equal((await store.flowEvents(db, { limit: '1', cursor: zero.nextCursor }, { now })).events.length, 1);
+
+  assert.equal(first.coverage.range, 'partial', 'the default window starts before coverage and holds the through day');
+  assert.equal((await store.flowEvents(db, { from: '2026-11-19', to: '2026-11-21' }, { now })).coverage.range, 'complete');
+  const outside = await store.flowEvents(db, { from: '2025-01-01', to: '2025-01-31' }, { now });
+  assert.deepEqual([outside.coverage.range, outside.events.length, outside.nextCursor], ['none', 0, null]);
+}));

@@ -246,6 +246,69 @@ returns to its previous `blocked` state; the subscription is never touched.
 6. Start the timer and confirm the next alert run has no
    `recovery_relations_drift`.
 
+## Rebuild after a lost slot (resnapshot)
+
+Automatic recovery never recreates a slot. When the source slot is gone (for
+example dropped by the source guard), the store must be rebuilt from a fresh
+copy. First used 2026-11-28/29: 19 relations, 154 GB, about 1 h 40 min of copy
+at `max_sync_workers_per_subscription=1`, plus 53 s of admission baseline and
+about 15–30 min of summary warm-up.
+
+**Before starting:** the cause of the loss is fixed, and the source disk has room
+above the source guard's thresholds.
+
+1. **Pause automation.**
+   - Back up `/etc/zecblock-ask-recovery/config.json` and
+     `/var/lib/zecblock-ask-recovery/state.json` (`cp -p … .bak-<stamp>-rebuild`).
+   - Stop the `zecblock-ask-feed-recovery`, `zecblock-ask-admission` and
+     `zecblock-ask-summaries` timers, wait for no active oneshot, then run `--pause`.
+   - On the source, back up `/etc/zecblock-ask-feed/source-guard.json` and stop
+     `zecblock-ask-source-guard.timer`. Otherwise `main_slot_missing` disables the
+     login again before the new slot exists.
+2. **Clear the target.** `ALTER SUBSCRIPTION ask_public_core_v1 DISABLE`, then
+   `SET (slot_name = NONE)` (the remote slot is already gone), then
+   `DROP SUBSCRIPTION`. In one transaction, `TRUNCATE` exactly the subscribed
+   relations; no foreign keys reference them, and the `analytics_public` views
+   are unaffected.
+3. **Source login.** Confirm `pg_publication_tables` still lists the expected
+   relations, then `ALTER ROLE ask_core_replicator LOGIN`.
+4. **Create the subscription.** Use the original connection string (transport
+   socket and passfile, no password in SQL) and the original options:
+   `copy_data=true, create_slot=true, slot_name='ask_public_core_v1',
+   binary=false, streaming=off, two_phase=false, synchronous_commit='on',
+   disable_on_error=true, run_as_owner=false, password_required=true, origin=any`.
+   Record the new subscription OID.
+5. **Point the source guard at it.** Set `sync_prefix` to `pg_<new oid>_sync_`
+   with an atomic write that keeps owner and mode. Keep its timer stopped until
+   the copy finishes.
+6. **Wait for every relation to reach `r`.** Watch the source slots' retained
+   WAL and the source free space. A transport stall (`08006`, walsender
+   `replication timeout`) disables the subscription. Both slots survive it, so
+   `ALTER SUBSCRIPTION … ENABLE` resumes the copy where it stopped.
+   `ask_core_replicator` has `wal_sender_timeout=300s` since 2026-11-29 to make
+   this less likely.
+7. **Make the acknowledgement check pass.** The new subscription must have zero
+   apply/sync errors and an empty `analytics_meta.replication_recovery_ack`:
+   - Delete only the ack row whose `subid` no longer exists in `pg_subscription`.
+     Keep the append-only events ledger.
+   - If the copy logged an explained transport error before the subscription
+     served data, the owner may approve `pg_stat_reset_subscription_stats` for
+     the new subscription only.
+   - Confirm `analytics_meta.replication_errors_acknowledged(false)` returns true.
+8. **Repin recovery.** Run repin steps 2–4 above with `subscription_oid` changed
+   to the new OID. `expected_relations` must still equal the subscribed list.
+9. **Admission.** Run `zecblock-ask-admission.service` once. If it reports
+   `quarantined` (a copy-timing snapshot is possible), follow *Releasing a
+   quarantine*: set `stale` and rerun. The full-history baseline must return
+   `verified`, and the state must become `ready`.
+10. **Re-arm.** Run `--unpause`, then start `zecblock-ask-feed-recovery.service`.
+    The journal must show `healthy`/`admission_verified` and `armed: true` with
+    the new origin. Then start the three timers and the source guard timer; the
+    guard must report `reasons: []`.
+11. **Check.** Summaries warm all days at 100 per run. The rebuild is done when
+    `analytics-availability.py` and the source availability monitor both report
+    healthy. Compare row counts against the source through one height.
+
 ## Operator pause, review and rollback
 
 To pause both automation and the existing subscription through the reviewed CLI:

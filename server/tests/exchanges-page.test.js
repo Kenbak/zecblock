@@ -7,7 +7,7 @@ const code = ts.transpileModule(fs.readFileSync('lib/exchange-flows-view.ts', 'u
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const view = {}; new Function('exports', 'module', code)(view, { exports: view });
-const { ENTITY_IDS } = require('../lib/exchange-flows');
+const { ENTITY_IDS, EXCHANGE_SET_IDS } = require('../lib/exchange-flows');
 
 const day = (date, coverage, d, w) => ({ date, coverage, depositsZat: d, withdrawalsZat: w, depositCount: d == null ? null : 1, withdrawalCount: w == null ? null : 1 });
 
@@ -15,6 +15,8 @@ test('exchanges page entities match the classifier; Hyperunit is bridge custody 
   assert.deepEqual([...view.EXCHANGE_ENTITIES.map(e => e.id)].sort(), [...ENTITY_IDS].sort());
   assert.equal(view.entityById('hyperunit').kind, 'bridge');
   assert.ok(!view.HEADLINE_IDS.includes('hyperunit'));
+  // The hub's largest movements use entity=exchanges, so its set must be the headline set.
+  assert.deepEqual([...view.HEADLINE_IDS].sort(), [...EXCHANGE_SET_IDS].sort());
 });
 
 test('uncovered days are unknown, never zero, in totals and summed series', () => {

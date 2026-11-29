@@ -73,7 +73,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   const range = `from=${from}&to=${to}`;
   const [perEntity, events, history, spot] = await Promise.all([
     Promise.all(EXCHANGE_ENTITIES.map(e => read<DailyResponse>(`/v1/exchange-flows/daily?entity=${e.id}&${range}`))),
-    read<EventsResponse>(`/v1/exchange-flows/events?entity=${exchange ?? 'all'}&sort=amount&limit=${exchange ? 10 : 25}&${range}`),
+    read<EventsResponse>(`/v1/exchange-flows/events?entity=${exchange ?? 'exchanges'}&sort=amount&limit=10&${range}`),
     read<{ points: { date: string; priceUsd: number | null }[] }>(`/v1/valuation/history?period=${PRICE_PERIOD[window]}`),
     read<{ price: number | null }>('/v1/network/price'),
   ]);
@@ -90,7 +90,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   const sample = headlineSeries[0];
   const stale = headlineSeries.some(d => d.status === 'stale');
   const coveredFrom = days.find(d => d.coverage !== 'none')?.date;
-  const largest = (events?.events ?? []).filter(e => selected || e.entity !== 'hyperunit').slice(0, 10);
+  const largest = events?.events ?? [];
   const subject = selected ? selected.name : 'labelled exchanges';
 
   const rows = EXCHANGE_ENTITIES.map(e => ({ entity: e, data: daily.get(e.id) ?? null, totals: daily.get(e.id) ? totalsOf(daily.get(e.id)!.days) : null }))

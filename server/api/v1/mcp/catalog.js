@@ -11,6 +11,8 @@ const utcDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 // (.dockerignore). test/v1/mcp.test.js pins it to server/lib/exchange-flows ENTITY_IDS.
 const EXCHANGE_ENTITY_IDS = ['binance', 'kraken', 'coinbase', 'coinbase_prime', 'gemini', 'grayscale', 'kucoin', 'okx', 'bitget', 'gate', 'hyperunit'];
 const exchangeEntity = z.enum(['all', ...EXCHANGE_ENTITY_IDS]).optional();
+// Events also take exchanges: every named entity except Hyperunit bridge custody.
+const exchangeEventEntity = z.enum(['all', 'exchanges', ...EXCHANGE_ENTITY_IDS]).optional();
 /** @type {Array<[string, string, string, Record<string, import('zod').ZodType>, boolean?]>} */
 const tools = [
   ['chain_info', '/v1/network/info', 'Current indexed chain height.', {}],
@@ -34,7 +36,7 @@ const tools = [
   ['crosschain_venue_analytics', '/v1/crosschain/venues/analytics', 'Indexed Maya or THORChain history, flows, rankings and outcomes. Preserve traversal coverage and valuation basis.', { venue: z.enum(['maya', 'thorchain']), period }, true],
   ['crosschain_venue_swaps', '/v1/crosschain/venues/swaps', 'Indexed Maya or THORChain swap/refund actions with venue-bound pagination and exact full legs.', { venue: z.enum(['maya', 'thorchain']), period, limit, cursor, direction: z.enum(['inflow', 'outflow', 'internal']).optional() }, true],
   ['exchange_flows_daily', '/v1/exchange-flows/daily', 'Daily ZEC deposits into, withdrawals out of and net flow of labelled exchange and custody wallets (UTC days, exact zatoshis). Labelled transparent wallets only, so totals are a floor, not reserves. Keep per-day coverage: none is unknown, not zero.', { entity: exchangeEntity, from: utcDate, to: utcDate }, true],
-  ['exchange_flow_events', '/v1/exchange-flows/events', 'Individual classified exchange deposits and withdrawals with full txid, block and exact zatoshi amount, newest (sort=time) or largest (sort=amount) first. Use it to find the transactions behind exchange_flows_daily. coverage.range none or partial means unknown days, not zero.', { entity: exchangeEntity, direction: z.enum(['all', 'deposit', 'withdrawal']).optional(), from: utcDate, to: utcDate, minZat: z.string().regex(/^(0|[1-9][0-9]{0,18})$/).optional(), sort: z.enum(['time', 'amount']).optional(), limit, cursor: z.string().min(1).max(512).optional() }, true],
+  ['exchange_flow_events', '/v1/exchange-flows/events', 'Individual classified exchange deposits and withdrawals with full txid, block and exact zatoshi amount, newest (sort=time) or largest (sort=amount) first. Use it to find the transactions behind exchange_flows_daily. entity=exchanges leaves out Hyperunit bridge custody. coverage.range none or partial means unknown days, not zero.', { entity: exchangeEventEntity, direction: z.enum(['all', 'deposit', 'withdrawal']).optional(), from: utcDate, to: utcDate, minZat: z.string().regex(/^(0|[1-9][0-9]{0,18})$/).optional(), sort: z.enum(['time', 'amount']).optional(), limit, cursor: z.string().min(1).max(512).optional() }, true],
   ['reorg_summary', '/v1/uncles/stats', 'Locally observed reorg and orphan statistics; retain observer/coverage limits.', {}],
 ];
 

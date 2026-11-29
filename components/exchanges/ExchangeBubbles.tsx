@@ -12,8 +12,8 @@ const zec = (v: number) => `${Math.round(v).toLocaleString('en-US')} ZEC`;
 const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1)}K` : v.toFixed(0));
 
 /**
- * One bubble per exchange: area is volume (in + out), colour is the direction
- * of the net flow and its strength the share of volume that was net.
+ * One bubble per exchange: area is volume (deposited + withdrawn), colour is the
+ * direction of the net flow (green: more withdrawn, orange: more deposited) and its strength the share of volume that was net.
  * Server-rendered SVG; colours follow the theme through CSS variables.
  */
 export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
@@ -28,7 +28,7 @@ export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
       aria-label="Exchanges sized by ZEC moved in this window and coloured by net direction">
       {bubbles.map(b => {
         const d = byId.get(b.id)!;
-        const net = d.inZec - d.outZec, vol = d.inZec + d.outZec;
+        const net = d.outZec - d.inZec, vol = d.inZec + d.outZec;
         const share = vol ? Math.abs(net) / vol : 0;
         const fill = net >= 0 ? GREEN(0.12 + 0.6 * share) : ORANGE(0.12 + 0.6 * share);
         const stroke = net >= 0 ? GREEN(0.9) : ORANGE(0.9);
@@ -39,8 +39,8 @@ export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
         const nameSize = Math.min(15, b.r / 5), netSize = Math.min(12, b.r / 6.5);
         const blockH = logo + (withName ? 6 + nameSize : 0) + (withNet ? 3 + netSize : 0);
         const top = b.y - blockH / 2;
-        const netUsd = d.inUsd != null && d.outUsd != null ? d.inUsd - d.outUsd : null;
-        const title = `${d.entity.name}${bridge ? ' (bridge custody, not in exchange totals)' : ''}\nIn ${zec(d.inZec)}${d.inUsd != null ? ` · ${formatUSD(d.inUsd)}` : ''}\nOut ${zec(d.outZec)}${d.outUsd != null ? ` · ${formatUSD(d.outUsd)}` : ''}\nNet ${net >= 0 ? '+' : '−'}${zec(Math.abs(net))}${netUsd != null ? ` · ${formatSignedUSD(netUsd)}` : ''}`;
+        const netUsd = d.inUsd != null && d.outUsd != null ? d.outUsd - d.inUsd : null;
+        const title = `${d.entity.name}${bridge ? ' (bridge custody, not in exchange totals)' : ''}\nWithdrawn ${zec(d.outZec)}${d.outUsd != null ? ` · ${formatUSD(d.outUsd)}` : ''}\nDeposited ${zec(d.inZec)}${d.inUsd != null ? ` · ${formatUSD(d.inUsd)}` : ''}\nNet withdrawn ${net >= 0 ? '+' : '−'}${zec(Math.abs(net))}${netUsd != null ? ` · ${formatSignedUSD(netUsd)}` : ''}`;
         return (
           <Link key={b.id} href={d.href} prefetch={false} aria-label={title.replace(/\n/g, '; ')}>
             <g className="transition-opacity hover:opacity-80">

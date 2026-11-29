@@ -153,12 +153,14 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
             <div className="grid gap-4 sm:grid-cols-3">
               {[
-                { label: 'In', value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), usd: prices.size ? formatUSD(usd.inUsd) : null,
-                  note: `${totals.deposits.toLocaleString('en-US')} deposits`, tone: 'text-cipher-green' },
-                { label: 'Out', value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), usd: prices.size ? formatUSD(usd.outUsd) : null,
-                  note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals`, tone: 'text-cipher-orange' },
-                { label: 'Net', value: formatZec(totals.netZat, { signed: true }), exact: exactZec(totals.netZat), usd: prices.size ? formatSignedUSD(usd.netUsd) : null,
-                  note: totals.netZat >= BigInt(0) ? 'More ZEC went in than came out' : 'More ZEC came out than went in',
+                { label: 'Withdrawn from exchanges', value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), usd: prices.size ? formatUSD(usd.outUsd) : null,
+                  note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals`, tone: 'text-cipher-green' },
+                { label: 'Deposited to exchanges', value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), usd: prices.size ? formatUSD(usd.inUsd) : null,
+                  note: `${totals.deposits.toLocaleString('en-US')} deposits`, tone: 'text-cipher-orange' },
+                { label: totals.netZat >= BigInt(0) ? 'Net withdrawn' : 'Net deposited',
+                  value: formatZec(totals.netZat < BigInt(0) ? -totals.netZat : totals.netZat), exact: exactZec(totals.netZat < BigInt(0) ? -totals.netZat : totals.netZat),
+                  usd: prices.size ? formatUSD(Math.abs(usd.netUsd)) : null,
+                  note: totals.netZat >= BigInt(0) ? 'More ZEC left exchanges than arrived' : 'More ZEC arrived at exchanges than left',
                   tone: totals.netZat >= BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange' },
               ].map(m => (
                 <Card key={m.label}><CardBody>
@@ -175,19 +177,19 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
               {!selected && (
                 <Card className="lg:col-span-2"><CardBody>
                   <h2 className="chart-title mb-1">Where ZEC moved</h2>
-                  <p className="text-caption text-muted mb-3">Size is ZEC moved, colour is the net direction. Select an exchange to open it.</p>
+                  <p className="text-caption text-muted mb-3">Size is ZEC moved. Green: more withdrawn than deposited; orange: more deposited. Select an exchange to open it.</p>
                   <ExchangeBubbles data={bubbles} />
                 </CardBody></Card>
               )}
               <Card className={selected ? '' : 'lg:col-span-3'}><CardBody>
-                <h2 className="chart-title mb-4">In and out, by {chart.granularity}</h2>
+                <h2 className="chart-title mb-4">Withdrawn and deposited, by {chart.granularity}</h2>
                 <ExchangeFlowChart buckets={chart.buckets} granularity={chart.granularity} />
               </CardBody></Card>
             </div>
 
             {!selected && heatRows.length > 0 && (
               <Card><CardBody>
-                <h2 className="chart-title mb-1">Net flow by exchange, by {heatGranularity}</h2>
+                <h2 className="chart-title mb-1">Net withdrawn by exchange, by {heatGranularity}</h2>
                 <p className="text-caption text-muted mb-4">Each square is one exchange on one {heatGranularity}. Hover for the amounts.</p>
                 <ExchangeHeatmap rows={heatRows} granularity={heatGranularity} />
               </CardBody></Card>
@@ -202,9 +204,9 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
               <table className="w-full min-w-[560px] text-sm">
                 <thead><tr className="text-left text-caption text-muted border-b border-cipher-border">
                   <th className="py-2 px-4 sm:px-2 font-normal">Exchange</th>
-                  <th className="py-2 px-2 font-normal text-right">In</th>
-                  <th className="py-2 px-2 font-normal text-right">Out</th>
-                  <th className="py-2 px-4 sm:px-2 font-normal text-right">Net</th>
+                  <th className="py-2 px-2 font-normal text-right">Withdrawn</th>
+                  <th className="py-2 px-2 font-normal text-right">Deposited</th>
+                  <th className="py-2 px-4 sm:px-2 font-normal text-right">Net withdrawn</th>
                 </tr></thead>
                 <tbody>
                   {tableRows.map(({ entity, totals: t, usd: u }, i) => (
@@ -219,11 +221,11 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                         </span>
                       </td>
                       {t ? <>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.depositsZat)}>
-                          {formatZec(t.depositsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.inUsd)}</span>}
-                        </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.withdrawalsZat)}>
                           {formatZec(t.withdrawalsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.outUsd)}</span>}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.depositsZat)}>
+                          {formatZec(t.depositsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.inUsd)}</span>}
                         </td>
                         <td className={`py-2 px-4 sm:px-2 text-right font-mono tabular-nums ${t.netZat < BigInt(0) ? 'text-cipher-orange' : t.netZat > BigInt(0) ? 'text-cipher-green' : ''}`} title={exactZec(t.netZat)}>
                           {formatZec(t.netZat, { signed: true })}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatSignedUSD(u.netUsd)}</span>}
@@ -260,8 +262,8 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                     <tr key={`${e.txid}-${e.entity}-${e.direction}`} className="border-b border-cipher-border/50">
                       <td className="py-2 px-4 sm:px-2 font-mono tabular-nums text-muted">{e.date}</td>
                       <td className="py-2 px-2">{e.entityName}</td>
-                      <td className={`py-2 px-2 text-right font-mono tabular-nums ${e.direction === 'deposit' ? 'text-cipher-green' : 'text-cipher-orange'}`} title={exactZec(e.amountZat)}>
-                        {e.direction === 'deposit' ? 'In ' : 'Out '}{formatZec(BigInt(e.amountZat))}
+                      <td className={`py-2 px-2 text-right font-mono tabular-nums ${e.direction === 'deposit' ? 'text-cipher-orange' : 'text-cipher-green'}`} title={exactZec(e.amountZat)}>
+                        {e.direction === 'deposit' ? 'Deposit ' : 'Withdrawal '}{formatZec(BigInt(e.amountZat))}
                       </td>
                       <td className="py-2 px-2 text-right font-mono tabular-nums text-secondary">
                         {(() => { const v = usdAt(e.amountZat, e.date, prices); return v == null ? '—' : formatUSD(v); })()}
@@ -282,7 +284,8 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
         <Card><CardBody className="space-y-2 text-sm text-secondary">
           <h2 className="chart-title">How this is counted</h2>
-          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice.</p>
+          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice. Net withdrawn is withdrawals minus deposits: positive means ZEC left exchanges.</p>
+          <p>Deposits are often read as coins heading to market and withdrawals as coins moving to self-custody. That is a tendency, not proof: a deposit can be for trading into another coin or collateral, and custody services such as Coinbase Prime and Grayscale hold ZEC rather than trade it.</p>
           <p>Only labelled transparent addresses count. Unlabelled wallets and shielded activity that never touches a labelled address are invisible, so the real totals are higher. The same data is on the <Link href="/docs#exchange-flows-daily" className="text-cipher-gold hover:underline">API</Link> and the <Link href="/docs/mcp" className="text-cipher-gold hover:underline">MCP server</Link>. For swaps to other chains, see <Link href="/crosschain" className="text-cipher-gold hover:underline">cross-chain swaps</Link>.</p>
         </CardBody></Card>
       </div>

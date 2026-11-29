@@ -65,6 +65,7 @@ export interface DailyResponse {
   days: DailyDay[];
 }
 
+/** Holder's view: net is withdrawn minus deposited, so positive means ZEC left exchanges. */
 export interface FlowTotals { depositsZat: bigint; withdrawalsZat: bigint; netZat: bigint; deposits: number; withdrawals: number }
 export const ZERO: FlowTotals = { depositsZat: BigInt(0), withdrawalsZat: BigInt(0), netZat: BigInt(0), deposits: 0, withdrawals: 0 };
 
@@ -77,7 +78,7 @@ export function totalsOf(days: DailyDay[]): FlowTotals & { coveredDays: number; 
     d += BigInt(day.depositsZat ?? '0'); w += BigInt(day.withdrawalsZat ?? '0');
     dn += day.depositCount ?? 0; wn += day.withdrawalCount ?? 0;
   }
-  return { depositsZat: d, withdrawalsZat: w, netZat: d - w, deposits: dn, withdrawals: wn, coveredDays: covered, uncoveredDays: uncovered };
+  return { depositsZat: d, withdrawalsZat: w, netZat: w - d, deposits: dn, withdrawals: wn, coveredDays: covered, uncoveredDays: uncovered };
 }
 
 /** Day-by-day sum across several entities' daily series (same date range). */
@@ -118,7 +119,7 @@ export function chartBuckets(days: DailyDay[]): { granularity: 'day' | 'week' | 
       const t = totalsOf(group);
       return {
         label: granularity === 'month' ? from.slice(0, 7) : from.slice(5), from,
-        inZec: unknown ? null : zec(t.depositsZat), outZec: unknown ? null : -zec(t.withdrawalsZat), netZec: unknown ? null : zec(t.netZat),
+        inZec: unknown ? null : -zec(t.depositsZat), outZec: unknown ? null : zec(t.withdrawalsZat), netZec: unknown ? null : zec(t.netZat),
         partial: group.some(d => d.coverage === 'partial'),
       };
     }),
@@ -156,7 +157,7 @@ export function usdOf(days: DailyDay[], prices: PriceMap): UsdTotals {
     if (p == null) { if (dep || wd) unpriced++; continue; }
     i += dep * p; o += wd * p;
   }
-  return { inUsd: i, outUsd: o, netUsd: i - o, unpricedDays: unpriced };
+  return { inUsd: i, outUsd: o, netUsd: o - i, unpricedDays: unpriced };
 }
 
 export const usdAt = (zat: string | bigint, date: string, prices: PriceMap) => {

@@ -13,7 +13,7 @@ const compact = (v: number) => {
 };
 const full = (v: number) => `${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })} ZEC`;
 
-/** Deposits above zero, withdrawals below, net as a line. Unknown buckets are gaps, not zero. */
+/** Withdrawals above zero, deposits below (holder's view), net as a line. Unknown buckets are gaps, not zero. */
 export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBucket[]; granularity: 'day' | 'week' | 'month' }) {
   const { theme } = useTheme();
   const c = getChartColors(theme);
@@ -21,12 +21,12 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
   return (
     <>
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mb-3" aria-hidden="true">
-      <li><span style={{ color: "var(--color-cipher-green)" }}>■</span> In</li>
-      <li><span style={{ color: "var(--color-cipher-orange)" }}>■</span> Out</li>
-      <li><span style={{ color: c.axis }}>—</span> Net</li>
+      <li><span style={{ color: "var(--color-cipher-green)" }}>■</span> Withdrawn</li>
+      <li><span style={{ color: "var(--color-cipher-orange)" }}>■</span> Deposited</li>
+      <li><span style={{ color: c.axis }}>—</span> Net withdrawn</li>
     </ul>
     <div className="h-[280px] sm:h-[320px]" role="img"
-      aria-label={`ZEC into and out of labelled exchanges by ${granularity}, ${buckets[0]?.from ?? ''} to ${buckets.at(-1)?.from ?? ''}`}>
+      aria-label={`ZEC withdrawn from and deposited to labelled exchanges by ${granularity}, ${buckets[0]?.from ?? ''} to ${buckets.at(-1)?.from ?? ''}`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={buckets} stackOffset="sign" margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={c.gridStroke} vertical={false} />
@@ -38,11 +38,11 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
               const b = payload?.[0]?.payload as ChartBucket | undefined;
               return `${unit} ${b?.from ?? label}${b?.partial ? ' (so far)' : ''}`;
             }}
-            formatter={(value, name) => [typeof value === 'number' ? (name === 'Net' ? `${value >= 0 ? '+' : '−'}${full(value)}` : full(value)) : 'Unknown', name]}
+            formatter={(value, name) => [typeof value === 'number' ? (name === 'Net withdrawn' ? `${value >= 0 ? '+' : '−'}${full(value)}` : full(value)) : 'Unknown', name]}
           />
-          <Bar dataKey="inZec" name="In" stackId="flow" fill="var(--color-cipher-green)" isAnimationActive={false} />
-          <Bar dataKey="outZec" name="Out" stackId="flow" fill="var(--color-cipher-orange)" isAnimationActive={false} />
-          <Line dataKey="netZec" name="Net" stroke={c.axis} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+          <Bar dataKey="outZec" name="Withdrawn" stackId="flow" fill="var(--color-cipher-green)" isAnimationActive={false} />
+          <Bar dataKey="inZec" name="Deposited" stackId="flow" fill="var(--color-cipher-orange)" isAnimationActive={false} />
+          <Line dataKey="netZec" name="Net withdrawn" stroke={c.axis} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

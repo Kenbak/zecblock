@@ -23,10 +23,10 @@ test('uncovered days are unknown, never zero, in totals and summed series', () =
   const sum = view.sumDays([a, b]);
   assert.deepEqual(sum.map(d => [d.coverage, d.depositsZat]), [['none', null], ['partial', '400000000']]);
   const t = view.totalsOf(sum);
-  assert.deepEqual([t.depositsZat, t.withdrawalsZat, t.netZat, t.coveredDays, t.uncoveredDays], [400000000n, 100000000n, 300000000n, 1, 1]);
+  assert.deepEqual([t.depositsZat, t.withdrawalsZat, t.netZat, t.coveredDays, t.uncoveredDays], [400000000n, 100000000n, -300000000n, 1, 1]);
   const chart = view.chartBuckets(sum);
   assert.equal(chart.buckets[0].inZec, null);
-  assert.deepEqual([chart.buckets[1].inZec, chart.buckets[1].outZec, chart.buckets[1].partial], [4, -1, true]);
+  assert.deepEqual([chart.buckets[1].inZec, chart.buckets[1].outZec, chart.buckets[1].partial], [-4, 1, true]);
 });
 
 test('selection: unknown windows or exchanges are invalid; tracking params are ignored; links are canonical', () => {
@@ -50,7 +50,7 @@ test('ZEC formatting stays exact in zatoshis and signs net', () => {
 test('USD values each day at its own close; unpriced days are counted, never valued at zero', () => {
   const days = [day('2026-11-01', 'complete', '200000000', '100000000'), day('2026-11-02', 'complete', '100000000', '0'), day('2026-11-03', 'none', null, null)];
   const usd = view.usdOf(days, new Map([['2026-11-01', 1000]]));
-  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: 1000, unpricedDays: 1 });
+  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: -1000, unpricedDays: 1 });
   assert.equal(view.usdAt('150000000', '2026-11-01', new Map([['2026-11-01', 700]])), 1050);
   assert.equal(view.usdAt('150000000', '2026-11-09', new Map()), null);
   assert.equal(view.formatUSD(1_458_300_000), '$1.46B');

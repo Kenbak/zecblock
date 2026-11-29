@@ -70,6 +70,9 @@ export const PAGE_ABOUT: Record<string, HomeAbout> = {
     items: [{
       question: 'Is this how much ZEC exchanges hold?',
       answer: ['No. Only labelled wallets count, and moves between an exchange’s own wallets are left out, so these are flows, not balances, and the true totals are higher. Labelled exchange balances are on the ', { href: '/rich-list', text: 'Top Addresses' }, ' list.'],
+    }, {
+      question: 'Does ZEC sent to an exchange mean someone is selling?',
+      answer: ['Often, but not always. Deposits are usually read as coins heading to market and withdrawals as coins moving to self-custody. A deposit can also be for trading into another coin or for collateral, and custody services such as Coinbase Prime and Grayscale store ZEC rather than trade it.'],
     }],
   },
   '/crosschain': {

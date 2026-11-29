@@ -105,6 +105,15 @@ function getQueryConstraint(route, name) {
     if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, or all for the sum across named entities.' };
     if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day, inclusive. Default today.' : 'First UTC day, inclusive. Default 89 days before to. At most 4000 days.' };
   }
+  if (route === '/v1/exchange-flows/events') {
+    if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, or all for every named entity.' };
+    if (name === 'direction') return { required: false, schema: { type: 'string', enum: ['all', 'deposit', 'withdrawal'], default: 'all' }, description: 'Deposits into the entity, withdrawals out of it, or both.' };
+    if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day by block time, inclusive. Default today.' : 'First UTC day by block time, inclusive. Default 29 days before to. At most 4000 days.' };
+    if (name === 'minZat') return { required: false, schema: { type: 'string', pattern: '^(0|[1-9][0-9]{0,18})$', default: '1' }, description: 'Smallest amount returned, in integer zatoshis (1 ZEC = 100000000).' };
+    if (name === 'sort') return { required: false, schema: { type: 'string', enum: ['time', 'amount'], default: 'time' }, description: 'time: newest block first. amount: largest first, ties newest first.' };
+    if (name === 'limit') return { required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 }, description: 'Events per page.' };
+    if (name === 'cursor') return { required: false, schema: { type: 'string', maxLength: 512 }, description: 'Opaque nextCursor from the previous page; valid only with the same filters.' };
+  }
   if(['/v1/blocks','/v1/mining/software'].includes(route) && softwareFilters[name]) return {required:false,schema:softwareFilters[name],description:softwareFilters[name].description};
   const field = schemas[routeSchemas[route]]?.query?.shape?.[name];
   if (!field) return null;

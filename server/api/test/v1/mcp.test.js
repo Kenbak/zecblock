@@ -53,7 +53,8 @@ test('official SDK initializes the stateless endpoint and discovers only curated
   const api = await serve(t);
   const client = await api.client();
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 21);
+  assert.equal(tools.length, 23);
+  assert.ok(['exchange_flows_daily', 'exchange_flow_events'].every(name => tools.some(tool => tool.name === name)));
   assert.equal(tools.some(tool => /sql|broadcast|scan|private|ask/.test(tool.name)), false);
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
@@ -123,7 +124,9 @@ test('tip metadata uses the bounded tool client and combined cancellation instea
 test('mainnet-only venue tools are absent on testnet; endpoint keeps gate and transport boundaries', async t => {
   const api = await serve(t, { NEXT_PUBLIC_NETWORK: 'testnet' });
   const client = await api.client();
-  assert.equal((await client.listTools()).tools.length, 15);
+  const testnetTools = (await client.listTools()).tools;
+  assert.equal(testnetTools.length, 15);
+  assert.equal(testnetTools.some(tool => tool.name.startsWith('exchange_')), false, 'testnet exchange flows are never built');
   const testnetAddress = 't2HifwjUj9uyxr9bknR8LFuQbc98c3vkXtu';
   await client.callTool({ name: 'address', arguments: { address: testnetAddress } });
   assert(api.calls.some(call => call.url.includes(testnetAddress)), 'A valid testnet P2SH address must reach authoritative validation.');
@@ -156,4 +159,14 @@ test('malformed, oversized and repeated requests fail without upstream work, inc
   assert.equal(limited.status, 429);
   assert(limited.headers.get('retry-after'));
   assert.equal(api.calls.length, 0);
+});
+
+test('exchange flow tool and OpenAPI entity lists match the classifier entities', () => {
+  const { EXCHANGE_ENTITY_IDS } = require('../../v1/mcp/catalog');
+  const { ENTITY_IDS } = require('../../../lib/exchange-flows');
+  const { getQueryConstraint } = require('../../v1/inventory/parameter-schemas');
+  assert.deepEqual(EXCHANGE_ENTITY_IDS, ENTITY_IDS);
+  for (const route of ['/v1/exchange-flows/daily', '/v1/exchange-flows/events']) {
+    assert.deepEqual(getQueryConstraint(route, 'entity').schema.enum, ['all', ...ENTITY_IDS], route);
+  }
 });

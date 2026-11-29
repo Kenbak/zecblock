@@ -36,3 +36,34 @@ test('exchange flows route: missing migration or rebuild is 503 with a reason, n
   r = await get(broken, '');
   assert.deepEqual([r.status, r.body.error], [500, 'Exchange flow history unavailable']);
 });
+
+async function getEvents(pool, query) {
+  const app = express();
+  app.locals.pool = pool;
+  app.use(router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/exchange-flows/events${query}`);
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json() };
+  } finally { server.close(); }
+}
+
+test('exchange flow events route: invalid queries are 400 and never touch the database', async () => {
+  const pool = { query: async () => { throw new Error('should not query'); } };
+  for (const q of ['?entity=other:x', '?direction=in', '?sort=size', '?minZat=-1', '?minZat=1.5', '?minZat=9223372036854775808',
+    '?limit=0', '?limit=101', '?limit=abc', '?cursor=%25%25', '?cursor=e30', '?from=2026-11-03&to=2026-11-02']) {
+    const r = await getEvents(pool, q);
+    assert.equal(r.status, 400, q);
+    assert.equal(r.body.success, false, q);
+  }
+});
+
+test('exchange flow events route: missing migration or rebuild is 503 with a reason, never an empty list', async () => {
+  const missing = { query: async () => { const e = new Error('relation "exchange_flow_state" does not exist'); e.code = '42P01'; throw e; } };
+  let r = await getEvents(missing, '?sort=amount');
+  assert.deepEqual([r.status, r.retryAfter, r.body.reason, r.body.events], [503, '300', 'not-built', undefined]);
+  const broken = { query: async () => { throw new Error('connection reset'); } };
+  r = await getEvents(broken, '');
+  assert.deepEqual([r.status, r.body.error], [500, 'Exchange flow events unavailable']);
+});

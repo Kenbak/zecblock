@@ -266,6 +266,16 @@
     "from",
     "to"
   ],
+  "GET /v1/exchange-flows/events": [
+    "cursor",
+    "direction",
+    "entity",
+    "from",
+    "limit",
+    "minZat",
+    "sort",
+    "to"
+  ],
   "GET /v1/analytics/usage-clock": [
     "period"
   ],

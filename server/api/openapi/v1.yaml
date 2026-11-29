@@ -11523,6 +11523,186 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/exchange-flows/events:
+    get:
+      operationId: get_exchange-flows_Events
+      summary: >-
+        Individual classified deposits into and withdrawals out of labelled exchange and custody
+        wallets, newest or largest first, with transaction, block and exact zatoshi amount.
+      tags:
+        - analytics
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+          description: Opaque nextCursor from the previous page; valid only with the same filters.
+        - name: direction
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - all
+              - deposit
+              - withdrawal
+            default: all
+          description: Deposits into the entity, withdrawals out of it, or both.
+        - name: entity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - all
+              - binance
+              - kraken
+              - coinbase
+              - coinbase_prime
+              - gemini
+              - grayscale
+              - kucoin
+              - okx
+              - bitget
+              - gate
+              - hyperunit
+            default: all
+          description: Named entity id, or all for every named entity.
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: First UTC day by block time, inclusive. Default 29 days before to. At most 4000 days.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+          description: Events per page.
+        - name: minZat
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            default: '1'
+          description: Smallest amount returned, in integer zatoshis (1 ZEC = 100000000).
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - time
+              - amount
+            default: time
+          description: 'time: newest block first. amount: largest first, ties newest first.'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Last UTC day by block time, inclusive. Default today.
+      x-cipherscan-legacy-path: /api/exchange-flows/events
+      x-cipherscan-legacy-method: GET
+      x-cipherscan-classification: public
+      x-cipherscan-v1-status: adapter
+      responses:
+        '200':
+          description: >-
+            Individual classified deposits into and withdrawals out of labelled exchange and custody
+            wallets, newest or largest first, with transaction, block and exact zatoshi amount.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    oneOf:
+                      - type: object
+                      - type: array
+                        items: {}
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          description: Validation error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Endpoint credential required or invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '402':
+          description: >-
+            Payment required. Protocol challenges remain in Payment-Required / WWW-Authenticate; the
+            original challenge is also in problem.paymentRequired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Origin or ownership authorization denied.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: JSON body exceeds 1 MB.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rate limited (enforced by the legacy endpoint this proxies to).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: Upstream (legacy API) error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Source temporarily unavailable or still building.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: Upstream (legacy API) timeout.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/analytics/usage-clock:
     get:
       operationId: get_analytics_Usage-clock

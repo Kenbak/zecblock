@@ -40,7 +40,7 @@ export function ExchangeHeatmap({ rows, granularity }: { rows: HeatRow[]; granul
         ))}
         <div className="flex gap-2 mt-1" aria-hidden="true">
           <span className="w-28 shrink-0" />
-          <div className="flex flex-1 justify-between text-[10px] text-muted font-mono">
+          <div className="flex flex-1 justify-between text-caption text-muted font-mono">
             {columns.map((b, i) => ticks.has(i) ? <span key={b.from}>{b.label}</span> : null)}
           </div>
         </div>

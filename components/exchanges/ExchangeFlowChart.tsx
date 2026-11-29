@@ -21,8 +21,8 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
   return (
     <>
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mb-3" aria-hidden="true">
-      <li><span style={{ color: "var(--color-cipher-green)" }}>■</span> Withdrawn</li>
-      <li><span style={{ color: "var(--color-cipher-orange)" }}>■</span> Deposited</li>
+      <li><span className="text-cipher-green">■</span> Withdrawn</li>
+      <li><span className="text-cipher-orange">■</span> Deposited</li>
       <li><span style={{ color: c.axis }}>—</span> Net withdrawn</li>
     </ul>
     <div className="h-[280px] sm:h-[320px]" role="img"
@@ -30,8 +30,8 @@ export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBuck
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={buckets} stackOffset="sign" margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={c.gridStroke} vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: c.axis, fontSize: 11 }} tickLine={false} axisLine={{ stroke: c.grid }} minTickGap={24} />
-          <YAxis tickFormatter={compact} tick={{ fill: c.axis, fontSize: 11 }} tickLine={false} axisLine={false} width={52} />
+          <XAxis dataKey="label" tick={{ fill: c.axis, fontSize: 12 }} tickLine={false} axisLine={{ stroke: c.grid }} minTickGap={24} />
+          <YAxis tickFormatter={compact} tick={{ fill: c.axis, fontSize: 12 }} tickLine={false} axisLine={false} width={52} />
           <ReferenceLine y={0} stroke={c.referenceLine} />
           <Tooltip
             labelFormatter={(label, payload) => {

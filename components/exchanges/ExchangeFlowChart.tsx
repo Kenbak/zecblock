@@ -1,0 +1,51 @@
+'use client';
+
+import { Bar, CartesianGrid, Line, ComposedChart, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
+import { useTheme } from '@/contexts/ThemeContext';
+import { getChartColors } from '@/lib/chart-theme';
+import type { ChartBucket } from '@/lib/exchange-flows-view';
+
+const compact = (v: number) => {
+  const a = Math.abs(v);
+  const s = a >= 1e6 ? `${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : a.toFixed(0);
+  return `${v < 0 ? '−' : v > 0 ? '+' : ''}${s}`;
+};
+const full = (v: number) => `${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })} ZEC`;
+
+/** Deposits above zero, withdrawals below, net as a line. Unknown buckets are gaps, not zero. */
+export function ExchangeFlowChart({ buckets, granularity }: { buckets: ChartBucket[]; granularity: 'day' | 'week' | 'month' }) {
+  const { theme } = useTheme();
+  const c = getChartColors(theme);
+  const unit = granularity === 'day' ? 'Day' : granularity === 'week' ? 'Week of' : 'Month';
+  return (
+    <>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mb-3" aria-hidden="true">
+      <li><span style={{ color: c.yellow }}>■</span> In</li>
+      <li><span style={{ color: c.purple }}>■</span> Out</li>
+      <li><span style={{ color: c.tooltipText }}>—</span> Net</li>
+    </ul>
+    <div className="h-[280px] sm:h-[320px]" role="img"
+      aria-label={`ZEC into and out of labelled exchanges by ${granularity}, ${buckets[0]?.from ?? ''} to ${buckets.at(-1)?.from ?? ''}`}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={buckets} stackOffset="sign" margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={c.gridStroke} vertical={false} />
+          <XAxis dataKey="label" tick={{ fill: c.axis, fontSize: 11 }} tickLine={false} axisLine={{ stroke: c.grid }} minTickGap={24} />
+          <YAxis tickFormatter={compact} tick={{ fill: c.axis, fontSize: 11 }} tickLine={false} axisLine={false} width={52} />
+          <ReferenceLine y={0} stroke={c.referenceLine} />
+          <Tooltip
+            labelFormatter={(label, payload) => {
+              const b = payload?.[0]?.payload as ChartBucket | undefined;
+              return `${unit} ${b?.from ?? label}${b?.partial ? ' (so far)' : ''}`;
+            }}
+            formatter={(value, name) => [typeof value === 'number' ? (name === 'Net' ? `${value >= 0 ? '+' : '−'}${full(value)}` : full(value)) : 'Unknown', name]}
+          />
+          <Bar dataKey="inZec" name="In" stackId="flow" fill={c.yellow} isAnimationActive={false} />
+          <Bar dataKey="outZec" name="Out" stackId="flow" fill={c.purple} isAnimationActive={false} />
+          <Line dataKey="netZec" name="Net" stroke={c.tooltipText} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+    </>
+  );
+}

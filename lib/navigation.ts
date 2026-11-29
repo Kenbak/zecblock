@@ -45,6 +45,7 @@ const categories: NavigationCategory[] = [
     { href: '/txs', label: 'Transactions', desc: 'Confirmed transactions' },
     { href: '/mempool', label: 'Mempool', desc: 'Pending transactions' },
     { href: '/crosschain', label: 'Cross-Chain Swaps', desc: 'ZEC swaps to and from other chains', networks: mainnet },
+    { href: '/exchanges', label: 'Exchange Flows', desc: 'ZEC into and out of exchanges', networks: mainnet },
     { href: '/rich-list', label: 'Top Addresses', desc: 'Transparent balance rankings', networks: standard },
     { href: '/chain', label: 'Chain View', desc: 'Blocks and finality', networks: crosslink },
   ] },

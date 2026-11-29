@@ -71,3 +71,25 @@ export function formatSignedUSD(value: number): string {
   const prefix = value > 0 ? '+' : '';
   return `${prefix}${formatUSD(value)}`;
 }
+
+/** Provider symbols carry a bridge suffix, e.g. "BTC(OMNI)"; show the coin only. */
+export function nativeSymbol(token: string): string {
+  return token.replace(/\s*\([^)]*\)$/, '');
+}
+
+/**
+ * Amount of a counterparty token in its own units (e.g. BTC), not USD or ZEC.
+ * `compact` keeps chart labels short; the tooltip uses the precise form.
+ */
+export function formatNative(value: number, token: string, compact = false): string {
+  const abs = Math.abs(value);
+  const symbol = nativeSymbol(token);
+  const n =
+    abs >= 1_000_000 ? `${(abs / 1_000_000).toFixed(2)}M`
+    : abs >= 10_000 ? `${(abs / 1_000).toFixed(1)}K`
+    : abs >= 100 ? abs.toLocaleString('en-US', { maximumFractionDigits: compact ? 0 : 2 })
+    : abs >= 1 ? abs.toLocaleString('en-US', { maximumFractionDigits: compact ? 2 : 4 })
+    : abs === 0 ? '0'
+    : abs.toLocaleString('en-US', { maximumSignificantDigits: compact ? 3 : 6 });
+  return compact ? n : `${n} ${symbol}`;
+}

@@ -317,7 +317,11 @@ async function readAnalytics(pool, q, { v2 = false, now = new Date(), venue = 'n
       NULL::text AS asset,
       count(*)::int AS swaps,
       count(*) FILTER (WHERE direction='inflow')::int AS buy_swaps,
-      count(*) FILTER (WHERE direction='outflow')::int AS sell_swaps,${flowColumns}
+      count(*) FILTER (WHERE direction='outflow')::int AS sell_swaps,${flowColumns},
+      CASE WHEN count(source_amount) FILTER (WHERE direction='inflow')<count(*) FILTER (WHERE direction='inflow') THEN NULL
+        ELSE COALESCE(sum(source_amount) FILTER (WHERE direction='inflow'),0)::text END AS inflow_native,
+      CASE WHEN count(dest_amount) FILTER (WHERE direction='outflow')<count(*) FILTER (WHERE direction='outflow') THEN NULL
+        ELSE COALESCE(sum(dest_amount) FILTER (WHERE direction='outflow'),0)::text END AS outflow_native
       FROM successful GROUP BY 1,2 ORDER BY count(*) DESC,1,2`,
         params,
       )

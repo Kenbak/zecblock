@@ -393,6 +393,9 @@ Analytics adds three fields, on both legacy and v2 readers, without schema chang
   token symbol. Same-symbol records within one chain are grouped; this is not an
   assertion of identical asset contracts. Counts and USD/native-ZEC amounts have the
   same semantics as `flows`. Groups are computed before the top-100 exact-route cap.
+  `inflow_native`/`outflow_native` are exact decimal strings in the counterparty
+  token's own units (spent into ZEC / received out of ZEC); null when any record in
+  that direction lacks the amount. They are never summed across tokens.
 - `chainHistory`: observed successful swaps grouped by counterparty chain and UTC
   Monday week; `bucket`, `swaps`, `missing_zec`, `net_zec` (numeric string/null).
   Net is native ZEC acquired minus native ZEC exchanged. Any missing ZEC amount

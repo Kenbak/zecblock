@@ -149,6 +149,9 @@ export interface Analytics {
   tokenFlows?: (Analytics["flows"][number] & {
     token: string;
     asset: string | null;
+    /** Exact counterparty-token amounts in that token's own units; null if any record lacks one. */
+    inflow_native?: Amount;
+    outflow_native?: Amount;
   })[];
   chainHistory?: {
     bucket: string;

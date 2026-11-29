@@ -33,7 +33,12 @@ export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
         const fill = net >= 0 ? GREEN(0.12 + 0.6 * share) : ORANGE(0.12 + 0.6 * share);
         const stroke = net >= 0 ? GREEN(0.9) : ORANGE(0.9);
         const bridge = d.entity.kind === 'bridge';
-        const logo = Math.min(28, b.r * 0.42);
+        // Every bubble carries its logo; the name joins it from 40, the net figure from 52.
+        const withName = b.r >= 40, withNet = b.r >= 52;
+        const logo = withName ? Math.min(28, b.r * 0.42) : Math.max(14, Math.min(26, b.r * 0.95));
+        const nameSize = Math.min(15, b.r / 5), netSize = Math.min(12, b.r / 6.5);
+        const blockH = logo + (withName ? 6 + nameSize : 0) + (withNet ? 3 + netSize : 0);
+        const top = b.y - blockH / 2;
         const netUsd = d.inUsd != null && d.outUsd != null ? d.inUsd - d.outUsd : null;
         const title = `${d.entity.name}${bridge ? ' (bridge custody, not in exchange totals)' : ''}\nIn ${zec(d.inZec)}${d.inUsd != null ? ` · ${formatUSD(d.inUsd)}` : ''}\nOut ${zec(d.outZec)}${d.outUsd != null ? ` · ${formatUSD(d.outUsd)}` : ''}\nNet ${net >= 0 ? '+' : '−'}${zec(Math.abs(net))}${netUsd != null ? ` · ${formatSignedUSD(netUsd)}` : ''}`;
         return (
@@ -41,19 +46,15 @@ export function ExchangeBubbles({ data }: { data: BubbleDatum[] }) {
             <g className="transition-opacity hover:opacity-80">
               <title>{title}</title>
               <circle cx={b.x} cy={b.y} r={b.r} fill={fill} stroke={stroke} strokeWidth={1.5} strokeDasharray={bridge ? '5 4' : undefined} />
-              {b.r >= 30 && (
-                <image href={`/brands/entities/${d.entity.logo}`} x={b.x - logo / 2} y={b.y - logo - (b.r >= 52 ? 10 : 2)} width={logo} height={logo} />
+              <image href={`/brands/entities/${d.entity.logo}`} x={b.x - logo / 2} y={top} width={logo} height={logo} preserveAspectRatio="xMidYMid meet" />
+              {withName && (
+                <text x={b.x} y={top + logo + 6 + nameSize * 0.85} textAnchor="middle" style={{ fill: 'var(--color-text-primary)', fontSize: nameSize, fontWeight: 600 }}>{d.entity.name}</text>
               )}
-              {b.r >= 52 ? (
-                <>
-                  <text x={b.x} y={b.y + 12} textAnchor="middle" style={{ fill: "var(--color-text-primary)", fontSize: Math.min(15, b.r / 5), fontWeight: 600 }}>{d.entity.name}</text>
-                  <text x={b.x} y={b.y + 12 + Math.min(15, b.r / 5) + 3} textAnchor="middle" style={{ fontSize: Math.min(12, b.r / 6.5), fill: stroke }} className="font-mono">
-                    {net >= 0 ? '+' : '−'}{short(Math.abs(net))}
-                  </text>
-                </>
-              ) : b.r < 30 ? (
-                <text x={b.x} y={b.y + 4} textAnchor="middle" style={{ fontSize: 10, fill: "var(--color-text-muted)" }}>{d.entity.name.slice(0, 4)}</text>
-              ) : null}
+              {withNet && (
+                <text x={b.x} y={top + logo + 6 + nameSize + 3 + netSize * 0.85} textAnchor="middle" style={{ fontSize: netSize, fill: stroke }} className="font-mono">
+                  {net >= 0 ? '+' : '−'}{short(Math.abs(net))}
+                </text>
+              )}
             </g>
           </Link>
         );

@@ -7,8 +7,22 @@ class Policy(unittest.TestCase):
  def decision(self,free=1024**4,total=2*1024**4):return guard.decision(self.cfg,self.report,free,total)
  def test_healthy_does_not_stop_other_slots(self):
   own,reasons=self.decision();self.assertEqual(len(own),2);self.assertEqual(reasons,[])
- def test_slot_and_disk_pressure(self):
-  self.report['slots'][0]['retained']=str(48*1024**3);self.assertIn('retained_wal_48gib',self.decision()[1]);self.assertIn('source_disk_headroom',self.decision(255*1024**3)[1])
+ def test_slot_pressure_stops_feed(self):
+  self.report['slots'][0]['retained']=str(48*1024**3);self.assertIn('retained_wal_48gib',self.decision()[1])
+ def test_low_headroom_from_other_causes_only_warns(self):
+  # 2026-11-28: node maintenance left 220 GiB free while the slot retained 2240 bytes.
+  self.report['slots'][0]['retained']='2240'
+  own,reasons=self.decision(220*1024**3,1755*1024**3)
+  self.assertEqual(reasons,[])
+  self.assertEqual(guard.warnings(220*1024**3,1755*1024**3,reasons),['source_disk_headroom_low_feed_kept'])
+  self.assertEqual(guard.warnings(400*1024**3,1755*1024**3,[]),[])
+ def test_emergency_drops_only_when_own_slots_hold_wal(self):
+  self.report['slots'][0]['retained']=str(2*1024**3)
+  self.assertIn('source_disk_emergency',self.decision(60*1024**3,1755*1024**3)[1])
+  self.assertIn('source_disk_emergency',self.decision(80*1024**3,1755*1024**3)[1], 'under 5% free counts as an emergency')
+  self.report['slots'][0]['retained']=str(512*1024**2)
+  self.assertEqual(self.decision(60*1024**3,1755*1024**3)[1],[], 'dropping a nearly empty slot frees nothing')
+  self.assertEqual(guard.warnings(60*1024**3,1755*1024**3,[]),['source_disk_headroom_low_feed_kept'])
  def test_continuity_loss(self):
   self.report['slots'][0]['status']='lost';self.assertIn('slot_continuity_lost_or_at_risk',self.decision()[1])
  def test_refuse_identity_config_and_name_injection(self):

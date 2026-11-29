@@ -70,10 +70,15 @@ subscription OID (not an example). Set slot_required=true only after main slot
 creation. Validate the fixed source/database/WAL settings and available capacity
 before activating the timer/copy. Timer checks each minute, journal-only.
 
-At <256GiB free or <20% free, >=48GiB WAL retained by its own slot, lost/unreserved
-own slots, or missing required main slot, the guard disables only its dedicated
-login, terminates only that role's sessions and drops only its exact main/numeric
-subscription-sync slots. Busy slot drops remain pending for retry. Other slots,
+At >=48GiB WAL retained by its own slots, lost/unreserved own slots, a missing
+required main slot, or a disk emergency (<64GiB or <5% free) while its own slots
+retain at least 1GiB, the guard disables only its dedicated login, terminates only
+that role's sessions and drops only its exact main/numeric subscription-sync slots.
+Low headroom (<256GiB or <20% free) caused by anything else only adds the
+journal warning `source_disk_headroom_low_feed_kept`: dropping a slot frees just the
+WAL that slot retains, and a dropped slot can only be recovered by a full
+resnapshot (2026-11-28 incident: node maintenance left 220GiB free while the slot
+retained 2240 bytes). Fleet monitoring alerts before either threshold. Busy slot drops remain pending for retry. Other slots,
 physical standby, roles and blockchain rows are untouched. 64GB is PostgreSQL's
 checkpoint-enforced retention allowance, not an immediate disk hard cap; the
 earlier guard thresholds leave headroom and still require monitoring.

@@ -29,7 +29,9 @@ try:
  assert sql("SELECT count(*) FROM pg_stat_activity WHERE usename IN ('ask_core_replicator','unrelated_operator')")=='2'
  cfg={'source_system_identifier':'123','sync_prefix':'pg_456_sync_','slot_required':True}
  report={'system_identifier':'123','database':'zcash_explorer_mainnet','standby':False,'wal_level':'logical','wal_budget_mb':'65536','slots':[{'name':n,'retained':'0','status':'reserved'} for n in ('ask_public_core_v1','pg_456_sync_789_123','unrelated_logical_slot','unrelated_standby')]}
- scoped,reasons=guard.decision(cfg,report,255*1024**3,2*1024**4);assert reasons==['source_disk_headroom']
+ scoped,reasons=guard.decision(cfg,report,255*1024**3,2*1024**4);assert reasons==[], 'low headroom from other causes keeps the feed'
+ report['slots'][0]['retained']=str(2*1024**3)
+ scoped,reasons=guard.decision(cfg,report,60*1024**3,2*1024**4);assert reasons==['source_disk_emergency']
  assert guard.stop_feed(scoped,sql)==[]
  own.wait(timeout=5)
  assert sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='ask_core_replicator'")=='f'

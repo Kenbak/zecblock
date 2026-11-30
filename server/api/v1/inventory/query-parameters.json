@@ -276,6 +276,11 @@
     "sort",
     "to"
   ],
+  "GET /v1/exchange-flows/counterparties": [
+    "entity",
+    "from",
+    "to"
+  ],
   "GET /v1/analytics/usage-clock": [
     "period"
   ],

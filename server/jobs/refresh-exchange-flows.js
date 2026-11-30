@@ -15,6 +15,12 @@
  *                                              resumes an interrupted rebuild
  *     --batch-blocks=N   blocks per rebuild batch (default 20000)
  *     --max-affected=N   label repair cap for incremental runs (default 100000)
+ *     --trace-seconds=N  time budget for tracing events one step further
+ *                        (migration 050; default 120, resumes next run)
+ *
+ * After the refresh, every run traces matured events that have no trace yet
+ * (exchange_flow_traces): withdrawals once 7 days old, deposits once past the
+ * re-read overlap. Without migration 050 it skips tracing and says so.
  *
  * The incremental run does nothing until a --rebuild has completed. Readers
  * report the dataset as unavailable until then, and stale while labels,
@@ -30,6 +36,7 @@ loadEnv(__dirname);
 const { getPool } = require('../lib/db-pool');
 const { loadLabels } = require('../lib/exchange-flows');
 const store = require('../lib/exchange-flow-store');
+const traces = require('../lib/exchange-flow-traces');
 
 // Writes and the reads they depend on stay on one primary connection: the
 // canonical checks and the replace must see the same chain.
@@ -45,6 +52,7 @@ const intArg = (name, fallback) => {
 const REBUILD = process.argv.includes('--rebuild');
 const BATCH = intArg('batch-blocks', store.BATCH_BLOCKS);
 const MAX_AFFECTED = intArg('max-affected', store.MAX_AUTO_AFFECTED);
+const TRACE_SECONDS = intArg('trace-seconds', 120);
 
 async function main() {
   const start = Date.now();
@@ -62,6 +70,10 @@ async function main() {
         if (r.action !== 'incremental') log(`Nothing written: ${r.action}. Run with --rebuild.`);
         else log(`Heights ${r.from}-${r.to}${r.reorged ? ' (tip reorg)' : ''}: ${r.inserted} events, ${r.deleted} replaced, ${r.days} days${r.deferred ? '; label repair deferred, data stale' : ''}`);
       }
+      const t0 = Date.now();
+      const t = await traces.traceEvents(c, { budgetMs: TRACE_SECONDS * 1000 });
+      if (t.action !== 'traced') log(`Traces: ${t.action}`);
+      else log(`Traces: ${t.events} events, ${t.rows} rows in ${t.batches} batches, ${Date.now() - t0}ms${t.more ? '; backlog continues next run' : ''}`);
     });
     log(`=== Done in ${((Date.now() - start) / 1000).toFixed(2)}s ===`);
   } catch (err) {

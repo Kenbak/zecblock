@@ -7,14 +7,14 @@ import { EntityLogo } from '@/components/EntityLogo';
 import { ExchangeFlowChart } from '@/components/exchanges/ExchangeFlowChart';
 import { ExchangeBubbles, type BubbleDatum } from '@/components/exchanges/ExchangeBubbles';
 import { ExchangeHeatmap, type HeatRow } from '@/components/exchanges/ExchangeHeatmap';
-import { ExchangeCounterparties } from '@/components/exchanges/ExchangeCounterparties';
+import { ExchangeTraces } from '@/components/exchanges/ExchangeTraces';
 import { isMainnet } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiResponse } from '@/lib/api-client';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import {
-  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, type CounterpartyResponse, type DailyResponse, type ExchangeWindow, type PriceMap,
-  counterpartyShares, formatShare, sumCounterparties,
+  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, WITHDRAWAL_TRACE, type DailyResponse, type ExchangeWindow, type PriceMap, type TracesResponse,
+  formatShare, sumTraces, traceShares,
   chartBuckets, entityById, exactZec, formatSignedUSD, formatUSD, formatZec, parseSelection, selectionHref, sumDays, totalsOf, usdAt, usdOf, windowRange,
 } from '@/lib/exchange-flows-view';
 
@@ -73,12 +73,12 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
   const { from, to } = windowRange(window);
   const range = `from=${from}&to=${to}`;
-  const [perEntity, events, history, spot, counterparties] = await Promise.all([
+  const [perEntity, events, history, spot, traces] = await Promise.all([
     Promise.all(EXCHANGE_ENTITIES.map(e => read<DailyResponse>(`/v1/exchange-flows/daily?entity=${e.id}&${range}`))),
     read<EventsResponse>(`/v1/exchange-flows/events?entity=${exchange ?? 'exchanges'}&sort=amount&limit=10&${range}`),
     read<{ points: { date: string; priceUsd: number | null }[] }>(`/v1/valuation/history?period=${PRICE_PERIOD[window]}`),
     read<{ price: number | null }>('/v1/network/price'),
-    read<CounterpartyResponse>(`/v1/exchange-flows/counterparties?entity=${exchange ?? 'all'}&${range}`),
+    read<TracesResponse>(`/v1/exchange-flows/traces?entity=${exchange ?? 'all'}&${range}`),
   ]);
   // Each completed UTC day is valued at that day's close; today, still open, at the spot price.
   const prices: PriceMap = new Map((history?.points ?? []).flatMap(p => (p.priceUsd && p.priceUsd > 0 ? [[p.date, p.priceUsd] as const] : [])));
@@ -94,11 +94,12 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   const stale = headlineSeries.some(d => d.status === 'stale');
   const coveredFrom = days.find(d => d.coverage !== 'none')?.date;
   // The hub sums the headline set (Hyperunit excluded, as in the totals); one exchange is its own row.
-  const counterpartySums = sumCounterparties(counterparties?.byEntity ?? null, selected ? [selected.id] : HEADLINE_IDS);
-  const toShielded = (id: string) => {
-    const one = sumCounterparties(counterparties?.byEntity ?? null, [id]);
+  const traceSums = sumTraces(traces?.byEntity ?? null, selected ? [selected.id] : HEADLINE_IDS);
+  // Share of traced withdrawals the receiving address shielded within the window; null when nothing traced.
+  const shieldedAfter = (id: string) => {
+    const one = sumTraces(traces?.byEntity ?? null, [id]);
     if (!one) return null;
-    const { total, parts } = counterpartyShares(one.withdrawals);
+    const { total, parts } = traceShares(one.withdrawals, WITHDRAWAL_TRACE);
     return total > BigInt(0) ? parts[0].share : null;
   };
   const largest = events?.events ?? [];
@@ -198,13 +199,15 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
               </CardBody></Card>
             </div>
 
-            <Card><CardBody>
-              <h2 className="chart-title mb-1">Shielded or transparent</h2>
-              <p className="text-caption text-muted mb-4">What the other side of each {selected ? selected.name : 'exchange'} transaction was: shielded addresses only, transparent only, or both (mixed). Moves between labelled entities are not counted.</p>
-              {counterpartySums
-                ? <ExchangeCounterparties sums={counterpartySums} />
-                : <p className="text-secondary">{counterparties ? 'Part of this window is outside the classified history, so the split is unknown.' : 'The counterparty split is unavailable right now.'}</p>}
-            </CardBody></Card>
+            {traces && (
+              <Card><CardBody>
+                <h2 className="chart-title mb-1">What happened next</h2>
+                <p className="text-caption text-muted mb-4">One step beyond each {selected ? selected.name : 'exchange'} transaction. Exchanges pay out to transparent addresses; this follows each payment to its next transaction, and each deposit back to the coins that funded it. Later hops are not followed.</p>
+                {traceSums
+                  ? <ExchangeTraces sums={traceSums} windowDays={traces.windowDays} />
+                  : <p className="text-secondary">Part of this window is outside the classified history, so what happened next is unknown.</p>}
+              </CardBody></Card>
+            )}
 
             {!selected && heatRows.length > 0 && (
               <Card><CardBody>
@@ -226,7 +229,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                   <th className="py-2 px-2 font-normal text-right">Withdrawn</th>
                   <th className="py-2 px-2 font-normal text-right">Deposited</th>
                   <th className="py-2 px-2 font-normal text-right">Net withdrawn</th>
-                  <th className="py-2 px-4 sm:px-2 font-normal text-right" title="Share of withdrawn ZEC whose other side was shielded addresses only">To shielded</th>
+                  <th className="py-2 px-4 sm:px-2 font-normal text-right" title="Share of traced withdrawn ZEC that the receiving address moved into a shielded pool within 7 days">Shielded ≤7d</th>
                 </tr></thead>
                 <tbody>
                   {tableRows.map(({ entity, totals: t, usd: u }, i) => (
@@ -251,7 +254,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                           {formatZec(t.netZat, { signed: true })}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatSignedUSD(u.netUsd)}</span>}
                         </td>
                         <td className="py-2 px-4 sm:px-2 text-right font-mono tabular-nums text-secondary">
-                          {(() => { const s = toShielded(entity.id); return s == null ? '—' : formatShare(s); })()}
+                          {(() => { const s = shieldedAfter(entity.id); return s == null ? '—' : formatShare(s); })()}
                         </td>
                       </> : <td colSpan={4} className="py-2 px-4 sm:px-2 text-right text-muted">Unavailable</td>}
                     </tr>

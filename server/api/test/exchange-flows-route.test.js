@@ -97,3 +97,40 @@ test('exchange flow counterparties route: missing migration or rebuild is 503 wi
   r = await getCounterparties(broken, '');
   assert.deepEqual([r.status, r.body.error], [500, 'Exchange flow counterparties unavailable']);
 });
+
+async function getTraces(pool, query) {
+  const app = express();
+  app.locals.pool = pool;
+  app.use(router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/exchange-flows/traces${query}`);
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json() };
+  } finally { server.close(); }
+}
+
+test('exchange flow traces route: invalid queries are 400 and never touch the database', async () => {
+  const pool = { query: async () => { throw new Error('should not query'); } };
+  for (const q of ['?entity=ftx', '?from=2026-02-30', '?from=2026-11-03&to=2026-11-02']) {
+    const r = await getTraces(pool, q);
+    assert.equal(r.status, 400, q);
+  }
+});
+
+test('exchange flow traces route: no dataset or no migration 050 is 503 with a reason, never zeros', async () => {
+  const missing = { query: async () => { const e = new Error('relation "exchange_flow_state" does not exist'); e.code = '42P01'; throw e; } };
+  let r = await getTraces(missing, '');
+  assert.deepEqual([r.status, r.retryAfter, r.body.reason, r.body.totals], [503, '300', 'not-built', undefined]);
+  // Dataset ready, but the traces table is missing (migration 050 not applied).
+  const ready = { ready: true, label_version: 'c1:x', coverage_from_time: 1477612800, through_height: 10, through_hash: 'h', through_time: 1795371364 };
+  const noTraces = { query: async sql => {
+    if (/exchange_flow_state/.test(sql)) return { rows: [ready] };
+    if (/to_regclass/.test(sql)) return { rows: [{ ok: false }] };
+    if (/address_labels/.test(sql)) return { rows: [] };
+    if (/FROM blocks/.test(sql)) return { rows: [{ height: 10, hash: 'h', timestamp: 1795371364 }] };
+    throw new Error(`unexpected query ${sql.slice(0, 60)}`);
+  } };
+  r = await getTraces(noTraces, '?entity=exchanges');
+  assert.deepEqual([r.status, r.body.reason], [503, 'not-built']);
+});

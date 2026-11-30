@@ -74,21 +74,22 @@ test('bubble packing is deterministic and circles never overlap; area follows vo
   assert.ok(view.heatIntensity(10, 1000) > 0.3, 'small days stay visible on the log scale');
 });
 
-test('counterparty split: exact sums over the chosen entities, shares in display order, unknown stays null', () => {
-  const side = (s, t, m) => ({ shielded: { zat: s, count: 1 }, transparent: { zat: t, count: 2 }, mixed: { zat: m, count: 0 } });
+test('trace sums: exact over the chosen entities, shares of traced value only, pending kept apart', () => {
+  const side = (keys, values) => Object.fromEntries(keys.map((k, i) => [k, { zat: values[i], count: 1 }]));
+  const W = ['shielded', 'moved', 'held', 'pending'], D = ['shielded', 'mining', 'transparent', 'pending'];
   const byEntity = [
-    { id: 'kraken', withdrawals: side('300', '100', '0'), deposits: side('0', '50', '50') },
-    { id: 'hyperunit', withdrawals: side('9007199254740993', '0', '0'), deposits: side('0', '0', '0') },
+    { id: 'kraken', withdrawals: side(W, ['300', '500', '200', '1000']), deposits: side(D, ['0', '50', '150', '0']) },
+    { id: 'hyperunit', withdrawals: side(W, ['9007199254740993', '0', '0', '0']), deposits: side(D, ['0', '0', '0', '0']) },
   ];
-  const sums = view.sumCounterparties(byEntity, view.HEADLINE_IDS);
+  const sums = view.sumTraces(byEntity, view.HEADLINE_IDS);
   assert.equal(sums.withdrawals.shielded.zat, 300n, 'the headline set leaves Hyperunit out');
-  const all = view.sumCounterparties(byEntity, ['kraken', 'hyperunit']);
-  assert.equal(all.withdrawals.shielded.zat, 9007199254741293n, 'sums stay exact beyond 2^53');
-  const { total, parts } = view.counterpartyShares(sums.withdrawals);
-  assert.equal(total, 400n);
-  assert.deepEqual(parts.map(p => [p.key, p.share]), [['shielded', 0.75], ['transparent', 0.25], ['mixed', 0]]);
-  assert.deepEqual(view.counterpartyShares(sums.deposits).parts.map(p => p.share), [0, 0.5, 0.5]);
-  assert.deepEqual(view.counterpartyShares(view.sumCounterparties([], ['kraken']).withdrawals).parts.map(p => p.share), [0, 0, 0]);
-  assert.equal(view.sumCounterparties(null, view.HEADLINE_IDS), null);
+  assert.equal(view.sumTraces(byEntity, ['kraken', 'hyperunit']).withdrawals.shielded.zat, 9007199254741293n, 'sums stay exact beyond 2^53');
+  const w = view.traceShares(sums.withdrawals, view.WITHDRAWAL_TRACE);
+  assert.equal(w.total, 1000n, 'pending is not part of the traced total');
+  assert.deepEqual(w.parts.map(p => [p.key, p.share]), [['shielded', 0.3], ['moved', 0.5], ['held', 0.2]]);
+  assert.equal(w.pending.zat, 1000n);
+  assert.deepEqual(view.traceShares(sums.deposits, view.DEPOSIT_TRACE).parts.map(p => p.share), [0, 0.25, 0.75]);
+  assert.deepEqual(view.traceShares(view.sumTraces([], ['kraken']).withdrawals, view.WITHDRAWAL_TRACE).parts.map(p => p.share), [0, 0, 0]);
+  assert.equal(view.sumTraces(null, view.HEADLINE_IDS), null);
   assert.deepEqual([view.formatShare(0.75), view.formatShare(0.054), view.formatShare(0.0004), view.formatShare(0)], ['75%', '5.4%', '<0.1%', '0%']);
 });

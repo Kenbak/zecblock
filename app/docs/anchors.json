@@ -82,6 +82,7 @@
   "GET /v1/exchange-flows/daily": "exchange-flows-daily",
   "GET /v1/exchange-flows/events": "exchange-flows-events",
   "GET /v1/exchange-flows/counterparties": "exchange-flows-counterparties",
+  "GET /v1/exchange-flows/traces": "exchange-flows-traces",
   "GET /v1/privacy/blend-check": "blend-check",
   "GET /v1/privacy/blend-check/split": "blend-check-split",
   "GET /v1/shielded-pools/overview": "pools-overview",

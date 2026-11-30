@@ -29,3 +29,18 @@ state key uses the existing table and needs no schema migration. Validate with
 and PostgreSQL clock tests, native `health --json`, and API deep health. Fixture
 monitor tests use fake commands and a temporary state directory; they do not send
 Telegram messages or alter live writer state.
+
+## Data freshness in `/health/deep`
+
+`/health` stays a liveness probe for Docker and load balancers. `/health/deep`
+adds `checks.indexer` on mainnet and testnet (Crosslink keeps its durable-tip
+check), computed from the same `indexer_state` clocks with the same rules as
+`lib/indexer-progress-health.sh` (600 s heartbeat budget, 3-block lag budget):
+`status` (`fresh` or `stale`), `reasons`, `indexed_height`, `observed_tip`,
+`heartbeat_age_seconds` and `last_block_age_seconds`. Missing or malformed
+clocks are `stale`, never fresh. A stale indexer makes the overall status
+`degraded` with HTTP 200, so the release health gate (`curl -sf`) is not
+blocked by an indexer that is catching up. External monitors should alert on
+`status != "healthy"`, not only on the HTTP code. The fleet monitor alerts on
+the per-host `check-indexer-health.sh` metrics (`IndexerUnhealthy`,
+`IndexerHealthCheckMissing`), which testnet now also runs.

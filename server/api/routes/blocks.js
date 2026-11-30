@@ -15,6 +15,7 @@ const { parseSafeListPagination, offsetExceededError } = require('../lib/paginat
 const { logSafeError } = require('../lib/safe-log');
 const { parseIdQuery, searchIdPrefix } = require('../lib/id-prefix-search');
 const { readAllocationHealth } = require('../lib/subsidy-allocation-health');
+const { readIndexerFreshness } = require('../lib/indexer-freshness');
 
 const disabledListCache = createListCache({ enabled: false });
 
@@ -218,6 +219,23 @@ router.get('/health/deep', async (req, res) => {
   } catch {
     checks.node = { status: 'down' };
     critical = true;
+  }
+
+  // Data freshness from the writer's own clocks. /health stays a liveness
+  // probe; this is what external monitors should alert on. Crosslink has its
+  // own durable-tip check above.
+  if (networkName() !== 'crosslink-testnet' && checks.database.status === 'up') {
+    try {
+      const freshness = await Promise.race([
+        readIndexerFreshness(writePool),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+      ]);
+      checks.indexer = freshness;
+      if (freshness.status !== 'fresh') degraded = true;
+    } catch {
+      checks.indexer = { status: 'unknown' };
+      degraded = true;
+    }
   }
 
   if (process.env.SUBSIDY_ALLOCATION_HEALTH_FILE) {

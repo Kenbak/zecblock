@@ -105,6 +105,10 @@ function getQueryConstraint(route, name) {
     if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, or all for the sum across named entities.' };
     if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day, inclusive. Default today.' : 'First UTC day, inclusive. Default 89 days before to. At most 4000 days.' };
   }
+  if (route === '/v1/exchange-flows/counterparties') {
+    if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','exchanges','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody.' };
+    if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day by block time, inclusive. Default today.' : 'First UTC day by block time, inclusive. Default 29 days before to. At most 4000 days.' };
+  }
   if (route === '/v1/exchange-flows/events') {
     if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','exchanges','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody.' };
     if (name === 'direction') return { required: false, schema: { type: 'string', enum: ['all', 'deposit', 'withdrawal'], default: 'all' }, description: 'Deposits into the entity, withdrawals out of it, or both.' };

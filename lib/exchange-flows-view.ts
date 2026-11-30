@@ -220,3 +220,44 @@ export function heatIntensity(netZec: number, maxAbs: number) {
   if (!maxAbs || !netZec) return 0;
   return Math.sign(netZec) * Math.min(1, Math.log10(1 + Math.abs(netZec)) / Math.log10(1 + maxAbs));
 }
+
+// ─── Counterparty split: what the other side of each transaction was ───────
+
+export type Counterparty = 'shielded' | 'transparent' | 'mixed';
+/** Shielded first: the share that went to (or came from) private addresses is the point of the view. */
+export const COUNTERPARTY_ORDER: Counterparty[] = ['shielded', 'transparent', 'mixed'];
+export const COUNTERPARTY_LABEL: Record<Counterparty, string> = { shielded: 'Shielded', transparent: 'Transparent', mixed: 'Mixed' };
+type Side = Record<Counterparty, { zat: string; count: number }>;
+export interface CounterpartyResponse {
+  status: 'ok' | 'stale';
+  coverage: { range: 'complete' | 'partial' | 'none' };
+  totals: { deposits: Side; withdrawals: Side } | null;
+  byEntity: { id: string; deposits: Side; withdrawals: Side }[] | null;
+}
+export type CounterpartySums = Record<'deposits' | 'withdrawals', Record<Counterparty, { zat: bigint; count: number }>>;
+
+/** Exact sums over the given entities; null when the API had no totals (a day outside coverage). */
+export function sumCounterparties(byEntity: CounterpartyResponse['byEntity'], ids: string[]): CounterpartySums | null {
+  if (!byEntity) return null;
+  const empty = () => Object.fromEntries(COUNTERPARTY_ORDER.map(c => [c, { zat: BigInt(0), count: 0 }])) as CounterpartySums['deposits'];
+  const out: CounterpartySums = { deposits: empty(), withdrawals: empty() };
+  for (const row of byEntity) {
+    if (!ids.includes(row.id)) continue;
+    for (const side of ['deposits', 'withdrawals'] as const) for (const c of COUNTERPARTY_ORDER) {
+      out[side][c].zat += BigInt(row[side][c].zat);
+      out[side][c].count += row[side][c].count;
+    }
+  }
+  return out;
+}
+
+/** Each counterparty's share of one side, in display order; all zero when nothing moved. */
+export function counterpartyShares(side: CounterpartySums['deposits']) {
+  const total = COUNTERPARTY_ORDER.reduce((a, c) => a + side[c].zat, BigInt(0));
+  return {
+    total,
+    parts: COUNTERPARTY_ORDER.map(c => ({ key: c, zat: side[c].zat, count: side[c].count, share: total > BigInt(0) ? Number((side[c].zat * BigInt(1_000_000)) / total) / 1_000_000 : 0 })),
+  };
+}
+
+export const formatShare = (share: number) => (share === 0 ? '0%' : share < 0.001 ? '<0.1%' : `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`);

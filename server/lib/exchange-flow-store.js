@@ -496,7 +496,66 @@ async function flowEvents(db, query, { now = Date.now() } = {}) {
   };
 }
 
+// ─── Counterparty totals ────────────────────────────────────────────────────
+
+const COUNTERPARTIES = ['transparent', 'shielded', 'mixed'];
+const entityIds = entity => (entity === 'all' ? x.ENTITY_IDS : entity === 'exchanges' ? x.EXCHANGE_SET_IDS : [entity]);
+
+function parseCounterpartyQuery(query = {}, now = Date.now()) {
+  const exchanges = query.entity === 'exchanges';
+  const parsed = parseDailyQuery(exchanges ? { ...query, entity: 'all' } : query, now, EVENT_DEFAULT_DAYS);
+  return exchanges ? { ...parsed, entity: 'exchanges' } : parsed;
+}
+
+const emptySide = () => Object.fromEntries(COUNTERPARTIES.map(c => [c, { zat: BigInt(0), count: 0 }]));
+const sideOut = side => Object.fromEntries(COUNTERPARTIES.map(c => [c, { zat: side[c].zat.toString(), count: side[c].count }]));
+
+/**
+ * Deposits and withdrawals in a UTC-day range, split by the pool type of the
+ * other side of each transaction (transparent, shielded or mixed), summed over
+ * the entity set and per entity. Exact zatoshis from the stored events. Null
+ * when any requested day is outside coverage, as for the daily totals.
+ */
+async function counterpartyTotals(db, query, { now = Date.now() } = {}) {
+  const q = parseCounterpartyQuery(query, now);
+  const st = await status(db);
+  if (st.status === 'unavailable') throw new ExchangeFlowQueryError('Exchange flow history is not available yet', 503, { reason: st.reason });
+  const s = st.state, fromDay = dayOf(s.coverage_from_time), throughDay = dayOf(s.through_time);
+  const ids = entityIds(q.entity);
+  // Same range meaning as the events route: complete ends before the day holding through_time.
+  const range = q.to < fromDay || q.from > throughDay ? 'none' : q.from >= fromDay && q.to < throughDay ? 'complete' : 'partial';
+  // As for the daily totals, the through day counts (so far); a day outside coverage voids the sums.
+  const uncovered = q.from < fromDay || q.to > throughDay;
+  const base = {
+    success: true, status: st.status, staleReason: st.reason, unit: 'zatoshi', entity: q.entity, from: q.from, to: q.to,
+    entities: ids.map(id => ({ id, name: x.ENTITIES[id].name, kind: x.ENTITIES[id].kind })), counterparties: COUNTERPARTIES,
+    labelVersion: s.label_version, currentLabelVersion: st.currentLabelVersion,
+    coverage: { fromDate: fromDay, throughDate: throughDay, throughHeight: s.through_height, throughHash: s.through_hash,
+      throughTime: s.through_time, tipHeight: st.tipHeight, lagBlocks: st.lagBlocks, range },
+  };
+  // Any requested day outside coverage is unknown, so the sums would be a silent undercount.
+  if (uncovered) return { ...base, totals: null, byEntity: null };
+  const fromS = Date.parse(`${q.from}T00:00:00Z`) / 1000, toS = Date.parse(`${q.to}T00:00:00Z`) / 1000 + DAY_S;
+  const { rows } = await db.query(`SELECT entity, direction, counterparty, sum(amount_zat)::text AS zat, count(*)::int AS n
+    FROM exchange_flows WHERE block_time >= $1::bigint AND block_time < $2::bigint AND entity = ANY($3::text[])
+    GROUP BY entity, direction, counterparty`, [fromS, toS, ids]);
+  const totals = { deposits: emptySide(), withdrawals: emptySide() };
+  const per = new Map(ids.map(id => [id, { deposits: emptySide(), withdrawals: emptySide() }]));
+  for (const r of rows) {
+    const side = r.direction === 'deposit' ? 'deposits' : 'withdrawals';
+    for (const target of [totals, per.get(r.entity)]) {
+      target[side][r.counterparty].zat += BigInt(r.zat);
+      target[side][r.counterparty].count += r.n;
+    }
+  }
+  return {
+    ...base,
+    totals: { deposits: sideOut(totals.deposits), withdrawals: sideOut(totals.withdrawals) },
+    byEntity: ids.map(id => ({ id, deposits: sideOut(per.get(id).deposits), withdrawals: sideOut(per.get(id).withdrawals) })),
+  };
+}
+
 module.exports = { DAY_S, REORG_WINDOW, OVERLAP_BLOCKS, BATCH_BLOCKS, TXID_BATCH, MAX_AUTO_AFFECTED, STALE_LAG_BLOCKS, RANK_WINDOW_S, BINS_PER_DECADE, MAX_DAYS,
   dayOf, readState, chainTip, storedLabels, changedAddresses, recomputeDays, replaceRows, rebuild, repairLabels, refresh,
   status, recentEvents, rankStored, netStored, ExchangeFlowQueryError, parseDailyQuery, dailyFlows,
-  EVENT_MAX_LIMIT, parseEventsQuery, flowEvents };
+  EVENT_MAX_LIMIT, parseEventsQuery, flowEvents, COUNTERPARTIES, parseCounterpartyQuery, counterpartyTotals };

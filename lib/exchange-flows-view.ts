@@ -220,3 +220,64 @@ export function heatIntensity(netZec: number, maxAbs: number) {
   if (!maxAbs || !netZec) return 0;
   return Math.sign(netZec) * Math.min(1, Math.log10(1 + Math.abs(netZec)) / Math.log10(1 + maxAbs));
 }
+
+// ─── Traces: one step beyond each exchange event (migration 050) ───────────
+
+/** Withdrawals followed forward for 7 days; shielded first, the point of the view. */
+export const WITHDRAWAL_TRACE = ['shielded', 'moved', 'held'] as const;
+/** Deposits followed back one step: where the deposited ZEC came from. */
+export const DEPOSIT_TRACE = ['shielded', 'mining', 'transparent'] as const;
+export type WithdrawalTrace = (typeof WITHDRAWAL_TRACE)[number];
+export type DepositTrace = (typeof DEPOSIT_TRACE)[number];
+export const TRACE_LABEL: Record<WithdrawalTrace | DepositTrace, string> = {
+  shielded: 'Shielded', moved: 'Moved on', held: 'Held', mining: 'Block rewards', transparent: 'Other transparent',
+};
+type Amounts = { zat: string; count: number };
+type TraceSide<K extends string> = Record<K | 'pending', Amounts>;
+export interface TracesResponse {
+  status: 'ok' | 'stale';
+  windowDays: number;
+  coverage: { range: 'complete' | 'partial' | 'none' };
+  totals: { withdrawals: TraceSide<WithdrawalTrace>; deposits: TraceSide<DepositTrace> } | null;
+  byEntity: { id: string; withdrawals: TraceSide<WithdrawalTrace>; deposits: TraceSide<DepositTrace> }[] | null;
+}
+type Sum = { zat: bigint; count: number };
+export interface TraceSums {
+  withdrawals: Record<WithdrawalTrace | 'pending', Sum>;
+  deposits: Record<DepositTrace | 'pending', Sum>;
+}
+
+/** Exact sums over the given entities; null when the API had no totals (a day outside coverage). */
+export function sumTraces(byEntity: TracesResponse['byEntity'], ids: string[]): TraceSums | null {
+  if (!byEntity) return null;
+  const empty = (keys: readonly string[]) => Object.fromEntries([...keys, 'pending'].map(k => [k, { zat: BigInt(0), count: 0 }]));
+  const out = { withdrawals: empty(WITHDRAWAL_TRACE), deposits: empty(DEPOSIT_TRACE) } as unknown as TraceSums;
+  for (const row of byEntity) {
+    if (!ids.includes(row.id)) continue;
+    for (const side of ['withdrawals', 'deposits'] as const) {
+      const target = out[side] as Record<string, Sum>, source = row[side] as Record<string, Amounts>;
+      for (const k of Object.keys(target)) {
+        target[k].zat += BigInt(source[k]?.zat ?? '0');
+        target[k].count += source[k]?.count ?? 0;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Shares of the traced amount, in display order. Pending (not yet traced) is
+ * reported beside the shares, never folded into them.
+ */
+export function traceShares<K extends string>(side: Record<K | 'pending', Sum>, keys: readonly K[]) {
+  const total = keys.reduce((a, k) => a + side[k].zat, BigInt(0));
+  return {
+    total,
+    pending: side.pending,
+    parts: keys.map(k => ({ key: k, zat: side[k].zat, count: side[k].count, share: total > BigInt(0) ? Number((side[k].zat * BigInt(1_000_000)) / total) / 1_000_000 : 0 })),
+  };
+}
+
+/** Shares near 0 or 100% keep one decimal so a pair never reads 0.1% and 100%. */
+export const formatShare = (share: number) => (share === 0 ? '0%' : share === 1 ? '100%' : share < 0.001 ? '<0.1%' : share > 0.999 ? '>99.9%'
+  : `${(share * 100).toFixed(share >= 0.1 && share <= 0.99 ? 0 : 1)}%`);

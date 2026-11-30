@@ -53,8 +53,8 @@ test('official SDK initializes the stateless endpoint and discovers only curated
   const api = await serve(t);
   const client = await api.client();
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 23);
-  assert.ok(['exchange_flows_daily', 'exchange_flow_events'].every(name => tools.some(tool => tool.name === name)));
+  assert.equal(tools.length, 25);
+  assert.ok(['exchange_flows_daily', 'exchange_flow_events', 'exchange_flow_counterparties', 'exchange_flow_traces'].every(name => tools.some(tool => tool.name === name)));
   assert.equal(tools.some(tool => /sql|broadcast|scan|private|ask/.test(tool.name)), false);
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
@@ -168,7 +168,9 @@ test('exchange flow tool and OpenAPI entity lists match the classifier entities'
   assert.deepEqual(EXCHANGE_ENTITY_IDS, ENTITY_IDS);
   assert.deepEqual(getQueryConstraint('/v1/exchange-flows/daily', 'entity').schema.enum, ['all', ...ENTITY_IDS]);
   // Events also accept exchanges: every named entity except Hyperunit bridge custody.
-  assert.deepEqual(getQueryConstraint('/v1/exchange-flows/events', 'entity').schema.enum, ['all', 'exchanges', ...ENTITY_IDS]);
+  for (const route of ['/v1/exchange-flows/events', '/v1/exchange-flows/counterparties', '/v1/exchange-flows/traces']) {
+    assert.deepEqual(getQueryConstraint(route, 'entity').schema.enum, ['all', 'exchanges', ...ENTITY_IDS], route);
+  }
   const events = getTools('mainnet').find(tool => tool.name === 'exchange_flow_events');
   assert.equal(events.schema.safeParse({ entity: 'exchanges' }).success, true);
   const daily = getTools('mainnet').find(tool => tool.name === 'exchange_flows_daily');

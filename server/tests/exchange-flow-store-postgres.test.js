@@ -264,3 +264,48 @@ test('events reader on PostgreSQL: keyset pages over ties, filters, filter-bound
   const outside = await store.flowEvents(db, { from: '2025-01-01', to: '2025-01-31' }, { now });
   assert.deepEqual([outside.coverage.range, outside.events.length, outside.nextCursor], ['none', 0, null]);
 }));
+
+test('counterparty totals on PostgreSQL: exact sums by direction and pool type, entity sets, coverage', {
+  skip: process.env.ACTIVITY_TEST_POSTGRES !== '1' && !process.env.TEST_ACTIVITY_DATABASE_URL,
+}, async () => withDatabase(async db => {
+  await db.query(SCHEMA);
+  await db.query(MIGRATION);
+  const now = (T0 + 3600) * 1000; // 2026-11-22
+  const DAY = 86400;
+  // [txid char, entity, direction, zat, height, time, counterparty]
+  const spec = [
+    ['1', 'kraken', 'deposit', 500, 100, T0 - 3 * DAY, 'transparent'],
+    ['2', 'kraken', 'withdrawal', 700, 101, T0 - 2 * DAY, 'shielded'],
+    ['3', 'binance', 'withdrawal', 9007199254740993n, 102, T0 - 2 * DAY, 'shielded'], // beyond 2^53: must stay exact
+    ['4', 'binance', 'deposit', 300, 103, T0 - DAY, 'mixed'],
+    ['5', 'hyperunit', 'deposit', 2000, 104, T0, 'shielded'],
+  ];
+  for (const [t, entity, direction, zat, h, time, cp] of spec) await db.query(`INSERT INTO exchange_flows VALUES ($1,$2,$3,$4,$5,$6::bigint,
+    (to_timestamp($6::bigint) AT TIME ZONE 'UTC')::date,$7,$8,'v')`, [txid(t), entity, direction, h, `h${h}`, time, String(zat), cp]);
+  await db.query('INSERT INTO blocks VALUES (104, $1, $2)', ['h104', T0]);
+  const { version } = await x.loadLabels(db);
+  await db.query(`UPDATE exchange_flow_state SET ready = true, label_version = $1, coverage_from_height = 100, coverage_from_time = $2,
+    through_height = 104, through_hash = 'h104', through_time = $3`, [version, T0 - 3 * DAY, T0]);
+
+  const all = await store.counterpartyTotals(db, { from: '2026-11-19', to: '2026-11-22' }, { now });
+  assert.equal(all.status, 'ok');
+  assert.equal(all.coverage.range, 'partial', 'the range holds the through day');
+  assert.deepEqual(all.totals.deposits, { transparent: { zat: '500', count: 1 }, shielded: { zat: '2000', count: 1 }, mixed: { zat: '300', count: 1 } });
+  assert.deepEqual(all.totals.withdrawals.shielded, { zat: '9007199254741693', count: 2 });
+  assert.deepEqual(all.totals.withdrawals.transparent, { zat: '0', count: 0 });
+  const kraken = all.byEntity.find(e => e.id === 'kraken');
+  assert.deepEqual([kraken.deposits.transparent.zat, kraken.withdrawals.shielded.zat, kraken.withdrawals.mixed.count], ['500', '700', 0]);
+  assert.equal(all.byEntity.length, x.ENTITY_IDS.length, 'every entity in the set is listed, zero when quiet');
+
+  const ex = await store.counterpartyTotals(db, { entity: 'exchanges', from: '2026-11-19', to: '2026-11-22' }, { now });
+  assert.deepEqual([ex.entity, ex.totals.deposits.shielded.zat, ex.byEntity.some(e => e.id === 'hyperunit')], ['exchanges', '0', false]);
+  const one = await store.counterpartyTotals(db, { entity: 'binance', from: '2026-11-19', to: '2026-11-21' }, { now });
+  assert.deepEqual([one.coverage.range, one.totals.deposits.mixed.zat, one.byEntity.length], ['complete', '300', 1]);
+
+  // A requested day before coverage is unknown: no totals rather than an undercount.
+  const early = await store.counterpartyTotals(db, { from: '2026-11-18', to: '2026-11-22' }, { now });
+  assert.deepEqual([early.coverage.range, early.totals, early.byEntity], ['partial', null, null]);
+  const outside = await store.counterpartyTotals(db, { from: '2025-01-01', to: '2025-01-31' }, { now });
+  assert.deepEqual([outside.coverage.range, outside.totals], ['none', null]);
+  await assert.rejects(store.counterpartyTotals(db, { entity: 'ftx' }, { now }), /Unknown entity/);
+}));

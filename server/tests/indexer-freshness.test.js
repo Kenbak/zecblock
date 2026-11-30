@@ -26,6 +26,10 @@ const cases = {
   'lag beyond budget': { ...base, tip: 120, pending: String(now - 10) },
   'pending without a work clock': { ...base, tip: 101 },
   'future heartbeat': { ...base, poll: now + 60 },
+  'zero pending clock while caught up': { ...base, pending: '0' },
+  'all-zero pending clock while caught up': { ...base, pending: '000' },
+  'missing pending clock while caught up': { ...base, pending: '' },
+  'zero pending clock with lag': { ...base, tip: 110, pending: '0' },
 };
 
 for (const [name, c] of Object.entries(cases)) {
@@ -50,6 +54,20 @@ test('the 48-hour stall is stale', () => {
   assert.equal(r.status, 'stale');
   assert.ok(r.reasons.includes('tip_heartbeat_stale'));
   assert.equal(r.heartbeat_age_seconds, 2 * 86400);
+});
+
+test('only the literal none clears pending work', () => {
+  const caughtUp = state(base);
+  assert.equal(assessIndexerFreshness(caughtUp, now).status, 'fresh');
+  for (const pending of ['0', '000']) {
+    assert.deepEqual(assessIndexerFreshness({ ...caughtUp, pending_work_since: pending }, now).reasons, ['pending_clock_invalid'], pending);
+  }
+  for (const pending of [null, undefined, '']) {
+    assert.deepEqual(assessIndexerFreshness({ ...caughtUp, pending_work_since: pending }, now).reasons, ['invalid_state'], String(pending));
+  }
+  const withoutKey = { ...caughtUp };
+  delete withoutKey.pending_work_since;
+  assert.deepEqual(assessIndexerFreshness(withoutKey, now).reasons, ['invalid_state']);
 });
 
 test('missing or malformed state is stale, never fresh', () => {

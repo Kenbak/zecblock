@@ -31,8 +31,12 @@ function assessIndexerFreshness(state, now, {
   const tip = toInt(state.last_seen_rpc_tip);
   const success = toInt(state.last_success_at);
   const tipCheck = toInt(state.last_tip_check_at);
+  // Only the literal 'none' means "no pending work". A missing value is
+  // invalid state and an all-zero clock is pending_clock_invalid, exactly as
+  // in indexer-progress-health.sh.
   const rawPending = state.pending_work_since;
-  const pending = rawPending === null || rawPending === undefined || rawPending === 'none' ? 0 : toInt(rawPending);
+  const pendingText = rawPending === null || rawPending === undefined ? null : String(rawPending).trim();
+  const pending = pendingText === 'none' ? 0 : toInt(pendingText);
   const reasons = [];
   const valid = v => Number.isInteger(v);
 
@@ -45,7 +49,10 @@ function assessIndexerFreshness(state, now, {
     heartbeat_age_seconds: valid(tipCheck) && tipCheck > 0 && tipCheck <= now ? now - tipCheck : null,
   };
 
-  if (![indexed, tip, success, tipCheck, pending].every(valid)) {
+  if (pendingText !== null && /^0+$/.test(pendingText)) {
+    // The shell helper stops at this check and reports nothing else.
+    reasons.push('pending_clock_invalid');
+  } else if (![indexed, tip, success, tipCheck, pending].every(valid)) {
     reasons.push('invalid_state');
   } else {
     const lag = tip - indexed;

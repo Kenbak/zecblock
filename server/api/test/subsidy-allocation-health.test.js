@@ -26,7 +26,9 @@ test('configured allocation monitor failure makes deep health 503 and healthy re
   process.env.NETWORK = 'testnet';
   delete process.env.SUBSIDY_ALLOCATION_HEALTH_FILE;
   const app = express();
-  app.locals.pool = { query: async () => ({ rows: [] }) };
+  const now = Math.floor(Date.now() / 1000);
+  const freshIndexer = { last_indexed_height: '4500000', last_seen_rpc_tip: '4500000', last_success_at: String(now - 30), last_tip_check_at: String(now - 5), pending_work_since: 'none' };
+  app.locals.pool = { query: async sql => ({ rows: /indexer_state WHERE key = ANY/.test(sql) ? Object.entries(freshIndexer).map(([key, value]) => ({ key, value })) : [] }) };
   app.locals.chainTip = { height: 4500000 };
   app.locals.callZebraRPC = async () => 4500000;
   app.use(require('../routes/blocks'));

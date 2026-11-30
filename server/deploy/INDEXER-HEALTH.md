@@ -38,7 +38,9 @@ check), computed from the same `indexer_state` clocks with the same rules as
 `lib/indexer-progress-health.sh` (600 s heartbeat budget, 3-block lag budget):
 `status` (`fresh` or `stale`), `reasons`, `indexed_height`, `observed_tip`,
 `heartbeat_age_seconds` and `last_block_age_seconds`. Missing or malformed
-clocks are `stale`, never fresh. A stale indexer makes the overall status
+clocks are `stale`, never fresh. The one exception is `pending_work_since`: the
+writer deletes that row when work is cleared, so an absent row reads as `none`
+(as in `check-ops-health.sh`); an empty or all-zero value is still invalid. A stale indexer makes the overall status
 `degraded` with HTTP 200, so the release health gate (`curl -sf`) is not
 blocked by an indexer that is catching up. External monitors should alert on
 `status != "healthy"`, not only on the HTTP code. The fleet monitor alerts on

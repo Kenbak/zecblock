@@ -76,6 +76,18 @@ test('missing or malformed state is stale, never fresh', () => {
   assert.equal(assessIndexerFreshness({ ...state(base), last_success_at: null }, now).last_block_age_seconds, null);
 });
 
+test('an absent pending row is cleared work, as in the ops monitor SQL', async () => {
+  const rowsOf = s => ({ query: async () => ({ rows: Object.entries(s).map(([key, value]) => ({ key, value })) }) });
+  const absent = { ...state(base) };
+  delete absent.pending_work_since;
+  assert.equal((await readIndexerFreshness(rowsOf(absent), now)).status, 'fresh');
+  assert.deepEqual((await readIndexerFreshness(rowsOf({ ...absent, last_seen_rpc_tip: '101' }), now)).reasons, ['pending_work_clock_missing']);
+  for (const [value, reason] of [[null, 'invalid_state'], ['', 'invalid_state'], ['0', 'pending_clock_invalid'], ['000', 'pending_clock_invalid']]) {
+    assert.deepEqual((await readIndexerFreshness(rowsOf({ ...absent, pending_work_since: value }), now)).reasons, [reason], String(value));
+  }
+  assert.deepEqual((await readIndexerFreshness(rowsOf({}), now)).reasons, ['invalid_state']);
+});
+
 test('reads the five writer keys with one parameterized query', async () => {
   let seen;
   const db = { query: async (sql, params) => { seen = { sql, params }; return { rows: Object.entries(state(base)).map(([key, value]) => ({ key, value })) }; } };

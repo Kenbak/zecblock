@@ -77,6 +77,13 @@ async function readIndexerFreshness(db, now = Math.floor(Date.now() / 1000), opt
     [KEYS],
   );
   const state = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  // The writer deletes the pending_work_since row once work is cleared
+  // (zecblock-rust src/db/postgres.rs). An absent row therefore means 'none',
+  // as in check-ops-health.sh's COALESCE(..., 'none'); a present row that is
+  // empty, NULL or all zeros stays invalid.
+  if (!Object.prototype.hasOwnProperty.call(state, 'pending_work_since')) {
+    state.pending_work_since = 'none';
+  }
   return assessIndexerFreshness(state, now, options);
 }
 

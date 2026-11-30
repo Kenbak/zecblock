@@ -202,7 +202,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
             {traces && (
               <Card><CardBody>
                 <h2 className="chart-title mb-1">What happened next</h2>
-                <p className="text-caption text-muted mb-4">One step beyond each {selected ? selected.name : 'exchange'} transaction. Exchanges pay out to transparent addresses; this follows each payment to its next transaction, and each deposit back to the coins that funded it. Later hops are not followed.</p>
+                <p className="text-caption text-muted mb-4">Each {selected ? selected.name : 'exchange'} transaction, followed one step.</p>
                 {traceSums
                   ? <ExchangeTraces sums={traceSums} windowDays={traces.windowDays} />
                   : <p className="text-secondary">Part of this window is outside the classified history, so what happened next is unknown.</p>}
@@ -311,6 +311,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
         <Card><CardBody className="space-y-2 text-sm text-secondary">
           <h2 className="chart-title">How this is counted</h2>
           <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice. Net withdrawn is withdrawals minus deposits: positive means ZEC left exchanges.</p>
+          <p>What happened next follows each transaction one step. A withdrawal counts as shielded when the receiving address moves it into a shielded pool within 7 days, moved on when it is spent onward transparently, and held when it is not spent. A deposit is split by the coins that funded it. Exchanges pay out only to transparent addresses, so shielding shows up one step later; later hops are not followed.</p>
           <p>Deposits are often read as coins heading to market and withdrawals as coins moving to self-custody. That is a tendency, not proof: a deposit can be for trading into another coin or collateral, and custody services such as Coinbase Prime and Grayscale hold ZEC rather than trade it.</p>
           <p>Only labelled transparent addresses count. Unlabelled wallets and shielded activity that never touches a labelled address are invisible, so the real totals are higher. The same data is on the <Link href="/docs#exchange-flows-daily" className="text-cipher-gold hover:underline">API</Link> and the <Link href="/docs/mcp" className="text-cipher-gold hover:underline">MCP server</Link>. For swaps to other chains, see <Link href="/crosschain" className="text-cipher-gold hover:underline">cross-chain swaps</Link>.</p>
         </CardBody></Card>

@@ -92,4 +92,5 @@ test('trace sums: exact over the chosen entities, shares of traced value only, p
   assert.deepEqual(view.traceShares(view.sumTraces([], ['kraken']).withdrawals, view.WITHDRAWAL_TRACE).parts.map(p => p.share), [0, 0, 0]);
   assert.equal(view.sumTraces(null, view.HEADLINE_IDS), null);
   assert.deepEqual([view.formatShare(0.75), view.formatShare(0.054), view.formatShare(0.0004), view.formatShare(0)], ['75%', '5.4%', '<0.1%', '0%']);
+  assert.deepEqual([view.formatShare(0.9986), view.formatShare(0.9996), view.formatShare(1), view.formatShare(0.93)], ['99.9%', '>99.9%', '100%', '93%'], 'near 100% keeps a decimal');
 });

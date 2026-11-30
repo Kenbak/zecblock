@@ -278,4 +278,6 @@ export function traceShares<K extends string>(side: Record<K | 'pending', Sum>, 
   };
 }
 
-export const formatShare = (share: number) => (share === 0 ? '0%' : share < 0.001 ? '<0.1%' : `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`);
+/** Shares near 0 or 100% keep one decimal so a pair never reads 0.1% and 100%. */
+export const formatShare = (share: number) => (share === 0 ? '0%' : share === 1 ? '100%' : share < 0.001 ? '<0.1%' : share > 0.999 ? '>99.9%'
+  : `${(share * 100).toFixed(share >= 0.1 && share <= 0.99 ? 0 : 1)}%`);

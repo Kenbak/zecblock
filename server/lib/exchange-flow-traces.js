@@ -237,16 +237,21 @@ async function flowTraces(db, query, { now = Date.now() } = {}) {
   };
   if (uncovered) return { ...base, totals: null, byEntity: null };
   const fromS = Date.parse(`${q.from}T00:00:00Z`) / 1000, toS = Date.parse(`${q.to}T00:00:00Z`) / 1000 + store.DAY_S;
-  const [traced, pending] = await Promise.all([
-    db.query(`SELECT entity, direction, category, sum(amount_zat)::text AS zat, count(*)::int AS n
-      FROM exchange_flow_traces WHERE day BETWEEN $1::date AND $2::date AND entity = ANY($3::text[])
-      GROUP BY entity, direction, category`, [q.from, q.to, ids]),
-    db.query(`SELECT f.entity, f.direction, sum(f.amount_zat)::text AS zat, count(*)::int AS n
-      FROM exchange_flows f
-      WHERE f.block_time >= $1::bigint AND f.block_time < $2::bigint AND f.entity = ANY($3::text[])
-        AND NOT EXISTS (SELECT 1 FROM exchange_flow_traces t WHERE t.txid = f.txid AND t.entity = f.entity AND t.direction = f.direction)
-      GROUP BY f.entity, f.direction`, [fromS, toS, ids]),
-  ]);
+  // One statement, so traced and pending come from one snapshot: a trace
+  // batch committing between two separate reads could drop an event from
+  // both buckets or count it in both.
+  const { rows } = await db.query(`
+    SELECT entity, direction, category, sum(zat)::text AS zat, sum(n)::int AS n FROM (
+      SELECT entity, direction, category, sum(amount_zat) AS zat, count(*) AS n
+        FROM exchange_flow_traces WHERE day BETWEEN $1::date AND $2::date AND entity = ANY($5::text[])
+        GROUP BY entity, direction, category
+      UNION ALL
+      SELECT f.entity, f.direction, 'pending', sum(f.amount_zat), count(*)
+        FROM exchange_flows f
+        WHERE f.block_time >= $3::bigint AND f.block_time < $4::bigint AND f.entity = ANY($5::text[])
+          AND NOT EXISTS (SELECT 1 FROM exchange_flow_traces t WHERE t.txid = f.txid AND t.entity = f.entity AND t.direction = f.direction)
+        GROUP BY f.entity, f.direction
+    ) u GROUP BY entity, direction, category`, [q.from, q.to, fromS, toS, ids]);
   const blank = () => ({ withdrawals: emptySide(WITHDRAWAL_CATEGORIES), deposits: emptySide(DEPOSIT_CATEGORIES) });
   const totals = blank();
   const per = new Map(ids.map(id => [id, blank()]));
@@ -257,8 +262,7 @@ async function flowTraces(db, query, { now = Date.now() } = {}) {
       target[side][key].count += n;
     }
   };
-  for (const r of traced.rows) add(r.entity, r.direction, r.category, r.zat, r.n);
-  for (const r of pending.rows) add(r.entity, r.direction, 'pending', r.zat, r.n);
+  for (const r of rows) add(r.entity, r.direction, r.category, r.zat, r.n);
   const out = t => ({ withdrawals: sideOut(t.withdrawals), deposits: sideOut(t.deposits) });
   return { ...base, totals: out(totals), byEntity: ids.map(id => ({ id, ...out(per.get(id)) })) };
 }

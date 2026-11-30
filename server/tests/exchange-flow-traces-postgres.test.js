@@ -142,10 +142,33 @@ test('traces on PostgreSQL: one step forward and back, pending, idempotent, casc
   const early = await tr.flowTraces(db, { from: '2026-11-20', to: '2026-12-02' }, { now: (T0 + 10 * DAY) * 1000 });
   assert.deepEqual([early.totals, early.byEntity], [null, null], 'a day before coverage voids the sums');
 
+  // Traced + pending always equals the stored flow total for the range.
+  const balanced = async (res, label) => {
+    const want = Object.fromEntries((await db.query(`SELECT direction, sum(amount_zat)::text AS zat FROM exchange_flows
+      WHERE day BETWEEN $1::date AND $2::date AND entity = ANY($3::text[]) GROUP BY direction`,
+      [res.from, res.to, res.entities.map(e => e.id)])).rows.map(r => [r.direction, r.zat]));
+    for (const [side, direction] of [['withdrawals', 'withdrawal'], ['deposits', 'deposit']]) {
+      const got = Object.values(res.totals[side]).reduce((a, v) => a + BigInt(v.zat), 0n);
+      assert.equal(got.toString(), want[direction] ?? '0', `${label}: ${side} traced + pending`);
+    }
+  };
+  await balanced(r, 'exchanges');
+  await balanced(all, 'all');
+
   // Rewriting an event drops its trace; the next run traces it again.
   await db.query('DELETE FROM exchange_flows WHERE txid = $1', [txid('1')]);
   assert.deepEqual(await rows(txid('1')), {});
   await event(txid('1'), 'kraken', 'withdrawal', 900, 100, T0);
-  assert.equal((await tr.traceEvents(db)).events, 1);
+  // A trace batch committing while the reader runs must not drop or double
+  // count it: commit one before every reader statement after the first.
+  let reads = 0, injected = 0;
+  const racing = { query: async (sql, params) => {
+    if (/sum\((f\.)?amount_zat\)/.test(sql) && reads++ > 0) injected += (await tr.traceEvents(db)).events;
+    return db.query(sql, params);
+  } };
+  const mid = await tr.flowTraces(racing, { entity: 'exchanges', from: '2026-11-22', to: '2026-12-02' }, { now: (T0 + 10 * DAY) * 1000 });
+  await balanced(mid, 'trace committed mid-read');
+  assert.equal(mid.totals.withdrawals.pending.zat, injected ? '40' : '940');
+  if (!injected) assert.equal((await tr.traceEvents(db)).events, 1);
   assert.deepEqual(await rows(txid('1')), { 'kraken:shielded': '300', 'kraken:moved': '300', 'kraken:held': '300' });
 }));

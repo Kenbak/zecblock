@@ -14,7 +14,7 @@ import { GovernanceShell, Status, Freshness, SourceNote } from '../GovernanceUI'
 import { ProposalList } from '../ProposalList';
 import { HowToVote } from '../HowToVote';
 import { Nu71Results } from '../Nu71Results';
-import { NU7_1_ROUND_ID, NU7_1_SUMMARY } from '@/lib/nu7-1-poll';
+import { NU7_1_RESULTS_TOPIC, NU7_1_ROUND_ID, NU7_1_SUMMARY } from '@/lib/nu7-1-poll';
 import { fetchMinerTally } from '@/lib/miner-poll-data';
 
 export const revalidate = 60;
@@ -85,6 +85,10 @@ export default async function VotePage({ params }: Props) {
     : open || vote.state === 'tallying' || published ? await getLiveRegistrations(vote.id, vote.round.proposals.length, open) : null;
   const command = `svoted query vote verify-tally ${vote.id} \\\n  --node tcp://localhost:26657 --output json`;
   const nu71 = vote.id === NU7_1_ROUND_ID;
+  // Voting happens in wallets; the organizer's own thread is the authoritative public reference.
+  // (Valar's voting site root is retired.) Only the community forum is linked from ballot data.
+  const discussion = /^https:\/\/forum\.zcashcommunity\.com\//.test(vote.round.discussion_url) ? vote.round.discussion_url : null;
+  const organizerLink = nu71 ? { href: NU7_1_RESULTS_TOPIC, label: 'Organizers’ results' } : discussion ? { href: discussion, label: 'Organizer discussion' } : null;
   const miners = nu71 ? await fetchMinerTally(revalidate) : null;
   const deadline = new Date(vote.round.vote_end_time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const stateNote = vote.state === 'active' ? 'Voting is open. Cast your vote in a supported wallet; choices stay encrypted until the tally.'
@@ -100,7 +104,9 @@ export default async function VotePage({ params }: Props) {
       <span>{published || vote.state === 'tallying' || vote.state === 'failed' ? 'Closed' : 'Closes'} <span className="font-mono text-primary">{deadline} UTC</span></span>
       {registrations ? <span title="A wallet registers once per bundle of up to five notes, so this is an upper limit on wallets, not a count of people."><span className="font-mono text-primary">{registrations.toLocaleString('en-US')}</span> wallet registrations{open ? ' so far' : ''}</span> : null}
       {published && <a href="#verify" className="text-cipher-green hover:underline">✓ Tally matches the published summary</a>}
-      <a href="https://voting.valargroup.org" target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-gold hover:underline">Official voting site ↗</a>
+      {open || vote.state === 'upcoming'
+        ? <a href="#how-to-vote" className="ml-auto text-brand-gold hover:underline">How to vote ↓</a>
+        : organizerLink && <a href={organizerLink.href} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-gold hover:underline">{organizerLink.label} ↗</a>}
       {stateNote && <p className="basis-full text-sm">{stateNote}</p>}
     </div>
     {curated && <p className="mt-3 text-xs text-muted">{curated.ballotNote} Approval requires the program’s decision rules. The team behind this explorer has applications in this round; every proposal receives the same presentation.</p>}

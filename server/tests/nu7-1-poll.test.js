@@ -40,3 +40,11 @@ test('leadingAnswer reports ties and empty tallies as no leader', () => {
   assert.equal(poll.leadingAnswer([11, 11, 1]), null);
   assert.equal(poll.leadingAnswer([0, 0, 0]), null);
 });
+
+test('vote pages never link the retired voting.valargroup.org site root', () => {
+  // The host now 404s; only its /prod/ config file is still served.
+  for (const file of ['app/governance/[slug]/page.tsx', 'app/governance/page.tsx', 'app/governance/nu7/VoteResults.tsx', 'app/governance/HowToVote.tsx']) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /voting\.valargroup\.org(?!\/prod\/)/, file);
+  }
+});
+

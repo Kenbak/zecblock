@@ -75,3 +75,80 @@ test('weekly recap renders a GIF', { skip: !HAS_FFMPEG && 'ffmpeg not installed'
     assert.equal(fs.readFileSync(out).subarray(0, 6).toString(), 'GIF89a');
   } finally { try { fs.unlinkSync(out); } catch { /* not written */ } }
 });
+
+// ─── Weekly balance (migration 051) ─────────────────────────────────────────
+
+const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+// Week Nov 23–29, 2026 with real closing balances (zat) for three entities; earlier days flat.
+const BAL = { binance: ['107693404018345', '114253404018345'], coinbase_prime: ['54217383253807', '52967383253807'], kraken: ['47046685295476', '48086685295476'] };
+const balanceDays = () => {
+  const open = Object.values(BAL).reduce((a, [o]) => a + BigInt(o), 0n), close = Object.values(BAL).reduce((a, [, c]) => a + BigInt(c), 0n);
+  return Array.from({ length: x.BALANCE_DAYS }, (_, i) => ({ date: addDay('2026-11-29', i - x.BALANCE_DAYS + 1),
+    balanceZat: (i === x.BALANCE_DAYS - 1 ? close : i === x.BALANCE_DAYS - 2 ? close - 100000000000n : open).toString() }));
+};
+const balanceWeek = (over = {}) => x.weeklyBalanceStory({ start: '2026-11-23', endExclusive: '2026-11-30', days: balanceDays(),
+  entities: Object.entries(BAL).map(([entity, [openZat, closeZat]]) => ({ entity, openZat, closeZat })), ...over });
+
+test('weekly balance: exact close and change, biggest movers, ≤ 280 characters', () => {
+  const s = balanceWeek();
+  assert.equal(s.type, 'exchange_balance_weekly');
+  assert.equal(s.key, 'analysis:exchange_balance:2026-11-23');
+  const close = Object.values(BAL).reduce((a, [, c]) => a + BigInt(c), 0n), open = Object.values(BAL).reduce((a, [o]) => a + BigInt(o), 0n);
+  assert.deepEqual([s.evidence.closeZat, s.evidence.changeZat], [close.toString(), (close - open).toString()]);
+  assert.ok(s.content.length <= 280, `length ${s.content.length}`);
+  assert.match(s.content, /^🟨 Labelled exchange wallets held 2,153,075 ZEC at the end of last week \(Nov 23 – 29, 2026, UTC\), up 63\.5K on the week\./);
+  assert.match(s.content, /\n\nBinance \+65\.6K · Coinbase Prime −12\.5K · Kraken \+10\.4K\n\nhttps:\/\/zecblock\.com\/exchanges$/);
+  assert.deepEqual([s.evidence.card.hero, s.evidence.card.visual.kind, s.evidence.card.visual.tone, s.evidence.card.visual.change],
+    ['2.15M', 'balance', 'in', '+63.5K this week']);
+  assert.equal(s.evidence.card.visual.points.length, x.BALANCE_DAYS);
+});
+
+test('weekly balance: a fall reads down; mismatched, partial or invalid input posts nothing', () => {
+  const down = balanceWeek({ entities: [{ entity: 'binance', openZat: '300000000000', closeZat: '100000000000' }],
+    days: Array.from({ length: x.BALANCE_DAYS }, (_, i) => ({ date: addDay('2026-11-29', i - x.BALANCE_DAYS + 1), balanceZat: i === x.BALANCE_DAYS - 1 ? '100000000000' : '300000000000' })) });
+  assert.match(down.content, /down 2\.0K on the week/);
+  assert.equal(down.evidence.card.visual.tone, 'out');
+  assert.equal(balanceWeek({ entities: [{ entity: 'binance', openZat: '1', closeZat: '2' }] }), null, 'entities must add up to the series');
+  assert.equal(balanceWeek({ days: balanceDays().slice(1) }), null, 'needs the full window');
+  assert.equal(balanceWeek({ entities: [{ entity: 'hyperunit', openZat: '1', closeZat: '2' }] }), null, 'bridge custody is not an exchange');
+  assert.equal(x.weeklyBalanceStory({ start: '2026-11-24', endExclusive: '2026-12-01', days: balanceDays(), entities: [] }), null, 'weeks start on Monday');
+  const flat = balanceDays().map(d => ({ ...d, balanceZat: '5' }));
+  assert.equal(balanceWeek({ days: flat, entities: [{ entity: 'binance', openZat: '5', closeZat: '5' }] }), null, 'no change, no post');
+});
+
+test('weekly balance collector: ok dataset only; unavailable and stale are decisions', async () => {
+  const now = new Date('2026-11-30T07:00:00Z');
+  const pool = { query: async sql => {
+    if (/current_database/.test(sql)) return { rows: [{ name: 'zcash_explorer_mainnet', timestamp: Math.floor(now / 1000) - 60 }] };
+    throw new Error(`unexpected ${sql.slice(0, 40)}`);
+  } };
+  const days = balanceDays().map(d => ({ ...d, coverage: 'complete' }));
+  const ok = { exchangeBalances: async (_db, q) => {
+    assert.equal(q.entity, 'exchanges');
+    if (q.from === '2026-11-22') return { status: 'ok', byEntity: Object.entries(BAL).map(([id, [o]]) => ({ id, balanceZat: o })), days: [] };
+    assert.deepEqual([q.from, q.to], [days[0].date, '2026-11-29']);
+    return { status: 'ok', byEntity: Object.entries(BAL).map(([id, [, c]]) => ({ id, balanceZat: c })), days };
+  } };
+  const got = await data.exchangeBalanceWeeklyCandidates(pool, now, { balances: ok });
+  assert.equal(got[0].key, 'analysis:exchange_balance:2026-11-23');
+  const stale = await data.exchangeBalanceWeeklyCandidates(pool, now, { balances: { exchangeBalances: async () => ({ status: 'stale', staleReason: 'labels-changed', days, byEntity: [] }) } });
+  assert.deepEqual([stale.decisions[0].reason, stale.decisions[0].detail], ['exchange-balances-stale', 'labels-changed']);
+  const missing = await data.exchangeBalanceWeeklyCandidates(pool, now, { balances: { exchangeBalances: async () => { const e = new Error('x'); e.status = 503; e.reason = 'not-built'; throw e; } } });
+  assert.equal(missing.decisions[0].reason, 'exchange-balances-unavailable');
+  const partial = await data.exchangeBalanceWeeklyCandidates(pool, now, { balances: { exchangeBalances: async () => ({ status: 'ok', byEntity: [], days: [...days.slice(0, -1), { ...days.at(-1), coverage: 'partial' }] }) } });
+  assert.equal(partial.decisions[0].reason, 'week-incomplete');
+});
+
+test('weekly balance renders a still card', async () => {
+  const png = await require('../bot/lib/zecblock-cards').renderEditorial(balanceWeek());
+  assert.ok(fs.statSync(png).size > 10000); fs.unlinkSync(png);
+});
+
+test('weekly balance renders a GIF', { skip: !HAS_FFMPEG && 'ffmpeg not installed' }, async () => {
+  const out = require('path').join(require('os').tmpdir(), `balance-test-${process.pid}.gif`);
+  try {
+    const r = await require('../bot/lib/balance-gif').renderBalanceGif(balanceWeek(), out);
+    assert.ok(r.bytes > 10000);
+    assert.equal(fs.readFileSync(out).subarray(0, 6).toString(), 'GIF89a');
+  } finally { try { fs.unlinkSync(out); } catch { /* not written */ } }
+});

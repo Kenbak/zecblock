@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { buildPageMetadata, getNetwork } from '@/lib/seo';
@@ -10,6 +11,8 @@ import { GovernanceShell, Status, Freshness, SourceNote } from './GovernanceUI';
 import { HowToVote } from './HowToVote';
 import { MINER_POLL } from '@/lib/miner-poll';
 import { MINER_POLL_PATH } from '@/components/MinerPollBallot';
+import { fetchMinerTally } from '@/lib/miner-poll-data';
+import { NU7_1_ROUND_ID, NU7_1_SUMMARY } from '@/lib/nu7-1-poll';
 
 /** The NU7.1 miner poll lives on chain, not the voting chain, so it is listed beside the tracked rounds. */
 function MinerPollCard({ phase }: { phase: 'upcoming' | 'active' | 'closed' }) {
@@ -31,14 +34,14 @@ export const generateMetadata = () => buildPageMetadata({ title: `${title} | Zec
 function VoteCard({ vote }: { vote: Vote }) {
   return <Link href={vote.href} className="group block rounded-xl border border-cipher-border bg-cipher-card p-4 transition-colors hover:border-brand-gold/40 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-base font-semibold text-primary group-hover:text-brand-gold">{vote.title}</h3><Status state={vote.state} /></div>
-    <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-relaxed text-secondary">{vote.description}</p>
+    <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-relaxed text-secondary">{vote.id === NU7_1_ROUND_ID ? NU7_1_SUMMARY : vote.description}</p>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted"><span>{vote.round.proposals.length} questions · {vote.state === 'active' ? 'Closes' : 'Voting deadline'} {new Date(vote.round.vote_end_time * 1000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })}</span><span className="text-brand-gold">{vote.state === 'results' ? 'Explore results & verification' : 'View vote'} →</span></div>
   </Link>;
 }
 
 export default async function GovernancePage() {
   if (getNetwork() !== 'mainnet') notFound();
-  const catalog = await getGovernanceCatalog();
+  const [catalog, minerTally] = await Promise.all([getGovernanceCatalog(), fetchMinerTally()]);
   const active = catalog.votes.filter(v => ['active', 'tallying', 'unavailable'].includes(v.state));
   const upcoming = catalog.votes.filter(v => v.state === 'upcoming');
   const past = catalog.votes.filter(v => ['results', 'failed'].includes(v.state));
@@ -46,8 +49,9 @@ export default async function GovernancePage() {
   const round = CURRENT_GRANT_ROUND;
   const announced = !catalog.votes.some(v => isGrantsRound(v.round)) && grantPhase(round, now).phase !== 'closed';
   const totals = grantTotals(round);
-  // Time estimates only place the card; the poll page reads the chain for the authoritative state.
-  const minerPhase = now < Date.parse(MINER_POLL.estimatedStart) ? 'upcoming' : now < Date.parse(MINER_POLL.estimatedEnd) + 86_400_000 ? 'active' : 'closed';
+  // The chain count decides the phase; time estimates are only a fallback when it is unavailable.
+  const minerPhase = minerTally ? (minerTally.state === 'upcoming' ? 'upcoming' : minerTally.state === 'open' ? 'active' : 'closed')
+    : now < Date.parse(MINER_POLL.estimatedStart) ? 'upcoming' : now < Date.parse(MINER_POLL.estimatedEnd) + 86_400_000 ? 'active' : 'closed';
   return <GovernanceShell title="Zcash Governance" description={description} path="/governance" back={false}>
     <p className="mb-5 text-sm text-secondary">New to coinholder voting? <a href="#how-to-vote" className="text-cipher-gold hover:underline">How to vote in 3 steps ↓</a> · <Link href="/calendar" className="text-cipher-gold hover:underline">Zcash calendar →</Link></p>
     <div className="space-y-7">
@@ -69,8 +73,8 @@ export default async function GovernancePage() {
         {upcoming.map(v => <VoteCard key={v.id} vote={v} />)}
       </div></section>}
       <section aria-labelledby="past-votes"><h2 id="past-votes" className="mb-3 font-mono text-xs uppercase tracking-wider text-muted">Past results</h2><div className="space-y-3">
-        {minerPhase === 'closed' && <MinerPollCard phase="closed" />}
-        {past.map(v => <VoteCard key={v.id} vote={v} />)}
+        {minerPhase === 'closed' && !past.some(v => v.id === NU7_1_ROUND_ID) && <MinerPollCard phase="closed" />}
+        {past.map(v => <Fragment key={v.id}><VoteCard vote={v} />{v.id === NU7_1_ROUND_ID && minerPhase === 'closed' && <MinerPollCard phase="closed" />}</Fragment>)}
         {!catalog.votes.some(v => v.id === NU7_ROUND_ID) && <Link href="/governance/nu7" className="block rounded-xl border border-cipher-border bg-cipher-card p-5"><h3 className="text-base font-semibold text-primary">NU7 Coinholder Vote</h3><p className="mt-2 text-sm text-muted">Voting closed September 14, 2026. Open the results and verification page →</p></Link>}
       </div></section>
     </div>

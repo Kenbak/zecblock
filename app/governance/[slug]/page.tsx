@@ -13,6 +13,9 @@ import { getLiveRegistrations } from '@/lib/vote-registrations-data';
 import { GovernanceShell, Status, Freshness, SourceNote } from '../GovernanceUI';
 import { ProposalList } from '../ProposalList';
 import { HowToVote } from '../HowToVote';
+import { Nu71Results } from '../Nu71Results';
+import { NU7_1_ROUND_ID, NU7_1_SUMMARY } from '@/lib/nu7-1-poll';
+import { fetchMinerTally } from '@/lib/miner-poll-data';
 
 export const revalidate = 60;
 
@@ -33,7 +36,7 @@ export async function generateMetadata({ params }: Props) {
   const { vote, catalog, grants } = await resolve(slug);
   if (!vote && !grants && !catalogDirectoryIsStale(catalog, Date.now())) notFound();
   const title = vote?.title ?? (grants ? `${grants.title}: ${grants.proposals.length ? `${grants.proposals.length} Proposals & ` : ''}Vote Schedule` : 'Vote temporarily unavailable');
-  return buildPageMetadata({ title: `${title} | ZecBlock`, description: vote ? (vote.description.slice(0, 220) || `Explore ${vote.title}: ballot options, published results, and independent tally verification.`) : grants ? `${grants.description} Browse every request, filter by category and get ready to vote.` : 'Vote data is temporarily unavailable.', path: vote?.href ?? `/governance/${slug}`, index: Boolean(vote) || Boolean(grants), networks: ['mainnet'] });
+  return buildPageMetadata({ title: `${title} | ZecBlock`, description: vote ? ((vote.id === NU7_1_ROUND_ID ? NU7_1_SUMMARY : vote.description.slice(0, 220)) || `Explore ${vote.title}: ballot options, published results, and independent tally verification.`) : grants ? `${grants.description} Browse every request, filter by category and get ready to vote.` : 'Vote data is temporarily unavailable.', path: vote?.href ?? `/governance/${slug}`, index: Boolean(vote) || Boolean(grants), networks: ['mainnet'] });
 }
 
 export default async function VotePage({ params }: Props) {
@@ -81,25 +84,46 @@ export default async function VotePage({ params }: Props) {
   const registrations = pinned ? pinned.delegations
     : open || vote.state === 'tallying' || published ? await getLiveRegistrations(vote.id, vote.round.proposals.length, open) : null;
   const command = `svoted query vote verify-tally ${vote.id} \\\n  --node tcp://localhost:26657 --output json`;
-  return <GovernanceShell title={vote.title} description={vote.description} path={vote.href}>
-    <div className="rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><Status state={vote.state} /><p className="font-mono text-xs text-secondary">Voting deadline: {new Date(vote.round.vote_end_time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })} UTC</p></div>
-      <p className="mt-3 text-sm text-secondary">{published ? 'The published tally matches the API summary for every registered option. Independent verification instructions are below.' : vote.state === 'active' ? 'Voting is open. Use an officially supported wallet to cast your vote. Choices remain encrypted until tallying completes.' : vote.state === 'tallying' ? 'Voting has closed. The tally is being prepared; no final results are available yet.' : vote.state === 'failed' ? 'The voting ceremony failed or the tally timed out. This round has no complete published result.' : vote.state === 'upcoming' ? 'The voting round is registered and preparing to open.' : 'A complete matching tally is not available. Partial or inconsistent totals are not shown as final results.'}</p>
-      {registrations ? <p className="mt-3 text-sm text-secondary"><span className="font-mono text-primary">{registrations.toLocaleString('en-US')}</span> voting registrations {open ? 'so far' : 'were recorded on the voting chain'}. A wallet registers once per bundle of up to five notes, so this is an upper limit on wallets, not a count of people.</p> : null}
-      {curated && <p className="mt-3 text-xs text-muted">{curated.ballotNote} Approval requires the program’s decision rules. The team behind this explorer has applications in this round; every proposal receives the same presentation.</p>}
-      <a href="https://voting.valargroup.org" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm text-brand-gold hover:underline">Official voting site ↗</a>
+  const nu71 = vote.id === NU7_1_ROUND_ID;
+  const miners = nu71 ? await fetchMinerTally() : null;
+  const deadline = new Date(vote.round.vote_end_time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const stateNote = vote.state === 'active' ? 'Voting is open. Cast your vote in a supported wallet; choices stay encrypted until the tally.'
+    : vote.state === 'tallying' ? 'Voting has closed. The tally is being prepared; no final results yet.'
+    : vote.state === 'failed' ? 'The voting ceremony failed or the tally timed out. This round has no complete result.'
+    : vote.state === 'upcoming' ? 'The voting round is registered and preparing to open.'
+    : vote.state === 'unavailable' ? 'A complete matching tally is not available. Partial totals are not shown as final.' : null;
+  // Some ballots repeat their title as the description; the curated round summary reads better.
+  const intro = nu71 ? NU7_1_SUMMARY : curated && (!vote.description.trim() || vote.description.trim() === vote.title.trim()) ? curated.description : vote.description;
+  return <GovernanceShell title={vote.title} description={intro} path={vote.href}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-cipher-border bg-cipher-card px-4 py-3 text-xs text-secondary">
+      <Status state={vote.state} />
+      <span>{published || vote.state === 'tallying' || vote.state === 'failed' ? 'Closed' : 'Closes'} <span className="font-mono text-primary">{deadline} UTC</span></span>
+      {registrations ? <span title="A wallet registers once per bundle of up to five notes, so this is an upper limit on wallets, not a count of people."><span className="font-mono text-primary">{registrations.toLocaleString('en-US')}</span> wallet registrations{open ? ' so far' : ''}</span> : null}
+      {published && <a href="#verify" className="text-cipher-green hover:underline">✓ Tally matches the published summary</a>}
+      <a href="https://voting.valargroup.org" target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-gold hover:underline">Official voting site ↗</a>
+      {stateNote && <p className="basis-full text-sm">{stateNote}</p>}
     </div>
-    {curated && <div className="mt-6"><GrantRoundStepper round={curated} now={Date.now()} registered catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} />{curated.proposals.length > 0 && <GrantRoundStats round={curated} />}</div>}
+    {curated && <p className="mt-3 text-xs text-muted">{curated.ballotNote} Approval requires the program’s decision rules. The team behind this explorer has applications in this round; every proposal receives the same presentation.</p>}
+    {curated && <div className="mt-6">{!published && <GrantRoundStepper round={curated} now={Date.now()} registered catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} />}{curated.proposals.length > 0 && <GrantRoundStats round={curated} />}</div>}
     {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
     {(vote.state === 'active' || vote.state === 'upcoming') && <div className="mt-6"><HowToVote snapshotHeight={vote.round.snapshot_height} /></div>}
-    <ProposalList proposals={vote.proposals} published={published} zecPerUnit={vote.zecPerUnit} />
+    {nu71 && published
+      ? <div className="mt-6"><Nu71Results vote={vote} miners={miners} /></div>
+      : <ProposalList proposals={vote.proposals} published={published} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} />}
+    {nu71 && vote.description && <details className="mt-4 text-xs text-muted"><summary className="cursor-pointer">Ballot instructions from the organizers</summary><p className="mt-2 max-w-3xl leading-relaxed text-secondary">{vote.description}</p></details>}
     {curated && curated.proposals.length > 0 && <GrantProposalCatalog proposals={curated.proposals} source={curated.source} />}
-    <section className="mt-6 rounded-xl border border-cipher-border p-4 sm:p-5"><h2 className="text-sm font-semibold text-primary">Sources & independent verification</h2>
-      <dl className="mt-3 space-y-3 text-xs"><div><dt className="text-muted">Voting round · zvote-1</dt><dd className="mt-1"><CopyableValue value={vote.id} label="voting round ID" /></dd></div><div><dt className="text-muted">Zcash snapshot · block {vote.round.snapshot_height.toLocaleString('en-US')}</dt><dd className="mt-1"><CopyableValue value={snapshotHash} label="snapshot block hash" /></dd></div></dl>
-      <div className="mt-4 flex flex-wrap gap-4 text-xs text-brand-gold"><a href={`${GOVERNANCE_API}/vote-summary/${vote.id}`} target="_blank" rel="noopener noreferrer">API summary ↗</a><a href={`${GOVERNANCE_API}/tally-results/${vote.id}`} target="_blank" rel="noopener noreferrer">Raw tally ↗</a><a href="https://tally.valargroup.org" target="_blank" rel="noopener noreferrer">Verification guide ↗</a></div>
-      <p className="mt-4 text-xs leading-relaxed text-muted">After results are published, synchronize your own voting-chain node and follow the verification guide. Run the command against your local node; reading the API alone is not independent verification.</p>
-      <div className="mt-3"><CopyableCommand command={command} label="Verify tally command" /></div>
-    </section>
+    <details id="verify" className="group mt-6 rounded-xl border border-cipher-border">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-5">
+        <span className="text-sm font-semibold text-primary">Sources &amp; independent verification <span className="ml-1 inline-block text-muted transition-transform group-open:rotate-90" aria-hidden="true">›</span></span>
+        <span className="font-mono text-xs text-muted">Round {vote.id.slice(0, 8)}… · Snapshot block {vote.round.snapshot_height.toLocaleString('en-US')}</span>
+      </summary>
+      <div className="border-t border-cipher-border-subtle px-4 pb-4 sm:px-5">
+        <dl className="mt-3 space-y-3 text-xs"><div><dt className="text-muted">Voting round · zvote-1</dt><dd className="mt-1"><CopyableValue value={vote.id} label="voting round ID" /></dd></div><div><dt className="text-muted">Zcash snapshot · block {vote.round.snapshot_height.toLocaleString('en-US')}</dt><dd className="mt-1"><CopyableValue value={snapshotHash} label="snapshot block hash" /></dd></div></dl>
+        <div className="mt-4 flex flex-wrap gap-4 text-xs text-brand-gold"><a href={`${GOVERNANCE_API}/vote-summary/${vote.id}`} target="_blank" rel="noopener noreferrer">API summary ↗</a><a href={`${GOVERNANCE_API}/tally-results/${vote.id}`} target="_blank" rel="noopener noreferrer">Raw tally ↗</a><a href="https://tally.valargroup.org" target="_blank" rel="noopener noreferrer">Verification guide ↗</a></div>
+        <p className="mt-4 text-xs leading-relaxed text-muted">ZecBlock checks that the raw tally matches the API summary for every option. For independent verification, sync your own voting-chain node and run:</p>
+        <div className="mt-3"><CopyableCommand command={command} label="Verify tally command" /></div>
+      </div>
+    </details>
     <Freshness catalog={catalog} /><SourceNote />
   </GovernanceShell>;
 }

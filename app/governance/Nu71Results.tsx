@@ -85,8 +85,8 @@ function agreement(groups: Group[], i: number) {
 export function Nu71Results({ vote, miners }: { vote: Vote; miners: MinerTally | null }) {
   const groups = buildGroups(vote, miners);
   // Full matrix from lg up; below that each question stacks its group cells.
-  const cols = { '--nu71-cols': `minmax(11rem, 1.5fr) repeat(${groups.length}, minmax(0, 1fr))` } as React.CSSProperties;
-  const grid = 'grid grid-cols-2 gap-1 sm:grid-cols-4 lg:[grid-template-columns:var(--nu71-cols)]';
+  // Seven groups: coinholders, the five panels and miners.
+  const grid = 'grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-[minmax(11rem,1.5fr)_repeat(7,minmax(0,1fr))]';
   return <section aria-labelledby="nu71-results" className="rounded-2xl border border-cipher-border bg-cipher-card">
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
       <h2 id="nu71-results" className="text-lg font-semibold text-primary">Results by group</h2>
@@ -96,14 +96,14 @@ export function Nu71Results({ vote, miners }: { vote: Vote; miners: MinerTally |
 
     <div className="mt-4">
       <div className="px-2 pb-2 sm:px-3">
-        <div className={`${grid} hidden items-end border-b border-cipher-border px-2 pb-2 lg:grid`} style={cols}>
+        <div className={`${grid} hidden items-end border-b border-cipher-border px-2 pb-2 lg:grid`}>
           <span className="font-mono text-caption uppercase tracking-wider text-muted">Question</span>
           {groups.map(g => <span key={g.key} className="px-2.5 text-xs font-medium leading-tight text-primary">{g.name}<span className="block font-mono text-caption font-normal text-muted">by {g.unit === 'ballots' ? 'ballot' : g.unit === 'blocks' ? 'block' : g.unit}</span></span>)}
         </div>
         {NU7_1_QUESTIONS.map((q, i) => {
           const { of, tally } = agreement(groups, i);
           return <details key={q.short} className="group border-b border-cipher-border-subtle last:border-0">
-            <summary className={`${grid} ${SUMMARY_RESET} items-center rounded-lg px-2 py-3 lg:py-2`} style={cols}>
+            <summary className={`${grid} ${SUMMARY_RESET} items-center rounded-lg px-2 py-3 lg:py-2`}>
               <span className="col-span-2 mb-1 min-w-0 pr-2 sm:col-span-4 lg:col-span-1 lg:mb-0">
                 <span className="flex items-baseline gap-2"><span className="font-mono text-xs text-muted">Q{i + 1}</span><span className="text-sm font-medium text-primary">{q.short}</span><Chevron /></span>
                 {tally[0] && <span className="mt-0.5 block pl-7 text-xs text-muted"><span className={TEXT[tally[0].a]}>{LABEL[tally[0].a]}</span> leads in {tally[0].n} of {of} groups</span>}

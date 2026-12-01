@@ -11,6 +11,9 @@ new Function('module', 'exports', code)(mod, mod.exports);
 const poll = mod.exports;
 
 test('every panel answers all five questions with one constant ballot count', () => {
+  // Nu71Results lays out a fixed 7-column grid: coinholders, these five panels, miners.
+  assert.equal(poll.NU7_1_PANELS.length, 5);
+  assert.match(fs.readFileSync('app/governance/Nu71Results.tsx', 'utf8'), /repeat\(7,/);
   // A panel ballot answers each question once, so each question sums to the ballots cast.
   const ballots = { zcap: [145, 146, 145, 146, 145], caucus: 45, zechub: 23, brasil: 18, espanol: 16 };
   for (const panel of poll.NU7_1_PANELS) {

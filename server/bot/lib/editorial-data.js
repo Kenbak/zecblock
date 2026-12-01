@@ -399,9 +399,29 @@ async function exchangeWeeklyCandidates(pool, now, { store = exchangeStore } = {
   return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-net-flow' }] };
 }
 
+// Last completed UTC week of ZEC held at labelled exchange wallets
+// (exchange_balance_daily, migration 051), the page's exchange set. Posts only
+// from an ok (not stale) dataset written past the week's end.
+async function exchangeBalanceWeeklyCandidates(pool, now, { balances = require('../../lib/exchange-balances') } = {}) {
+  const endExclusive = completedWeekEnd(now), start = addDays(endExclusive, -7), last = addDays(endExclusive, -1);
+  const key = `analysis:exchange_balance:${start}`;
+  await assertMainnetFresh(pool, now);
+  const read = q => balances.exchangeBalances(pool, { entity: 'exchanges', ...q }, { now: now.getTime() });
+  let series;
+  try { series = await read({ from: addDays(last, -(exchangeFlows.BALANCE_DAYS - 1)), to: last }); }
+  catch (error) { if (error.status === 503) return { candidates: [], decisions: [{ key, reason: 'exchange-balances-unavailable', detail: error.reason }] }; throw error; }
+  if (series.status !== 'ok') return { candidates: [], decisions: [{ key, reason: 'exchange-balances-stale', detail: series.staleReason }] };
+  if (!series.days.every(d => d.coverage === 'complete')) return { candidates: [], decisions: [{ key, reason: 'week-incomplete' }] };
+  const open = await read({ from: addDays(start, -1), to: addDays(start, -1) });
+  const close = new Map(series.byEntity.map(e => [e.id, e.balanceZat]));
+  const entities = open.byEntity.map(e => ({ entity: e.id, openZat: e.balanceZat, closeZat: close.get(e.id) }));
+  const story = exchangeFlows.weeklyBalanceStory({ start, endExclusive, days: series.days.map(d => ({ date: d.date, balanceZat: d.balanceZat })), entities });
+  return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-balance-change' }] };
+}
+
 async function poolActivityCandidates(pool, now, options) {
   const target = addDays(now.toISOString().slice(0, 10), -1);
   return poolMilestoneStories(await readPoolActivity(pool, now), target, options);
 }
 
-module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, eventContext };
+module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, exchangeBalanceWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, eventContext };

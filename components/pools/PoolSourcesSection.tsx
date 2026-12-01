@@ -146,13 +146,15 @@ export function PoolSourcesSection() {
             <MetricCard size="compact" label="OUT / DAY" value={fmtZec(model.outZec / model.days)} hint={`average of the last ${model.days} full days`} />
           </>
         )}
-        {model.today ? (
-          <MetricCard size="compact" label="TODAY SO FAR" value={fmtSigned(model.today.net)}
-            accent={model.today.net > 0 ? 'green' : model.today.net < 0 ? 'orange' : 'default'}
-            hint={`${fmtZec(model.today.in)} in · ${fmtZec(model.today.out)} out · ${model.today.asOf} UTC`} />
+        {/* The net card follows the selected period, matching the flow's net; only the Today tab shows today alone. */}
+        {period === 'today' ? (
+          <MetricCard size="compact" label="NET TODAY" value={fmtSigned(model.today?.net ?? 0)}
+            accent={(model.today?.net ?? 0) > 0 ? 'green' : (model.today?.net ?? 0) < 0 ? 'orange' : 'default'}
+            hint={model.today ? `${poolName} balance change · ${model.today.asOf} UTC` : `${poolName} balance change`} />
         ) : (
-          <MetricCard size="compact" label="NET / DAY" value={fmtSigned(model.netZec / model.days)}
-            accent={model.netZec > 0 ? 'green' : model.netZec < 0 ? 'orange' : 'default'} hint={`${poolName} balance change`} />
+          <MetricCard size="compact" label={`NET · ${periodLabel}`} value={fmtSigned(model.periodNet)}
+            accent={model.periodNet > 0 ? 'green' : model.periodNet < 0 ? 'orange' : 'default'}
+            hint={`${fmtSigned(model.netZec / model.days)} / full day${model.today ? ' · total incl. today' : ''}`} />
         )}
         <MetricCard size="compact" label="FROM MINING" accent="gold"
           value={model.mining == null ? '—' : fmtPct(model.mining)} hint="of inflow from outside shielded pools" />

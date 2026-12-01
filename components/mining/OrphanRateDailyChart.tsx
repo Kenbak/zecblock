@@ -26,6 +26,45 @@ function pct(rate: number | null) {
   return rate > 0 && rate < 0.0001 ? '<0.01%' : `${(rate * 100).toFixed(2)}%`;
 }
 
+/** Days of plot a marker label needs to one side of its line at the smallest wide layout (~10 px a day). */
+const LABEL_ROOM_DAYS = 10;
+type LabelSide = 'left' | 'right';
+
+/**
+ * Places marker labels so neighbours do not print over each other. A lone marker
+ * reads rightwards (leftwards near the end); a close pair reads apart; anything
+ * tighter shares one joined label.
+ */
+function layoutMarkerLabels(markers: { day: string; index: number; text: string }[], length: number) {
+  const out = new Map<string, { text: string; side: LabelSide }>();
+  const sorted = [...markers].sort((a, b) => a.index - b.index);
+  const clusters: typeof sorted[] = [];
+  for (const marker of sorted) {
+    const last = clusters.at(-1);
+    if (last && marker.index - last.at(-1)!.index < LABEL_ROOM_DAYS) last.push(marker);
+    else clusters.push([marker]);
+  }
+  const fitsRight = (index: number) => index + LABEL_ROOM_DAYS < length;
+  clusters.forEach((cluster, i) => {
+    const first = cluster[0];
+    const last = cluster.at(-1)!;
+    // Leftward text must also clear the previous cluster's rightward label.
+    const prev = clusters[i - 1]?.at(-1);
+    const fitsLeft = (index: number) => index >= LABEL_ROOM_DAYS && (!prev || index - prev.index >= 2 * LABEL_ROOM_DAYS);
+    if (cluster.length === 1) {
+      out.set(first.day, { text: first.text, side: fitsRight(first.index) ? 'right' : 'left' });
+    } else if (cluster.length === 2 && fitsLeft(first.index) && fitsRight(last.index)) {
+      out.set(first.day, { text: first.text, side: 'left' });
+      out.set(last.day, { text: last.text, side: 'right' });
+    } else {
+      const text = cluster.map(m => m.text).join(' · ');
+      if (fitsRight(last.index)) out.set(last.day, { text, side: 'right' });
+      else out.set(first.day, { text, side: 'left' });
+    }
+  });
+  return out;
+}
+
 /** In-plot marker labels collide on narrow screens; the legend names the markers there. */
 function useWide() {
   const [wide, setWide] = useState(true);
@@ -56,6 +95,10 @@ export function OrphanRateDailyChart() {
   }
   const markerColor = (kind: EventKind) => (kind === 'nu7' ? colors.gold : colors.axis);
   const first = points.find(p => dayRate(p) !== null);
+  const labels = layoutMarkerLabels(
+    [...eventsByDay].map(([day, events]) => ({ day, index: points.findIndex(p => p.date === day), text: events.map(e => MARKER_TEXT[e.kind]).join(' · ') })),
+    points.length,
+  );
 
   return (
     <div className="mb-6">
@@ -96,11 +139,10 @@ export function OrphanRateDailyChart() {
             />
             {[...eventsByDay].map(([day, events]) => {
               const kind = events.some(e => e.kind === 'nu7') ? 'nu7' : events[0].kind;
-              // Labels near the right edge read leftwards so they are not clipped.
-              const nearEnd = points.findIndex(p => p.date === day) > points.length * 0.75;
+              const label = wide ? labels.get(day) : undefined;
               return <ReferenceLine key={day} x={day} stroke={markerColor(kind)} strokeWidth={kind === 'nu7' ? 2 : 1.5}
                 strokeDasharray={kind === 'nu7' ? undefined : '3 3'} ifOverflow="extendDomain"
-                label={wide ? { value: events.map(e => MARKER_TEXT[e.kind]).join(' · '), position: nearEnd ? 'insideTopRight' : 'insideTopLeft', fontSize: 12, fill: colors.axis, dy: -16, dx: nearEnd ? -4 : 4 } : undefined} />;
+                label={label ? { value: label.text, position: label.side === 'left' ? 'insideTopRight' : 'insideTopLeft', fontSize: 12, fill: colors.axis, dy: -16, dx: label.side === 'left' ? -4 : 4 } : undefined} />;
             })}
             <Bar dataKey="percent" isAnimationActive={false} radius={[3, 3, 0, 0]} maxBarSize={14}>
               {points.map(p => <Cell key={p.date} fill={colors.transparent} fillOpacity={p.partial ? 0.45 : 0.85} />)}

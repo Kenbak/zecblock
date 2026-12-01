@@ -8,13 +8,14 @@ import { ExchangeFlowChart } from '@/components/exchanges/ExchangeFlowChart';
 import { ExchangeBubbles, type BubbleDatum } from '@/components/exchanges/ExchangeBubbles';
 import { ExchangeHeatmap, type HeatRow } from '@/components/exchanges/ExchangeHeatmap';
 import { ExchangeTraces } from '@/components/exchanges/ExchangeTraces';
+import { ExchangeBalanceChart } from '@/components/exchanges/ExchangeBalanceChart';
 import { isMainnet } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiResponse } from '@/lib/api-client';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import {
-  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, WITHDRAWAL_TRACE, type DailyResponse, type ExchangeWindow, type PriceMap, type TracesResponse,
-  formatShare, sumTraces, traceShares,
+  EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, WITHDRAWAL_TRACE, type BalancesResponse, type DailyResponse, type ExchangeWindow, type PriceMap, type TracesResponse,
+  balanceBuckets, balanceChange, formatShare, sumTraces, traceShares,
   chartBuckets, entityById, exactZec, formatSignedUSD, formatUSD, formatZec, parseSelection, selectionHref, sumDays, totalsOf, usdAt, usdOf, windowRange,
 } from '@/lib/exchange-flows-view';
 
@@ -73,12 +74,13 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
   const { from, to } = windowRange(window);
   const range = `from=${from}&to=${to}`;
-  const [perEntity, events, history, spot, traces] = await Promise.all([
+  const [perEntity, events, history, spot, traces, balances] = await Promise.all([
     Promise.all(EXCHANGE_ENTITIES.map(e => read<DailyResponse>(`/v1/exchange-flows/daily?entity=${e.id}&${range}`))),
     read<EventsResponse>(`/v1/exchange-flows/events?entity=${exchange ?? 'exchanges'}&sort=amount&limit=10&${range}`),
     read<{ points: { date: string; priceUsd: number | null }[] }>(`/v1/valuation/history?period=${PRICE_PERIOD[window]}`),
     read<{ price: number | null }>('/v1/network/price'),
     read<TracesResponse>(`/v1/exchange-flows/traces?entity=${exchange ?? 'all'}&${range}`),
+    read<BalancesResponse>(`/v1/exchange-flows/balances?entity=${exchange ?? 'exchanges'}&${range}`),
   ]);
   // Each completed UTC day is valued at that day's close; today, still open, at the spot price.
   const prices: PriceMap = new Map((history?.points ?? []).flatMap(p => (p.priceUsd && p.priceUsd > 0 ? [[p.date, p.priceUsd] as const] : [])));
@@ -103,6 +105,9 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
     return total > BigInt(0) ? parts[0].share : null;
   };
   const largest = events?.events ?? [];
+  const held = balances ? balanceChange(balances.days) : null;
+  const heldChart = balances ? balanceBuckets(balances.days) : null;
+  const heldBy = new Map((balances?.byEntity ?? []).map(b => [b.id, b.balanceZat == null ? null : BigInt(b.balanceZat)]));
   const subject = selected ? selected.name : 'labelled exchanges';
 
   const rows = EXCHANGE_ENTITIES.map(e => ({ entity: e, data: daily.get(e.id) ?? null, totals: daily.get(e.id) ? totalsOf(daily.get(e.id)!.days) : null }))
@@ -165,15 +170,14 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
             <div className="grid gap-4 sm:grid-cols-3">
               {[
-                { label: 'Withdrawn from exchanges', value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), usd: prices.size ? formatUSD(usd.outUsd) : null,
-                  note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals`, tone: 'text-cipher-green' },
-                { label: 'Deposited to exchanges', value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), usd: prices.size ? formatUSD(usd.inUsd) : null,
+                { label: `Into ${selected ? selected.name : 'exchanges'}`, value: formatZec(totals.depositsZat), exact: exactZec(totals.depositsZat), usd: prices.size ? formatUSD(usd.inUsd) : null,
                   note: `${totals.deposits.toLocaleString('en-US')} deposits`, tone: 'text-cipher-orange' },
-                { label: totals.netZat >= BigInt(0) ? 'Net withdrawn' : 'Net deposited',
-                  value: formatZec(totals.netZat < BigInt(0) ? -totals.netZat : totals.netZat), exact: exactZec(totals.netZat < BigInt(0) ? -totals.netZat : totals.netZat),
-                  usd: prices.size ? formatUSD(Math.abs(usd.netUsd)) : null,
-                  note: totals.netZat >= BigInt(0) ? 'More ZEC left exchanges than arrived' : 'More ZEC arrived at exchanges than left',
-                  tone: totals.netZat >= BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange' },
+                { label: `Out of ${selected ? selected.name : 'exchanges'}`, value: formatZec(totals.withdrawalsZat), exact: exactZec(totals.withdrawalsZat), usd: prices.size ? formatUSD(usd.outUsd) : null,
+                  note: `${totals.withdrawals.toLocaleString('en-US')} withdrawals`, tone: 'text-cipher-green' },
+                { label: 'Net in', value: formatZec(totals.netZat, { signed: true }), exact: exactZec(totals.netZat),
+                  usd: prices.size ? formatSignedUSD(usd.netUsd) : null,
+                  note: totals.netZat > BigInt(0) ? `More ZEC went into ${selected ? selected.name : 'exchanges'} than came out` : totals.netZat < BigInt(0) ? `More ZEC came out of ${selected ? selected.name : 'exchanges'} than went in` : 'As much ZEC went in as came out',
+                  tone: totals.netZat > BigInt(0) ? 'text-cipher-orange' : totals.netZat < BigInt(0) ? 'text-cipher-green' : '' },
               ].map(m => (
                 <Card key={m.label}><CardBody>
                   <p className="text-caption text-muted">{m.label}</p>
@@ -189,15 +193,30 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
               {!selected && (
                 <Card className="lg:col-span-2"><CardBody>
                   <h2 className="chart-title mb-1">Where ZEC moved</h2>
-                  <p className="text-caption text-muted mb-3">Size is ZEC moved. Green: more withdrawn than deposited; orange: more deposited. Select an exchange to open it.</p>
+                  <p className="text-caption text-muted mb-3">Size is ZEC moved. Orange: more went in than came out; green: more came out. Select an exchange to open it.</p>
                   <ExchangeBubbles data={bubbles} />
                 </CardBody></Card>
               )}
               <Card className={selected ? '' : 'lg:col-span-3'}><CardBody>
-                <h2 className="chart-title mb-4">Withdrawn and deposited, by {chart.granularity}</h2>
+                <h2 className="chart-title mb-4">In and out, by {chart.granularity}</h2>
                 <ExchangeFlowChart buckets={chart.buckets} granularity={chart.granularity} />
               </CardBody></Card>
             </div>
+
+            {held && heldChart && (
+              <Card><CardBody>
+                <h2 className="chart-title mb-1">ZEC held</h2>
+                <p className="text-caption text-muted mb-3">At {selected ? `${selected.name}'s` : 'exchanges\''} labelled wallets, end of each UTC {heldChart.granularity}. A floor, not reserves.</p>
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+                  <span className="font-mono text-2xl tabular-nums text-primary" title={exactZec(held.lastZat)}>{formatZec(held.lastZat)}</span>
+                  {held.firstZat > BigInt(0) && <span className={`font-mono text-sm tabular-nums ${held.changeZat > BigInt(0) ? 'text-cipher-orange' : held.changeZat < BigInt(0) ? 'text-cipher-green' : 'text-secondary'}`}
+                    title={`${exactZec(held.changeZat)} since ${held.firstDate}`}>
+                    {formatZec(held.changeZat, { signed: true })} since {held.firstDate}
+                  </span>}
+                </p>
+                <ExchangeBalanceChart points={heldChart.points} granularity={heldChart.granularity} subject={selected ? selected.name : 'exchange'} />
+              </CardBody></Card>
+            )}
 
             {traces && (
               <Card><CardBody>
@@ -211,7 +230,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
             {!selected && heatRows.length > 0 && (
               <Card><CardBody>
-                <h2 className="chart-title mb-1">Net withdrawn by exchange, by {heatGranularity}</h2>
+                <h2 className="chart-title mb-1">Net in by exchange, by {heatGranularity}</h2>
                 <p className="text-caption text-muted mb-4">Each square is one exchange on one {heatGranularity}. Hover for the amounts.</p>
                 <ExchangeHeatmap rows={heatRows} granularity={heatGranularity} />
               </CardBody></Card>
@@ -226,9 +245,10 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
               <table className="w-full min-w-[640px] text-sm">
                 <thead><tr className="text-left text-caption text-muted border-b border-cipher-border">
                   <th className="py-2 px-4 sm:px-2 font-normal">Exchange</th>
-                  <th className="py-2 px-2 font-normal text-right">Withdrawn</th>
-                  <th className="py-2 px-2 font-normal text-right">Deposited</th>
-                  <th className="py-2 px-2 font-normal text-right">Net withdrawn</th>
+                  <th className="py-2 px-2 font-normal text-right">In</th>
+                  <th className="py-2 px-2 font-normal text-right">Out</th>
+                  <th className="py-2 px-2 font-normal text-right">Net in</th>
+                  <th className="py-2 px-2 font-normal text-right" title="ZEC at the exchange's labelled wallets at the end of this window">Held</th>
                   <th className="py-2 px-4 sm:px-2 font-normal text-right" title="Share of traced withdrawn ZEC that the receiving address moved into a shielded pool within 7 days">Shielded ≤7d</th>
                 </tr></thead>
                 <tbody>
@@ -244,19 +264,22 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                         </span>
                       </td>
                       {t ? <>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.withdrawalsZat)}>
-                          {formatZec(t.withdrawalsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.outUsd)}</span>}
-                        </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.depositsZat)}>
                           {formatZec(t.depositsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.inUsd)}</span>}
                         </td>
-                        <td className={`py-2 px-2 text-right font-mono tabular-nums ${t.netZat < BigInt(0) ? 'text-cipher-orange' : t.netZat > BigInt(0) ? 'text-cipher-green' : ''}`} title={exactZec(t.netZat)}>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums" title={exactZec(t.withdrawalsZat)}>
+                          {formatZec(t.withdrawalsZat)}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatUSD(u.outUsd)}</span>}
+                        </td>
+                        <td className={`py-2 px-2 text-right font-mono tabular-nums ${t.netZat > BigInt(0) ? 'text-cipher-orange' : t.netZat < BigInt(0) ? 'text-cipher-green' : ''}`} title={exactZec(t.netZat)}>
                           {formatZec(t.netZat, { signed: true })}{u && prices.size > 0 && <span className="block text-caption text-muted">{formatSignedUSD(u.netUsd)}</span>}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-secondary">
+                          {(() => { const h = heldBy.get(entity.id); return h == null ? '—' : <span title={exactZec(h)}>{formatZec(h)}</span>; })()}
                         </td>
                         <td className="py-2 px-4 sm:px-2 text-right font-mono tabular-nums text-secondary">
                           {(() => { const s = shieldedAfter(entity.id); return s == null ? '—' : formatShare(s); })()}
                         </td>
-                      </> : <td colSpan={4} className="py-2 px-4 sm:px-2 text-right text-muted">Unavailable</td>}
+                      </> : <td colSpan={5} className="py-2 px-4 sm:px-2 text-right text-muted">Unavailable</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -289,7 +312,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                       <td className="py-2 px-4 sm:px-2 font-mono tabular-nums text-muted">{e.date}</td>
                       <td className="py-2 px-2">{e.entityName}</td>
                       <td className={`py-2 px-2 text-right font-mono tabular-nums ${e.direction === 'deposit' ? 'text-cipher-orange' : 'text-cipher-green'}`} title={exactZec(e.amountZat)}>
-                        {e.direction === 'deposit' ? 'Deposit ' : 'Withdrawal '}{formatZec(BigInt(e.amountZat))}
+                        {e.direction === 'deposit' ? 'In ' : 'Out '}{formatZec(BigInt(e.amountZat))}
                       </td>
                       <td className="py-2 px-2 text-right font-mono tabular-nums text-secondary">
                         {(() => { const v = usdAt(e.amountZat, e.date, prices); return v == null ? '—' : formatUSD(v); })()}
@@ -310,7 +333,8 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
         <Card><CardBody className="space-y-2 text-sm text-secondary">
           <h2 className="chart-title">How this is counted</h2>
-          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice. Net withdrawn is withdrawals minus deposits: positive means ZEC left exchanges.</p>
+          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice. Net in is deposits minus withdrawals: positive means more ZEC went into exchanges, as in our bot&apos;s posts.</p>
+          <p>Held is the balance of the labelled wallets at the end of each UTC day: everything they received minus everything they spent, including moves between an exchange&apos;s own wallets and to other exchanges. It counts only the wallets we have labelled, so it is a floor, not the exchange&apos;s reserves, and labelling a new wallet adds its whole history.</p>
           <p>What happened next follows each transaction one step. A withdrawal counts as shielded when the receiving address moves it into a shielded pool within 7 days, moved on when it is spent onward transparently, and held when it is not spent. A deposit is split by the coins that funded it. Exchanges pay out only to transparent addresses, so shielding shows up one step later; later hops are not followed.</p>
           <p>Deposits are often read as coins heading to market and withdrawals as coins moving to self-custody. That is a tendency, not proof: a deposit can be for trading into another coin or collateral, and custody services such as Coinbase Prime and Grayscale hold ZEC rather than trade it.</p>
           <p>Only labelled transparent addresses count. Unlabelled wallets and shielded activity that never touches a labelled address are invisible, so the real totals are higher. The same data is on the <Link href="/docs#exchange-flows-daily" className="text-cipher-gold hover:underline">API</Link> and the <Link href="/docs/mcp" className="text-cipher-gold hover:underline">MCP server</Link>. For swaps to other chains, see <Link href="/crosschain" className="text-cipher-gold hover:underline">cross-chain swaps</Link>.</p>

@@ -4491,6 +4491,70 @@
   },
   {
     "method": "GET",
+    "path": "/v1/exchange-flows/balances",
+    "description": "ZEC held at labelled exchange and custody wallets at the end of each UTC day, for the entity set or one entity, with each entity balance at the end of the range. Exact zatoshis.",
+    "category": "analytics",
+    "query": [
+      "entity",
+      "from",
+      "to"
+    ],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": "The transparent balance of every address labelled for a named entity, from canonical transactions: received outputs minus spent inputs, summed to the end of each UTC day. Own-wallet moves and change net to zero; a transfer between two labelled entities moves balance from one to the other. At the latest covered block it equals the live balance of those addresses. Labelled wallets only, not an entity total holdings: a newly labelled wallet adds its whole past, so history changes with the labels (labelVersion). entity is all (default), exchanges (every named entity except Hyperunit bridge custody) or a named id; from/to are UTC YYYY-MM-DD, default the last 30 days, at most 4000 days. days[] has date, coverage (complete, partial for the day holding coverage.throughTime, none after it) and balanceZat (decimal string, null when coverage is none). byEntity gives each entity balanceZat at the end of the last covered requested day. Requires migration 051; until it is built the response is 503 with reason not-built. status is ok or stale; staleReason is labels-changed or behind-tip (more than 24 blocks behind the index tip). Cached 60 s.",
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "entity",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "all",
+            "exchanges",
+            "binance",
+            "kraken",
+            "coinbase",
+            "coinbase_prime",
+            "gemini",
+            "grayscale",
+            "kucoin",
+            "okx",
+            "bitget",
+            "gate",
+            "hyperunit"
+          ],
+          "default": "all"
+        },
+        "description": "Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody."
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "First UTC day by block time, inclusive. Default 29 days before to. At most 4000 days."
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Last UTC day by block time, inclusive. Default today."
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/analytics/usage-clock",
     "description": "Time-of-day/week usage heatmap.",
     "category": "analytics",

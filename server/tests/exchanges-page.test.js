@@ -25,10 +25,10 @@ test('uncovered days are unknown, never zero, in totals and summed series', () =
   const sum = view.sumDays([a, b]);
   assert.deepEqual(sum.map(d => [d.coverage, d.depositsZat]), [['none', null], ['partial', '400000000']]);
   const t = view.totalsOf(sum);
-  assert.deepEqual([t.depositsZat, t.withdrawalsZat, t.netZat, t.coveredDays, t.uncoveredDays], [400000000n, 100000000n, -300000000n, 1, 1]);
+  assert.deepEqual([t.depositsZat, t.withdrawalsZat, t.netZat, t.coveredDays, t.uncoveredDays], [400000000n, 100000000n, 300000000n, 1, 1]);
   const chart = view.chartBuckets(sum);
   assert.equal(chart.buckets[0].inZec, null);
-  assert.deepEqual([chart.buckets[1].inZec, chart.buckets[1].outZec, chart.buckets[1].partial], [-4, 1, true]);
+  assert.deepEqual([chart.buckets[1].inZec, chart.buckets[1].outZec, chart.buckets[1].partial], [4, -1, true]);
 });
 
 test('selection: unknown windows or exchanges are invalid; tracking params are ignored; links are canonical', () => {
@@ -52,7 +52,7 @@ test('ZEC formatting stays exact in zatoshis and signs net', () => {
 test('USD values each day at its own close; unpriced days are counted, never valued at zero', () => {
   const days = [day('2026-11-01', 'complete', '200000000', '100000000'), day('2026-11-02', 'complete', '100000000', '0'), day('2026-11-03', 'none', null, null)];
   const usd = view.usdOf(days, new Map([['2026-11-01', 1000]]));
-  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: -1000, unpricedDays: 1 });
+  assert.deepEqual(usd, { inUsd: 2000, outUsd: 1000, netUsd: 1000, unpricedDays: 1 });
   assert.equal(view.usdAt('150000000', '2026-11-01', new Map([['2026-11-01', 700]])), 1050);
   assert.equal(view.usdAt('150000000', '2026-11-09', new Map()), null);
   assert.equal(view.formatUSD(1_458_300_000), '$1.46B');
@@ -93,4 +93,18 @@ test('trace sums: exact over the chosen entities, shares of traced value only, p
   assert.equal(view.sumTraces(null, view.HEADLINE_IDS), null);
   assert.deepEqual([view.formatShare(0.75), view.formatShare(0.054), view.formatShare(0.0004), view.formatShare(0)], ['75%', '5.4%', '<0.1%', '0%']);
   assert.deepEqual([view.formatShare(0.9986), view.formatShare(0.9996), view.formatShare(1), view.formatShare(0.93)], ['99.9%', '>99.9%', '100%', '93%'], 'near 100% keeps a decimal');
+});
+
+test('balance buckets keep the end-of-bucket balance and leave unknown days as gaps', () => {
+  const v = view;
+  const days = [
+    { date: '2026-11-29', coverage: 'complete', balanceZat: '100000000' },
+    { date: '2026-11-30', coverage: 'complete', balanceZat: '250000000' },
+    { date: '2026-12-01', coverage: 'partial', balanceZat: '200000000' },
+    { date: '2026-12-02', coverage: 'none', balanceZat: null },
+  ];
+  const { granularity, points } = v.balanceBuckets(days);
+  assert.equal(granularity, 'day');
+  assert.deepEqual(points.map(p => [p.from, p.zec, p.partial]), [['2026-11-29', 1, false], ['2026-11-30', 2.5, false], ['2026-12-01', 2, true], ['2026-12-02', null, false]]);
+  assert.deepEqual(v.balanceChange(days), { firstDate: '2026-11-29', lastDate: '2026-12-01', firstZat: 100000000n, lastZat: 200000000n, changeZat: 100000000n });
 });

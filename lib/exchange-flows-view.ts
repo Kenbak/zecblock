@@ -65,7 +65,7 @@ export interface DailyResponse {
   days: DailyDay[];
 }
 
-/** Holder's view: net is withdrawn minus deposited, so positive means ZEC left exchanges. */
+/** Net in, as the bot and the API: deposited minus withdrawn, so positive means more ZEC went into exchanges. */
 export interface FlowTotals { depositsZat: bigint; withdrawalsZat: bigint; netZat: bigint; deposits: number; withdrawals: number }
 export const ZERO: FlowTotals = { depositsZat: BigInt(0), withdrawalsZat: BigInt(0), netZat: BigInt(0), deposits: 0, withdrawals: 0 };
 
@@ -78,7 +78,7 @@ export function totalsOf(days: DailyDay[]): FlowTotals & { coveredDays: number; 
     d += BigInt(day.depositsZat ?? '0'); w += BigInt(day.withdrawalsZat ?? '0');
     dn += day.depositCount ?? 0; wn += day.withdrawalCount ?? 0;
   }
-  return { depositsZat: d, withdrawalsZat: w, netZat: w - d, deposits: dn, withdrawals: wn, coveredDays: covered, uncoveredDays: uncovered };
+  return { depositsZat: d, withdrawalsZat: w, netZat: d - w, deposits: dn, withdrawals: wn, coveredDays: covered, uncoveredDays: uncovered };
 }
 
 /** Day-by-day sum across several entities' daily series (same date range). */
@@ -119,7 +119,7 @@ export function chartBuckets(days: DailyDay[]): { granularity: 'day' | 'week' | 
       const t = totalsOf(group);
       return {
         label: granularity === 'month' ? from.slice(0, 7) : from.slice(5), from,
-        inZec: unknown ? null : -zec(t.depositsZat), outZec: unknown ? null : zec(t.withdrawalsZat), netZec: unknown ? null : zec(t.netZat),
+        inZec: unknown ? null : zec(t.depositsZat), outZec: unknown ? null : -zec(t.withdrawalsZat), netZec: unknown ? null : zec(t.netZat),
         partial: group.some(d => d.coverage === 'partial'),
       };
     }),
@@ -157,7 +157,7 @@ export function usdOf(days: DailyDay[], prices: PriceMap): UsdTotals {
     if (p == null) { if (dep || wd) unpriced++; continue; }
     i += dep * p; o += wd * p;
   }
-  return { inUsd: i, outUsd: o, netUsd: o - i, unpricedDays: unpriced };
+  return { inUsd: i, outUsd: o, netUsd: i - o, unpricedDays: unpriced };
 }
 
 export const usdAt = (zat: string | bigint, date: string, prices: PriceMap) => {
@@ -281,3 +281,38 @@ export function traceShares<K extends string>(side: Record<K | 'pending', Sum>, 
 /** Shares near 0 or 100% keep one decimal so a pair never reads 0.1% and 100%. */
 export const formatShare = (share: number) => (share === 0 ? '0%' : share === 1 ? '100%' : share < 0.001 ? '<0.1%' : share > 0.999 ? '>99.9%'
   : `${(share * 100).toFixed(share >= 0.1 && share <= 0.99 ? 0 : 1)}%`);
+
+// ─── Balances: ZEC held at labelled wallets (migration 051) ────────────────
+
+export interface BalancesResponse {
+  status: 'ok' | 'stale'; staleReason: string | null;
+  coverage: { throughDate: string; throughHeight: number };
+  byEntity: { id: string; balanceZat: string | null }[];
+  days: { date: string; coverage: 'complete' | 'partial' | 'none'; balanceZat: string | null }[];
+}
+export interface BalancePoint { label: string; from: string; zec: number | null; partial: boolean }
+
+/** End-of-bucket balance (same day/week/month buckets as the flow chart); a bucket with no covered day is a gap. */
+export function balanceBuckets(days: BalancesResponse['days']): { granularity: 'day' | 'week' | 'month'; points: BalancePoint[] } {
+  const asDaily = days.map(d => ({ date: d.date, coverage: d.coverage, depositsZat: null, withdrawalsZat: null, depositCount: null, withdrawalCount: null }));
+  const { granularity, buckets } = chartBuckets(asDaily);
+  const byDate = new Map(days.map(d => [d.date, d]));
+  const starts = buckets.map(b => b.from);
+  return {
+    granularity,
+    points: buckets.map((b, i) => {
+      const end = starts[i + 1];
+      const inBucket = days.filter(d => d.date >= b.from && (!end || d.date < end) && d.balanceZat != null);
+      const last = inBucket.at(-1);
+      return { label: b.label, from: b.from, zec: last ? Number(BigInt(last.balanceZat!)) / 1e8 : null, partial: Boolean(last && byDate.get(last.date)?.coverage === 'partial') };
+    }),
+  };
+}
+
+/** First and last covered balance in the window, and the change between them. */
+export function balanceChange(days: BalancesResponse['days']) {
+  const covered = days.filter(d => d.balanceZat != null);
+  if (!covered.length) return null;
+  const first = BigInt(covered[0].balanceZat!), last = BigInt(covered.at(-1)!.balanceZat!);
+  return { firstDate: covered[0].date, lastDate: covered.at(-1)!.date, firstZat: first, lastZat: last, changeZat: last - first };
+}

@@ -85,7 +85,7 @@ export default async function VotePage({ params }: Props) {
     : open || vote.state === 'tallying' || published ? await getLiveRegistrations(vote.id, vote.round.proposals.length, open) : null;
   const command = `svoted query vote verify-tally ${vote.id} \\\n  --node tcp://localhost:26657 --output json`;
   const nu71 = vote.id === NU7_1_ROUND_ID;
-  const miners = nu71 ? await fetchMinerTally() : null;
+  const miners = nu71 ? await fetchMinerTally(revalidate) : null;
   const deadline = new Date(vote.round.vote_end_time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const stateNote = vote.state === 'active' ? 'Voting is open. Cast your vote in a supported wallet; choices stay encrypted until the tally.'
     : vote.state === 'tallying' ? 'Voting has closed. The tally is being prepared; no final results yet.'

@@ -41,7 +41,7 @@ function VoteCard({ vote }: { vote: Vote }) {
 
 export default async function GovernancePage() {
   if (getNetwork() !== 'mainnet') notFound();
-  const [catalog, minerTally] = await Promise.all([getGovernanceCatalog(), fetchMinerTally()]);
+  const [catalog, minerTally] = await Promise.all([getGovernanceCatalog(), fetchMinerTally(revalidate)]);
   const active = catalog.votes.filter(v => ['active', 'tallying', 'unavailable'].includes(v.state));
   const upcoming = catalog.votes.filter(v => v.state === 'upcoming');
   const past = catalog.votes.filter(v => ['results', 'failed'].includes(v.state));

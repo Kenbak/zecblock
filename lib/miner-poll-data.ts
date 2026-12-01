@@ -18,9 +18,13 @@ export type MinerTally = {
   generatedAt: string;
 };
 
-export async function fetchMinerTally(): Promise<MinerTally | null> {
+/**
+ * `revalidate` must not be shorter than the calling route's own interval:
+ * a shorter fetch interval lowers the whole route's ISR clock.
+ */
+export async function fetchMinerTally(revalidate = 30): Promise<MinerTally | null> {
   try {
-    const res = await fetchWithDeadline(`${getApiUrl()}/v1/mining/polls/nu7-1`, { next: { revalidate: 30 } }, 8_000);
+    const res = await fetchWithDeadline(`${getApiUrl()}/v1/mining/polls/nu7-1`, { next: { revalidate } }, 8_000);
     if (!res.ok) return null;
     const data = await readApiData<MinerTally>(res);
     return data && typeof data.totalBlocks === 'number' && Array.isArray(data.questions) ? data : null;

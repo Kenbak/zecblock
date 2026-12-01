@@ -136,6 +136,10 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
         ...(collectors.exchangeWeeklyCandidates && exchangeActivatedAt && Date.parse(`${completedWeekEnd(now)}T06:00:00Z`) >= Date.parse(exchangeActivatedAt)
           && !history.some(p => p.dedup_key === `analysis:exchange_netflow:${week}`)
           ? [['exchange_weekly', () => collectors.exchangeWeeklyCandidates(reader,now)]] : []),
+        // Weekly exchange balance: the same completed week, once, after exchange activation.
+        ...(collectors.exchangeBalanceWeeklyCandidates && exchangeActivatedAt && Date.parse(`${completedWeekEnd(now)}T06:00:00Z`) >= Date.parse(exchangeActivatedAt)
+          && !history.some(p => p.dedup_key === `analysis:exchange_balance:${week}`)
+          ? [['exchange_balance', () => collectors.exchangeBalanceWeeklyCandidates(reader,now)]] : []),
         ['hashrate', () => collectors.hashrateCandidate(reader,now)],
         ['signals', () => collectors.signalCandidates(reader,now)],
         // Routine cross-chain totals remain available as source data. Only

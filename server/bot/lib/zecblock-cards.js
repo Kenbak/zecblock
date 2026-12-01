@@ -572,6 +572,59 @@ function drawCompactHeading(ctx, card, accent) {
   ctx.fillText(card.line, PAD, 252);
 }
 
+// Weekly exchange balance: one quiet 90-day line; the last week lights up in
+// its direction and ends on a dot with the week's change. `t` draws the line
+// in, `glow` (0..1) brings in the week and the label.
+const BALANCE = { top: 318, bottom: 520, right: W - PAD - 8 };
+function balanceModel(v) {
+  if (!Array.isArray(v?.points) || v.points.length < 14 || v.points.length > 400 || !v.points.every(Number.isFinite)) throw new Error('Balance card needs 14–400 points');
+  if (!Number.isInteger(v.week) || v.week < 1 || v.week >= v.points.length || !validDate(v.from)) throw new Error('Unexpected balance card');
+  const lo = Math.min(...v.points), hi = Math.max(...v.points), span = hi - lo || Math.max(1, hi * 0.01);
+  const { top, bottom, right } = BALANCE, n = v.points.length;
+  return v.points.map((p, i) => ({ x: PAD + (right - PAD) * i / (n - 1), y: bottom - (bottom - top) * (p - lo + span * 0.08) / (span * 1.16) }));
+}
+
+function drawBalance(ctx, v, t = 1, glow = 1) {
+  const pts = balanceModel(v), n = pts.length, split = n - 1 - v.week, tone = TONES[v.tone] || C.gold;
+  const upto = Math.max(1, (n - 1) * t);
+  const path = (from, to) => {
+    ctx.beginPath();
+    for (let i = from; i <= Math.min(to, Math.floor(upto)); i++) {
+      if (i === from) ctx.moveTo(pts[i].x, pts[i].y);
+      else ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    const k = Math.floor(upto);
+    if (k < to && k + 1 < n && upto > k && k >= from) ctx.lineTo(pts[k].x + (pts[k + 1].x - pts[k].x) * (upto - k), pts[k].y + (pts[k + 1].y - pts[k].y) * (upto - k));
+  };
+  // Soft area under the whole drawn line.
+  const fill = ctx.createLinearGradient(0, BALANCE.top, 0, BALANCE.bottom);
+  fill.addColorStop(0, 'rgba(248,188,33,0.13)'); fill.addColorStop(1, 'rgba(248,188,33,0)');
+  path(0, n - 1);
+  const end = Math.min(n - 1, upto), ex = PAD + (BALANCE.right - PAD) * end / (n - 1);
+  ctx.lineTo(ex, BALANCE.bottom); ctx.lineTo(pts[0].x, BALANCE.bottom); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  path(0, split); ctx.strokeStyle = 'rgba(248,188,33,0.55)'; ctx.lineWidth = 3; ctx.stroke();
+  if (upto > split) {
+    ctx.globalAlpha = 0.35 + 0.65 * glow;
+    path(split, n - 1); ctx.strokeStyle = tone; ctx.lineWidth = 5; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = 'normal 18px GeistMono'; ctx.fillStyle = C.faint;
+  ctx.fillText(dateLabel(v.from, true), PAD, BALANCE.bottom + 30);
+  if (t < 1) return;
+  const p = pts[n - 1];
+  ctx.beginPath(); ctx.arc(p.x, p.y, 7 + 10 * glow, 0, Math.PI * 2);
+  ctx.fillStyle = `${tone}${Math.round(40 * glow).toString(16).padStart(2, '0')}`; ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fillStyle = tone; ctx.fill();
+  if (typeof v.change !== 'string' || !v.change || v.change.length > 24) throw new Error('Unexpected balance label');
+  ctx.globalAlpha = glow;
+  ctx.font = 'normal 24px GeistMono'; ctx.fillStyle = tone;
+  const ly = p.y - 26 < BALANCE.top - 10 ? p.y + 42 : p.y - 26;
+  ctx.fillText(v.change, W - PAD - ctx.measureText(v.change).width, ly);
+  ctx.globalAlpha = 1;
+}
+
 // A short chain with `depth` replaced blocks forking off it.
 function drawReorg(ctx, v) {
   const size = 30, gap = 14, step = size + gap, mid = 285, x0 = 740;
@@ -637,7 +690,7 @@ async function renderEditorial(story) {
   if (v?.kind === 'briefing') drawBriefing(ctx, card, accent);
   else if (v?.kind === 'series') drawChartHeading(ctx, card, accent);
   else if (v?.kind === 'comparison') { /* Comparison has its own paired heading. */ }
-  else if (v?.kind === 'netflow') drawCompactHeading(ctx, card, accent);
+  else if (v?.kind === 'netflow' || v?.kind === 'balance') drawCompactHeading(ctx, card, accent);
   else drawText(ctx, card, accent, v ? 590 : W - 2 * PAD);
   if (v?.kind === 'series') drawSeries(ctx, seriesModel(story), accent);
   else if (v?.kind === 'comparison') drawComparison(ctx, v, card);
@@ -650,6 +703,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'reorg') drawReorg(ctx, v);
   else if (v?.kind === 'pulse') drawPulse(ctx, v);
   else if (v?.kind === 'netflow') drawNetflowRows(ctx, v, await netflowLogos(v));
+  else if (v?.kind === 'balance') drawBalance(ctx, v);
   else if (v && v.kind !== 'briefing') throw new Error(`Unknown card visual: ${v.kind}`);
   drawFooter(ctx, card.source, v?.kind === 'comparison' && card.date ? `Latest window: ${card.date} UTC` : card.date);
   const file = path.join(os.tmpdir(), `zecblock-card-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);
@@ -657,4 +711,4 @@ async function renderEditorial(story) {
   return file;
 }
 
-module.exports = { renderEditorial, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };
+module.exports = { renderEditorial, drawBalance, balanceModel, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };

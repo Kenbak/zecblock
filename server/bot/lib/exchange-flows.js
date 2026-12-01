@@ -170,4 +170,59 @@ function weeklyNetFlowStory({ start, endExclusive, rows }) {
       editorial: { topic: 'exchange_netflow', lens: 'weekly_pattern', significance: 60 } });
 }
 
-module.exports = { ...core, MIN_ZAT, MAX_TAIL_PCT, MIN_SAMPLE, exchangeFlowStory, weeklyNetFlowStory, WINDOW_DAYS, SETTLE_S, BINS_PER_DECADE, rankEvent, netFlow, binOf };
+// ─── Weekly balance (migration 051) ─────────────────────────────────────────
+
+const BALANCE_LINK = `${BASE}/exchanges`;
+const BALANCE_DAYS = 91;
+const BALANCE_MOVERS = 3;
+
+/**
+ * ZEC held at labelled exchange and custody wallets (the page's exchange set,
+ * without Hyperunit bridge custody) at the end of the last completed UTC week.
+ * `days` are the BALANCE_DAYS UTC days ending on the week's last day, each
+ * { date, balanceZat } (exact decimal strings, all complete). `entities` are
+ * { entity, openZat, closeZat }: each balance at the end of the day before the
+ * week and at the end of the week.
+ */
+function weeklyBalanceStory({ start, endExclusive, days, entities }) {
+  const f = require('./editorial-format');
+  const { candidate } = require('./editorial-policy');
+  const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '') || addDays(start, 7) !== endExclusive || new Date(`${start}T00:00:00Z`).getUTCDay() !== 1) return null;
+  const last = addDays(endExclusive, -1);
+  if (!Array.isArray(days) || days.length !== BALANCE_DAYS) return null;
+  if (!days.every((d, i) => d.date === addDays(last, i - BALANCE_DAYS + 1) && /^-?\d+$/.test(String(d.balanceZat)))) return null;
+  if (!Array.isArray(entities) || !entities.length) return null;
+  const rows = [];
+  for (const r of entities) {
+    const e = ENTITIES[r.entity];
+    if (!e || r.entity === 'hyperunit' || !/^-?\d+$/.test(String(r.openZat)) || !/^-?\d+$/.test(String(r.closeZat))) return null;
+    rows.push({ entity: r.entity, name: e.name, openZat: String(r.openZat), closeZat: String(r.closeZat), changeZat: (BigInt(r.closeZat) - BigInt(r.openZat)).toString() });
+  }
+  const close = BigInt(days.at(-1).balanceZat), open = BigInt(days.at(-8).balanceZat), change = close - open;
+  if (close <= 0n || change === 0n) return null;
+  // The per-entity balances must add up to the series the card draws.
+  if (rows.reduce((a, r) => a + BigInt(r.closeZat), 0n) !== close || rows.reduce((a, r) => a + BigInt(r.openZat), 0n) !== open) return null;
+  const abs = v => (v < 0n ? -v : v);
+  const movers = rows.filter(r => BigInt(r.changeZat) !== 0n)
+    .sort((a, b) => { const x = abs(BigInt(b.changeZat)) - abs(BigInt(a.changeZat)); return x > 0n ? 1 : x < 0n ? -1 : a.entity.localeCompare(b.entity); });
+  const range = f.rangeText(start, last), up = change > 0n;
+  const held = f.number(Number((close + 50000000n) / 100000000n));
+  const head = `${MARK} Labelled exchange wallets held ${held} ZEC at the end of last week (${range}, UTC), ${up ? 'up' : 'down'} ${f.zecShort(Number(abs(change)) / 1e8)} on the week.`;
+  let content;
+  for (let n = Math.min(movers.length, BALANCE_MOVERS); n >= 0; n--) {
+    const list = movers.slice(0, n).map(r => `${r.name} ${signedZec(r.changeZat)}`).join(' · ');
+    content = `${head}\n\n${list ? `${list}\n\n` : ''}${BALANCE_LINK}`;
+    if (content.length <= 280) break;
+  }
+  const card = { kicker: 'Exchanges · Held', hero: f.zecShort(Number(close) / 1e8), unit: 'ZEC', tone: 'gold',
+    line: 'held at labelled exchange & custody wallets', source: 'zecblock.com/exchanges', date: range,
+    visual: { kind: 'balance', points: days.map(d => Number(BigInt(d.balanceZat)) / 1e8), from: days[0].date,
+      week: 7, change: `${signedZec(change.toString())} this week`, tone: up ? 'in' : 'out' } };
+  return candidate('exchange_balance_weekly', `analysis:exchange_balance:${start}`, content,
+    { period: { start, endExclusive }, closeZat: close.toString(), openZat: open.toString(), changeZat: change.toString(),
+      entities: rows, days, card, attribution: 'address-labels',
+      editorial: { topic: 'exchange_balance', lens: 'weekly_pattern', significance: 58 } });
+}
+
+module.exports = { ...core, MIN_ZAT, MAX_TAIL_PCT, MIN_SAMPLE, exchangeFlowStory, weeklyNetFlowStory, weeklyBalanceStory, BALANCE_DAYS, WINDOW_DAYS, SETTLE_S, BINS_PER_DECADE, rankEvent, netFlow, binOf };

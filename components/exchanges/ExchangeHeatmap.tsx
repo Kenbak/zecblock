@@ -6,8 +6,8 @@ export interface HeatRow { entity: ExchangeEntity; href: string; buckets: ChartB
 const zec = (v: number) => `${Math.round(Math.abs(v)).toLocaleString('en-US')} ZEC`;
 
 /**
- * Exchange × time grid of net flow: green where more ZEC was withdrawn, orange
- * where more was deposited, stronger for bigger days (log scale). Hatched cells are
+ * Exchange × time grid of net flow in: orange where more ZEC went in, green
+ * where more came out, stronger for bigger days (log scale). Hatched cells are
  * outside coverage (unknown), blank cells are covered days with no net flow.
  */
 export function ExchangeHeatmap({ rows, granularity }: { rows: HeatRow[]; granularity: 'day' | 'week' | 'month' }) {
@@ -27,12 +27,12 @@ export function ExchangeHeatmap({ rows, granularity }: { rows: HeatRow[]; granul
             <div className="flex flex-1 gap-px h-5">
               {row.buckets.map(b => {
                 const label = `${row.entity.name}, ${unit}${b.from}${b.partial ? ' (so far)' : ''}: ` + (b.netZec == null ? 'unknown'
-                  : `net withdrawn ${b.netZec >= 0 ? '+' : '−'}${zec(b.netZec)} (withdrawn ${zec(b.outZec ?? 0)}, deposited ${zec(b.inZec ?? 0)})`);
+                  : `net in ${b.netZec >= 0 ? '+' : '−'}${zec(b.netZec)} (in ${zec(b.inZec ?? 0)}, out ${zec(b.outZec ?? 0)})`);
                 const t = b.netZec == null ? 0 : heatIntensity(b.netZec, maxAbs);
                 const background = b.netZec == null
                   ? 'repeating-linear-gradient(45deg, transparent 0 3px, color-mix(in srgb, var(--color-text-muted) 22%, transparent) 3px 4px)'
                   : t === 0 ? 'color-mix(in srgb, var(--color-text-muted) 8%, transparent)'
-                    : t > 0 ? `rgb(var(--color-green-rgb) / ${0.12 + 0.85 * t})` : `rgb(var(--color-orange-rgb) / ${0.12 + 0.85 * -t})`;
+                    : t > 0 ? `rgb(var(--color-orange-rgb) / ${0.12 + 0.85 * t})` : `rgb(var(--color-green-rgb) / ${0.12 + 0.85 * -t})`;
                 return <div key={b.from} role="cell" title={label} aria-label={label} className="flex-1 rounded-[2px]" style={{ background }} />;
               })}
             </div>
@@ -45,8 +45,8 @@ export function ExchangeHeatmap({ rows, granularity }: { rows: HeatRow[]; granul
           </div>
         </div>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mt-3" aria-hidden="true">
-          <li><span className="inline-block w-3 h-3 rounded-[2px] align-middle mr-1" style={{ background: 'rgb(var(--color-green-rgb) / 0.8)' }} />More withdrawn</li>
-          <li><span className="inline-block w-3 h-3 rounded-[2px] align-middle mr-1" style={{ background: 'rgb(var(--color-orange-rgb) / 0.8)' }} />More deposited</li>
+          <li><span className="inline-block w-3 h-3 rounded-[2px] align-middle mr-1" style={{ background: 'rgb(var(--color-orange-rgb) / 0.8)' }} />More in</li>
+          <li><span className="inline-block w-3 h-3 rounded-[2px] align-middle mr-1" style={{ background: 'rgb(var(--color-green-rgb) / 0.8)' }} />More out</li>
           <li>Stronger colour, bigger net</li>
         </ul>
       </div>

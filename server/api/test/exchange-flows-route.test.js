@@ -134,3 +134,29 @@ test('exchange flow traces route: no dataset or no migration 050 is 503 with a r
   r = await getTraces(noTraces, '?entity=exchanges');
   assert.deepEqual([r.status, r.body.reason], [503, 'not-built']);
 });
+
+async function getBalances(pool, query) {
+  const app = express();
+  app.locals.pool = pool;
+  app.use(router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/exchange-flows/balances${query}`);
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json() };
+  } finally { server.close(); }
+}
+
+test('exchange balances route: invalid queries are 400, no migration 051 is 503 not-built, never zeros', async () => {
+  const pool = { query: async () => { throw new Error('should not query'); } };
+  for (const q of ['?entity=ftx', '?from=2026-02-30', '?from=2026-11-03&to=2026-11-02']) {
+    const r = await getBalances(pool, q);
+    assert.equal(r.status, 400, q);
+  }
+  const missing = { query: async sql => {
+    if (/to_regclass/.test(sql)) return { rows: [{ ok: false }] };
+    throw new Error(`unexpected query ${sql.slice(0, 60)}`);
+  } };
+  const r = await getBalances(missing, '?entity=exchanges');
+  assert.deepEqual([r.status, r.retryAfter, r.body.reason, r.body.days], [503, '300', 'not-built', undefined]);
+});

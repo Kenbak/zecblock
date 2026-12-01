@@ -66,13 +66,13 @@ export function ExchangeTraces({ sums, windowDays }: { sums: TraceSums; windowDa
   return (
     <div>
       <div className="grid gap-6 md:grid-cols-2 md:gap-10">
-        <Panel title={`Withdrawn ZEC · next ${windowDays} days`} side={sums.withdrawals} keys={WITHDRAWAL_TRACE} noun="withdrawals" />
-        <Panel title="Deposited ZEC · funded from" side={sums.deposits} keys={depositKeys} noun="deposits"
+        <Panel title="ZEC in · funded from" side={sums.deposits} keys={depositKeys} noun="deposits"
           labels={showMining ? {} : { transparent: 'Transparent' }} />
+        <Panel title={`ZEC out · next ${windowDays} days`} side={sums.withdrawals} keys={WITHDRAWAL_TRACE} noun="withdrawals" />
       </div>
       {pending.zat > BigInt(0) && (
         <p className="mt-4 text-caption text-muted" title={exactZec(pending.zat)}>
-          {formatZec(pending.zat)} withdrawn in the last {windowDays} days is not followed yet.
+          {formatZec(pending.zat)} out in the last {windowDays} days is not followed yet.
         </p>
       )}
     </div>

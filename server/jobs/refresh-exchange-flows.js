@@ -37,6 +37,7 @@ const { getPool } = require('../lib/db-pool');
 const { loadLabels } = require('../lib/exchange-flows');
 const store = require('../lib/exchange-flow-store');
 const traces = require('../lib/exchange-flow-traces');
+const balances = require('../lib/exchange-balances');
 
 // Writes and the reads they depend on stay on one primary connection: the
 // canonical checks and the replace must see the same chain.
@@ -74,6 +75,8 @@ async function main() {
       const t = await traces.traceEvents(c, { budgetMs: TRACE_SECONDS * 1000 });
       if (t.action !== 'traced') log(`Traces: ${t.action}`);
       else log(`Traces: ${t.events} events, ${t.rows} rows in ${t.batches} batches, ${Date.now() - t0}ms${t.more ? '; backlog continues next run' : ''}`);
+      const b = await balances.refreshBalances(c, { labels, log });
+      if (b.action === 'not-built') log('Balances: migration 051 not applied, skipped');
     });
     log(`=== Done in ${((Date.now() - start) / 1000).toFixed(2)}s ===`);
   } catch (err) {

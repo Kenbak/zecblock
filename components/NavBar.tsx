@@ -405,7 +405,7 @@ export function NavBar() {
 
       {/* Mobile Full-Screen Overlay Drawer with Accordion Categories */}
       <dialog ref={drawerRef} id="mobile-navigation" aria-label="Navigation menu"
-          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-clip border-0 bg-transparent p-0 backdrop:bg-black/50 backdrop:backdrop-blur-sm"
           onKeyDown={containDialogFocus}
       onCancel={() => setMobileMenuOpen(false)}
           onClick={event => { if (event.target === event.currentTarget) setMobileMenuOpen(false); }}>

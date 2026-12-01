@@ -260,8 +260,8 @@ export function NU7VoteClient({ initialData, resultsState, resultsContent, initi
         eyebrow="GOVERNANCE"
         eyebrowHref="/governance"
         title={closed ? "NU7 Coinholder Vote Results" : "NU7 Coinholder Vote"}
-        subtitle="Private coinholder vote on NU7 scope — issuance smoothing, Sprout deprecation, 25-second blocks, and upgrade schedule. Organized by Valar Group and Project Tachyon."
-        actions={<PhaseBadge phase={phase} />}
+        subtitle="Private coinholder vote on NU7 scope: issuance smoothing, Sprout deprecation, 25-second blocks and upgrade schedule. Organized by Valar Group and Project Tachyon."
+        actions={closed ? undefined : <PhaseBadge phase={phase} />}
       />
 
       {closed && resultsContent}
@@ -331,8 +331,8 @@ export function NU7VoteClient({ initialData, resultsState, resultsContent, initi
 
       )}
 
-      {/* Key Dates — right after countdown */}
-      <div className="rounded-2xl border border-cipher-border bg-cipher-card mb-8">
+      {/* Key Dates: the results status line carries the close time once voting ends. */}
+      {!closed && <div className="rounded-2xl border border-cipher-border bg-cipher-card mb-8">
         <div className="grid sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-cipher-border-subtle">
           <DateCell
             label="Snapshot"
@@ -353,7 +353,7 @@ export function NU7VoteClient({ initialData, resultsState, resultsContent, initi
             note={closed ? "Voting has ended" : "Results follow after tallying"}
           />
         </div>
-      </div>
+      </div>}
 
       {/* Published results already contain the full questions and options. */}
       {resultsState === 'published' ? (
@@ -419,14 +419,14 @@ export function NU7VoteClient({ initialData, resultsState, resultsContent, initi
       </div>
 
       {/* Methodology */}
-      <div className="rounded-2xl border border-cipher-border bg-cipher-card p-5 sm:p-6">
+      {!closed && <div className="rounded-2xl border border-cipher-border bg-cipher-card p-5 sm:p-6">
         <h3 className="text-xs font-mono font-semibold text-secondary uppercase tracking-wider mb-2">What ZecBlock shows</h3>
         <p className="text-xs text-muted leading-relaxed max-w-3xl">
           This page displays public vote parameters, published aggregate results, and live chain state from the Valar
           zvote-1 REST API. ZecBlock has not independently verified the tally. Follow the verification
           instructions above to check it against your own full node. Individual ballots remain private.
         </p>
-      </div>
+      </div>}
     </div>
   );
 }

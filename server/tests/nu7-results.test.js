@@ -16,7 +16,9 @@ const moduleUnderTest = load('lib/nu7-vote-results.ts');
 const { parseVoteResults, ZEC_PER_VOTE_UNIT, NU7_ROUND_ID } = moduleUnderTest;
 const copyable = load('app/governance/CopyableValue.tsx', { '@/components/CopyButton': load('components/CopyButton.tsx') });
 const submissionsModule = load('lib/vote-submissions.ts');
-const { VoteResults } = load('app/governance/nu7/VoteResults.tsx', { '@/lib/nu7-vote-results': moduleUnderTest, '@/lib/vote-submissions': submissionsModule, '../CopyableValue': copyable });
+const resultBits = load('app/governance/ResultBits.tsx');
+const proposalList = load('app/governance/ProposalList.tsx', { './ResultBits': resultBits });
+const { VoteResults } = load('app/governance/nu7/VoteResults.tsx', { '@/lib/nu7-vote-results': moduleUnderTest, '@/lib/vote-submissions': submissionsModule, '../CopyableValue': copyable, '../ProposalList': proposalList });
 const fixture = () => [structuredClone(require('./fixtures/nu7/summary.json')), structuredClone(require('./fixtures/nu7/tally.json'))];
 
 test('NU7 rejects oversized proposal, option and tally collections before walking elements', () => {
@@ -79,12 +81,13 @@ test('protobuf omitted zero and string totals are supported without treating mis
 
 test('server HTML exposes all options, threshold, exact round and independent verification', () => {
   const html = renderToStaticMarkup(React.createElement(VoteResults, { results: parseVoteResults(...fixture()) }));
-  assert.equal((html.match(/<article/g) || []).length, 5);
-  assert.match(html, /2,403,537 ZEC participating/);
+  // One row per question, results visible without expanding; every option stays in the HTML.
+  assert.equal((html.match(/<details class="group"/g) || []).length, 5);
+  assert.match(html, /2,403,537 ZEC/);
   assert.match(html, /98\.85%/);
-  assert.equal((html.match(/>Top choice</g) || []).length, 5);
-  assert.ok(html.indexOf('Preserve halvings.') < html.indexOf('Smooth issuance curve.'));
-  assert.match(html, /threshold: <strong>met/);
+  assert.match(html, />Preserve halvings</);
+  assert.ok(html.includes('Smooth issuance curve.'));
+  assert.match(html, /threshold: <strong[^>]*>met/);
   assert.ok(html.includes(NU7_ROUND_ID));
   assert.match(html, /svoted query vote verify-tally/);
   assert.match(html, /has not independently verified/);
@@ -100,9 +103,8 @@ test('unavailable and zero participation remain distinct; no division by zero or
   s.proposals.forEach(p => p.options.forEach(o => { o.total_value = 0; }));
   t.results.forEach(r => { r.total_value = 0; });
   const zero = renderToStaticMarkup(React.createElement(VoteResults, { results: parseVoteResults(s, t) }));
-  assert.match(zero, /threshold: <strong>not met/);
+  assert.match(zero, /threshold: <strong[^>]*>not met/);
   assert.ok(!zero.includes('NaN'));
-  assert.ok(!zero.includes('Top choice'));
 });
 
 test('NU7 page remains unavailable on testnet and Crosslink before any upstream request', async () => {
@@ -157,8 +159,8 @@ test('pinned submission counts reconcile with the commitment tree and captured s
 
 test('registrations are shown as a wallet upper limit, never as a voter count', () => {
   const html = renderToStaticMarkup(React.createElement(VoteResults, { results: parseVoteResults(...fixture()) }));
-  assert.match(html, /Voting registrations<\/dt><dd[^>]*>1,429</);
-  assert.match(html, /At most this many wallets/);
+  assert.match(html, />1,429<\/span> wallet registrations/);
+  assert.match(html, /at most this many wallets/);
   assert.match(html, /6,677 encrypted votes/);
   assert.match(html, /104,092 revealed vote shares/);
   assert.match(html, /14,783 entries/);
@@ -167,7 +169,7 @@ test('registrations are shown as a wallet upper limit, never as a voter count', 
   assert.ok(!/1,429 (voters|people|wallets voted)/.test(html));
   for (const state of [parseVoteResults(null, null), (() => { const [s, t] = fixture(); s.status = 1; return parseVoteResults(s, t); })()]) {
     const other = renderToStaticMarkup(React.createElement(VoteResults, { results: state }));
-    assert.ok(!other.includes('Voting registrations'));
+    assert.ok(!other.includes('wallet registrations'));
     assert.ok(!other.includes('1,429'));
   }
 });

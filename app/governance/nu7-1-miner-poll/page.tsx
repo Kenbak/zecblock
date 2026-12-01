@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { readApiData } from '@/lib/api-client';
-import { fetchWithDeadline } from '@/lib/server-fetch';
-import { buildPageMetadata, getApiUrl, getNetwork } from '@/lib/seo';
+import { buildPageMetadata, getNetwork } from '@/lib/seo';
+import { fetchMinerTally, type MinerTally } from '@/lib/miner-poll-data';
+import { NU7_1_ROUND_ID } from '@/lib/nu7-1-poll';
 import { MINER_POLL, MINER_POLL_BLOCKS, type MinerPollAnswer } from '@/lib/miner-poll';
 import { BallotChips, MINER_POLL_PATH } from '@/components/MinerPollBallot';
 import { PoolLogo } from '@/components/PoolLogo';
@@ -28,30 +28,8 @@ export function generateMetadata() {
   });
 }
 
-type Tally = {
-  state: 'upcoming' | 'open' | 'confirming' | 'final';
-  tipHeight: number;
-  totalBlocks: number;
-  observedBlocks: number;
-  expectedObservedBlocks: number;
-  blocksWithBallot: number;
-  memoUncheckedBlocks: number;
-  questions: { index: number; options: { option: number; count: number }[] }[];
-  pools: { pool: string | null; blocks: number; ballots: number; latest: { height: number; ballot: string } | null }[];
-  recentBallots: { height: number; hash: string; pool: string | null; ballot: string }[];
-  generatedAt: string;
-};
-
-async function fetchTally(): Promise<Tally | null> {
-  try {
-    const res = await fetchWithDeadline(`${getApiUrl()}/v1/mining/polls/nu7-1`, { next: { revalidate: 30 } }, 8_000);
-    if (!res.ok) return null;
-    const data = await readApiData<Tally>(res);
-    return data && typeof data.totalBlocks === 'number' && Array.isArray(data.questions) ? data : null;
-  } catch {
-    return null;
-  }
-}
+type Tally = MinerTally;
+const fetchTally = fetchMinerTally;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const pct = (n: number, d: number) => (d > 0 ? `${((n / d) * 100).toFixed(2)}%` : '—');
@@ -116,6 +94,7 @@ export default async function MinerPollPage() {
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-secondary">
             Run by the Zcash Foundation alongside the <a className="text-brand-gold hover:underline" href={links.zcapPoll}>ZCAP NU7.1 poll</a>. Miners vote by putting a ballot in the coinbase of each block they mine. Each block in the window is one vote, so results are shares of all {fmt(MINER_POLL_BLOCKS)} blocks, not of hashrate or ZEC.
           </p>
+          <Link href={`/governance/${NU7_1_ROUND_ID}`} className="mt-3 inline-block text-sm text-brand-gold hover:underline">Compare with coinholders and community panels →</Link>
           {!tally && <p className="mt-3 text-sm text-muted">The count could not be loaded. This does not mean no ballots were cast. Check the <a className="underline" href={links.officialTally}>official tally ↗</a>.</p>}
           {tally && (
             <>

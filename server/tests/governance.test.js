@@ -18,7 +18,7 @@ const nu7 = load('lib/nu7-vote-results.ts');
 const grantRounds = load('lib/grant-rounds.ts');
 const model = load('lib/governance.ts', { './nu7-vote-results': nu7, './grant-rounds': grantRounds });
 const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS } = model;
-const { ProposalList } = load('app/governance/ProposalList.tsx');
+const { ProposalList } = load('app/governance/ProposalList.tsx', { './ResultBits': load('app/governance/ResultBits.tsx') });
 function fixture() {
   const summary = structuredClone(require('./fixtures/nu7/summary.json'));
   const tally = structuredClone(require('./fixtures/nu7/tally.json'));
@@ -108,8 +108,29 @@ test('generic renderer supports 37 proposals, quantized ZEC and all-zero finaliz
   const html = renderToStaticMarkup(React.createElement(ProposalList, { proposals: vote.proposals, published: true, zecPerUnit: vote.zecPerUnit }));
   assert.equal((html.match(/<details/g) || []).length, 37);
   assert.match(html, /Search proposals/);
-  assert.match(html, /0\.00%/);
+  // Nothing counted: shares read as unknown, never 0% or NaN.
+  assert.match(html, /—/);
   assert.doesNotMatch(html, /NaN|Infinity|Top choice|Approved/);
+  const table = renderToStaticMarkup(React.createElement(ProposalList, { proposals: vote.proposals, published: true, zecPerUnit: vote.zecPerUnit, variant: 'grants' }));
+  assert.equal((table.match(/<details/g) || []).length, 37);
+  assert.match(table, /Most support/);
+  assert.doesNotMatch(table, /NaN|Infinity/);
+});
+
+test('grant table counts every rejection option as No and falls back to rows for unclassified ballots', () => {
+  const grant = { id: 1, title: 'Grant', description: '', options: [
+    { index: 0, label: 'Accept', description: '', total_value: 6 },
+    { index: 1, label: 'Reject - Do Not Support the Proposed Project', description: '', total_value: 2 },
+    { index: 2, label: 'Reject - Would Reconsider in a Future Round at a Lower Amount', description: '', total_value: 1 },
+    { index: 3, label: 'Abstain', description: '', total_value: 1 },
+  ] };
+  const table = renderToStaticMarkup(React.createElement(ProposalList, { proposals: [grant], published: true, zecPerUnit: 0.125, variant: 'grants' }));
+  assert.match(table, /Accept <\/span>60\.0%/);
+  assert.match(table, /No <\/span>30\.0%/);
+  const odd = { ...grant, options: [{ index: 0, label: 'Option A', description: '', total_value: 1 }, { index: 1, label: 'Abstain', description: '', total_value: 1 }] };
+  const rows = renderToStaticMarkup(React.createElement(ProposalList, { proposals: [odd], published: true, zecPerUnit: 0.125, variant: 'grants' }));
+  assert.doesNotMatch(rows, /Most support/);
+  assert.match(rows, />Q1</);
 });
 
 test('official discussion identity connects an announcement without ambiguous title matching', () => {

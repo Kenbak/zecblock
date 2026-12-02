@@ -18,7 +18,7 @@ const GALLERY = [
   { id: 'chain-inflows', label: 'Top chains swapping into ZEC', series: 'rank' },
 ] as const;
 type Item = (typeof GALLERY)[number] & { starter: Starter };
-const items: Item[] = GALLERY.map(item => ({ ...item, starter: starters.find(s => s.id === item.id)! })).filter(item => item.starter);
+export const items: Item[] = GALLERY.map(item => ({ ...item, starter: starters.find(s => s.id === item.id)! })).filter(item => item.starter);
 
 // Stored units: ZEC in zatoshis, USD in cents, % in basis points.
 function scaled(value: string | null, unit: Evidence['unit']) {
@@ -35,12 +35,14 @@ function headline(value: number | null, unit: Evidence['unit']) {
 }
 
 type Card = { value: string; caption: string; lines: number[][]; bars?: { label: string; value: number }[] };
-function cardFor(item: Item, evidence: Evidence): Card | null {
+export function cardFor(item: Item, evidence: Evidence): Card | null {
   const spec = item.starter.spec as Parameters<typeof summarizeEvidence>[1];
   const summary = summarizeEvidence(evidence, spec);
   const unit = evidence.unit;
   if (item.series === 'rank') {
-    const bars = summary.totals.map(total => ({ label: formatChain(total.key), value: scaled(total.value, unit) ?? 0 })).filter(bar => bar.value > 0).sort((a, b) => b.value - a.value).slice(0, 4);
+    // Chain rankings carry one point per chain (point.date is the chain id).
+    const key = evidence.series[0]?.key;
+    const bars = summary.points.map(point => ({ label: formatChain(point.date), value: key ? scaled(point.values[key] ?? null, unit) ?? 0 : 0 })).filter(bar => bar.value > 0).sort((a, b) => b.value - a.value).slice(0, 4);
     if (!bars.length) return null;
     return { value: bars[0].label, caption: `led with ${headline(bars[0].value, unit)} · 30 days`, lines: [], bars };
   }
@@ -99,9 +101,11 @@ export function ZiftGallery({ onOpen, disabled }: { onOpen: (starter: Starter) =
       const loading = card === undefined;
       return <button key={item.id} type="button" className={styles.galleryCard} disabled={disabled} onClick={() => onOpen(item.starter)} aria-describedby={`gallery-${item.id}`}>
         <span className={styles.galleryLabel}>{item.label}</span>
-        <span className={styles.galleryValue} aria-busy={loading}>{loading ? <span className={styles.gallerySkeleton} /> : card ? card.value : 'Open analysis'}</span>
-        <span id={`gallery-${item.id}`} className={styles.galleryCaption}>{loading ? ' ' : card ? card.caption : item.starter.detail}</span>
-        <span className={styles.galleryVisual}>{card?.bars ? <Bars bars={card.bars} /> : card ? <Sparkline lines={card.lines} /> : null}</span>
+        {card === null ? <span id={`gallery-${item.id}`} className={styles.galleryFallback}>{item.starter.detail}</span> : <>
+          <span className={styles.galleryValue} aria-busy={loading}>{loading ? <span className={styles.gallerySkeleton} /> : card.value}</span>
+          <span id={`gallery-${item.id}`} className={styles.galleryCaption}>{loading ? ' ' : card.caption}</span>
+        </>}
+        <span className={styles.galleryVisual}>{card?.bars ? <Bars bars={card.bars} /> : card ? <Sparkline lines={card.lines} /> : card === null ? <span className={styles.galleryOpen}>Open analysis →</span> : null}</span>
       </button>;
     })}</div>
   </section>;

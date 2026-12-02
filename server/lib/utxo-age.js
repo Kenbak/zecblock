@@ -3,6 +3,17 @@
 const DAY_SECONDS = 86400;
 const DAY_MS = DAY_SECONDS * 1000;
 const BUCKETS = ['lt_1m', 'b_1_3m', 'b_3_6m', 'b_6_12m', 'b_1_2y', 'gt_2y'];
+// Revived supply: value of transparent outputs spent at least 365 days after
+// the UTC day they were created, split by that age. Ages are whole UTC days
+// (spent day − created day), matching the HODL bands. Change outputs and
+// self-transfers count, so revived value is movement, not proof of selling.
+const REVIVED_BANDS = ['revived_1_2y', 'revived_2_3y', 'revived_3_5y', 'revived_gt_5y'];
+const REVIVED_COLUMNS = REVIVED_BANDS.map(band => `${band}_zat`);
+function revivedBand(ageDays) {
+  if (!(ageDays >= 365)) return null;
+  return REVIVED_BANDS[ageDays < 730 ? 0 : ageDays < 1095 ? 1 : ageDays < 1825 ? 2 : 3];
+}
+const emptyRevived = () => Object.fromEntries(REVIVED_BANDS.map(band => [band, 0n]));
 
 function parseDay(value) {
   const ms = Date.parse(`${value}T00:00:00Z`);
@@ -67,12 +78,62 @@ const RECENT_SPENDS_SQL = `
   ) origin
   GROUP BY 1, 2`;
 
+// Revived-only history repair: spends inside [$1, $2) grouped by creation and
+// spending day. Same lateral lookups and reorg guard as RECENT_SPENDS_SQL, but
+// bounded above so an old window does not read every later spend.
+const REVIVED_SPENDS_SQL = `
+  WITH window_inputs AS MATERIALIZED (
+    SELECT i.prev_txid, i.prev_vout, i.txid, s.block_time
+    FROM transactions s CROSS JOIN LATERAL (
+      SELECT prev_txid, prev_vout, txid FROM transaction_inputs
+      WHERE txid = s.txid AND prev_txid IS NOT NULL OFFSET 0
+    ) i
+    WHERE s.block_time >= $1::bigint AND s.block_time < $2::bigint
+  )
+  SELECT (origin.block_time / 86400)::bigint AS created_day,
+         (r.block_time / 86400)::bigint AS spent_day,
+         SUM(o.value)::text AS value_zat
+  FROM window_inputs r
+  CROSS JOIN LATERAL (
+    SELECT txid, value FROM transaction_outputs
+    WHERE txid = r.prev_txid AND vout_index = r.prev_vout
+      AND spent_txid = r.txid AND spent = TRUE AND value > 0 OFFSET 0
+  ) o
+  CROSS JOIN LATERAL (
+    SELECT block_time FROM transactions WHERE txid = o.txid OFFSET 0
+  ) origin
+  GROUP BY 1, 2`;
+
+// Adds one spend row (created_day, spent_day, value_zat) to its revived band.
+function addRevived(target, row) {
+  const band = revivedBand(Number(row.spent_day) - Number(row.created_day));
+  if (band) target[band] += BigInt(row.value_zat);
+}
+
+function computeRevivedDays(dates, rows) {
+  const byDay = new Map(dates.map(date => [parseDay(date), { date, ...emptyRevived() }]));
+  for (const row of rows) {
+    const result = byDay.get(Number(row.spent_day));
+    if (result) addRevived(result, row);
+  }
+  return [...byDay.values()];
+}
+
+// The revived columns arrive in a separate migration. Writers keep working
+// (and leave the columns untouched) until it is applied.
+async function hasRevivedColumns(client) {
+  const { rows } = await client.query(`
+    SELECT COUNT(*)::int AS n FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'utxo_age_daily' AND column_name = ANY($1::text[])`, [REVIVED_COLUMNS]);
+  return rows[0].n === REVIVED_COLUMNS.length;
+}
+
 function computeDays(dates, unspent, spent) {
   const current = unspent.map(row => ({ ...row, created_day: Number(row.created_day), value: BigInt(row.value_zat), count: BigInt(row.output_count) }));
   const historical = spent.map(row => ({ ...row, created_day: Number(row.created_day), spent_day: Number(row.spent_day), value: BigInt(row.value_zat), count: BigInt(row.output_count) }));
   return dates.map(date => {
     const day = parseDay(date);
-    const result = { date, ...Object.fromEntries(BUCKETS.map(key => [key, 0n])), total: 0n, utxo_count: 0n, cdd: 0, avg_dormancy: 0, spent_count: 0n };
+    const result = { date, ...Object.fromEntries(BUCKETS.map(key => [key, 0n])), total: 0n, utxo_count: 0n, cdd: 0, avg_dormancy: 0, spent_count: 0n, ...emptyRevived() };
     let dormancySum = 0;
     function include(row) {
       // Age at the last included second (23:59:59 UTC). Date grouping is exact
@@ -91,6 +152,7 @@ function computeDays(dates, unspent, spent) {
         result.cdd += Number(row.cdd);
         dormancySum += Number(row.dormancy_sum);
         result.spent_count += row.count;
+        addRevived(result, row);
       }
     }
     if (result.spent_count) result.avg_dormancy = dormancySum / Number(result.spent_count);
@@ -99,4 +161,8 @@ function computeDays(dates, unspent, spent) {
   });
 }
 
-module.exports = { DAY_SECONDS, selectDays, parseDay, computeDays, CURRENT_UNSPENT_SQL, RECENT_SPENDS_SQL };
+module.exports = {
+  DAY_SECONDS, REVIVED_BANDS, REVIVED_COLUMNS, revivedBand, emptyRevived, addRevived,
+  selectDays, parseDay, computeDays, computeRevivedDays, hasRevivedColumns,
+  CURRENT_UNSPENT_SQL, RECENT_SPENDS_SQL, REVIVED_SPENDS_SQL,
+};

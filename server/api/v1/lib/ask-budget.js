@@ -1,6 +1,7 @@
 'use strict';
 const { askError, askStage } = require('./ask-errors');
 const { randomUUID } = require('node:crypto');
+const { recordUsage } = require('./ask-usage');
 
 // All keys share a Redis Cluster slot. Reserve the conservative maximum before
 // each call; once the provider reports token usage, the reservation is replaced
@@ -143,10 +144,12 @@ async function reserve(redis, config, body, now = Date.now()) {
     if (code === -4 && Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 60) throw quotaError('ask-ai-busy', retryAfter);
     throw askError('unavailable');
   }
+  await recordUsage(redis, 'calls', 1, now);
   // The release receives the provider's parsed response when one arrived.
   return async response => {
     try { await redis.zRem(active, lease); } catch { /* lease expires */ }
     const billed = billedCost(config, response?.usage);
+    await recordUsage(redis, 'usd_micros', billed === null ? reserved : Math.min(billed, reserved), now);
     if (billed === null || billed >= reserved) return;
     try { await redis.eval(RECONCILE, { keys: usd, arguments: [String(reserved - billed)] }); } catch { /* the reservation stands */ }
   };
@@ -162,6 +165,7 @@ async function admitWork(redis, config, req, kind, now = Date.now()) {
   if (result === -1) throw quotaError(`ask-${kind}-minute`, windowRetry(now, 60000));
   if (result === -2) throw quotaError(`ask-${kind}-day`, windowRetry(now, 86400000));
   if (result !== 1) throw askError('unavailable');
+  await recordUsage(redis, kind, 1, now);
 }
 async function admit(redis, config, req, fetchImpl = fetch) {
   // The router's per-process attempt limiter runs before this check. Reject
@@ -189,5 +193,6 @@ async function admit(redis, config, req, fetchImpl = fetch) {
     if (failure) throw quotaError(failure[0], windowRetry(now, failure[1]));
     throw askError('unavailable');
   }
+  await recordUsage(redis, 'requests', 1, now);
 }
 module.exports = { RECONCILE, billedCost, RESERVE, ADMIT, ADMIT_WORK, REQUEST_LIMITS, WORK_LIMITS, ASK_BODY_BYTES, FIXED_PROMPT_BYTES, REPAIR_TURNS, MAX_CONTEXT_BYTES, budgetConfig, maximumCost, reserve, admit, admitWork };

@@ -10,6 +10,15 @@ const tick={fill:'var(--color-text-muted)',fontSize:12};
 // Exact cell text with digit grouping ("343844.96" → "343,844.96"); decimals are never rounded.
 const grouped=(value:string|null)=>value===null?'Unavailable':value.replace(/^([-+]?)(\d+)/,(_,sign,digits)=>sign+digits.replace(/\B(?=(\d{3})+(?!\d))/g,','));
 const decimals=(value:string|null)=>/\.(\d+)$/.exec(value||'')?.[1].length??0;
+// The headline reads like a stat, not a cell: large values drop their decimals
+// (309,255,998.9699 → 309,255,999). The table keeps the exact value.
+const headlinePlaces=(value:string|null)=>{const digits=/^[-+]?(\d+)/.exec(value||'')?.[1].length??0;return Math.min(decimals(value),digits>=4?0:digits>=2?2:4);};
+const readable=(value:string|null)=>{
+ if(value===null||!decimals(value))return grouped(value);
+ const places=headlinePlaces(value),[whole]=value.split('.');
+ const rounded=whole.replace(/^[-+]/,'').length>15?whole:Number(value).toFixed(places);
+ return grouped(rounded);
+};
 const reducedMotion=()=>typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const subscribe=(notify:()=>void)=>{const query=typeof window!=='undefined'?window.matchMedia?.('(prefers-reduced-motion: reduce)'):null;query?.addEventListener('change',notify);return ()=>query?.removeEventListener('change',notify);};
 const HIGHLIGHT_LABEL={latest:'Latest',change:'Latest',peak:'Peak',low:'Low'} as const;
@@ -52,7 +61,7 @@ export default function ResearchPlot({result,chart}:{result:ResearchResult;chart
  const legend=chartLegend(result,chart);
  const label=values.map(i=>result.columns[i].label).join(', ');
  const primary=SERIES_COLORS[0];
- const places=Math.min(4,Math.max(decimals(mark?.value??null),decimals(mark?.kind==='change'?mark.from.value:null)));
+ const places=Math.min(4,Math.max(headlinePlaces(mark?.value??null),headlinePlaces(mark?.kind==='change'?mark.from.value:null)));
  const delta=mark?.kind==='change'?`${mark.delta>0?'+':mark.delta<0?'−':''}${Math.abs(mark.delta).toLocaleString('en-US',{minimumFractionDigits:places,maximumFractionDigits:places})}`:'';
  // data-research-plot: Share → Download image reads this chart's drawn SVG.
  return <div data-research-plot role="img" aria-label={`${chart.view} chart of ${label} by ${result.columns[chart.x]?.label}; exact values in the table`}>
@@ -60,7 +69,7 @@ export default function ResearchPlot({result,chart}:{result:ResearchResult;chart
    {mark?<div className={styles.plotStat} aria-hidden="true">
     <span className={styles.plotStatLabel}>{HIGHLIGHT_LABEL[mark.kind]} · {result.columns[chart.y].label.replaceAll('_',' ')} · {pointLabel(mark.label)}{mark.partial?' (to date)':''}</span>
     <span className={styles.plotStatRow}>
-     <span className={styles.plotStatValue}>{grouped(mark.value)}</span>
+     <span className={styles.plotStatValue} title={mark.value??undefined}>{readable(mark.value)}</span>
      {mark.kind==='change'?<span className={styles.plotStatChange} data-direction={mark.delta>0?'up':mark.delta<0?'down':'flat'}>{delta}{mark.pct!==null?` (${mark.pct>0?'+':''}${mark.pct.toFixed(1)}%)`:''} since {pointLabel(mark.from.label)}</span>:null}
     </span>
    </div>:<span/>}

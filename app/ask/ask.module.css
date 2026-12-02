@@ -13,7 +13,7 @@
 .mobileSessions { display: none; min-width: 0; flex: 1; }
 .mobileSessions select { width: 100%; min-width: 0; border: 1px solid var(--color-border); border-radius: 5px; padding: 8px; background: var(--color-surface); color: var(--color-text-secondary); font-size: 12px; }
 .main { min-width: 0; padding: 28px 32px 24px; }
-.welcome { max-width: 660px; margin: 0 auto; text-align: center; }
+.welcome { max-width: 760px; margin: 0 auto; text-align: center; }
 .composer { border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 12px; text-align: left; transition: border-color 150ms; }
 .composer:focus-within { border-color: var(--color-gold); }
 .composer textarea { display: block; width: 100%; background: transparent; border: none; outline: none; resize: vertical; min-height: 80px; max-height: 180px; padding: 18px 18px 10px; font-size: 14px; line-height: 1.6; color: var(--color-text-primary); }
@@ -128,3 +128,29 @@
 .copyButton:focus-visible {outline:2px solid var(--color-gold);outline-offset:2px;}
 /* Phones: replies use the full width (the Zift label stays); Expand adds nothing on a small screen. */
 @media(max-width:640px){.assistantReply{grid-template-columns:minmax(0,1fr);gap:0}.assistantReply > [aria-hidden="true"]:first-child{display:none}.expandAction{display:none}}
+/* Live-analysis gallery on the empty workspace */
+.gallery { margin-top:36px; text-align:left; }
+.galleryTitle { font-size:12px; font-family:var(--font-geist-mono), monospace; letter-spacing:.06em; text-transform:uppercase; color:var(--color-text-muted); margin-bottom:12px; }
+.galleryGrid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
+.galleryCard { display:flex; flex-direction:column; gap:4px; min-height:168px; padding:16px 16px 0; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); text-align:left; overflow:hidden; transition:border-color 150ms, transform 150ms; }
+.galleryCard:hover:not(:disabled) { border-color:var(--color-gold-muted); transform:translateY(-1px); }
+.galleryCard:focus-visible { outline:2px solid var(--color-gold); outline-offset:2px; }
+.galleryCard:disabled { opacity:.6; cursor:default; }
+.galleryLabel { font-size:12px; color:var(--color-text-secondary); }
+.galleryValue { font-size:22px; font-weight:500; letter-spacing:-0.02em; color:var(--color-text-primary); font-variant-numeric:tabular-nums; min-height:30px; }
+.galleryCaption { font-size:12px; color:var(--color-text-muted); line-height:1.5; }
+.gallerySkeleton { display:inline-block; width:96px; height:20px; border-radius:4px; background:var(--color-hover); animation:galleryPulse 1.4s ease-in-out infinite; }
+@keyframes galleryPulse { 50% { opacity:.45; } }
+.galleryVisual { display:block; margin:auto -16px 0; padding-top:10px; }
+.galleryChart { display:block; width:100%; height:56px; }
+.galleryArea { fill:rgb(var(--color-gold-rgb) / .12); stroke:none; }
+.galleryLine { fill:none; stroke:var(--color-gold); stroke-width:1.5; }
+.galleryLineAlt { fill:none; stroke:var(--color-text-muted); stroke-width:1.5; stroke-dasharray:3 3; }
+.galleryBars { display:flex; flex-direction:column; gap:5px; padding:0 16px 14px; }
+.galleryBars > div { display:grid; grid-template-columns:72px 1fr; align-items:center; gap:8px; font-size:12px; color:var(--color-text-muted); }
+.galleryBars span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.galleryBars i { display:block; height:6px; border-radius:3px; background:var(--color-gold); opacity:.8; }
+.welcome .composer textarea { min-height:112px; }
+@media (max-width: 900px) { .galleryGrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .galleryGrid { grid-template-columns:1fr; } .galleryCard { min-height:140px; } }
+@media (prefers-reduced-motion: reduce) { .galleryCard { transition:none; } .galleryCard:hover:not(:disabled) { transform:none; } .gallerySkeleton { animation:none; } }

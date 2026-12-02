@@ -13,5 +13,6 @@ module.exports = {
   '@/lib/ask/sql-display': require('../../lib/ask/sql-display'),
   '@/lib/ask/copy-button': require('../../lib/ask/copy-button'),
   '@/components/ask/ZiftMark': { ZiftMark: () => null },
+  '@/components/ask/ZiftGallery': { ZiftGallery: () => null },
   '@/components/ask/AskSQLTools': { SQLProblem: () => null, SQLStarters: () => null, SQLTables: () => null, editorPosition: () => null, sqlFeedbackFrom: () => null },
 };

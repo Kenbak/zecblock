@@ -36,6 +36,7 @@ import type { SQLFeedback } from '@/lib/ask/sql-feedback';
 import { SQLProblem, SQLStarters, SQLTables, editorPosition, sqlFeedbackFrom } from '@/components/ask/AskSQLTools';
 import { CopyButton } from '@/lib/ask/copy-button';
 import { ZiftMark } from '@/components/ask/ZiftMark';
+import { ZiftGallery } from '@/components/ask/ZiftGallery';
 
 // CodeMirror loads only in the browser, and only once SQL mode is opened.
 const SQLEditor = dynamic(() => import('@/components/ask/SQLEditor').then(module => module.SQLEditor), { ssr: false, loading: () => <div className="min-h-[140px]" /> });
@@ -77,6 +78,11 @@ export function AskWorkspace() {
   const [handoff] = useState(peekAskHandoff);
   const [token, setToken] = useState('');
   const [challengeReset, setChallengeReset] = useState(0);
+  // Verification loads only once the visitor starts working, and a request sent
+  // before its token arrives waits for it instead of being refused.
+  const [armed, setArmed] = useState(() => !!handoff);
+  const [verifying, setVerifying] = useState(false);
+  const pendingSubmit = useRef<{ kind: 'ask'; text: string; context: AnalysisSpec | null } | { kind: 'sql' } | null>(null);
   const [sessions, setSessions] = useState<Session[]>(() => handoff?.turns.length ? [{ id: 0, title: analysisTitle(handoff.turns[0].question), spec: handoff.spec, page: handoff.page, block: handoff.block, transaction: handoff.transaction, messages: handoff.turns.map((turn, i) => ({ id: i + 1, narrative: narrativeFor(turn), question: turn.question, answer: turn.answer, sources: turn.sources, transfers: turn.transfers, blocks: turn.blocks, transactions: turn.transactions, analytics: turn.analytics, research: turn.research, locale: turn.locale, scope: turn.scope, dataContext: turn.dataContext, spec: turn.spec || undefined, route: turn.route, template: turn.template })) }] : [initialSession]);
   const initialResearch = handoff?.turns.filter(turn => turn.research).at(-1);
   const tools = useResearchTools(initialResearch?.research, initialResearch ? analysisTitle(initialResearch.question) : undefined, initialResearch ? narrativeFor(initialResearch) : undefined);
@@ -120,7 +126,6 @@ export function AskWorkspace() {
   const poolMetric = !spec || ['balances', 'flows', 'activity'].includes(spec.metric);
   const examples = starters.filter(starter => exampleCategory === 'Featured' ? ['balances', 'ironwood-balance', 'swap-volume', 'pulse'].includes(starter.id) : exampleCategory === 'Pools' ? ['balances', 'compare', 'flows', 'activity'].includes(starter.id) : starter.category === exampleCategory);
   const hasMessages = session.messages.length > 0;
-  const featured = starters.filter(starter => ['balances', 'flows', 'swap-volume'].includes(starter.id)).slice(0, 3);
   const latestRecords = session.messages.filter(message => message.research || message.analytics || message.transfers || message.blocks || message.transactions).at(-1);
   const blocks = latestRecords?.blocks;
   const transactions = latestRecords?.transactions;
@@ -187,6 +192,14 @@ export function AskWorkspace() {
   }, [busy, feedback.failure, notice, chatError, explainingId]);
 
   useEffect(() => { latestTurn.current?.scrollIntoView({block:'nearest',behavior:'instant'}); }, [session.messages.length]);
+  useEffect(() => { if (hasMessages) setArmed(true); }, [hasMessages]);
+  // Runs the request that was waiting for verification with this render's token.
+  useEffect(() => {
+    if (!token || !pendingSubmit.current) return;
+    const waiting = pendingSubmit.current; pendingSubmit.current = null; setVerifying(false);
+    if (waiting.kind === 'ask') void ask(waiting.text, waiting.context); else void runSQL();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   function updateSpec(next: AnalysisSpec, restore = false) {
     if (!restore && (next.metric !== spec?.metric || next.period !== spec?.period || next.pool !== spec?.pool)) next = { ...next, start: null, end: null };
@@ -224,6 +237,9 @@ export function AskWorkspace() {
     const detected = capability.researchEnabled ? sqlDraft(trimmed) : null;
     if (detected) { selectSQL(detected); return; }
     const next = resolveShortcut(trimmed, context);
+    if (trimmed && trimmed.length <= 1000 && !busy && !request.current && !feedback.requestBlocked && capabilityReady && capability.mode === 'ai' && !verified && !next) {
+      setArmed(true); setVerifying(true); setNotice(''); setChatError(''); pendingSubmit.current = { kind: 'ask', text: trimmed, context }; return;
+    }
     if (!trimmed || trimmed.length > 1000 || feedback.requestBlocked || busy || request.current || !capabilityReady && !next || capability.mode === 'ai' && !verified && !next) return;
     setInputMode('ask'); setQuestion(''); setBusy(true); setPhase('thinking'); setProgress(null); setNotice(''); feedback.clear('ask'); setChatError('');
     const controller = new AbortController();
@@ -293,6 +309,14 @@ export function AskWorkspace() {
     }
   }
 
+  // Gallery cards open the checked analysis directly, without the model.
+  function openStarter(starter: (typeof starters)[number]) {
+    if (busy || request.current) return;
+    const next = analysisSchema.parse(starter.spec), id = ++serial.current;
+    const answer = `Opened ${describeMetric(next.metric).title.toLowerCase()} for ${next.period === '1y' ? 'the past year' : `the past ${next.period.slice(0, -1)} days`}${next.pool === 'all' ? '' : `, filtered to ${next.pool}`}. Change the controls, or ask a follow-up about it.`;
+    setInputMode('ask'); setNotice(''); feedback.clear(); setChatError('');
+    setSessions(all => all.map(item => item.id === activeId ? { ...item, title: item.messages.length ? item.title : analysisTitle(starter.title), spec: next, messages: [...item.messages, { id, state: 'complete' as const, question: starter.title, answer, spec: next }].slice(-30) } : item));
+  }
   // A saved analysis that is already open as a recent conversation reopens
   // there instead of adding a duplicate.
   function markSaved(docId: string) {
@@ -317,7 +341,7 @@ export function AskWorkspace() {
 
   async function runSQL() {
     if(busy||request.current||tools.importing||sqlBlocked||!sqlInput.trim()||!capabilityReady)return;
-    if(!verified){setChatError('Verification is still loading. Retry verification before running SQL.');return;}
+    if(!verified){setArmed(true);setVerifying(true);setNotice('');setChatError('');pendingSubmit.current={kind:'sql'};return;}
     const query={version:3 as const,sql:sqlInput,limit:sqlLimit};
     const id=++serial.current, title=tools.title;
     setSQLInput('');setBusy(true);setPhase('submitting');setNotice('');feedback.clear('sql');setChatError('');setSQLProblem(null);
@@ -463,6 +487,7 @@ export function AskWorkspace() {
   }
   function changeMode(mode: 'ask' | 'sql') {
     if (busy) return;
+    if (mode === 'sql') setArmed(true);
     setInputMode(mode); setChatError(''); setNotice(''); setSQLProblem(null);
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -487,11 +512,11 @@ export function AskWorkspace() {
   const datasets = catalogueFor(capability.researchExtended === true);
   const sqlErrorLine = sqlProblem && sqlProblem.sql === sqlInput ? editorPosition(sqlProblem.feedback, sqlInput)?.line ?? null : null;
   const insertSQL = (text: string) => { if (!sqlInsert.current?.(text)) setSQLInput(value => value + text); };
-  const canSend = sqlMode ? capabilityReady && verified && !!sqlInput.trim() && !tools.importing && !sqlBlocked : !!question.trim() && !feedback.requestBlocked && ((capabilityReady && (capability.mode !== 'ai' || verified)) || !!resolveShortcut(question, spec));
+  const canSend = !verifying && (sqlMode ? capabilityReady && !!sqlInput.trim() && !tools.importing && !sqlBlocked : !!question.trim() && !feedback.requestBlocked && (capabilityReady || !!resolveShortcut(question, spec)));
   const submit = () => sqlMode ? void runSQL() : void ask(question);
   const statusTitle = jobStatus?.state === 'queued' ? 'Waiting to start…' : jobStatus?.state === 'running' ? 'Running your query…' : phase === 'explaining' ? 'Explaining the results…' : phase === 'submitting' ? 'Checking your query…' : progress ? progressTitles[progress] : 'Thinking…';
   const statusDetail = jobStatus?.state === 'queued' ? 'Waiting for an available query slot.' : !jobStatus && phase === 'thinking' && progress === 'repairing' ? 'The first query did not run cleanly, so Zift is correcting it.' : undefined;
-  const composer = <div className={styles.composerGroup}><form onSubmit={event => { event.preventDefault(); submit(); }} className={styles.composer} aria-busy={busy}>
+  const composer = <div className={styles.composerGroup}><form onSubmit={event => { event.preventDefault(); submit(); }} onFocusCapture={() => setArmed(true)} className={styles.composer} aria-busy={busy || verifying}>
     {sqlMode ? <SQLEditor value={sqlInput} onChange={setSQLInput} onRun={() => { if (!busy && canSend) submit(); }} datasets={datasets} errorAt={sqlErrorLine} disabled={busy} autoFocus onInsertReady={insert => { sqlInsert.current = insert; }} /> : <>
     <label htmlFor="ask-question" className="sr-only">Ask a question about Zcash</label>
     <textarea ref={input} id="ask-question" value={sqlMode ? sqlInput : question} dir={sqlMode ? 'ltr' : 'auto'} disabled={busy} onChange={event => sqlMode ? setSQLInput(event.target.value) : setQuestion(event.target.value)} rows={sqlMode && sqlInput ? 9 : hasMessages ? 2 : 3} maxLength={sqlMode ? 8192 : 1000}
@@ -506,9 +531,9 @@ export function AskWorkspace() {
       {busy ? <button type="button" className={styles.submit} onClick={() => request.current?.abort()} aria-label="Stop request">■</button>
         : <button type="submit" className={sqlMode ? styles.runSQL : styles.submit} disabled={!canSend} aria-label={sqlMode ? 'Run SQL' : 'Send question'}>{sqlMode ? 'Run SQL' : '↑'}</button>}
     </div>
-  </form>{sqlMode ? <SQLTables datasets={datasets} onInsert={insertSQL} /> : null}<p id="ask-input-hint" className={styles.inputHint}>{sqlMode ? 'Direct SQL · no AI · Ctrl / ⌘ + Enter to run · Ctrl + Space suggests names' : !capabilityReady ? 'Connecting to Zift…' : capability.mode === 'ai' ? 'Ask AI · Enter to send · Shift + Enter for a new line' : 'Guides & public data · Enter to send'}</p>
-    <div ref={composerStatus}>{busy && !hasMessages ? <AskFeedback working title={statusTitle} detail={statusDetail}/> : sqlMode && sqlProblem ? <SQLProblem feedback={sqlProblem.feedback} sql={sqlProblem.sql}/> : feedback.failure ? <AskFailureFeedback failure={feedback.failure} blocked={feedback.failureBlocked} onRetry={submit}/> : connectionFailed ? <AskFeedback error title="Could not connect to Zift" detail="Your draft is still here. Check your connection and try again." onRetry={() => {setConnectionFailed(false);reconnect.current();}} retryLabel="Reconnect"/> : chatError ? <AskFeedback error title="Check your request" detail={chatError}/> : notice ? <AskFeedback title={notice}/> : null}</div>
-    {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={setToken} reset={challengeReset}/>}
+  </form>{sqlMode ? <SQLTables datasets={datasets} onInsert={insertSQL} /> : null}<p id="ask-input-hint" className={sqlMode ? styles.inputHint : 'sr-only'}>{sqlMode ? 'No AI · ⌘/Ctrl + Enter to run · Ctrl + Space suggests names' : 'Enter to send, Shift + Enter for a new line.'}</p>
+    <div ref={composerStatus}>{verifying ? <AskFeedback working title="Verifying your browser…" detail="A quick Cloudflare check, needed once per request."/> : busy && !hasMessages ? <AskFeedback working title={statusTitle} detail={statusDetail}/> : sqlMode && sqlProblem ? <SQLProblem feedback={sqlProblem.feedback} sql={sqlProblem.sql}/> : feedback.failure ? <AskFailureFeedback failure={feedback.failure} blocked={feedback.failureBlocked} onRetry={submit}/> : connectionFailed ? <AskFeedback error title="Could not connect to Zift" detail="Your draft is still here. Check your connection and try again." onRetry={() => {setConnectionFailed(false);reconnect.current();}} retryLabel="Reconnect"/> : chatError ? <AskFeedback error title="Check your request" detail={chatError}/> : notice ? <AskFeedback title={notice}/> : null}</div>
+    {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={setToken} reset={challengeReset} armed={armed}/>}
   </div>;
 
   return <div className={styles.workspace} ref={workspace}>
@@ -532,7 +557,6 @@ export function AskWorkspace() {
         </details>
         <Link href="/docs/mcp" className={styles.mcpLink}><span>Use in Claude or Codex <span aria-hidden="true">↗</span></span><small>Via the ZecBlock MCP server</small></Link>
       </div>
-      <p className={styles.sessionNote}>Your library stays on this device.</p>
     </aside>
     {capability.researchEnabled || tools.library.documents.length ? <details className={styles.mobileLibraryAccess}><summary>Library{tools.library.documents.length ? ` · ${tools.library.documents.length}` : ''}</summary><ResearchLibrary tools={tools} busy={busy} onOpen={openSaved}/></details> : null}
 
@@ -542,9 +566,9 @@ export function AskWorkspace() {
         <h2 className={styles.welcomeTitle}>What would you like to explore?</h2>
         {composer}
         {sqlMode ? <SQLStarters examples={examplesFor(capability.researchExtended === true).slice(0, 4)} disabled={busy} onPick={example => { setSQLInput(example.sql); tools.setTitle(example.title); setSQLProblem(null); setNotice(`${example.title}: edit it or press Run SQL.`); }} /> : <>
-        <div className={styles.starterQuestions}>{featured.map(starter => <button key={starter.id} className={styles.followup} onClick={() => void ask(starter.title)}>{starter.title}</button>)}</div>
-        <details className={styles.moreExamples}><summary>More examples</summary><div className="flex flex-wrap gap-2 mt-4" role="group" aria-label="Example question categories">{categories.map(category => <button type="button" key={category} aria-pressed={exampleCategory === category} onClick={() => setExampleCategory(category)} className={`${styles.followup} ${exampleCategory === category ? styles.selectedCategory : ''}`}>{category}</button>)}</div><div className={styles.starters}>{examples.map(starter => <button key={starter.id} onClick={() => void ask(starter.title)} className={styles.starter}><span className="block text-sm text-primary font-medium">{starter.title}</span><span className="block mt-2 text-xs text-muted leading-relaxed">{starter.detail}</span></button>)}</div></details></>}
-        {capability.mode === 'ai' && !sqlMode ? <p className={styles.privacyNote}>Questions and conversation context are sent to {capability.provider}. Use public information only.</p> : null}
+        <ZiftGallery onOpen={openStarter} disabled={busy} />
+        <details className={styles.moreExamples}><summary>More example questions</summary><div className="flex flex-wrap gap-2 mt-4" role="group" aria-label="Example question categories">{categories.map(category => <button type="button" key={category} aria-pressed={exampleCategory === category} onClick={() => setExampleCategory(category)} className={`${styles.followup} ${exampleCategory === category ? styles.selectedCategory : ''}`}>{category}</button>)}</div><div className={styles.starters}>{examples.map(starter => <button key={starter.id} onClick={() => void ask(starter.title)} className={styles.starter}><span className="block text-sm text-primary font-medium">{starter.title}</span><span className="block mt-2 text-xs text-muted leading-relaxed">{starter.detail}</span></button>)}</div></details></>}
+        {capability.mode === 'ai' && !sqlMode ? <p className={styles.privacyNote}>Questions are answered by {capability.provider}; don’t include private information. <a href="/privacy-policy" className="underline">Privacy</a></p> : null}
       </div> : <>
         <section className={styles.conversation} aria-label="Conversation">
           <div className={`${styles.transcript} ${styles.threadTranscript}`} ref={transcript}>
@@ -565,7 +589,7 @@ export function AskWorkspace() {
           </div>
           <div className={styles.conversationFooter}>
             <div className="flex flex-wrap gap-2 mb-3">{(spec ? ranking ? ['Show as a bar chart', 'Show as a table'] : ['Show 90 days', poolMetric ? spec.pool === 'ironwood' ? 'Just Orchard' : 'Just Ironwood' : 'Show as a line chart', 'Show as a table'] : transactions ? ['Show the latest 5 transactions', 'Explain this transaction'] : blocks ? ['Tell me about the latest block', 'Explain this block'] : research ? researchFollowUps(research) : starters.slice(0, 2).map(item => item.title)).map(text => <button key={text} disabled={busy} onClick={() => void ask(text)} className={styles.followup}>{text}</button>)}</div>
-            {composer}{!sqlMode ? <p className={styles.privacyNote}>{capability.mode === 'ai' ? `Questions and conversation context are sent to ${capability.provider}. Use public information only.` : 'Guided preview · No AI provider connected.'}</p> : null}<p className={styles.privacyNote}>Answer ratings count only the vote, reason, answer type, language and page, for 30 days. The question and answer are kept only when you tick Share on a rating. <a href="/privacy-policy" className="underline">Privacy policy</a></p>
+            {composer}<p className={styles.privacyNote}>{!sqlMode ? capability.mode === 'ai' ? `Questions and conversation context go to ${capability.provider}; don’t include private information. ` : 'Guided preview · No AI provider connected. ' : null}Ratings are anonymous counts unless you tick Share. <a href="/privacy-policy" className="underline">Privacy policy</a></p>
           </div>
         </section>
 

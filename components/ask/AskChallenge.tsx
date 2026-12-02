@@ -14,12 +14,15 @@ function load() {
   });
   return loading;
 }
-export function AskChallenge({ siteKey, onToken, reset }: { siteKey?: string | null; onToken: (token: string) => void; reset: number }) {
+// The widget is invisible unless Cloudflare needs the visitor to interact, and
+// it loads only once `armed` (the visitor starts a question, opens SQL or a
+// dashboard refresh). Visitors who only read the page never contact Cloudflare.
+export function AskChallenge({ siteKey, onToken, reset, armed = true }: { siteKey?: string | null; onToken: (token: string) => void; reset: number; armed?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!siteKey) return;
+    if (!siteKey || !armed) return;
     let cancelled = false; let id: string | undefined;
     onToken(''); setError(false);
     // Only the loopback development harness accepts this official dummy token.
@@ -32,9 +35,9 @@ export function AskChallenge({ siteKey, onToken, reset }: { siteKey?: string | n
     }
     load().then(() => {
       if (cancelled || !host.current || !window.turnstile) return;
-      id = window.turnstile.render(host.current, { sitekey: siteKey, action: 'ask', size: 'flexible', theme: 'auto', callback: (token: string) => { if (!cancelled) onToken(token); }, 'expired-callback': () => onToken(''), 'error-callback': () => { onToken(''); setError(true); } });
+      id = window.turnstile.render(host.current, { sitekey: siteKey, action: 'ask', size: 'flexible', theme: 'auto', appearance: 'interaction-only', callback: (token: string) => { if (!cancelled) onToken(token); }, 'expired-callback': () => onToken(''), 'error-callback': () => { onToken(''); setError(true); } });
     }).catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; if (id) window.turnstile?.remove(id); };
-  }, [siteKey, reset, onToken, attempt]);
-  return siteKey ? <div className="mt-2"><div ref={host} />{error ? <p role="alert" className="text-xs text-warning">Verification could not load. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Retry verification</button></p> : null}</div> : null;
+  }, [siteKey, reset, onToken, attempt, armed]);
+  return siteKey && armed ? <div><div ref={host} />{error ? <p role="alert" className="mt-2 text-xs text-warning">Verification could not load. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Retry verification</button></p> : null}</div> : null;
 }

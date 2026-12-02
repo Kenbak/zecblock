@@ -36,7 +36,7 @@ export function askErrorMessage(error: unknown): string {
     if (error.status === 429 && error.code === 'ask-quota-minute') return 'The previous shared per-minute allowance for your connection has been reached. Ask and SQL share this legacy allowance.';
     if (error.status === 429) return 'Zift has reached an allowance. Try again later. Your draft and current results are kept.';
     if (error.code === 'ask-verification') return 'Verification expired or failed. Retry verification, then send your question again.';
-    if (error.code === 'ask-resource') return 'This query exceeded its disk or result-size budget. Filter every joined table to your requested period and aggregate before joining. Your period has not been changed.';
+    if (error.code === 'ask-resource') return 'This query needed more memory or disk than Zift allows. Try a shorter period or a narrower question. In SQL, filter every joined table to the period and aggregate before joining.';
     if (error.code === 'ask-query') return 'This SQL could not run. Check the column names and supported functions in the data catalogue.';
     if (error.code === 'ask-interrupted') return 'The research worker restarted. Run the query again; it was not retried automatically.';
     if (error.code === 'ask-job') return 'This research job has expired or is unavailable. Run the query again.';
@@ -45,7 +45,7 @@ export function askErrorMessage(error: unknown): string {
     if (error.code === 'ask-answer') return 'Zift could not validate the answer. Try a more specific question or open the source chart.';
     if (error.code === 'ask-provider') return 'The AI provider is temporarily unavailable. Starter charts remain available.';
     if (error.status === 400) return 'This query or question is not supported. Check the data catalogue and SQL syntax, then try again.';
-    if (error.status === 504) return 'The request took too long. Review the filters on each joined table, then run it again. Your requested period has not been changed.';
+    if (error.status === 504) return 'The request took too long. Try a shorter period or a narrower question, such as one pool or the last 30 days. In SQL, filter every joined table to the period and aggregate before joining.';
   }
   if (error instanceof Error && error.name === 'TimeoutError') return 'The request took too long. Please try again.';
   return 'Zift is temporarily unavailable. Please try again or choose a starter chart.';

@@ -23,6 +23,7 @@ const nodes: Resource[] = [
   { name: 'Zebra', description: 'Rust full node from the Zcash Foundation.', href: 'https://github.com/ZcashFoundation/zebra', logo: '/brands/zebra.png' },
   { name: 'Zaino', description: 'Zingolabs indexing infrastructure for wallets and apps.', href: 'https://github.com/zingolabs/zaino', logo: '/brands/zingolabs.png' },
   { name: 'lightwalletd', description: 'Compact blockchain data for light wallets.', href: 'https://github.com/zcash/lightwalletd', logo: '/brands/zcash.png' },
+  { name: 'zcash.nix', description: 'Nix packages and NixOS modules for Zcash nodes, indexers and wallets.', href: 'https://github.com/cypherpunktech/zcash.nix', logo: '/brands/cypherpunktech.jpg' },
 ];
 const development: Resource[] = [
   { name: 'librustzcash', description: 'Rust libraries for transactions, keys and wallets.', href: 'https://github.com/zcash/librustzcash', logo: '/brands/zcash.png' },

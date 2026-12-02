@@ -455,4 +455,4 @@ class ForkMonitor {
   }
 }
 
-module.exports = { ForkMonitor };
+module.exports = { ForkMonitor, MAINNET_NODES, TESTNET_NODES };

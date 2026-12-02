@@ -4,13 +4,13 @@
  * GET /api/valuation/snapshot      — latest MVRV, realized price, SOPR, NUPL
  * GET /api/valuation/history       — time series for charts (from/to/metric)
  * GET /api/valuation/hodl-waves    — HODL-wave buckets (Phase 3)
- * GET /api/valuation/dormancy      — coin-days-destroyed (Phase 3)
+ * GET /api/valuation/dormancy      — coin-days-destroyed, spent age, revived supply
  */
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
 const router = express.Router();
-const { nullableNumber, valuationRow } = require('../lib/valuation-values');
+const { valuationRow, dormancyRow } = require('../lib/valuation-values');
 const { mainnetOnly } = require('../lib/network-features');
 router.use('/api/valuation', mainnetOnly('Market valuation'));
 
@@ -166,23 +166,24 @@ router.get('/api/valuation/hodl-waves', async (req, res) => {
 router.get('/api/valuation/dormancy', async (req, res) => {
   try {
     const days = parsePeriod(req.query.period);
-    const cacheKey = `zcash:valuation:v3:dormancy:${days}`;
+    const cacheKey = `zcash:valuation:v4:dormancy:${days}`;
 
     const data = await cached(cacheKey, 600, async () => {
+      // Revived-supply columns come from a separate migration; reading them
+      // through to_jsonb returns NULL (not computed) until it is applied.
       const { rows } = await pool.query(`
-        SELECT date::text AS date, cdd, avg_dormancy_days, spent_count
-        FROM utxo_age_daily
+        SELECT date::text AS date, cdd, avg_dormancy_days, spent_count,
+               to_jsonb(u)->>'revived_1_2y_zat' AS revived_1_2y_zat,
+               to_jsonb(u)->>'revived_2_3y_zat' AS revived_2_3y_zat,
+               to_jsonb(u)->>'revived_3_5y_zat' AS revived_3_5y_zat,
+               to_jsonb(u)->>'revived_gt_5y_zat' AS revived_gt_5y_zat
+        FROM utxo_age_daily u
         WHERE ($1::int IS NULL OR date >= (NOW() AT TIME ZONE 'UTC')::date - $1::int)
           AND date < (NOW() AT TIME ZONE 'UTC')::date
         ORDER BY date ASC
       `, [days]);
 
-      return rows.map(r => ({
-        date: r.date,
-        cdd: nullableNumber(r.cdd),
-        avgDormancy: nullableNumber(r.avg_dormancy_days),
-        spentCount: nullableNumber(r.spent_count),
-      }));
+      return rows.map(dormancyRow);
     });
 
     res.json({ success: true, period: days === null ? 'all' : `${days}d`, points: data });

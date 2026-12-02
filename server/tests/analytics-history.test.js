@@ -10,6 +10,8 @@ test('replay reconstructs historical holdings, exact cost basis and genuine SOPR
  assert.equal(first.total,300000000n);assert.equal(usd(first.cap),'30.000000000000');assert.equal(first.sopr,null);
  const next=advance(first.cohorts,dateOf(day+1),creation(50000000,1),[{created_day:day,value_zat:'100000000',output_count:'1',cdd:'1',dormancy_sum:'1',invalid:0}],prices);
  assert.equal(next.total,250000000n);assert.equal(next.count,2n);assert.equal(usd(next.cap),'30.000000000000');assert.equal(next.sopr,2);assert.equal(next.spentCount,1n);
+ // Spent one day after creation: not revived supply.
+ assert.equal(next.revived_1_2y+next.revived_2_3y+next.revived_3_5y+next.revived_gt_5y,0n);
  // Historic row and persisted input checkpoint stay unchanged.
  assert.equal(first.total,300000000n);assert.equal(first.cohorts[0][1],'300000000');
 });
@@ -56,6 +58,11 @@ test('all public daily writes participate in caller transaction and preserve int
  const r=advance([],date,creation(123456789,1),[],prices);
  await writeResult(c,r,{height:1,hash:'h'},{txCount:0},{});
  assert.equal(calls[0].params[5],'123456789');
+ // Before the revived-supply migration the age write keeps its original 12 columns.
+ const ageWrite=calls.find(x=>/INSERT INTO utxo_age_daily/.test(x.sql));assert.equal(ageWrite.params.length,12);assert.doesNotMatch(ageWrite.sql,/revived/);
+ calls.length=0;await writeResult(c,r,{height:1,hash:'h'},{txCount:0},{},{},true);
+ const migrated=calls.find(x=>/INSERT INTO utxo_age_daily/.test(x.sql));assert.equal(migrated.params.length,16);assert.match(migrated.sql,/revived_gt_5y_zat=excluded.revived_gt_5y_zat/);assert.deepEqual(migrated.params.slice(12),['0','0','0','0']);
+ calls.length=0;await writeResult(c,r,{height:1,hash:'h'},{txCount:0},{});
  assert.ok(calls.some(c=>c.sql.includes('INSERT INTO utxo_age_daily')));
  assert.ok(calls.some(c=>c.sql.includes('DELETE FROM miner_destination_daily')));
  assert.ok(!calls.some(c=>/^COMMIT|^BEGIN/.test(c.sql)));
@@ -130,4 +137,14 @@ test('miner destination query preserves classification priority and excludes hel
   const result=await require('../jobs/snapshot-miner-destinations').readDay(c,date);
   assert.deepEqual(result,{Other:{shielded:100n,exchange:200n,bridge:300n,other:400n}});
  }finally{await c.query('ROLLBACK');await c.end();}
+});
+test('replay splits revived supply by whole-day age and ignores future-dated creations',()=>{
+ const spendDay=day+2000,spendDate=dateOf(spendDay);
+ const p=new Map([[spendDate,'1.0000'],[dateOf(spendDay-365),'1.0000'],[dateOf(spendDay-1825),'1.0000'],[dateOf(spendDay-364),'1.0000']]);
+ const cohorts=[[spendDay-1825,'9007199254740993','1'],[spendDay-365,'500','1'],[spendDay-364,'700','1']];
+ const row=(created,v)=>({created_day:created,value_zat:String(v),output_count:'1',cdd:'0',dormancy_sum:'0',invalid:0});
+ const r=advance(cohorts,spendDate,creation(0,0),[row(spendDay-1825,'9007199254740993'),row(spendDay-365,500),row(spendDay-364,700)],p);
+ assert.equal(r.revived_gt_5y,9007199254740993n);assert.equal(r.revived_1_2y,500n);assert.equal(r.revived_2_3y,0n);assert.equal(r.revived_3_5y,0n);
+ const pending=advance([],spendDate,creation(0,0),[{created_day:spendDay+1,value_zat:'5',output_count:'1',cdd:'0',dormancy_sum:'0',invalid:0}],new Map([[spendDate,'1.0000'],[dateOf(spendDay+1),'1.0000']]));
+ assert.equal(pending.revived_1_2y+pending.revived_2_3y+pending.revived_3_5y+pending.revived_gt_5y,0n);
 });

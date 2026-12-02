@@ -39,6 +39,44 @@ the corresponding valuation cache keys after a repair, never flush Redis. The
 two API endpoints expose `date` as a UTC `YYYY-MM-DD` string and exclude the
 incomplete current UTC day, independently of the server/session timezone.
 
+## Revived supply (migration 052)
+
+`utxo_age_daily` gains `revived_1_2y_zat`, `revived_2_3y_zat`,
+`revived_3_5y_zat` and `revived_gt_5y_zat`: integer zatoshis of transparent
+outputs (value > 0) spent on that UTC day at least 365 whole UTC days after
+their creation day, split at 365, 730, 1095 and 1825 days. Age is spent day
+minus created day, the same day arithmetic as the HODL bands; a future-dated
+creation (backward header timestamp) is never revived. NULL means not computed
+yet, never zero. Change outputs, consolidation and self-transfers count, so the
+value is old outputs moving, not proof of selling.
+
+Both writers fill the columns once they exist, and write the original twelve
+columns until then; `compute-utxo-age.js` and `backfill-analytics-history.js`
+probe `information_schema` once per run. `/api/valuation/dormancy` reads the
+columns through `to_jsonb`, so it returns null revived fields (not an error)
+before the migration. Deploy order therefore does not matter, but the chart
+stays empty until data exists:
+
+1. Apply `server/deploy/migrations/052_utxo_age_revived_supply.sql` on each
+   network with `node server/deploy/release/migrations.js apply --network <name> --version 52`.
+   It is a no-op where `utxo_age_daily` is absent and safe to re-run.
+2. Deploy the API and jobs. The next daily run fills the last seven days.
+3. Backfill history with the revived-only mode. It updates only the four
+   revived columns of existing rows (never HODL bands, CDD or dormancy), reads
+   only spends inside the window, and reports dates that have no row:
+
+```sh
+node compute-utxo-age.js --revived-only --from=2016-10-28 --to=2017-01-25
+```
+
+   Use windows of about 90 days (the read deadline is 600 seconds) and run
+   them one at a time under the same advisory lock and flock as the daily job.
+4. Check that no completed date has NULL revived columns, then invalidate only
+   the `zcash:valuation:v4:dormancy:*` cache keys.
+
+The Ask `utxo_daily` dataset publishes a reviewed column list, so these columns
+are not replicated to the analytics store until a separate feed change.
+
 Signal jobs read `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from their existing
 job environment or `server/signals/.env` (falling back to `server/api/.env`). Store
 credentials only on the server with restricted permissions; never in Git. Do

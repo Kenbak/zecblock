@@ -17,6 +17,7 @@ const MAINNET_NODES = [
   { name: 'fastz.cash EU', host: 'eu.fastz.cash', port: 443, tls: true },
   { name: 'fastz.cash AP', host: 'ap.fastz.cash', port: 443, tls: true },
   { name: 'fastz.cash SA', host: 'sa.fastz.cash', port: 443, tls: true },
+  { name: 'zec.rocks Global', host: 'zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks NA', host: 'na.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks SA', host: 'sa.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks EU', host: 'eu.zec.rocks', port: 443, tls: true },

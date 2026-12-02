@@ -12,16 +12,19 @@ const { logSafeError } = require('./lib/safe-log');
 const { readNodeSnapshot } = require('./lib/zakura-dashboard');
 
 const MAINNET_NODES = [
-  { name: 'Cake Wallet', host: 'zec-node.cakewallet.com', port: 443, tls: true },
-  { name: 'zprivacy', host: 'zprivacy.online', port: 443, tls: true },
-  { name: 'z0n.jp', host: 'lwd.z0n.jp', port: 443, tls: true },
-  { name: 'Stardust EU', host: 'eu.zec.stardust.rest', port: 443, tls: true },
-  { name: 'ombie.cash (Zaino)', host: 'z.ombie.cash', port: 443, tls: true },
-  { name: 'chmodas', host: 'chmodas.org', port: 443, tls: true },
+  { name: 'fastz.cash Global', host: 'rpc.fastz.cash', port: 443, tls: true },
+  { name: 'fastz.cash NA', host: 'na.fastz.cash', port: 443, tls: true },
+  { name: 'fastz.cash EU', host: 'eu.fastz.cash', port: 443, tls: true },
+  { name: 'fastz.cash AP', host: 'ap.fastz.cash', port: 443, tls: true },
+  { name: 'fastz.cash SA', host: 'sa.fastz.cash', port: 443, tls: true },
   { name: 'zec.rocks NA', host: 'na.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks SA', host: 'sa.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks EU', host: 'eu.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks AP', host: 'ap.zec.rocks', port: 443, tls: true },
+  { name: 'Cake Wallet', host: 'zec-node.cakewallet.com', port: 443, tls: true },
+  { name: 'z0n.jp', host: 'lwd.z0n.jp', port: 443, tls: true },
+  { name: 'Stardust EU', host: 'eu.zec.stardust.rest', port: 443, tls: true },
+  { name: 'Stardust US', host: 'us.zec.stardust.rest', port: 443, tls: true },
   // Keep the stored report identity stable when changing the public label.
   { name: 'Zakura europe-west-0 (dashboard)', displayName: 'Zakura europe-west-0', host: '159.65.183.89', port: 8090, dashboard: 'europe-west-0' },
 ];

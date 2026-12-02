@@ -18,6 +18,7 @@ Developer-resource marks retrieved unchanged on 2026-10-26:
 - `zcash.png`: Zcash organization avatar, https://avatars.githubusercontent.com/u/16122764?v=4&s=128 . Source: https://github.com/zcash . Used for the testnet step and Zcash core references, not as a dedicated miner or library logo.
 - `zebra.png`: Zebra book favicon, https://raw.githubusercontent.com/ZcashFoundation/zebra/main/book/theme/favicon.png . Source: https://github.com/ZcashFoundation/zebra .
 - `zingolabs.png`: Zingolabs organization avatar, https://avatars.githubusercontent.com/u/70598323?v=4&s=128 . Source: https://github.com/zingolabs . Shared by its Zaino and Zingolib entries; not separate product marks.
+- `cypherpunktech.jpg`: cypherpunktech organization avatar (JPEG), retrieved unchanged 2026-12-02, https://avatars.githubusercontent.com/u/278799889?v=4&s=128 . Source: https://github.com/cypherpunktech . Used for its zcash.nix entry, which has no separate square mark in its repository.
 
 Developer marks accompany visible names, use empty alternative text, and have explicit
 dimensions. Original colors and backgrounds are preserved in both themes.

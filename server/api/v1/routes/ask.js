@@ -5,7 +5,8 @@ const { askError, askStage, classifyFailure, failureExtra } = require('../lib/as
 const { policyFeedback } = require('../../../../lib/ask/sql-feedback');
 const { z } = require('zod');
 const { createHash, randomUUID } = require('node:crypto');
-const { RESERVE, budgetConfig, reserve, admit, admitWork } = require('../lib/ask-budget');
+const { RESERVE, budgetConfig, reserve, admit, admitWork, verifyChallenge } = require('../lib/ask-budget');
+const { issuePass } = require('../lib/ask-pass');
 const { chatRequestSchema } = require('../../../../lib/ask/chat');
 const { resolveTransactionQuery } = require('../lib/ask-transactions');
 const { resolveBlockQuery } = require('../lib/ask-blocks');
@@ -370,6 +371,7 @@ function createAskRouter(env = process.env, dependencies = {}) {
       if (guided) return sendSuccess(res, { ...guided, route: 'guide' });
       return sendProblem(res, 'upstream-error', { status: 503, detail: 'Contextual AI is not connected. Reviewed page guides and starter charts remain available.' });
     }
+    if(parsed.data.failedResearch&&(!agentEnabled||!analytics?.researchEnabled||parsed.data.page!=='ask'))return sendProblem(res,'validation-error');
     if(parsed.data.currentResearch){
       if(!analytics?.researchEnabled||parsed.data.page!=='ask')return sendProblem(res,'validation-error');
       try{await compileResearchSQL(parsed.data.currentResearch,{extended:env.ASK_RESEARCH_EXTENDED==='true'});}catch{return sendProblem(res,'validation-error');}
@@ -413,6 +415,21 @@ function createAskRouter(env = process.env, dependencies = {}) {
       return sendSuccess(res, { spec: shortcut, mode: 'guided' });
     }
     return limited(req, res, (signal, run) => run(parsed.data));
+  });
+  // Exchanges one solved Turnstile challenge for a short-lived signed pass, so
+  // follow-up questions skip a fresh challenge. Uses no request allowance.
+  router.post('/pass', limiter, async (req, res) => {
+    const passConfig = config || researchConfig;
+    if (!passConfig || passConfig.authenticatedStaging === true) return sendProblem(res, 'upstream-error', { status: 503, detail: 'Verification passes are unavailable.' });
+    const keys = Object.keys(req.body || {});
+    if (keys.length !== 1 || keys[0] !== 'challenge' || typeof req.body.challenge !== 'string' || req.body.challenge.length > 2048) return sendProblem(res, 'validation-error', { detail: 'Send one Turnstile challenge token.' });
+    try {
+      await verifyChallenge(passConfig, req, dependencies.challengeFetch || fetch);
+      return sendSuccess(res, issuePass(passConfig.abuseSecret));
+    } catch (error) {
+      const failure = classifyFailure(error);
+      return sendProblem(res, failure.type, { status: failure.status, detail: failure.detail, extra: failureExtra(failure) });
+    }
   });
   // Answer ratings use no AI, SQL or verification allowance. Only enums are
   // counted; question/answer text is kept only when the visitor shares it.

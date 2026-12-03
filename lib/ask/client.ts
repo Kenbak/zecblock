@@ -36,7 +36,7 @@ export function askErrorMessage(error: unknown): string {
     if (error.status === 429 && error.code === 'ask-quota-minute') return 'The previous shared per-minute allowance for your connection has been reached. Ask and SQL share this legacy allowance.';
     if (error.status === 429) return 'Zift has reached an allowance. Try again later. Your draft and current results are kept.';
     if (error.code === 'ask-verification') return 'Verification expired or failed. Retry verification, then send your question again.';
-    if (error.code === 'ask-resource') return 'This query exceeded its disk or result-size budget. Filter every joined table to your requested period and aggregate before joining. Your period has not been changed.';
+    if (error.code === 'ask-resource') return 'This query needed more memory or disk than Zift allows. Try a shorter period or a narrower question. In SQL, filter every joined table to the period and aggregate before joining.';
     if (error.code === 'ask-query') return 'This SQL could not run. Check the column names and supported functions in the data catalogue.';
     if (error.code === 'ask-interrupted') return 'The research worker restarted. Run the query again; it was not retried automatically.';
     if (error.code === 'ask-job') return 'This research job has expired or is unavailable. Run the query again.';
@@ -45,7 +45,7 @@ export function askErrorMessage(error: unknown): string {
     if (error.code === 'ask-answer') return 'Zift could not validate the answer. Try a more specific question or open the source chart.';
     if (error.code === 'ask-provider') return 'The AI provider is temporarily unavailable. Starter charts remain available.';
     if (error.status === 400) return 'This query or question is not supported. Check the data catalogue and SQL syntax, then try again.';
-    if (error.status === 504) return 'The request took too long. Review the filters on each joined table, then run it again. Your requested period has not been changed.';
+    if (error.status === 504) return 'The request took too long. Try a shorter period or a narrower question, such as one pool or the last 30 days. In SQL, filter every joined table to the period and aggregate before joining.';
   }
   if (error instanceof Error && error.name === 'TimeoutError') return 'The request took too long. Please try again.';
   return 'Zift is temporarily unavailable. Please try again or choose a starter chart.';
@@ -87,9 +87,9 @@ async function readProgress(response: Response, onProgress: (stage: AskProgressS
 }
 // turnScope: the previous reply's scope, sent back for follow-ups. onProgress
 // asks for the progress stream; without it the reply is plain JSON.
-export interface AskChatOptions { turnScope?: AskTurnScope; onProgress?: (stage: AskProgressStage) => void }
+export interface AskChatOptions { turnScope?: AskTurnScope; onProgress?: (stage: AskProgressStage) => void; failedResearch?: { sql: string; error: 'timeout' | 'resource' | 'source' | 'query' } }
 export async function askChat(question: string, page: string, context: AnalysisSpec | null, locale: AskLocale, history: string[], challenge: string, signal: AbortSignal, block?: string, transaction?: string, currentAnalytics?: import('./chat').QueryPlan, currentResearch?: import('./research-contract').ResearchQuery, options: AskChatOptions = {}): Promise<AskReply> {
-  const response = await fetch(`${getAskApiUrl()}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options.onProgress ? { Accept: 'application/x-ndjson, application/json' } : {}) }, cache: 'no-store', signal, body: JSON.stringify({ question, page, context, locale, currentAnalytics, currentResearch, turnScope: options.turnScope, history: history.slice(-4), challenge, block, transaction }) });
+  const response = await fetch(`${getAskApiUrl()}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options.onProgress ? { Accept: 'application/x-ndjson, application/json' } : {}) }, cache: 'no-store', signal, body: JSON.stringify({ question, page, context, locale, currentAnalytics, currentResearch, turnScope: options.turnScope, failedResearch: options.failedResearch, history: history.slice(-4), challenge, block, transaction }) });
   const streamed = options.onProgress && response.ok && /^application\/x-ndjson\b/i.test(response.headers.get('content-type') || '');
   const { data, meta } = await readApiResponse<AskReply>(streamed ? await readProgress(response, options.onProgress!) : response);
   if (meta.network !== 'mainnet') throw new Error('Wrong network');
@@ -116,3 +116,13 @@ export function askFailure(error: unknown, now = Date.now()): AskFailure {
   const scope: AskFailureScope | undefined = limited ? quota && error.code?.startsWith('ask-ai-') ? 'ai' : quota && error.code?.startsWith('ask-sql-') ? 'sql' : 'request' : undefined;
   return { title: quota?.title || (limited ? 'Request limit reached' : error instanceof ApiError && error.code === 'ask-verification' ? 'Verification needed' : 'Request could not finish'), detail: askErrorMessage(error), retryAt: Number.isSafeInteger(seconds) && seconds > 0 && seconds <= maxSeconds ? now + seconds * 1000 : undefined, retryable: !limited && !(error instanceof ApiError && error.code === 'ask-verification'), scope };
 }
+// A solved Turnstile challenge is exchanged once for a short-lived signed pass
+// (20 minutes, 60 requests), so follow-up questions skip a new challenge.
+export interface AskPass { pass: string; expiresAt: number; uses: number }
+export async function exchangeAskPass(challenge: string, signal?: AbortSignal): Promise<AskPass> {
+  const response = await fetch(`${getAskApiUrl()}/pass`, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challenge }), signal: signal ?? AbortSignal.timeout(10000) });
+  const { data } = await readApiResponse<AskPass>(response);
+  if (typeof data?.pass !== 'string' || !data.pass.startsWith('zp1.') || !Number.isFinite(data.expiresAt) || !Number.isInteger(data.uses)) throw new Error('Invalid verification pass');
+  return data;
+}
+export const askPassUsable = (pass: AskPass | null): pass is AskPass => !!pass && pass.uses > 0 && pass.expiresAt - 60000 > Date.now();

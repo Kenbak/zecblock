@@ -74,7 +74,7 @@ const ziftHandoff = {
   en: 'This page’s charts cannot answer that directly. Zift can try it with a custom query over public mainnet data.',
 };
 const unsupported = {
-  en: 'I cannot answer that with the data and tools available here. I can analyze available public Zcash data and explain Zcash, supported wallets and nodes.',
+  en: 'Zift cannot answer that from its public datasets. The available public Zcash data covers blocks, transactions and fees, public pool flows and balances, mining, reorgs, block timing, cross-chain swaps, UTXO age and transparent address activity. Try one of those, or narrow the question to a shorter period.',
   fr: 'Je peux expliquer Zcash, les portefeuilles et nœuds pris en charge, et les données publiques du réseau.',
   es: 'Puedo explicar Zcash, las billeteras y nodos compatibles y los datos públicos de la red.',
   de: 'Ich kann Zcash, unterstützte Wallets und Nodes sowie öffentliche Netzwerkdaten erklären.',

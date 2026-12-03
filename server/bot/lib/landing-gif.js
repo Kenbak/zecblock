@@ -87,10 +87,13 @@ function landingModel(story, distribution) {
     kind, card, value, lo, hi, counts, total: n,
     counter: `${what} · last ${window} days`,
     label: largest ? `Largest in ${window} days` : `Top ${f.tailText(e.tailPct)}%`,
-    sub: largest ? null : equal > 0 ? `${cards.fmt(greater + equal)} were as big or bigger` : `${cards.fmt(greater)} were bigger`,
+    sub: largest ? null : equal > 0
+      ? `${cards.fmt(greater + equal)} ${greater + equal === 1 ? 'was' : 'were'} as big or bigger`
+      : `${cards.fmt(greater)} ${greater === 1 ? 'was' : 'were'} bigger`,
     ticks: Array.from({ length: Math.floor((hi - lo) / 2) + 1 }, (_, i) => lo + 2 * i).filter(d => d < hi)
       .map(d => ({ decade: d, label: tickLabel(kind, d) })),
-    route: kind === 'swap' ? { from: card.visual?.from, to: card.visual?.to } : null,
+    route: kind === 'swap' ? { from: card.visual?.from, to: card.visual?.to,
+      ...(card.visual?.fromLabel && card.visual?.toLabel ? { fromLabel: card.visual.fromLabel, toLabel: card.visual.toLabel } : {}) } : null,
     logo: entity ? require('path').join(cards.ENTITY_LOGOS, entity.logo) : null,
   };
 }
@@ -102,6 +105,26 @@ function tickLabel(kind, decade) {
 }
 
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+
+/** One frame of the swap route: dashes, travelling dot, landing pulse, captions. */
+function drawRoute(ctx, { y, x1, x2, layout }, labels, frame, accent) {
+  const a = x1 + 52, z = x2 - 62, lit = frame >= GROW;
+  ctx.fillStyle = lit ? accent : C.muted;
+  for (let x = a; x < z; x += 16) ctx.fillRect(x, y - 2, 6, 4);
+  ctx.beginPath(); ctx.moveTo(x2 - 56, y - 8); ctx.lineTo(x2 - 56, y + 8); ctx.lineTo(x2 - 46, y); ctx.fill();
+  if (!lit) {
+    // Two passes across the route while the bars grow.
+    const t = (frame % (GROW / 2)) / (GROW / 2);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(a + (z - a) * ease(t), y, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  const pulse = (frame - GROW) / (DROP + 10);
+  if (pulse >= 0 && pulse < 1) {
+    ctx.globalAlpha = 1 - pulse; ctx.strokeStyle = accent; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x2, y, 40 + 22 * ease(pulse), 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  cards.drawPairCaptions(ctx, labels, x1, x2, y + 74, undefined, ease(frame / GROW), layout);
+}
 
 async function renderLandingGif(story, distribution, output, { ffmpeg = 'ffmpeg' } = {}) {
   const m = landingModel(story, distribution);
@@ -131,12 +154,15 @@ async function renderLandingGif(story, distribution, output, { ffmpeg = 'ffmpeg'
   b.font = '500 32px Geist'; b.fillStyle = C.text;
   if (b.measureText(m.card.line).width > W - 2 * PAD) throw new Error('Card line exceeds safe bounds');
   b.fillText(m.card.line, PAD, 264);
+  // The route is drawn per frame: a dot travels it while the histogram
+  // fills, the amounts count up with it, and when the pin lands the route
+  // lights up and the destination ring pulses once.
+  let route = null;
   if (m.route?.from && m.route?.to) {
     const y = 160, x1 = W - PAD - 220, x2 = W - PAD - 40;
-    await cards.chainNode(b, m.route.from, x1, y, m.route.from === 'zec' ? C.gold : C.border);
-    await cards.chainNode(b, m.route.to, x2, y, m.route.to === 'zec' ? C.gold : C.border);
-    b.fillStyle = C.muted; for (let x = x1 + 52; x < x2 - 62; x += 16) b.fillRect(x, y - 2, 6, 4);
-    b.beginPath(); b.moveTo(x2 - 56, y - 8); b.lineTo(x2 - 56, y + 8); b.lineTo(x2 - 46, y); b.fill();
+    await cards.chainNode(b, m.route.from, x1, y, m.route.from === 'zec' ? C.gold : C.border, false);
+    await cards.chainNode(b, m.route.to, x2, y, m.route.to === 'zec' ? C.gold : C.border, false);
+    route = { y, x1, x2, layout: cards.pairCaptionLayout(b, m.route, x1, x2) };
   }
   if (m.logo) await cards.entityNode(b, m.logo, W - PAD - 50, 200, accent, 44);
   b.fillStyle = C.grid; b.fillRect(X0, BASE, X1 - X0, 1);
@@ -169,6 +195,7 @@ async function renderLandingGif(story, distribution, output, { ffmpeg = 'ffmpeg'
     });
     ctx.font = 'normal 19px GeistMono'; ctx.fillStyle = C.muted;
     ctx.fillText(`${cards.fmt(Math.round(m.total * grow))} ${m.counter}`, PAD, 330);
+    if (route) drawRoute(ctx, route, m.route, frame, accent);
     if (dropped) {
       const y = PIN - (1 - drop) * 110;
       ctx.strokeStyle = accent; ctx.lineWidth = 2;

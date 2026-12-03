@@ -30,7 +30,7 @@ const signedBtc = sats => `${sats < 0n ? '−' : sats > 0n ? '+' : ''}${btcText(
  * `weeks` are oldest → newest, the last one the reported week:
  * { start, inSats, outSats, inCount, outCount } with exact decimal sat strings.
  */
-function btcWeeklyStory({ start, endExclusive, weeks }) {
+function btcWeeklyStory({ start, endExclusive, weeks, coinAge = null }) {
   const { candidate } = require('./editorial-policy');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '') || addDays(start, 7) !== endExclusive || new Date(`${start}T00:00:00Z`).getUTCDay() !== 1) return null;
   if (!Array.isArray(weeks) || weeks.length < MIN_WEEKS || weeks.length > WEEKS || weeks.at(-1).start !== start) return null;
@@ -57,8 +57,13 @@ function btcWeeklyStory({ start, endExclusive, weeks }) {
     : record ? `Largest net ${dir} in ${rows.length} weeks.` : null;
   const range = f.rangeText(start, addDays(endExclusive, -1));
   const net = `${signedBtc(week.net)} BTC`;
-  const content = `${MARK} Bitcoin ↔ ZEC last week (${range}, UTC): ${net} net ${into ? 'into' : 'out of'} ZEC via NEAR Intents.\n\n`
-    + `${btcText(week.inSats)} BTC swapped in, ${btcText(week.outSats)} BTC out (${ratioText}).${qualifier ? ` ${qualifier}` : ''}\n\n${LINK}`;
+  // Optional dormant-coins line (btc-coin-age.js). It is rarer than a streak,
+  // so when both do not fit in 280 characters the streak leaves the text (it
+  // stays on the card); if the line still does not fit it is dropped.
+  const text = (q, line) => `${MARK} Bitcoin ↔ ZEC last week (${range}, UTC): ${net} net ${into ? 'into' : 'out of'} ZEC via NEAR Intents.\n\n`
+    + `${btcText(week.inSats)} BTC swapped in, ${btcText(week.outSats)} BTC out (${ratioText}).${q ? ` ${q}` : ''}${line ? `\n\n${line}` : ''}\n\n${LINK}`;
+  const ageLine = coinAge?.line || null;
+  const content = [text(qualifier, ageLine), text(null, ageLine), text(qualifier, null)].find(c => c.length <= 280);
   const card = {
     kicker: 'Bitcoin ↔ ZEC · Last week', hero: signedBtc(week.net), unit: 'BTC', tone: into ? 'in' : 'out',
     line: `net ${into ? 'from Bitcoin into ZEC' : 'from ZEC into Bitcoin'}.`, qualifier,
@@ -71,7 +76,7 @@ function btcWeeklyStory({ start, endExclusive, weeks }) {
   return candidate('btc_weekly', `analysis:btc_weekly:${start}`, content, {
     period: { start, endExclusive }, weeks: rows.map(r => ({ start: r.start, inSats: r.inSats.toString(), outSats: r.outSats.toString(),
       netSats: r.net.toString(), inCount: r.inCount, outCount: r.outCount })),
-    streak, record, card, attribution: 'near-intents', editorial: { topic: 'btc_flow', lens: 'weekly_pattern', significance: 58 } });
+    streak, record, card, ...(coinAge ? { coinAge: { ...coinAge, shown: content.includes(coinAge.line || '\u0000') } } : {}), attribution: 'near-intents', editorial: { topic: 'btc_flow', lens: 'weekly_pattern', significance: 58 } });
 }
 
 // ─── Drawing ────────────────────────────────────────────────────────────────

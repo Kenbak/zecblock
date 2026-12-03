@@ -404,11 +404,18 @@ async function exchangeWeeklyCandidates(pool, now, { store = exchangeStore } = {
 // indexed swap are left out (coverage starts there), and a week with any
 // successful swap missing its BTC amount refuses the story: an unknown
 // amount is not zero.
-async function btcWeeklyCandidates(pool, now) {
+// One lookup per process, so the in-memory cache lives across ticks.
+let btcCoinAgeLookup;
+const defaultCoinAge = () => (btcCoinAgeLookup === undefined ? (btcCoinAgeLookup = require('./btc-coin-age').createLookup()) : btcCoinAgeLookup);
+// The weekly post waits for coin ages until Monday 09:00 UTC, then goes without them.
+const COIN_AGE_WAIT_MS = 9 * 3600000;
+
+async function btcWeeklyCandidates(pool, now, { coinAge = defaultCoinAge() } = {}) {
   const btcWeekly = require('./btc-weekly');
+  const ages = require('./btc-coin-age');
   const endExclusive = completedWeekEnd(now), start = addDays(endExclusive, -7);
   const key = `analysis:btc_weekly:${start}`;
-  return snapshot(pool, async db => {
+  const result = await snapshot(pool, async db => {
     await assertMainnetFresh(db, now);
     const { rows: [sync] } = await db.query(`SELECT updated_at FROM sync_state WHERE job_name='crosschain_swaps'`);
     const age = now - new Date(sync?.updated_at || 0);
@@ -433,9 +440,33 @@ async function btcWeeklyCandidates(pool, now) {
       if (r?.missing > 0) return { candidates: [], decisions: [{ key, reason: 'btc-amount-missing', detail: weekStart }] };
       weeks.push({ start: weekStart, inSats: r?.in_sats ?? '0', outSats: r?.out_sats ?? '0', inCount: r?.in_n ?? 0, outCount: r?.out_n ?? 0 });
     }
-    const story = btcWeekly.btcWeeklyStory({ start, endExclusive, weeks });
-    return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-btc-flow' }] };
+    // Deposits of the reported week's larger BTC → ZEC swaps, for coin ages.
+    const { rows: deposits } = await db.query(`SELECT round(s.source_amount * 100000000)::bigint::text AS sats, s.source_tx_hashes AS txids
+      FROM cross_chain_swaps s WHERE s.status='SUCCESS' AND s.source_chain='btc' AND s.dest_chain='zec'
+        AND s.source_amount_usd >= $3::numeric AND s.source_amount > 0
+        AND s.swap_created_at >= $1::date::timestamp AT TIME ZONE 'UTC' AND s.swap_created_at < $2::date::timestamp AT TIME ZONE 'UTC'
+      ORDER BY s.source_amount DESC, s.id`, [start, endExclusive, ages.MIN_USD]);
+    return { weeks, deposits };
   });
+  if (!result.weeks) return result;
+  const { weeks, deposits } = result;
+  let coin = null;
+  if (coinAge && weeks.at(-1)?.start === start) {
+    const inSats = weeks.at(-1).inSats;
+    try {
+      const r = await coinAge.weekAges(deposits.map(d => ({ sats: d.sats, txids: d.txids || [] })));
+      if (!r.complete && now - Date.parse(`${endExclusive}T00:00:00Z`) < COIN_AGE_WAIT_MS) {
+        return { candidates: [], decisions: [{ key, reason: 'coin-age-pending', detail: `${r.resolved}/${r.total}` }] };
+      }
+      coin = { ...r, inSats, line: ages.coinAgeLine({ inSats, oldSats: r.oldSats, oldest: r.oldest }) };
+    } catch (error) {
+      if (now - Date.parse(`${endExclusive}T00:00:00Z`) < COIN_AGE_WAIT_MS) {
+        return { candidates: [], decisions: [{ key, reason: 'coin-age-pending', detail: error.message }] };
+      }
+    }
+  }
+  const story = btcWeekly.btcWeeklyStory({ start, endExclusive, weeks, coinAge: coin });
+  return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-btc-flow' }] };
 }
 
 // Last completed UTC week of ZEC held at labelled exchange wallets

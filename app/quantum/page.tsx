@@ -195,7 +195,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC and post-quantum privacy are proposed next.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are proposed, and Tachyon is building toward post-quantum privacy.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
@@ -208,7 +208,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
           <Stage step="02" name="Bonsai" status="Proposed" statusColor="gold" href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on SHA-2" />
-          <Stage step="03" name="Tachyon" status="Proposed" statusColor="gold" href="#tachyon"
+          <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
             title="Shielded payments decoupled from the chain"
             value="PQ privacy" caption="A path to post-quantum privacy" />
         </div>
@@ -318,16 +318,16 @@ export default async function QuantumPage() {
                 <path d="M8 11h9M6 16h13M10 21h7" stroke={ironwood} strokeWidth="2" strokeLinecap="round" />
                 <path d="M21 11l5 5-5 5" stroke={ironwood} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <Badge color="gold" variant="subtle">Proposed</Badge>
+              <Badge color="gold" variant="subtle">In development</Badge>
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Tachyon: post-quantum privacy</h2>
             <p className="type-prose text-secondary">
-              Tachyon is a proposed scaling upgrade for shielded Zcash. It separates how wallets deliver payments from what goes on-chain. The project says this removes quantum-vulnerable privacy assumptions from the chain and opens a path to post-quantum privacy.
+              Tachyon is the scaling upgrade for shielded Zcash, now in development. It separates how wallets deliver payments from what goes on-chain. The project says this removes quantum-vulnerable privacy assumptions from the chain and opens a path to post-quantum privacy.
             </p>
             <ul className="mt-5 space-y-3">
               {[
                 'One payment protocol on its roadmap uses private information retrieval and post-quantum key exchange.',
-                'It is a proposal. Network upgrades activate only with community approval.',
+                'Its cryptography is in review and audit, with a draft ZIP for the consensus changes coming next.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -347,7 +347,7 @@ export default async function QuantumPage() {
             {[
               { n: '1', title: 'Move ZEC into Ironwood', body: 'ZIP 2005 asks wallets to move funds, transparent included, into recoverable Ironwood notes.', href: '/ironwood', cta: 'Ironwood tracker' },
               { n: '2', title: 'Avoid reusing transparent addresses', body: 'An address that has never spent keeps its public key behind a hash.', href: '/learn', cta: 'Learn Zcash' },
-              { n: '3', title: 'Follow Bonsai and Tachyon', body: 'Both are proposals. Network upgrades activate only with community approval.', href: '/network/upgrades', cta: 'Network upgrades' },
+              { n: '3', title: 'Follow Bonsai and Tachyon', body: 'Bonsai is proposed and Tachyon is in development. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
             ].map(step => (
               <li key={step.n} className="card card-compact card-static flex flex-col">
                 <span className="w-7 h-7 rounded-full grid place-items-center font-mono text-sm mb-4"

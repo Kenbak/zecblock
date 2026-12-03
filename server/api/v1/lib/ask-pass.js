@@ -40,7 +40,7 @@ function readPass(secret, token, now = Date.now()) {
 
 // Counts one admitted request against the pass; past the limit the visitor
 // solves a new challenge.
-async function usePass(redis, secret, token, now = Date.now()) {
+async function consumePass(redis, secret, token, now = Date.now()) {
   const claims = readPass(secret, token, now);
   const key = USE_KEY + claims.n;
   let uses;
@@ -50,4 +50,4 @@ async function usePass(redis, secret, token, now = Date.now()) {
   return { remaining: PASS_MAX_USES - uses, expiresAt: claims.e * 1000 };
 }
 
-module.exports = { PREFIX, PASS_TTL_MS, PASS_MAX_USES, USE_KEY, issuePass, isPass, readPass, usePass };
+module.exports = { PREFIX, PASS_TTL_MS, PASS_MAX_USES, USE_KEY, issuePass, isPass, readPass, consumePass };

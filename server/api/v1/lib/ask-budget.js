@@ -2,7 +2,7 @@
 const { askError, askStage } = require('./ask-errors');
 const { randomUUID } = require('node:crypto');
 const { recordUsage } = require('./ask-usage');
-const { isPass, usePass } = require('./ask-pass');
+const { isPass, consumePass } = require('./ask-pass');
 
 // All keys share a Redis Cluster slot. Reserve the conservative maximum before
 // each call; once the provider reports token usage, the reservation is replaced
@@ -186,7 +186,7 @@ async function admit(redis, config, req, fetchImpl = fetch) {
   } else {
     const token = req.body?.challenge;
     // A signed pass from POST /v1/ask/pass stands in for a fresh challenge.
-    if (isPass(token)) await usePass(redis, config.abuseSecret, token);
+    if (isPass(token)) await consumePass(redis, config.abuseSecret, token);
     else await verifyChallenge(config, req, fetchImpl);
   }
   // Compute the charged UTC windows after verification, which may cross a reset.

@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { once } = require('node:events');
-const { issuePass, readPass, usePass, PASS_MAX_USES, PASS_TTL_MS, USE_KEY } = require('../../v1/lib/ask-pass');
+const { issuePass, readPass, consumePass, PASS_MAX_USES, PASS_TTL_MS, USE_KEY } = require('../../v1/lib/ask-pass');
 const { admit, ADMIT } = require('../../v1/lib/ask-budget');
 const { createAskRouter } = require('../../v1/routes/ask');
 
@@ -35,8 +35,8 @@ test('a pass is signed, expires after 20 minutes and carries no identifier but a
 
 test('each admitted request uses the pass, up to its limit', async () => {
   const redis = fakeRedis(), { pass } = issuePass(secret, now);
-  for (let i = 0; i < PASS_MAX_USES; i++) await usePass(redis, secret, pass, now);
-  await assert.rejects(usePass(redis, secret, pass, now), error => error.askKind === 'verification');
+  for (let i = 0; i < PASS_MAX_USES; i++) await consumePass(redis, secret, pass, now);
+  await assert.rejects(consumePass(redis, secret, pass, now), error => error.askKind === 'verification');
   const [key] = redis.counts.keys();
   assert.ok(key.startsWith(USE_KEY)); assert.ok(redis.ttl.get(key) > 0 && redis.ttl.get(key) <= PASS_TTL_MS / 1000 + 60);
 });

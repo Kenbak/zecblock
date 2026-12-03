@@ -37,6 +37,7 @@ import { SQLProblem, SQLStarters, SQLTables, editorPosition, sqlFeedbackFrom } f
 import { CopyButton } from '@/lib/ask/copy-button';
 import { ZiftMark } from '@/components/ask/ZiftMark';
 import { ZiftGallery } from '@/components/ask/ZiftGallery';
+import { useAskPass } from '@/lib/ask/use-ask-pass';
 
 // CodeMirror loads only in the browser, and only once SQL mode is opened.
 const SQLEditor = dynamic(() => import('@/components/ask/SQLEditor').then(module => module.SQLEditor), { ssr: false, loading: () => <div className="min-h-[140px]" /> });
@@ -76,8 +77,7 @@ function AskMark({ small = false }: { small?: boolean }) {
 
 export function AskWorkspace() {
   const [handoff] = useState(peekAskHandoff);
-  const [token, setToken] = useState('');
-  const [challengeReset, setChallengeReset] = useState(0);
+  const { token, reset: challengeReset, onChallenge, release: releaseToken } = useAskPass();
   // Verification loads only once the visitor starts working, and a request sent
   // before its token arrives waits for it instead of being refused.
   const [armed, setArmed] = useState(() => !!handoff);
@@ -255,15 +255,33 @@ export function AskWorkspace() {
       spec: research || analytics || transfers || blocks || transactions ? null : next ?? item.spec,
     } : item));
     let completedResearch: ResearchResult | undefined;
+    let rejectedVerification = false;
     try {
       if (!next || capability.mode === 'ai' && verified && !aiBlocked) {
         // The server's scope of the latest answer that ran something, for follow-ups.
         const turnScope = session.messages.findLast(message => message.state === 'complete' && message.turnScope)?.turnScope;
-        let reply = await askChat(trimmed, session.page || 'ask', context, 'auto', session.messages.filter(message => !message.sql && (!message.state || message.state === 'complete')).map(message => message.question), token, controller.signal, context ? undefined : session.block, context ? undefined : session.transaction, !context && analytics?.plan.version === 2 ? analytics.plan : undefined, !context && capability.researchEnabled ? research?.query : undefined, { turnScope, onProgress: stage => { if (request.current === controller) setProgress(stage); } });
-        const queuedScope = reply.turnScope;
-        if(reply.job){
-          const ticket=jobTicketSchema.parse(reply.job);
-          const result=await waitResearch(ticket,controller.signal,setJobStatus);
+        const send = (challenge: string, failedResearch?: { sql: string; error: 'timeout' | 'resource' | 'source' }) => askChat(trimmed, session.page || 'ask', context, 'auto', session.messages.filter(message => !message.sql && (!message.state || message.state === 'complete')).map(message => message.question), challenge, controller.signal, context ? undefined : session.block, context ? undefined : session.transaction, !context && analytics?.plan.version === 2 ? analytics.plan : undefined, !context && capability.researchEnabled ? research?.query : undefined, { turnScope, failedResearch, onProgress: stage => { if (request.current === controller) setProgress(stage); } });
+        let reply = await send(token);
+        let queuedScope = reply.turnScope;
+        let settled: { ticket: ResearchJobTicket; result: ResearchResult } | null = null;
+        // A queued query that fails on time, memory or source after the agent
+        // handed it over goes back to the agent once, with its SQL and error,
+        // so the visitor gets a repaired query instead of an error. Needs a
+        // reusable verification pass: a raw Turnstile token is single-use.
+        for (let attempt = 0; reply.job && !settled; attempt++) {
+          const ticket = jobTicketSchema.parse(reply.job);
+          try { settled = { ticket, result: await waitResearch(ticket, controller.signal, setJobStatus) }; }
+          catch (failure) {
+            const kind = String((failure as { code?: unknown } | null)?.code ?? '').replace(/^ask-/, '');
+            const reusable = authenticatedStaging || token.startsWith('zp1.');
+            if (attempt > 0 || controller.signal.aborted || !reply.jobQuery || !reusable || !(kind === 'timeout' || kind === 'resource' || kind === 'source')) throw failure;
+            setJobStatus(null); setProgress('repairing');
+            reply = await send(token, { sql: reply.jobQuery.sql, error: kind });
+            queuedScope = reply.turnScope;
+          }
+        }
+        if(settled){
+          const { ticket, result } = settled;
           controller.signal.throwIfAborted();
           if (request.current !== controller) return;
           // The checked data is usable while the separate explanation is pending.
@@ -291,6 +309,7 @@ export function AskWorkspace() {
       setQuestion(''); setNotice('');
 
     } catch (cause) {
+      rejectedVerification = (cause as { code?: unknown } | null)?.code === 'ask-verification';
       if (request.current === controller) {
         setQuestion(trimmed);
         const stopped = controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError';
@@ -305,7 +324,7 @@ export function AskWorkspace() {
       }
     } finally {
       clearTimeout(timeout);
-      if (request.current === controller) { request.current = null; setBusy(false); setToken(''); setChallengeReset(value => value + 1); setJobStatus(null); setProgress(null); }
+      if (request.current === controller) { request.current = null; setBusy(false); releaseToken(rejectedVerification); setJobStatus(null); setProgress(null); }
     }
   }
 
@@ -347,6 +366,7 @@ export function AskWorkspace() {
     setSQLInput('');setBusy(true);setPhase('submitting');setNotice('');feedback.clear('sql');setChatError('');setSQLProblem(null);
     setSessions(all=>all.map(item=>item.id===activeId?{...item,title:item.messages.length?item.title:title,messages:[...item.messages,{id,question:'SQL query',sql:query.sql,answer:'',state:'pending' as const}].slice(-30)}:item));
     const controller=new AbortController();request.current=controller;
+    let rejectedVerification=false;
     try{
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(300000)]);
       const ticket=capability.jobsEnabled?await submitResearch(query,token,signal):undefined;
@@ -357,6 +377,7 @@ export function AskWorkspace() {
       tools.accept(result, title, false, narrative); setNotice('');
       setSessions(all=>all.map(item=>item.id===activeId?{...item,spec:null,messages:item.messages.map(message=>message.id===id?{...message,state:'complete' as const,answer,narrative,research:result,ticket,route:'sql'}:message)}:item));
     }catch(error){
+      rejectedVerification=(error as {code?:unknown}|null)?.code==='ask-verification';
       if(request.current!==controller)return;
       setSQLInput(query.sql);setSQLLimit(query.limit);
       setSessions(all=>all.map(item=>item.id===activeId?{...item,messages:item.messages.map(message=>message.id===id?{...message,state:controller.signal.aborted?'cancelled' as const:'failed' as const,answer:controller.signal.aborted?'Stopped. Your SQL has been restored to the input.':'This query did not complete. Your SQL has been restored to the input; see the error below.'}:message)}:item));
@@ -364,7 +385,7 @@ export function AskWorkspace() {
       if(controller.signal.aborted)setNotice('Stopped. Your SQL is still here.');
       else if(problem)setSQLProblem({feedback:problem,sql:query.sql});
       else feedback.report(error,'sql');
-    }finally{if(request.current===controller){setBusy(false);setToken('');setChallengeReset(value=>value+1);request.current=null;setJobStatus(null);}}
+    }finally{if(request.current===controller){setBusy(false);releaseToken(rejectedVerification);request.current=null;setJobStatus(null);}}
   }
   // Opt-in AI summary of a finished SQL job. Uses the AI allowance; the server
   // binds every number in the prose to cells of this exact result. Job tickets
@@ -417,7 +438,7 @@ export function AskWorkspace() {
     } finally {
       if (request.current === controller) {
         request.current = null; setBusy(false); setExplainingId(null); setJobStatus(null);
-        if (rerun) { setToken(''); setChallengeReset(value => value + 1); }
+        if (rerun) releaseToken();
       }
     }
   }
@@ -432,7 +453,7 @@ export function AskWorkspace() {
       await pause(250, signal);
     }
     const challenge = tokenRef.current;
-    tokenRef.current = ''; setToken(''); setChallengeReset(value => value + 1);
+    tokenRef.current = ''; releaseToken();
     return challenge;
   }
   async function refreshCards(docs: ResearchDocument[]) {
@@ -471,7 +492,7 @@ export function AskWorkspace() {
       if (request.current === controller) { request.current = null; setBusy(false); setRefreshing(false); setJobStatus(null); }
     }
   }
-  const dashboardRefresh: DashboardRefresh = { run: docs => void refreshCards(docs), stop: () => request.current?.abort(), running: refreshing, available: capability.researchEnabled === true && capability.jobsEnabled === true && !sqlBlocked, status: refreshStatus, challenge: authenticatedStaging ? undefined : <AskChallenge siteKey={capability.siteKey} onToken={setToken} reset={challengeReset}/> };
+  const dashboardRefresh: DashboardRefresh = { run: docs => void refreshCards(docs), stop: () => request.current?.abort(), running: refreshing, available: capability.researchEnabled === true && capability.jobsEnabled === true && !sqlBlocked, status: refreshStatus, challenge: authenticatedStaging ? undefined : <AskChallenge siteKey={capability.siteKey} onToken={onChallenge} reset={challengeReset}/> };
   function editQuery(message: Message) {
     const sql=message.sql || (message.research ? displaySQL(message.research.query.sql) : undefined);
     if(!sql||busy)return;
@@ -533,7 +554,7 @@ export function AskWorkspace() {
     </div>
   </form>{sqlMode ? <SQLTables datasets={datasets} onInsert={insertSQL} /> : null}<p id="ask-input-hint" className={sqlMode ? styles.inputHint : 'sr-only'}>{sqlMode ? 'No AI · ⌘/Ctrl + Enter to run · Ctrl + Space suggests names' : 'Enter to send, Shift + Enter for a new line.'}</p>
     <div ref={composerStatus}>{verifying ? <AskFeedback working title="Verifying your browser…" detail="A quick Cloudflare check, needed once per request."/> : busy && !hasMessages ? <AskFeedback working title={statusTitle} detail={statusDetail}/> : sqlMode && sqlProblem ? <SQLProblem feedback={sqlProblem.feedback} sql={sqlProblem.sql}/> : feedback.failure ? <AskFailureFeedback failure={feedback.failure} blocked={feedback.failureBlocked} onRetry={submit}/> : connectionFailed ? <AskFeedback error title="Could not connect to Zift" detail="Your draft is still here. Check your connection and try again." onRetry={() => {setConnectionFailed(false);reconnect.current();}} retryLabel="Reconnect"/> : chatError ? <AskFeedback error title="Check your request" detail={chatError}/> : notice ? <AskFeedback title={notice}/> : null}</div>
-    {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={setToken} reset={challengeReset} armed={armed}/>}
+    {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={onChallenge} reset={challengeReset} armed={armed}/>}
   </div>;
 
   return <div className={styles.workspace} ref={workspace}>

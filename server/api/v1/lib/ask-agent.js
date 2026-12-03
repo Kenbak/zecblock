@@ -78,6 +78,9 @@ async function runAgent(input, { step, run, render, analytics, signal, handoff, 
   };
   const turns = [], trace = [];
   let empty = null;
+  // The page reports a handed-off query that failed after the settle window:
+  // start from that failure so the first step is a repair.
+  if (input.failedResearch) turns.push({ call: { id: 'call_0', name: 'run_sql', args: { sql: input.failedResearch.sql, locale: input.locale === 'auto' ? 'en' : input.locale } }, result: workerFeedback(input.failedResearch.error, null) });
 
   async function settle(ticket) {
     const deadline = Date.now() + wait;
@@ -90,6 +93,7 @@ async function runAgent(input, { step, run, render, analytics, signal, handoff, 
 
   async function sqlTool({ sql, locale }) {
     if (empty && empty.sql === normalized(sql)) return { reply: await empty.render() };
+    if (input.failedResearch && normalized(input.failedResearch.sql) === normalized(sql)) return { feedback: { ok: false, stage: 'repeat', message: 'This exact SQL already failed for this question. Write a cheaper query: narrow the window, read a daily summary table instead of row-level tables, or aggregate each table before joining.' } };
     progress('checking');
     let request, datasets;
     try { ({ request, datasets } = await compileResearchSQL({ version: 3, sql, limit: 100 }, { extended })); }
@@ -105,7 +109,8 @@ async function runAgent(input, { step, run, render, analytics, signal, handoff, 
       const job = await analytics.submit(request, { signal });
       // The result is not known yet: the scope comes from the compiled SQL.
       const turnScope = await sqlScope({ sql: request.sql, datasets });
-      const reply = { answer: '', sources: [], spec: null, locale, job, ...(turnScope ? { turnScope } : {}) };
+      // jobQuery lets the page send this SQL back once if the job later fails.
+      const reply = { answer: '', sources: [], spec: null, locale, job, jobQuery: { version: 3, sql, limit: 100 }, ...(turnScope ? { turnScope } : {}) };
       let status;
       try { status = await settle(job); } catch (error) { if (error?.quota) throw error; return { reply }; }
       if (status.state === 'failed' && REPAIRABLE.has(status.error)) return { feedback: workerFeedback(status.error, status.sql) };

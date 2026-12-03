@@ -9,6 +9,7 @@ import type { AnalysisSpec } from '@/lib/ask/contract';
 import type { AskTurn } from '@/lib/ask/chat';
 import { AskFeedback, AskFailureFeedback, useAskFeedback } from './AskFeedback';
 import { AskChallenge } from './AskChallenge';
+import { useAskPass } from '@/lib/ask/use-ask-pass';
 import { AskTransactions } from './AskTransactions';
 import { AskBlocks } from './AskBlocks';
 import { AskTransfers } from './AskTransfers';
@@ -28,10 +29,9 @@ export default function AskPanel({ pathname, open, onClose, initialSpec }: { pat
   const [busy, setBusy] = useState(false);
   const feedback = useAskFeedback();
   const [notice, setNotice] = useState('');
-  const [token, setToken] = useState('');
+  const { token, reset, onChallenge, release } = useAskPass();
   const authenticatedStaging = isAuthenticatedAskStaging(capability);
   const verified = authenticatedStaging || !!token;
-  const [reset, setReset] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
@@ -58,6 +58,7 @@ export default function AskPanel({ pathname, open, onClose, initialSpec }: { pat
     const controller = new AbortController(); request.current = controller;
     const timeout = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), 45000);
     setBusy(true); setQuestion(text.trim()); feedback.clear(); setNotice('');
+    let rejected = false;
     try {
       const previousAnalytics = turns.at(-1)?.analytics;
       const reply = await askChat(text.trim(), page.id, spec, 'auto', turns.map(turn => turn.question), token, controller.signal, block, /^explain this (page|view)[?.!]?$/i.test(text.trim()) ? pathname.match(/^\/tx\/([a-fA-F0-9]{64})$/)?.[1] || transaction : transaction, previousAnalytics?.plan.version === 2 ? previousAnalytics.plan : undefined);
@@ -68,15 +69,16 @@ export default function AskPanel({ pathname, open, onClose, initialSpec }: { pat
       if (reply.analytics || reply.transfers || reply.blocks || reply.transactions) setSpec(null); else if (reply.spec) setSpec(reply.spec);
       setQuestion(''); setNotice('Answer ready.');
     } catch (cause) {
+      rejected = (cause as { code?: unknown } | null)?.code === 'ask-verification';
       if (request.current === controller && (!controller.signal.aborted || controller.signal.reason?.name === 'TimeoutError')) {
         setQuestion(text.trim());
         feedback.report(controller.signal.aborted ? controller.signal.reason : cause);
       } else if (request.current === controller) setNotice('Stopped. Your question is still here.');
     } finally {
       clearTimeout(timeout);
-      if (request.current === controller) { request.current = null; setBusy(false); setToken(''); setReset(value => value + 1); }
+      if (request.current === controller) { request.current = null; setBusy(false); release(rejected); }
     }
-  }, [page.id, pathname, spec, token, turns, block, transaction, capabilityLoaded, feedback]);
+  }, [page.id, pathname, spec, token, turns, block, transaction, capabilityLoaded, feedback, release]);
   useEffect(() => {
     if (!initialSpec || !open || !capabilityLoaded || autoStarted.current || capability.mode === 'ai' && !verified) return;
     autoStarted.current = true;
@@ -101,7 +103,7 @@ export default function AskPanel({ pathname, open, onClose, initialSpec }: { pat
         {capability.mode === 'ai' && turns.length > 0 && turns.at(-1)?.locale === 'en' && spec ? <div className="mb-3 flex flex-wrap gap-2" aria-label="Explore next">{analysisFollowUps(spec).map(text => <button key={text} type="button" disabled={blocked} onClick={() => void send(text)} className="rounded-lg border border-cipher-border px-3 py-2 text-left text-xs text-secondary hover:border-cipher-gold disabled:opacity-50">{text}</button>)}</div> : null}
         <form onSubmit={event => { event.preventDefault(); void send(question); }} aria-busy={busy} className="rounded-xl border border-cipher-border bg-cipher-surface p-3 focus-within:border-cipher-gold"><label htmlFor="ask-widget-question" className="sr-only">Ask about this page</label><textarea id="ask-widget-question" disabled={busy} dir="auto" value={question} onChange={event => setQuestion(event.target.value)} maxLength={1000} rows={2} placeholder="Ask about this page…" className="w-full resize-none bg-transparent text-sm outline-none" onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!blocked) void send(question); } }} /><div className="flex items-center justify-between gap-2"><span className="text-caption text-muted">{capability.mode === 'ai' ? 'Ask AI · public data' : 'Guides & public lookups'}</span>{busy ? <button type="button" onClick={() => request.current?.abort()} className="text-xs text-secondary">Stop</button> : <button disabled={blocked || !question.trim()} aria-label="Send question" className="rounded bg-brand-gold px-3 py-1 text-black disabled:opacity-40">↑</button>}</div></form>
         {busy ? <AskFeedback working title="Thinking…" detail="Checking this page’s public data and preparing your answer."/> : feedback.failure ? <AskFailureFeedback failure={feedback.failure} blocked={feedback.failureBlocked} onRetry={() => void send(question)}/> : notice ? <AskFeedback title={notice}/> : connectionFailed ? <AskFeedback error title="Could not connect to Zift" detail="Check your connection and try again." onRetry={() => {setConnectionFailed(false);setConnectionAttempt(value => value + 1);}} retryLabel="Reconnect"/> : !capabilityLoaded ? <AskFeedback working title="Connecting to Zift…"/> : null}
-        {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={setToken} reset={reset} />}
+        {authenticatedStaging ? null : <AskChallenge siteKey={capability.siteKey} onToken={onChallenge} reset={reset} />}
         <p className="mt-2 text-caption leading-relaxed text-muted">{capability.mode === 'ai' ? `Questions and recent context go to ${capability.provider}. Never share wallet secrets.` : 'AI is not connected. Guides, block and transaction lookups are available in English.'}</p>
       </footer>
     </div>

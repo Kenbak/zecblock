@@ -2,6 +2,7 @@
 const { askError, askStage } = require('./ask-errors');
 const { randomUUID } = require('node:crypto');
 const { recordUsage } = require('./ask-usage');
+const { isPass, usePass } = require('./ask-pass');
 
 // All keys share a Redis Cluster slot. Reserve the conservative maximum before
 // each call; once the provider reports token usage, the reservation is replaced
@@ -167,6 +168,14 @@ async function admitWork(redis, config, req, kind, now = Date.now()) {
   if (result !== 1) throw askError('unavailable');
   await recordUsage(redis, kind, 1, now);
 }
+async function verifyChallenge(config, req, fetchImpl = fetch) {
+  const token = req.body?.challenge;
+  if (typeof token !== 'string' || !token || token.length > 2048 || isPass(token)) throw askError('verification');
+  const response = await askStage('verification', () => fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', redirect: 'error', signal: AbortSignal.any([req.v1.abortSignal, AbortSignal.timeout(5000)]), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: config.challengeSecret, response: token }) }));
+  if (!response.ok) throw askError('verification');
+  const result = await askStage('verification', () => response.json());
+  if (!result.success || result.action !== 'ask' || result.hostname !== config.challengeHostname) throw askError('verification');
+}
 async function admit(redis, config, req, fetchImpl = fetch) {
   // The router's per-process attempt limiter runs before this check. Reject
   // invalid verification before touching shared request counters, so unverified
@@ -176,11 +185,9 @@ async function admit(redis, config, req, fetchImpl = fetch) {
     // Pinned authenticated mTLS gateway replaces CAPTCHA only here.
   } else {
     const token = req.body?.challenge;
-    if (typeof token !== 'string' || !token || token.length > 2048) throw askError('verification');
-    const response = await askStage('verification', () => fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', redirect: 'error', signal: AbortSignal.any([req.v1.abortSignal, AbortSignal.timeout(5000)]), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: config.challengeSecret, response: token }) }));
-    if (!response.ok) throw askError('verification');
-    const result = await askStage('verification', () => response.json());
-    if (!result.success || result.action !== 'ask' || result.hostname !== config.challengeHostname) throw askError('verification');
+    // A signed pass from POST /v1/ask/pass stands in for a fresh challenge.
+    if (isPass(token)) await usePass(redis, config.abuseSecret, token);
+    else await verifyChallenge(config, req, fetchImpl);
   }
   // Compute the charged UTC windows after verification, which may cross a reset.
   const now = Date.now();
@@ -195,4 +202,4 @@ async function admit(redis, config, req, fetchImpl = fetch) {
   }
   await recordUsage(redis, 'requests', 1, now);
 }
-module.exports = { RECONCILE, billedCost, RESERVE, ADMIT, ADMIT_WORK, REQUEST_LIMITS, WORK_LIMITS, ASK_BODY_BYTES, FIXED_PROMPT_BYTES, REPAIR_TURNS, MAX_CONTEXT_BYTES, budgetConfig, maximumCost, reserve, admit, admitWork };
+module.exports = { RECONCILE, billedCost, RESERVE, ADMIT, ADMIT_WORK, REQUEST_LIMITS, WORK_LIMITS, ASK_BODY_BYTES, FIXED_PROMPT_BYTES, REPAIR_TURNS, MAX_CONTEXT_BYTES, budgetConfig, maximumCost, reserve, admit, admitWork, verifyChallenge };

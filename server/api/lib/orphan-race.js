@@ -34,10 +34,23 @@ function lateCaptureSql(orphanHash, winnerHash) {
        OR orphan_receipt.received_at <= winner_receipt.received_at + interval '${RACE_WINDOW_SECONDS} seconds')`;
 }
 
+/**
+ * SQL integer: observer nodes that received `hashExpr`. block_capture_receipts
+ * is keyed (observer, hash) with no hash-leading index, so a plain
+ * `WHERE hash = …` count scans every receipt. Probing the primary key once per
+ * observer keeps this to a few index lookups per row; every receipt's observer
+ * exists in block_capture_observers (foreign key), so the count is identical.
+ */
+function observerCountSql(hashExpr) {
+  const hash = column(hashExpr);
+  return `(SELECT count(*) FROM block_capture_observers bco
+    JOIN block_capture_receipts br ON br.observer = bco.observer AND br.hash = ${hash})::integer`;
+}
+
 /** Race orphans ÷ (canonical + race orphans); late blocks leave both sides. */
 function raceRate(canonicalBlocks, raceOrphanedBlocks) {
   const total = canonicalBlocks + raceOrphanedBlocks;
   return total > 0 ? raceOrphanedBlocks / total : null;
 }
 
-module.exports = { RACE_WINDOW_SECONDS, lateCaptureSql, raceRate };
+module.exports = { RACE_WINDOW_SECONDS, lateCaptureSql, observerCountSql, raceRate };

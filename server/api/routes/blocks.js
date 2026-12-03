@@ -7,6 +7,7 @@ const { parseBlockFilters, filteredBlocks, SoftwareQueryError } = require('../li
 const express = require('express');
 const { networkName } = require('../lib/network-features');
 const { firstSeenSql } = require('../lib/first-seen');
+const { observerCountSql } = require('../lib/orphan-race');
 const router = express.Router();
 const { getPoolName, getPoolInfo } = require('../mining-pools');
 const { decodeCoinbaseText } = require('../coinbase-data');
@@ -698,7 +699,7 @@ async function findObserverOrphan(hash) {
             c.previous_block_hash,
             octet_length(c.raw_block) AS raw_size,
             substring(c.raw_block FROM 1 FOR 1600) AS raw_prefix,
-            (SELECT count(*) FROM block_capture_receipts br WHERE br.hash = c.hash)::integer AS observer_count
+            ${observerCountSql('c.hash')} AS observer_count
      FROM captured_blocks c
      WHERE c.hash = $1
        AND NOT EXISTS (SELECT 1 FROM blocks canonical WHERE canonical.hash = c.hash)
@@ -755,7 +756,7 @@ async function findArchivedObserverOrphan(hash) {
               a.first_indexed_at, a.block_metadata, a.unresolved_inputs,
               (c.raw_block IS NOT NULL) AS raw_block_available,
               c.first_seen_at,
-              (SELECT count(*) FROM block_capture_receipts br WHERE br.hash = a.hash)::integer AS observer_count
+              ${observerCountSql('a.hash')} AS observer_count
        FROM observer_orphan_blocks a
        JOIN captured_blocks c ON c.hash = a.hash
        WHERE a.hash = $1

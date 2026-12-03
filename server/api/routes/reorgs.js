@@ -6,6 +6,7 @@
 const express = require('express');
 const { getPoolName, getPoolInfo } = require('../mining-pools');
 const { firstSeenLateralSql, firstSeenSql } = require('../lib/first-seen');
+const { observerCountSql } = require('../lib/orphan-race');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
 const router = express.Router();
@@ -118,7 +119,7 @@ router.get('/api/uncles/observed', async (req, res) => {
     const [result, countResult] = await Promise.all([
       pool.query(
         `SELECT c.height, c.hash, c.timestamp, c.first_seen_at, c.miner_address, c.coinbase_hex,
-                (SELECT count(*) FROM block_capture_receipts br WHERE br.hash = c.hash)::integer AS observer_count,
+                ${observerCountSql('c.hash')} AS observer_count,
                 r.hash AS canonical_block_hash, r.timestamp AS canonical_timestamp,
                 r.transaction_count AS canonical_transaction_count, r.size AS canonical_size,
                 r.miner_address AS canonical_miner_address, r.coinbase_hex AS canonical_coinbase_hex,

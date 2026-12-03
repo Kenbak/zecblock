@@ -66,7 +66,7 @@ export const PAGE_ABOUT: Record<string, HomeAbout> = {
   },
   '/quantum': {
     heading: 'About Zcash quantum readiness',
-    intro: ['A large enough quantum computer could forge today’s elliptic-curve signatures. Zcash is preparing on three fronts. Ironwood notes are built to be recoverable through a future Recovery Protocol (ZIP 2005). Bonsai proposes hash-based signatures for transparent ZEC. Tachyon, the scaling upgrade now in development, opens a path to post-quantum privacy. This page shows the live mainnet balances behind the first two: ZEC in Ironwood, and transparent ZEC on addresses whose public key is already on-chain.'],
+    intro: ['A large enough quantum computer could forge today’s elliptic-curve signatures. Zcash is preparing on three fronts. Ironwood notes are built to be recoverable through a future Recovery Protocol (ZIP 2005). Bonsai proposes hash-based signatures for transparent ZEC. Tachyon, the scaling upgrade now in development, is moving to hash-based cryptography so its new shielded pool is post-quantum sound. This page shows the live mainnet balances behind the first two: ZEC in Ironwood, and transparent ZEC on addresses whose public key is already on-chain.'],
     items: [],
   },
   '/exchanges': {

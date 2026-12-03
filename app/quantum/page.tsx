@@ -209,8 +209,8 @@ function Hero({ data }: { data: QuantumReadiness }) {
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on SHA-2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
-            title="Shielded payments decoupled from the chain"
-            value="PQ privacy" caption="A path to post-quantum privacy" />
+            title="A new shielded pool, moving to hash-based cryptography"
+            value="PQ sound" caption="Post-quantum privacy by design" />
         </div>
       </div>
     </section>
@@ -322,12 +322,12 @@ export default async function QuantumPage() {
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Tachyon: post-quantum privacy</h2>
             <p className="type-prose text-secondary">
-              Tachyon is the scaling upgrade for shielded Zcash, now in development. It separates how wallets deliver payments from what goes on-chain. The project says this removes quantum-vulnerable privacy assumptions from the chain and opens a path to post-quantum privacy.
+              Tachyon is the scaling upgrade for shielded Zcash, now in development. It separates how wallets deliver payments from what goes on-chain, which the project says removes quantum-vulnerable privacy assumptions from the chain. It is now replacing its one elliptic-curve commitment component with a hash-based scheme, so the new pool is post-quantum sound.
             </p>
             <ul className="mt-5 space-y-3">
               {[
-                'One payment protocol on its roadmap uses private information retrieval and post-quantum key exchange.',
-                'Its cryptography is in review and audit, with a draft ZIP for the consensus changes coming next.',
+                'Designed so its cryptography can be swapped, which makes the hash-based change a substitution, not a redesign.',
+                'The team is also helping harden the Ironwood and transparent pools in parallel.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />

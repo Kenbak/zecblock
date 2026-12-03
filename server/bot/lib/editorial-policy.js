@@ -21,7 +21,7 @@ function eventTime(story) {
   if (story.type.startsWith('flow_') || story.type === 'migration' || story.type === 'exchange_flow') return Number(story.evidence.block_time) * 1000;
   if (story.type === 'swap') return Date.parse(story.evidence.swap_created_at);
   if (story.type === 'reorg') return Date.parse(story.evidence.detected_at);
-  if (['activity_weekly', 'shield_heatmap', 'exchange_netflow_weekly', 'exchange_balance_weekly'].includes(story.type)) return Date.parse(`${story.evidence.period.endExclusive}T06:00:00Z`);
+  if (['activity_weekly', 'shield_heatmap', 'exchange_netflow_weekly', 'exchange_balance_weekly', 'btc_weekly'].includes(story.type)) return Date.parse(`${story.evidence.period.endExclusive}T06:00:00Z`);
   // Daily stories become eligible only as a newly completed reporting period,
   // after the six-hour data settling window. Their observations remain dated.
   const target = story.evidence.target || story.key.split(':').at(-1);
@@ -233,6 +233,27 @@ function venueIdentity(swap, into) {
 // $50K in the 30 days to 2026-11-04 (largest ≈$35K, 99th percentile ≈$30K).
 const MIN_SWAP_USD = Object.freeze({ near: 50000, maya: 50000, thorchain: 25000 });
 
+/**
+ * Captions under the two chain logos: the amount and token on each side
+ * (`25 BTC`, `1,810 ZEC`). The logo names the chain; the caption names the
+ * token, which differs on most chains (Tron → USDT). A stablecoin amount only
+ * repeats the USD headline and bridged ZEC would read `ZEC → ZEC`, so those
+ * show the token alone. (Venue swaps with a partial refund are never posted:
+ * venueIdentity rejects them.) Missing or invalid data keeps the plain
+ * chain-code captions.
+ */
+function swapLabels(swap, into, near) {
+  const otherToken = f.tokenSymbol(near ? (into ? swap.source_token : swap.dest_token)
+    : (into ? swap.source_asset : swap.dest_asset));
+  const zec = near ? Number(into ? swap.dest_amount : swap.source_amount) : Number(swap.zec_amount_zat) / 1e8;
+  if (!otherToken || !(zec > 0)) return {};
+  const other = Number(into ? swap.source_amount : swap.dest_amount);
+  const showOther = other > 0 && otherToken !== 'ZEC' && !f.isStablecoin(otherToken);
+  const zecLabel = { amount: f.amountShort(zec), unit: 'ZEC' };
+  const otherLabel = { amount: showOther ? f.amountShort(other) : null, unit: otherToken };
+  return into ? { fromLabel: otherLabel, toLabel: zecLabel } : { fromLabel: zecLabel, toLabel: otherLabel };
+}
+
 function swapStory(swap) {
   const venue = swap.venue || 'near';
   const floor = Object.hasOwn(MIN_SWAP_USD, venue) ? MIN_SWAP_USD[venue] : null;
@@ -269,7 +290,7 @@ function swapStory(swap) {
     qualifier: largest ? `Largest ${venueName} swap in 30 days.` : `Top ${tail}% of ${venueName} swaps in 30 days.`,
     source: url.startsWith(`${BASE}/tx/`) ? `zecblock.com/tx/${f.shortTxid(identity.zecTxid)}` : 'zecblock.com/crosschain',
     date: f.timeText(Date.parse(swap.swap_created_at) / 1000),
-    visual: { kind: 'swap', from: swap.source_chain.toLowerCase(), to: swap.dest_chain.toLowerCase() } };
+    visual: { kind: 'swap', from: swap.source_chain.toLowerCase(), to: swap.dest_chain.toLowerCase(), ...swapLabels(swap, into, near) } };
   // NEAR keeps its original `cross_chain:<id>` namespace so swaps posted before
   // venue support stay deduplicated. Indexed venues always name their venue.
   const key = near ? `cross_chain:${swap.id}` : `cross_chain:${venue}:${swap.id}`;

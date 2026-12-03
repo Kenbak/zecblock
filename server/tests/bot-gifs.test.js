@@ -35,6 +35,7 @@ test('landing model: log bins on a USD or ZEC axis, rank label from the story', 
   assert.equal(largest.label, 'Largest in 30 days'); assert.equal(largest.sub, null);
   const tie = landing.landingModel(flow({ greater_count: '1', equal_count: '2' }), { bins: [{ bin: 0, n: 5000 }], total: 5000 });
   assert.equal(tie.sub, '3 were as big or bigger');
+  assert.equal(landing.landingModel(swap({ greater_count: '1' }), { bins: [{ bin: 0, n: 24490 }], total: 24490 }).sub, '1 was bigger');
 });
 
 test('the histogram must be exactly the ranking sample, or there is no GIF', async () => {

@@ -22,6 +22,43 @@ function zecShort(zec) {
   return number(floorTo(zec, 2), 2);
 }
 
+// Coin amounts on swap cards: at most four significant digits, floored, then
+// K/M/B, so a label stays short whatever the size (25, 1,810, 18.1K, 250.4K).
+function amountShort(n) {
+  if (!(Number.isFinite(n) && n > 0)) return null;
+  const trim = s => s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+  const scaled = (v, suffix) => {
+    const digits = Math.max(0, 4 - String(Math.floor(v)).length);
+    return `${trim(floorTo(v, digits).toFixed(digits))}${suffix}`;
+  };
+  if (n >= 1e9) return scaled(n / 1e9, 'B');
+  if (n >= 1e6) return scaled(n / 1e6, 'M');
+  if (n >= 1e4) return scaled(n / 1e3, 'K');
+  if (n >= 1000) return number(Math.floor(n));
+  if (n >= 1) return scaled(n, '');
+  // Below one: four significant digits, so 0.04123 BTC is not shown as 0.
+  const digits = Math.min(8, 3 - Math.floor(Math.log10(n)));
+  return trim(floorTo(n, digits).toFixed(digits));
+}
+
+// Provider token names as people say them. NEAR reports `BTC(OMNI)`, `USDT0`;
+// THORChain and Maya report `CHAIN.SYMBOL-CONTRACT`.
+const TOKEN_ALIASES = { USDT0: 'USDT', CBBTC: 'cbBTC', WNEAR: 'NEAR', USDCX: 'USDCx', WETH: 'WETH', WBTC: 'WBTC' };
+const STABLECOINS = new Set(['USDT', 'USDC', 'USDCx', 'DAI', 'USDG', 'USDS', 'USDE', 'PYUSD', 'FDUSD', 'TUSD', 'USD1', 'RLUSD']);
+function tokenSymbol(raw) {
+  if (typeof raw !== 'string') return null;
+  let s = raw.trim();
+  // `CHAIN.SYMBOL-CONTRACT`; THORChain/Maya synth, trade and secured forms
+  // (`ZEC/ZEC`, `BTC~BTC`, `ZEC-ZEC`) put the symbol after the separator too.
+  const sep = s.search(/[./~]/);
+  if (sep >= 0) s = s.slice(sep + 1);
+  s = s.split('-')[0].replace(/\(.*\)$/, '').trim();
+  const up = s.toUpperCase();
+  s = TOKEN_ALIASES[up] || up;
+  return /^[A-Za-z0-9]{1,7}$/.test(s) ? s : null;
+}
+const isStablecoin = symbol => STABLECOINS.has(symbol);
+
 function usdShort(usd) {
   if (usd >= 1e9) return `$${floorTo(usd / 1e9, 2).toFixed(2)}B`;
   if (usd >= 1e6) return `$${floorTo(usd / 1e6, 2).toFixed(2)}M`;
@@ -68,5 +105,5 @@ const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 const shortTxid = txid => `${txid.slice(0, 8)}…${txid.slice(-4)}`;
 const signedPct = pct => `${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(1)}%`;
 
-module.exports = { number, floorTo, zecText, zecShort, levelText, usdShort, tailText, dayText, dayYear, rangeText, timeText,
+module.exports = { number, floorTo, zecText, zecShort, levelText, usdShort, amountShort, tokenSymbol, isStablecoin, tailText, dayText, dayYear, rangeText, timeText,
   chainName, VENUES, POOLS, ORDINALS, WORDS, shortTxid, signedPct };

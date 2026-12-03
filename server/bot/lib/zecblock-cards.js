@@ -378,7 +378,75 @@ function drawTransfer(ctx, v) {
   ctx.fill();
 }
 
-async function chainNode(ctx, code, cx, cy, ring) {
+/**
+ * Captions under a swap's two chain logos. Each reads `amount TOKEN`, the
+ * amount bright and the token muted; without amounts it is the token or the
+ * chain code. The right caption ends at the card margin rather than overhang
+ * it, the left one stays centred on its logo, and they keep a 16px gap: if
+ * they do not fit the font steps down, then the non-ZEC amount, then every
+ * amount is dropped. Returns what was drawn, for tests.
+ */
+const CAPTION_SIZES = [19, 17, 15];
+
+/**
+ * `final` re-rendered at `fraction` of its value in the same format, so a
+ * count-up never needs more characters than the final label (GeistMono is
+ * monospaced, so the label keeps its place while it counts).
+ */
+function countLike(final, fraction) {
+  const m = /^([\d,]+)(?:\.(\d+))?([KMB]?)$/.exec(final || '');
+  if (!m || fraction >= 1) return final;
+  const digits = m[2]?.length || 0;
+  const value = Number(m[1].replace(/,/g, '')) + (digits ? Number(`0.${m[2]}`) : 0);
+  const shown = Math.floor(value * Math.max(0, fraction) * 10 ** digits) / 10 ** digits;
+  return `${shown.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}${m[3]}`.padStart(final.length);
+}
+
+/**
+ * Where a swap's two captions go: the widest version that fits, in
+ * CAPTION_SIZES order, then without the non-ZEC amount, then without amounts.
+ * The right caption ends at the card margin rather than overhang it, the left
+ * one stays centred on its logo, and they keep a 16px gap. Null if nothing fits.
+ */
+function pairCaptionLayout(ctx, v, x1, x2, edge = W - PAD) {
+  const parts = (label, code) => label?.unit ? { amount: label.amount || null, unit: label.unit } : { amount: null, unit: code.toUpperCase() };
+  const base = [parts(v.fromLabel, v.from), parts(v.toLabel, v.to)];
+  const zecSide = base[0].unit === 'ZEC' ? 0 : 1;
+  const small = CAPTION_SIZES.at(-1);
+  const attempts = CAPTION_SIZES.map(size => ({ size, labels: base }));
+  attempts.push({ size: small, labels: base.map((l, i) => (i === zecSide ? l : { ...l, amount: null })) });
+  attempts.push({ size: small, labels: base.map(l => ({ ...l, amount: null })) });
+  const text = l => (l.amount ? `${l.amount} ${l.unit}` : l.unit);
+  for (const { size, labels } of attempts) {
+    ctx.font = `normal ${size}px GeistMono`;
+    const [w1, w2] = labels.map(l => ctx.measureText(text(l)).width);
+    const left = Math.max(x1 - w1 / 2, PAD), right = Math.min(x2 - w2 / 2, edge - w2);
+    if (left + w1 + 16 > right) continue;
+    return { size, items: [{ ...labels[0], x: left }, { ...labels[1], x: right }], labels: labels.map(text) };
+  }
+  return null;
+}
+
+/**
+ * Captions under a swap's two chain logos: `amount TOKEN`, the amount bright
+ * and the token muted; without amounts, the token or the chain code. With
+ * `progress` below 1 the amounts count up from zero. Returns the layout.
+ */
+function drawPairCaptions(ctx, v, x1, x2, y, edge = W - PAD, progress = 1, layout = pairCaptionLayout(ctx, v, x1, x2, edge)) {
+  if (!layout) return null;
+  ctx.font = `normal ${layout.size}px GeistMono`;
+  for (const item of layout.items) {
+    let x = item.x;
+    if (item.amount) {
+      ctx.fillStyle = C.text; ctx.fillText(`${countLike(item.amount, progress)} `, x, y);
+      x += ctx.measureText(`${item.amount} `).width;
+    }
+    ctx.fillStyle = C.muted; ctx.fillText(item.unit, x, y);
+  }
+  return layout;
+}
+
+async function chainNode(ctx, code, cx, cy, ring, caption = true) {
   const r = 34;
   ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
   ctx.fillStyle = C.surface; ctx.fill();
@@ -388,7 +456,13 @@ async function chainNode(ctx, code, cx, cy, ring) {
     const img = await loadImage(file);
     ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(img, cx - r, cy - r, 2 * r, 2 * r); ctx.restore();
+  } else {
+    // No logo (THORChain, Maya, …): the chain's short name, not an empty ring.
+    const mark = code.toUpperCase().slice(0, 4);
+    ctx.font = `500 ${mark.length > 3 ? 17 : 20}px Geist`; ctx.fillStyle = C.secondary;
+    ctx.fillText(mark, cx - ctx.measureText(mark).width / 2, cy + 7);
   }
+  if (!caption) return;
   const label = code.toUpperCase();
   ctx.font = 'normal 16px GeistMono'; ctx.fillStyle = C.muted;
   ctx.fillText(label, cx - ctx.measureText(label).width / 2, cy + 74);
@@ -415,8 +489,9 @@ async function drawSwap(ctx, v) {
   ctx.fillStyle = C.text;
   for (let x = x1 + 58; x < x2 - 70; x += 22) ctx.fillRect(x, y - 4, 8, 8);
   ctx.beginPath(); ctx.moveTo(x2 - 62, y - 12); ctx.lineTo(x2 - 62, y + 12); ctx.lineTo(x2 - 46, y); ctx.fill();
-  await chainNode(ctx, v.from, x1, y, v.from === 'zec' ? C.gold : C.border);
-  await chainNode(ctx, v.to, x2, y, v.to === 'zec' ? C.gold : C.border);
+  await chainNode(ctx, v.from, x1, y, v.from === 'zec' ? C.gold : C.border, false);
+  await chainNode(ctx, v.to, x2, y, v.to === 'zec' ? C.gold : C.border, false);
+  drawPairCaptions(ctx, v, x1, x2, y + 74);
 }
 
 // Ten blocks; the ranked week is gold and the busier weeks are outlined.
@@ -691,6 +766,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'series') drawChartHeading(ctx, card, accent);
   else if (v?.kind === 'comparison') { /* Comparison has its own paired heading. */ }
   else if (v?.kind === 'netflow' || v?.kind === 'balance') drawCompactHeading(ctx, card, accent);
+  else if (v?.kind === 'btcweekly') { /* drawn whole below, heading included. */ }
   else drawText(ctx, card, accent, v ? 590 : W - 2 * PAD);
   if (v?.kind === 'series') drawSeries(ctx, seriesModel(story), accent);
   else if (v?.kind === 'comparison') drawComparison(ctx, v, card);
@@ -704,6 +780,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'pulse') drawPulse(ctx, v);
   else if (v?.kind === 'netflow') drawNetflowRows(ctx, v, await netflowLogos(v));
   else if (v?.kind === 'balance') drawBalance(ctx, v);
+  else if (v?.kind === 'btcweekly') await require('./btc-weekly').drawBtcWeeklyStill(ctx, card);
   else if (v && v.kind !== 'briefing') throw new Error(`Unknown card visual: ${v.kind}`);
   drawFooter(ctx, card.source, v?.kind === 'comparison' && card.date ? `Latest window: ${card.date} UTC` : card.date);
   const file = path.join(os.tmpdir(), `zecblock-card-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);
@@ -711,4 +788,4 @@ async function renderEditorial(story) {
   return file;
 }
 
-module.exports = { renderEditorial, drawBalance, balanceModel, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };
+module.exports = { renderEditorial, drawBalance, balanceModel, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, drawPairCaptions, pairCaptionLayout, countLike, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };

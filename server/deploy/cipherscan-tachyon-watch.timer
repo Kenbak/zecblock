@@ -1,0 +1,14 @@
+[Unit]
+Description=Try the Tachyon X watch hourly (it reads X at most every five hours)
+
+[Timer]
+# The bot refreshes its ~2-hour token at irregular times, so try every hour; the
+# job skips X until five hours after its last success. Off the calendar
+# watcher (:17) and the five-minute venue/NEAR slots.
+OnCalendar=*-*-* *:41:00 UTC
+RandomizedDelaySec=120
+Persistent=true
+Unit=cipherscan-tachyon-watch.service
+
+[Install]
+WantedBy=timers.target

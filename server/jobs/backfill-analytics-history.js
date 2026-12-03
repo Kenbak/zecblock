@@ -4,7 +4,7 @@ const os = require('node:os');
 const { setTimeout: delay } = require('node:timers/promises');
 const { loadEnv,log } = require('../lib/job-utils');
 const { DAY,METHOD,BUCKETS,dateOf,advance,usd,CREATIONS_SQL,SPENDS_SQL } = require('../lib/analytics-history');
-const { parseDay } = require('../lib/utxo-age');
+const { parseDay, REVIVED_BANDS, REVIVED_COLUMNS, hasRevivedColumns } = require('../lib/utxo-age');
 const destinations = require('./snapshot-miner-destinations');
 const {getPoolTagSql,getPoolName,POOL_BY_TAG}=require('../api/mining-pools');
 const {REBUILD_SQL} = require('../signals/compute-mvrv');
@@ -34,7 +34,7 @@ async function health(writer,reader) {
  if(Number(tip.height)-Number(replayTip?.height)>5) throw new Error('PAUSE: replica more than five indexed blocks behind');
  return {tipHeight:Number(tip.height),tipAgeSeconds:Date.now()/1000-Number(tip.timestamp),replicaLagBytes:Number(lag.bytes),loadPerCpu:os.loadavg()[0]/os.cpus().length};
 }
-async function writeResult(writer,result,anchor,fees,destinationRows,miningPools={}) {
+async function writeResult(writer,result,anchor,fees,destinationRows,miningPools={},withRevived=false) {
  const r=result;
  await writer.query(`INSERT INTO analytics_history_daily(date,anchor_height,anchor_hash,method,cohorts,transparent_supply_zat,transparent_realized_cap_usd,spent_value_zat,spent_creation_value_usd,sopr,fees,mining_pool_blocks)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(date) DO UPDATE SET
@@ -42,12 +42,18 @@ async function writeResult(writer,result,anchor,fees,destinationRows,miningPools
  transparent_supply_zat=excluded.transparent_supply_zat,transparent_realized_cap_usd=excluded.transparent_realized_cap_usd,
  spent_value_zat=excluded.spent_value_zat,spent_creation_value_usd=excluded.spent_creation_value_usd,sopr=excluded.sopr,fees=excluded.fees,mining_pool_blocks=excluded.mining_pool_blocks,computed_at=now()`,
  [r.date,anchor.height,anchor.hash,METHOD,JSON.stringify(r.cohorts),r.total.toString(),usd(r.cap),r.spentValue.toString(),usd(r.spentBasis),r.sopr,JSON.stringify(fees),JSON.stringify(miningPools)]);
- await writer.query(`INSERT INTO utxo_age_daily(date,lt_1m_zat,b_1_3m_zat,b_3_6m_zat,b_6_12m_zat,b_1_2y_zat,gt_2y_zat,total_unspent_zat,utxo_count,cdd,avg_dormancy_days,spent_count)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(date) DO UPDATE SET
+ // Revived-supply columns are written only once their migration exists;
+ // run() probes for them once.
+ const revivedCols=withRevived?','+REVIVED_COLUMNS.join(','):'';
+ const revivedVals=withRevived?REVIVED_COLUMNS.map((_,i)=>',$'+(13+i)).join(''):'';
+ const revivedSet=withRevived?REVIVED_COLUMNS.map(c=>`,${c}=excluded.${c}`).join(''):'';
+ await writer.query(`INSERT INTO utxo_age_daily(date,lt_1m_zat,b_1_3m_zat,b_3_6m_zat,b_6_12m_zat,b_1_2y_zat,gt_2y_zat,total_unspent_zat,utxo_count,cdd,avg_dormancy_days,spent_count${revivedCols})
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12${revivedVals}) ON CONFLICT(date) DO UPDATE SET
  lt_1m_zat=excluded.lt_1m_zat,b_1_3m_zat=excluded.b_1_3m_zat,b_3_6m_zat=excluded.b_3_6m_zat,b_6_12m_zat=excluded.b_6_12m_zat,
  b_1_2y_zat=excluded.b_1_2y_zat,gt_2y_zat=excluded.gt_2y_zat,total_unspent_zat=excluded.total_unspent_zat,utxo_count=excluded.utxo_count,
- cdd=excluded.cdd,avg_dormancy_days=excluded.avg_dormancy_days,spent_count=excluded.spent_count,created_at=now()`,
- [r.date,...BUCKETS.map(b=>r[b].toString()),r.total.toString(),r.count.toString(),r.cdd,r.avgDormancy,r.spentCount.toString()]);
+ cdd=excluded.cdd,avg_dormancy_days=excluded.avg_dormancy_days,spent_count=excluded.spent_count${revivedSet},created_at=now()`,
+ [r.date,...BUCKETS.map(b=>r[b].toString()),r.total.toString(),r.count.toString(),r.cdd,r.avgDormancy,r.spentCount.toString(),
+  ...(withRevived?REVIVED_BANDS.map(b=>r[b].toString()):[])]);
  await writer.query(`INSERT INTO transparent_realized_cap_daily(date,realized_cap_usd,unspent_count,avg_cost_basis_usd)
  VALUES($1,$2,$3,$4) ON CONFLICT(date) DO UPDATE SET realized_cap_usd=excluded.realized_cap_usd,unspent_count=excluded.unspent_count,avg_cost_basis_usd=excluded.avg_cost_basis_usd`,
  [r.date,usd(r.cap),r.count.toString(),r.total?Number(r.cap)/Number(r.total)/10000:null]);
@@ -84,7 +90,7 @@ async function readSources(reader,start,end) {
   return {creation,spends:[...left.spends,...right.spends]};
  }
 }
-async function replayDay(writer,reader,date,apply) {
+async function replayDay(writer,reader,date,apply,withRevived=false) {
  const started=Date.now(),start=parseDay(date)*DAY,end=start+DAY;
  let result,anchor,fees,destinationRows,previous,readTip,miningPools;
  await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -133,7 +139,7 @@ async function replayDay(writer,reader,date,apply) {
    if(!(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[readTip.height,readTip.hash])).rowCount) throw new Error('Source tip changed before apply');
    if(!(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[anchor.height,anchor.hash])).rowCount) throw new Error('Source chain changed before apply');
    if(previous && !(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[previous.anchor_height,previous.anchor_hash])).rowCount) throw new Error('Previous anchor changed');
-   await writeResult(writer,result,anchor,fees,destinationRows,miningPools);
+   await writeResult(writer,result,anchor,fees,destinationRows,miningPools,withRevived);
    await writer.query('COMMIT');
   } catch(error) {await writer.query('ROLLBACK');throw error;}
  }
@@ -153,6 +159,8 @@ async function run(args=process.argv.slice(2)) {
    held.push(lock);
   }
   log(JSON.stringify({health:await health(writer,reader)}));
+  const withRevived=await hasRevivedColumns(writer);
+  if(!withRevived) log("Revived-supply columns are not present yet; writing HODL/CDD columns only.");
   const yesterday=dateOf(Math.floor(Date.now()/1000/DAY)-1);
   const genesis=dateOf(Math.floor(Number((await reader.query('SELECT timestamp FROM blocks ORDER BY height LIMIT 1')).rows[0].timestamp)/DAY));
   // Missing checkpoints identify resumable progress, including interior holes.
@@ -173,7 +181,7 @@ async function run(args=process.argv.slice(2)) {
   if(!dates.length && opt.refresh) for(let day=Math.max(parseDay(genesis),parseDay(yesterday)-Math.min(7,opt.maxDays)+1);day<=parseDay(yesterday);day++) dates.push(dateOf(day));
   for(let i=0;i<dates.length;i++) {
    await health(writer,reader);
-   log(JSON.stringify(await replayDay(writer,reader,dates[i],opt.apply)));
+   log(JSON.stringify(await replayDay(writer,reader,dates[i],opt.apply,withRevived)));
    if(!opt.apply) break;
    if(i<dates.length-1) await delay(opt.pauseMs);
   }

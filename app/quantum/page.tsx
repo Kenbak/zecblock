@@ -9,6 +9,7 @@ import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
+import { Lattice } from './Lattice';
 import { BONSAI, TACHYON, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 
 export const revalidate = 300;
@@ -79,28 +80,11 @@ function Stage({ step, name, status, statusColor, title, value, caption, href }:
   );
 }
 
-function SplitBar({ segments }: { segments: Array<{ label: string; value: string; share: number | null; color: string; faded?: boolean }> }) {
-  const known = segments.every(segment => segment.share !== null);
+function PoolTotal({ value, caption }: { value: string; caption: string }) {
   return (
-    <div>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-cipher-border" role="img"
-        aria-label={segments.map(segment => `${segment.label} ${segment.value} ZEC`).join(', ')}>
-        {known && segments.map(segment => (
-          <span key={segment.label} className="h-full first:rounded-l-full last:rounded-r-full"
-            style={{ width: `${Math.max((segment.share ?? 0) * 100, 1)}%`, background: segment.color, opacity: segment.faded ? 0.35 : 1 }} />
-        ))}
-      </div>
-      <dl className="mt-4 grid grid-cols-2 gap-4">
-        {segments.map(segment => (
-          <div key={segment.label}>
-            <dt className="flex items-center gap-1.5 type-label text-muted uppercase">
-              <span className="w-2 h-2 rounded-full" style={{ background: segment.color, opacity: segment.faded ? 0.5 : 1 }} />
-              {segment.label}
-            </dt>
-            <dd className="mt-1 font-mono text-primary tabular-nums text-lg">{segment.value} <span className="text-muted text-sm">ZEC</span></dd>
-          </div>
-        ))}
-      </dl>
+    <div className="mb-5">
+      <p className="type-metric tabular-nums text-primary">{value} <span className="text-muted text-base">ZEC</span></p>
+      <p className="text-caption text-muted mt-1">{caption}</p>
     </div>
   );
 }
@@ -257,32 +241,32 @@ export default async function QuantumPage() {
         <Hero data={data} />
 
         <div className="grid gap-6 lg:grid-cols-2 mb-8">
-          <Panel eyebrow="TRANSPARENT_POOL" title="Where Bonsai matters most"
+          <Panel eyebrow="TRANSPARENT_POOL" title="Public keys vs hidden keys"
             footer={<>Spending from a transparent address publishes its public key. An address that has never spent keeps its key behind a hash. Post-quantum signatures matter most for keys that are already on-chain.</>}>
             {data.exposed ? (
               <>
-                <p className="font-sans text-secondary mb-6">
-                  <span className="text-primary font-medium">{formatCompactZec(data.exposed.addressZat ?? data.exposed.zat)} ZEC</span> sits on {data.exposed.addresses !== null ? `${data.exposed.addresses.toLocaleString('en-US')} addresses` : 'addresses'} whose public key is already on-chain.
-                </p>
-                <SplitBar segments={[
-                  { label: 'Key on-chain', value: formatCompactZec(data.exposed.zat), share: data.exposedShare, color: gold },
-                  { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.exposedShare === null ? null : 1 - data.exposedShare, color: gold, faded: true },
-                ]} />
+                <PoolTotal value={formatCompactZec(data.pools.transparent)} caption="in the transparent pool" />
+                <Lattice color={gold} cellValue={formatCompactZec(data.pools.transparent === null ? null : data.pools.transparent / BigInt(200))}
+                  label={`${formatShare(data.exposedShare)} of transparent ZEC has a public key on-chain`}
+                  segments={[
+                    { label: 'Public key on-chain', value: formatCompactZec(data.exposed.zat), share: data.exposedShare, shareText: formatShare(data.exposedShare) },
+                    { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.exposedShare === null ? null : 1 - data.exposedShare, shareText: formatShare(data.exposedShare === null ? null : 1 - data.exposedShare), hollow: true },
+                  ]} />
               </>
             ) : <Unavailable>Transparent key data is temporarily unavailable.</Unavailable>}
           </Panel>
 
-          <Panel eyebrow="SHIELDED_POOLS" title="Recoverable in Ironwood"
+          <Panel eyebrow="SHIELDED_POOLS" title="Ironwood vs older pools"
             footer={<>Since NU6.3, every Ironwood note is built for a future Recovery Protocol (ZIP 2005). The ZIP calls this a necessary step toward quantum security, not the finish line. <Link href="/ironwood" className="text-primary hover:underline">Track the migration →</Link></>}>
-            {data.pools.ironwood !== null && data.ironwoodShare !== null ? (
+            {data.pools.ironwood !== null && data.ironwoodShare !== null && data.olderShieldedZat !== null ? (
               <>
-                <p className="font-sans text-secondary mb-6">
-                  <span className="text-primary font-medium">{formatShare(data.ironwoodShare)}</span> of shielded ZEC already sits in quantum-recoverable Ironwood notes.
-                </p>
-                <SplitBar segments={[
-                  { label: 'Ironwood', value: formatCompactZec(data.pools.ironwood), share: data.ironwoodShare, color: ironwood },
-                  { label: 'Older pools', value: formatCompactZec(data.olderShieldedZat), share: 1 - data.ironwoodShare, color: ironwood, faded: true },
-                ]} />
+                <PoolTotal value={formatCompactZec(data.pools.ironwood + data.olderShieldedZat)} caption="in the shielded pools" />
+                <Lattice color={ironwood} cellValue={formatCompactZec((data.pools.ironwood + data.olderShieldedZat) / BigInt(200))}
+                  label={`${formatShare(data.ironwoodShare)} of shielded ZEC is in Ironwood`}
+                  segments={[
+                    { label: 'Ironwood, recoverable', value: formatCompactZec(data.pools.ironwood), share: data.ironwoodShare, shareText: formatShare(data.ironwoodShare) },
+                    { label: 'Older pools', value: formatCompactZec(data.olderShieldedZat), share: 1 - data.ironwoodShare, shareText: formatShare(1 - data.ironwoodShare), hollow: true },
+                  ]} />
               </>
             ) : <Unavailable>Pool balances are temporarily unavailable.</Unavailable>}
           </Panel>

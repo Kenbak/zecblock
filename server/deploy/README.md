@@ -77,6 +77,30 @@ performs, our accounts as a baseline) before drafting @zecblock posts.
 State (seen sources) lives in `/var/lib/cipherscan-calendar-watch/state.json`;
 a document is only marked seen after its digest is delivered.
 
+## Tachyon X watch
+
+`cipherscan-tachyon-watch.timer` runs `server/jobs/watch-tachyon-x.js` every
+six hours. It reads new X posts from the accounts in
+`server/lib/tachyon-x-watch.js` (override with `TACHYON_X_ACCOUNTS`), replies
+included, plus a keyword search for others naming Tachyon with Zcash
+(`TACHYON_X_KEYWORDS`, empty to disable), and writes one Markdown digest per run
+with new posts to `/var/lib/cipherscan-tachyon-watch/digests/` (kept 90 days).
+The private research wiki pulls those digests. It posts nothing and sends no
+Telegram message.
+
+```bash
+node server/jobs/watch-tachyon-x.js --preview   # print the last two days; no state, no files
+sudo cp server/deploy/cipherscan-tachyon-watch.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now cipherscan-tachyon-watch.timer
+```
+
+Same token rule as the calendar watcher: never refreshes the bot's token. A
+401 (expired token), 402 or 429 skips the run without moving the window, so
+the next successful run catches up as long as it falls within X's seven-day
+recent-search limit. Each run makes two or more paid search requests and reads at most
+`TACHYON_X_WATCH_MAX_POSTS` posts (default 150). State (`lastSuccess` and seen
+post IDs for 14 days) lives in `/var/lib/cipherscan-tachyon-watch/state.json`.
+
 ## Node map
 
 The node map resolves peer IP geolocation via the free ip-api.com batch endpoint

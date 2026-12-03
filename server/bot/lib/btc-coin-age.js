@@ -124,13 +124,21 @@ function createLookup({
   return { weekAges, save };
 }
 
-/** The weekly line: ≥1 BTC and ≥10% of the week's BTC → ZEC from coins unmoved 3+ years. */
-function coinAgeLine({ inSats, oldSats, oldest }) {
+/**
+ * The weekly line: ≥1 BTC and ≥10% of the week's BTC → ZEC from coins unmoved
+ * 3+ years. Returns { line } for the post text and { card } for the card's
+ * qualifier slot, or null.
+ */
+function coinAge({ inSats, oldSats, oldest }) {
   const old = BigInt(oldSats || 0), inflow = BigInt(inSats || 0);
   if (old < SAT || old * 10n < inflow || !Number.isSafeInteger(oldest)) return null;
-  const d = new Date(oldest * 1000);
+  const d = new Date(oldest * 1000), since = `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   const btc = f.number(f.floorTo(Number(old) / 1e8, 1), 1);
-  return `At least ${btc} BTC swapped in had sat unmoved for 3+ years (some since ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}).`;
+  return {
+    line: `At least ${btc} BTC swapped in had sat unmoved for 3+ years (some since ${since}).`,
+    card: `${btc}+ BTC swapped in was unmoved for 3+ years (since ${since}).`,
+  };
 }
+const coinAgeLine = input => coinAge(input)?.line ?? null;
 
-module.exports = { createLookup, coinAgeLine, OLD_SECONDS, MIN_USD, RateLimited };
+module.exports = { createLookup, coinAge, coinAgeLine, OLD_SECONDS, MIN_USD, RateLimited };

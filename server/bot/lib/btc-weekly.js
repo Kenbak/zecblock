@@ -58,15 +58,16 @@ function btcWeeklyStory({ start, endExclusive, weeks, coinAge = null }) {
   const range = f.rangeText(start, addDays(endExclusive, -1));
   const net = `${signedBtc(week.net)} BTC`;
   // Optional dormant-coins line (btc-coin-age.js). It is rarer than a streak,
-  // so when both do not fit in 280 characters the streak leaves the text (it
-  // stays on the card); if the line still does not fit it is dropped.
+  // so when both do not fit in 280 characters the streak leaves the text; if
+  // the line still does not fit it is dropped from the text.
   const text = (q, line) => `${MARK} Bitcoin ↔ ZEC last week (${range}, UTC): ${net} net ${into ? 'into' : 'out of'} ZEC via NEAR Intents.\n\n`
     + `${btcText(week.inSats)} BTC swapped in, ${btcText(week.outSats)} BTC out (${ratioText}).${q ? ` ${q}` : ''}${line ? `\n\n${line}` : ''}\n\n${LINK}`;
   const ageLine = coinAge?.line || null;
   const content = [text(qualifier, ageLine), text(null, ageLine), text(qualifier, null)].find(c => c.length <= 280);
   const card = {
     kicker: 'Bitcoin ↔ ZEC · Last week', hero: signedBtc(week.net), unit: 'BTC', tone: into ? 'in' : 'out',
-    line: `net ${into ? 'from Bitcoin into ZEC' : 'from ZEC into Bitcoin'}.`, qualifier,
+    // Old coins take the qualifier slot over a streak (the streak stays in the text when it fits).
+    line: `net ${into ? 'from Bitcoin into ZEC' : 'from ZEC into Bitcoin'}.`, qualifier: coinAge?.cardLine || qualifier,
     source: 'zecblock.com/crosschain', date: range,
     visual: {
       kind: 'btcweekly',

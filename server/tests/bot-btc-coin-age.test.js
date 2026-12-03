@@ -61,6 +61,7 @@ test('the line needs 1 BTC and 10% of the week from coins unmoved 3+ years', () 
   const oldest = Date.UTC(2022, 1, 6) / 1000;
   assert.equal(ca.coinAgeLine({ inSats: '4506459212', oldSats: '845370958', oldest }),
     'At least 8.4 BTC swapped in had sat unmoved for 3+ years (some since Feb 2022).');
+  assert.equal(ca.coinAge({ inSats: '4506459212', oldSats: '845370958', oldest }).card, '8.4+ BTC swapped in was unmoved for 3+ years (since Feb 2022).');
   assert.equal(ca.coinAgeLine({ inSats: '4506459212', oldSats: '99999999', oldest }), null, 'under 1 BTC');
   assert.equal(ca.coinAgeLine({ inSats: '20000000000', oldSats: '845370958', oldest }), null, 'under 10%');
   assert.equal(ca.coinAgeLine({ inSats: '4506459212', oldSats: '845370958', oldest: null }), null);
@@ -70,19 +71,23 @@ const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).
 const weeks = (n, last, inSats, outSats) => Array.from({ length: n }, (_, k) => ({
   start: addDays(last, 7 * (k - n + 1)), inSats: String(inSats), outSats: String(outSats), inCount: 3, outCount: 2 }));
 const LINE = 'At least 8.4 BTC swapped in had sat unmoved for 3+ years (some since Feb 2022).';
+const CARD = '8.4+ BTC swapped in was unmoved for 3+ years (since Feb 2022).';
 
 test('the line joins the text; the streak gives way when both do not fit', () => {
   const base = { start: '2026-11-09', endExclusive: '2026-11-16' };
   // No streak or record: the line fits.
   const w = weeks(6, '2026-11-09', 1000000000, 300000000); w[4] = { ...w[4], inSats: '0', outSats: '900000000' }; w[2] = { ...w[2], inSats: '9000000000' };
-  const s = bw.btcWeeklyStory({ ...base, weeks: w, coinAge: { line: LINE } });
+  const s = bw.btcWeeklyStory({ ...base, weeks: w, coinAge: { line: LINE, cardLine: CARD } });
   assert.match(s.content, /\n\nAt least 8\.4 BTC swapped in had sat unmoved for 3\+ years \(some since Feb 2022\)\.\n\nhttps:/);
   assert.equal(s.evidence.coinAge.shown, true);
   assert.ok(s.content.length <= 280);
-  // A streak plus the line exceeds 280: the streak leaves the text, stays on the card.
-  const streak = bw.btcWeeklyStory({ ...base, weeks: weeks(6, '2026-11-09', 1000000000, 300000000), coinAge: { line: LINE } });
+  assert.equal(s.evidence.card.qualifier, CARD, 'the card shows the old coins too');
+  // A streak plus the line exceeds 280: the streak leaves the text; the card shows the old coins.
+  const streak = bw.btcWeeklyStory({ ...base, weeks: weeks(6, '2026-11-09', 1000000000, 300000000), coinAge: { line: LINE, cardLine: CARD } });
   assert.ok(streak.content.includes(LINE) && !/in a row/.test(streak.content) && streak.content.length <= 280);
-  assert.match(streak.evidence.card.qualifier, /in a row/);
+  assert.equal(streak.evidence.card.qualifier, CARD);
+  // Without old coins the streak keeps the card slot.
+  assert.match(bw.btcWeeklyStory({ ...base, weeks: weeks(6, '2026-11-09', 1000000000, 300000000) }).evidence.card.qualifier, /in a row/);
   // Without a line nothing changes.
   assert.doesNotMatch(bw.btcWeeklyStory({ ...base, weeks: w }).content, /unmoved/);
 });
@@ -111,6 +116,7 @@ test('collector waits for coin ages until Monday 09:00 UTC, then posts without t
   const done = { weekAges: async sw => ({ complete: true, resolved: sw.length, total: sw.length, oldSats: '845370958', oldest: Date.UTC(2022, 1, 6) / 1000 }) };
   const [withLine] = await data.btcWeeklyCandidates(fakePool({ now: early }), early, { coinAge: done });
   assert.ok(withLine.content.includes(LINE));
+  assert.equal(withLine.evidence.card.qualifier, CARD);
   const broken = { weekAges: async () => { throw new Error('esplora 500'); } };
   assert.deepEqual((await data.btcWeeklyCandidates(fakePool({ now: early }), early, { coinAge: broken })).decisions.map(d => d.reason), ['coin-age-pending']);
   assert.equal((await data.btcWeeklyCandidates(fakePool({ now: late }), late, { coinAge: null }))[0].key, 'analysis:btc_weekly:2026-11-23');

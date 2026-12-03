@@ -458,7 +458,8 @@ async function btcWeeklyCandidates(pool, now, { coinAge = defaultCoinAge() } = {
       if (!r.complete && now - Date.parse(`${endExclusive}T00:00:00Z`) < COIN_AGE_WAIT_MS) {
         return { candidates: [], decisions: [{ key, reason: 'coin-age-pending', detail: `${r.resolved}/${r.total}` }] };
       }
-      coin = { ...r, inSats, line: ages.coinAgeLine({ inSats, oldSats: r.oldSats, oldest: r.oldest }) };
+      const text = ages.coinAge({ inSats, oldSats: r.oldSats, oldest: r.oldest });
+      coin = { ...r, inSats, line: text?.line ?? null, cardLine: text?.card ?? null };
     } catch (error) {
       if (now - Date.parse(`${endExclusive}T00:00:00Z`) < COIN_AGE_WAIT_MS) {
         return { candidates: [], decisions: [{ key, reason: 'coin-age-pending', detail: error.message }] };

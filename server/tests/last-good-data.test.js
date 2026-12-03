@@ -42,7 +42,14 @@ test('corrupt, missing or unavailable storage falls back to no copy', () => {
 
 test('reorgs page keeps the last good lists and names lists it could not load', () => {
   const page = fs.readFileSync('app/reorgs/page.tsx', 'utf8');
-  for (const key of ['reorgs:uncles', 'reorgs:observed', 'reorgs:forks']) assert.match(page, new RegExp(`useLastGoodData\\('${key}'`));
+  for (const key of ['reorgs:uncles', 'reorgs:observed', 'reorgs:forks']) {
+    assert.match(page, new RegExp(`useLastGoodData\\('${key}', \\w+\\.data, \\w+\\.error != null\\)`));
+  }
   assert.match(page, /temporarily unavailable, so counts below leave them out/);
   assert.match(page, /couldn't refresh, showing data saved/);
+});
+
+test('the saved copy is used only after the live request failed', () => {
+  const hook = fs.readFileSync('hooks/useLastGoodData.ts', 'utf8');
+  assert.match(hook, /return failed && stored \?/);
 });

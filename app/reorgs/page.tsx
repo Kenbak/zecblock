@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { formatRelativeTime } from '@/lib/utils';
+import { useLastGoodData } from '@/hooks/useLastGoodData';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlState } from '@/lib/use-url-state';
 import { PageHeader, SectionHeader, DataTable, HashLink, type DataTableColumn } from '@/components/ui';
@@ -138,15 +139,48 @@ const nodeColumns: DataTableColumn<MonitoredNode>[] = [
   },
 ];
 
+interface NoticeSource {
+  label: string;
+  query: { error: string | null };
+  fallback: { data: unknown; savedAt: number | null };
+}
+
+/** One line naming lists that are showing a saved copy or could not load. */
+function competingBlocksNotice(sources: NoticeSource[]): string | null {
+  const parts: string[] = [];
+  for (const { label, query, fallback } of sources) {
+    if (fallback.savedAt != null) {
+      parts.push(`${label}: couldn't refresh, showing data saved ${formatRelativeTime(fallback.savedAt / 1000)}`);
+    } else if (query.error && fallback.data == null) {
+      parts.push(`${label}: temporarily unavailable, so counts below leave them out`);
+    }
+  }
+  return parts.length ? `${parts.join(' · ')}. Retrying automatically.` : null;
+}
+
 export default function ForkWatchPage() {
   const [window, setWindow] = useUrlState<Window>('window', '30d', WINDOWS);
   const [miner, setMiner] = useState<string | null>(null);
 
   const { data: rates } = useApiQuery<OrphanRates>('/v1/mining/orphan-rates', undefined, { refreshInterval: 60_000 });
   const { data: stats } = useApiQuery<ReorgStats>('/v1/uncles/stats', undefined, REFRESH);
-  const { data: orphanData, loading: orphansLoading } = useApiQuery<{ orphanedBlocks: OrphanedBlock[] }>('/v1/uncles', { limit: 200 }, REFRESH);
-  const { data: observedData, loading: observedLoading } = useApiQuery<{ orphanedBlocks: ObservedOrphan[] }>('/v1/uncles/observed', { limit: 200 }, REFRESH);
-  const { data: forkData } = useApiQuery<{ forks: ForkEvent[] }>('/v1/uncles/forks', { limit: 100 }, REFRESH);
+  const orphanQuery = useApiQuery<{ orphanedBlocks: OrphanedBlock[] }>('/v1/uncles', { limit: 200 }, REFRESH);
+  const observedQuery = useApiQuery<{ orphanedBlocks: ObservedOrphan[] }>('/v1/uncles/observed', { limit: 200 }, REFRESH);
+  const forkQuery = useApiQuery<{ forks: ForkEvent[] }>('/v1/uncles/forks', { limit: 100 }, REFRESH);
+  // A failed first request would otherwise drop that whole list for this load,
+  // so after a failure (not while loading) the table falls back to the last
+  // good copy saved in this browser, labelled by the notice below.
+  const orphans = useLastGoodData('reorgs:uncles', orphanQuery.data, orphanQuery.error != null);
+  const observed = useLastGoodData('reorgs:observed', observedQuery.data, observedQuery.error != null);
+  const forks = useLastGoodData('reorgs:forks', forkQuery.data, forkQuery.error != null);
+  const orphanData = orphans.data;
+  const observedData = observed.data;
+  const forkData = forks.data;
+  const blocksNotice = competingBlocksNotice([
+    { label: 'Reorgs on our node', query: orphanQuery, fallback: orphans },
+    { label: 'Observer-only blocks', query: observedQuery, fallback: observed },
+    { label: 'Fork events', query: forkQuery, fallback: forks },
+  ]);
   const { data: nodeData } = useApiQuery<{ nodes: MonitoredNode[]; summary: NodesSummary | null }>('/v1/uncles/nodes', undefined, REFRESH);
 
   const nodes = nodeData?.nodes ?? [];
@@ -173,13 +207,18 @@ export default function ForkWatchPage() {
 
       <section id="blocks" className="scroll-mt-56 sm:scroll-mt-36 mb-14">
         <SectionHeader label={`COMPETING_BLOCKS · ${window.toUpperCase()}`} />
+        {blocksNotice && (
+          <p role="status" className="mb-3 rounded-md border border-cipher-border px-3 py-2 text-caption font-mono text-muted">
+            {blocksNotice}
+          </p>
+        )}
         <CompetingBlocks
           orphans={orphanData?.orphanedBlocks ?? []}
           observed={observedData?.orphanedBlocks ?? []}
           forks={forkData?.forks ?? []}
           miner={miner}
           onMinerChange={setMiner}
-          loading={orphansLoading || observedLoading}
+          loading={(orphanQuery.loading && !orphanData) || (observedQuery.loading && !observedData)}
           window={window}
         />
       </section>

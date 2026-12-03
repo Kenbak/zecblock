@@ -1,5 +1,5 @@
 'use strict';
-const { parseDay } = require('./utxo-age');
+const { parseDay, emptyRevived, addRevived } = require('./utxo-age');
 const DAY = 86400;
 const METHOD = 'transparent-utxo-day-close-v1';
 const BUCKETS = ['lt_1m','b_1_3m','b_3_6m','b_6_12m','b_1_2y','gt_2y'];
@@ -52,7 +52,7 @@ function advance(previous, date, creation, spends, prices) {
   const cohorts = new Map(previous.map(([d,v,n])=>[Number(d),{value:BigInt(v),count:BigInt(n)}]));
   const current = cohorts.get(day) || {value:0n,count:0n};
   current.value += BigInt(creation.value_zat); current.count += BigInt(creation.output_count); cohorts.set(day,current);
-  let spentValue=0n,spentBasis=0n,spentCount=0n,cdd=0,dormancy=0;
+  let spentValue=0n,spentBasis=0n,spentCount=0n,cdd=0,dormancy=0;const revived=emptyRevived();
   for(const row of spends) {
     const value=BigInt(row.value_zat), count=BigInt(row.output_count);
     if(!count && !value) continue;
@@ -66,8 +66,9 @@ function advance(previous, date, creation, spends, prices) {
     cohort.value-=value;cohort.count-=count;
     spentValue+=value;spentCount+=count;spentBasis+=value*priceUnits(prices.get(dateOf(created)));
     cdd+=Number(row.cdd);dormancy+=Number(row.dormancy_sum);
+    addRevived(revived,{created_day:created,spent_day:day,value_zat:row.value_zat});
   }
-  const result={date,cohorts:[],total:0n,count:0n,cap:0n,spentValue,spentBasis,spentCount,cdd,
+  const result={date,cohorts:[],total:0n,count:0n,cap:0n,spentValue,spentBasis,spentCount,cdd,...revived,
     avgDormancy:spentCount?dormancy/Number(spentCount):null,...Object.fromEntries(BUCKETS.map(b=>[b,0n]))};
   for(const [created,c] of [...cohorts].sort((a,b)=>a[0]-b[0])) {
     if(created>day && c.value<0n && c.count<0n) {

@@ -80,7 +80,8 @@ a document is only marked seen after its digest is delivered.
 ## Tachyon X watch
 
 `cipherscan-tachyon-watch.timer` runs `server/jobs/watch-tachyon-x.js` every
-six hours. It reads new X posts from the accounts in
+hour; the job reads X at most every five hours after a success
+(`TACHYON_X_WATCH_MIN_HOURS`), so a run lands while the bot's token is fresh. It reads new X posts from the accounts in
 `server/lib/tachyon-x-watch.js` (override with `TACHYON_X_ACCOUNTS`), replies
 included, plus a keyword search for others naming Tachyon with Zcash
 (`TACHYON_X_KEYWORDS`, empty to disable), and writes one Markdown digest per run

@@ -97,7 +97,7 @@ test('other unsupported English requests keep useful unavailable copy without un
   const questions=['Compare Zcash social-media engagement across every platform.','Write a cupcake recipe.','Show shielded transaction fee amounts for an unavailable future period.','Compare private social-media metrics.'];
   for(const question of questions){
     const result=await chat({...input,question,locale:'en'},async(body,task)=>{calls++;assert.equal(body.question,question);return task.validator.parse({intent:'unsupported',sql:null,transactionQuery:null,blockQuery:null,flowQuery:null,spec:null,topics:[],locale:'en'});},{dispatch:noSource},signal,'',{},analytics);
-    assert.match(result.answer,/cannot answer that with the data and tools available here/);
+    assert.match(result.answer,/cannot answer that from its public datasets/);
     assert.match(result.answer,/available public Zcash data/);
     assert.doesNotMatch(result.answer,/shielded-wallet owners|private shielded payment amounts|Try a question about this page/);
     assert.deepEqual(result.sources,[]);assert.equal(result.spec,null);

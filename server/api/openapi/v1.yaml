@@ -846,6 +846,24 @@ paths:
                     - metric
                     - subject
                   additionalProperties: false
+                failedResearch:
+                  type: object
+                  properties:
+                    sql:
+                      type: string
+                      minLength: 1
+                      maxLength: 8192
+                    error:
+                      type: string
+                      enum:
+                        - timeout
+                        - resource
+                        - source
+                        - query
+                  required:
+                    - sql
+                    - error
+                  additionalProperties: false
                 challenge:
                   type: string
                   maxLength: 2048

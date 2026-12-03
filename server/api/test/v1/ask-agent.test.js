@@ -528,3 +528,25 @@ test('scope: a malformed or oversized carried scope is rejected before any model
   }
   assert.equal(state.provider, 0);
 });
+
+test('a queued job returns its SQL so the page can report a later failure', async t => {
+  const { post } = await fixture(t, { jobsEnabled: true, script: [call('run_sql', { sql: goodSQL })] });
+  const reply = await post(body);
+  assert.deepEqual(reply.body.data.jobQuery, { version: 3, sql: goodSQL, limit: 100 });
+});
+
+test('a job that failed after hand-off starts the agent from that failure, and the same SQL is refused', async t => {
+  const failedResearch = { sql: goodSQL, error: 'timeout' };
+  const { state, post } = await fixture(t, { jobsEnabled: true, script: [call('run_sql', { sql: `${goodSQL};` }), call('run_sql', { sql: goodSQL + ' OFFSET 0' })] });
+  const reply = await post({ ...body, failedResearch });
+  assert.equal(reply.status, 200); assert.ok(reply.body.data.job);
+  assert.equal(toolMessages(state.steps[0])[0].error, 'timeout');
+  assert.equal(toolMessages(state.steps[1]).at(-1).stage, 'repeat');
+  assert.equal(state.submitted, 1);
+});
+
+test('failedResearch is accepted only for Zift questions with the agent on', async t => {
+  const { post } = await fixture(t, { jobsEnabled: true, script: [] });
+  assert.equal((await post({ ...body, page: 'pools', failedResearch: { sql: goodSQL, error: 'timeout' } })).status, 400);
+  assert.equal((await post({ ...body, failedResearch: { sql: goodSQL, error: 'private' } })).status, 400);
+});

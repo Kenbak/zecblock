@@ -78,6 +78,9 @@ test('run writes a digest and state, then skips repeats on the next run', async 
   assert.ok(first.calls.every(u => u.includes('start_time=2026-11-26')));
 
   const second = fakeX([{ status: 200, body }, { status: 200, body: { meta: {} } }]);
+  const early = await runWatch({ env, fetchImpl: second.fetchImpl, now: NOW + 2 * 3_600_000, logger: quiet });
+  assert.equal(early.status, 'recent');
+  assert.equal(second.calls.length, 0);
   const r2 = await runWatch({ env, fetchImpl: second.fetchImpl, now: NOW + 6 * 3_600_000, logger: quiet });
   assert.equal(r2.posts, 0);
   assert.equal(r2.file, null);

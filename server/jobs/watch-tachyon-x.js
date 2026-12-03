@@ -67,6 +67,15 @@ async function runWatch({ env = process.env, fetchImpl = globalThis.fetch, now =
   const start = windowStart(state.lastSuccess, now, preview ? 2 : 6.9);
   const end = new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+  // Runs hourly so one lands while the bot's ~2-hour token is fresh, but reads X
+  // at most every TACHYON_X_WATCH_MIN_HOURS (default 5) after a success.
+  const minHours = Math.max(0, Number(env.TACHYON_X_WATCH_MIN_HOURS ?? 5));
+  const sinceSuccess = now - Date.parse(state.lastSuccess ?? '');
+  if (!preview && sinceSuccess < minHours * 3_600_000) {
+    logger.log(`[tachyon-x-watch] skipped: last success ${Math.round(sinceSuccess / 60_000)} min ago`);
+    return { status: 'recent' };
+  }
+
   const token = readXToken(env);
   if (!token) { logger.warn('[tachyon-x-watch] skipped: no X token available'); return { status: 'no-token' }; }
 

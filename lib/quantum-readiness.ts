@@ -1,0 +1,117 @@
+/**
+ * Quantum readiness view model.
+ *
+ * Inputs are exact zatoshi integers from two public v1 endpoints:
+ * - /v1/shielded-pools/overview: chain value-pool balances (`current.*`).
+ * - /v1/transparent/exposed/summary: unspent transparent ZEC whose public key
+ *   is on-chain. `total_balance` covers addresses that have spent (or whose key
+ *   appeared in a P2PK or bare-multisig script); `combined_total_balance` adds
+ *   unspent P2PK and bare-multisig outputs, which have no address.
+ *
+ * "Key still hidden" is derived as the transparent pool minus the key-on-chain
+ * balance. The two sources refresh separately, so it is an approximation and is
+ * clamped at zero. A missing source leaves a value null (unknown), never zero.
+ */
+
+export const ZAT_PER_ZEC = BigInt(100_000_000);
+
+export interface PoolBalances {
+  sprout: bigint | null;
+  sapling: bigint | null;
+  orchard: bigint | null;
+  ironwood: bigint | null;
+  transparent: bigint | null;
+}
+
+export interface QuantumReadiness {
+  pools: PoolBalances;
+  /** Transparent ZEC whose public key is already on-chain. */
+  exposed: { zat: bigint; addressZat: bigint | null; addresses: number | null; updatedAt: string | null } | null;
+  hiddenTransparentZat: bigint | null;
+  exposedShare: number | null;
+  /** Ironwood as a share of all shielded ZEC (Sprout, Sapling, Orchard, Ironwood). */
+  ironwoodShare: number | null;
+  /** Sprout + Sapling + Orchard: pools whose notes ZIP 2005 does not make recoverable. */
+  olderShieldedZat: bigint | null;
+}
+
+export function toZat(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value >= BigInt(0) ? value : null;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
+  return null;
+}
+
+function share(part: bigint | null, whole: bigint | null): number | null {
+  if (part === null || whole === null || whole <= BigInt(0)) return null;
+  return Number((part * BigInt(1_000_000)) / whole) / 1_000_000;
+}
+
+function sum(values: Array<bigint | null>): bigint | null {
+  return values.some(value => value === null) ? null : values.reduce<bigint>((total, value) => total + (value as bigint), BigInt(0));
+}
+
+export function buildQuantumReadiness(poolOverview: unknown, exposedSummary: unknown): QuantumReadiness {
+  const current = (poolOverview as { current?: Record<string, unknown> } | null)?.current ?? {};
+  const pools: PoolBalances = {
+    sprout: toZat(current.sprout),
+    sapling: toZat(current.sapling),
+    orchard: toZat(current.orchard),
+    ironwood: toZat(current.ironwood),
+    transparent: toZat(current.transparent),
+  };
+
+  const summary = exposedSummary as Record<string, unknown> | null;
+  const exposedZat = summary ? toZat(summary.combined_total_balance) : null;
+  const exposed = exposedZat === null ? null : {
+    zat: exposedZat,
+    addressZat: toZat(summary?.total_balance),
+    addresses: typeof summary?.total_addresses === 'number' ? summary.total_addresses : null,
+    updatedAt: typeof summary?.last_updated === 'string' ? summary.last_updated : null,
+  };
+
+  const hiddenTransparentZat = exposed && pools.transparent !== null
+    ? (pools.transparent > exposed.zat ? pools.transparent - exposed.zat : BigInt(0))
+    : null;
+  const olderShieldedZat = sum([pools.sprout, pools.sapling, pools.orchard]);
+
+  return {
+    pools,
+    exposed,
+    hiddenTransparentZat,
+    exposedShare: share(exposed?.zat ?? null, pools.transparent),
+    ironwoodShare: share(pools.ironwood, sum([olderShieldedZat, pools.ironwood])),
+    olderShieldedZat,
+  };
+}
+
+/** Compact ZEC for headline figures: 7.45M, 312.6K, 788. */
+export function formatCompactZec(zat: bigint | null): string {
+  if (zat === null) return '—';
+  const zec = Number(zat / ZAT_PER_ZEC) + Number(zat % ZAT_PER_ZEC) / 1e8;
+  if (zec >= 1e6) return `${(zec / 1e6).toFixed(2)}M`;
+  if (zec >= 1e3) return `${(zec / 1e3).toFixed(1)}K`;
+  return Math.round(zec).toLocaleString('en-US');
+}
+
+export function formatShare(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value * 100)}%`;
+}
+
+/**
+ * Bonsai (ZPQ-SHA2-160) facts from the valargroup/bonsai README and spec.
+ * The scheme is at research stage and its sizes changed during review, so the
+ * page shows the date these were read. Ledger timing is the project's p90 on a
+ * Nano S Plus (23.96 s), measured on an earlier commit.
+ */
+export const BONSAI = {
+  url: 'https://bonsai.zakura.com',
+  repo: 'https://github.com/valargroup/bonsai',
+  signatureBytes: 7812,
+  publicKeyBytes: 40,
+  securityBits: 160,
+  ledgerSignSeconds: 24,
+  asOf: 'December 3, 2026',
+} as const;
+
+export const TACHYON = { url: 'https://tachyon.z.cash' } as const;

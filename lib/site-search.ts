@@ -54,6 +54,7 @@ const ALIASES: Record<string, string[]> = {
   '/mining': ['miner', 'miners', 'difficulty'],
   '/zodl': ['hodl', 'selling'],
   '/network/block-speed': ['block time', 'blocktime', 'block interval'],
+  '/quantum': ['quantum', 'post-quantum', 'bonsai', 'sphincs', 'quantum readiness', 'quantum safe', 'recoverability'],
   '/network/upgrades': ['upgrade', 'network upgrade', 'nu5', 'nu6', 'nu7'],
   '/governance': ['vote', 'voting', 'poll', 'polls', 'zip', 'miner poll', 'nu7.1'],
   '/calendar': ['events', 'dates'],

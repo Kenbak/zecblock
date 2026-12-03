@@ -92,6 +92,7 @@
             "miner_zodl",
             "network",
             "network_upgrades",
+            "quantum",
             "block_speed",
             "addresses",
             "mempool",

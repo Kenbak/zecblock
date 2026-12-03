@@ -34,6 +34,7 @@ export const CORE_PATHS = [
   '/network/wallet-servers',
   '/network/block-speed',
   '/network/upgrades',
+  '/quantum',
   '/privacy',
   '/privacy-risks',
   '/privacy/wallets',

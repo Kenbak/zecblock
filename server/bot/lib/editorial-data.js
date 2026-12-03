@@ -399,6 +399,45 @@ async function exchangeWeeklyCandidates(pool, now, { store = exchangeStore } = {
   return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-net-flow' }] };
 }
 
+// Last completed UTC week of NEAR Intents swaps between native BTC and ZEC,
+// with up to 11 earlier weeks, in exact satoshis. Weeks before the first
+// indexed swap are left out (coverage starts there), and a week with any
+// successful swap missing its BTC amount refuses the story: an unknown
+// amount is not zero.
+async function btcWeeklyCandidates(pool, now) {
+  const btcWeekly = require('./btc-weekly');
+  const endExclusive = completedWeekEnd(now), start = addDays(endExclusive, -7);
+  const key = `analysis:btc_weekly:${start}`;
+  return snapshot(pool, async db => {
+    await assertMainnetFresh(db, now);
+    const { rows: [sync] } = await db.query(`SELECT updated_at FROM sync_state WHERE job_name='crosschain_swaps'`);
+    const age = now - new Date(sync?.updated_at || 0);
+    if (!(age >= 0 && age <= 20 * 60000)) return { candidates: [], decisions: [{ key, reason: 'sync-unavailable-or-stale' }] };
+    const { rows: [cov] } = await db.query(`SELECT (min(swap_created_at) AT TIME ZONE 'UTC')::date::text AS first FROM cross_chain_swaps`);
+    const first = addDays(start, -7 * (btcWeekly.WEEKS - 1));
+    const { rows } = await db.query(`SELECT ((swap_created_at AT TIME ZONE 'UTC')::date - $1::date) / 7 AS w,
+        round(COALESCE(sum(source_amount) FILTER (WHERE dest_chain='zec'),0) * 100000000)::bigint::text AS in_sats,
+        round(COALESCE(sum(dest_amount) FILTER (WHERE source_chain='zec'),0) * 100000000)::bigint::text AS out_sats,
+        count(*) FILTER (WHERE dest_chain='zec')::int AS in_n, count(*) FILTER (WHERE source_chain='zec')::int AS out_n,
+        count(*) FILTER (WHERE (dest_chain='zec' AND source_amount IS NULL) OR (source_chain='zec' AND dest_amount IS NULL))::int AS missing
+      FROM cross_chain_swaps WHERE status='SUCCESS'
+        AND ((source_chain='btc' AND dest_chain='zec') OR (source_chain='zec' AND dest_chain='btc'))
+        AND swap_created_at >= $1::date::timestamp AT TIME ZONE 'UTC' AND swap_created_at < $2::date::timestamp AT TIME ZONE 'UTC'
+      GROUP BY 1`, [first, endExclusive]);
+    const byWeek = new Map(rows.map(r => [Number(r.w), r]));
+    const weeks = [];
+    for (let i = 0; i < btcWeekly.WEEKS; i++) {
+      const weekStart = addDays(first, 7 * i);
+      if (!cov?.first || weekStart < cov.first) continue;
+      const r = byWeek.get(i);
+      if (r?.missing > 0) return { candidates: [], decisions: [{ key, reason: 'btc-amount-missing', detail: weekStart }] };
+      weeks.push({ start: weekStart, inSats: r?.in_sats ?? '0', outSats: r?.out_sats ?? '0', inCount: r?.in_n ?? 0, outCount: r?.out_n ?? 0 });
+    }
+    const story = btcWeekly.btcWeeklyStory({ start, endExclusive, weeks });
+    return story ? [story] : { candidates: [], decisions: [{ key, reason: 'no-btc-flow' }] };
+  });
+}
+
 // Last completed UTC week of ZEC held at labelled exchange wallets
 // (exchange_balance_daily, migration 051), the page's exchange set. Posts only
 // from an ok (not stale) dataset written past the week's end.
@@ -424,4 +463,4 @@ async function poolActivityCandidates(pool, now, options) {
   return poolMilestoneStories(await readPoolActivity(pool, now), target, options);
 }
 
-module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, exchangeBalanceWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, eventContext };
+module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, btcWeeklyCandidates, exchangeBalanceWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, eventContext };

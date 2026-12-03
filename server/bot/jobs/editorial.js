@@ -140,6 +140,10 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
         ...(collectors.exchangeBalanceWeeklyCandidates && exchangeActivatedAt && Date.parse(`${completedWeekEnd(now)}T06:00:00Z`) >= Date.parse(exchangeActivatedAt)
           && !history.some(p => p.dedup_key === `analysis:exchange_balance:${week}`)
           ? [['exchange_balance', () => collectors.exchangeBalanceWeeklyCandidates(reader,now)]] : []),
+        // Weekly Bitcoin ↔ ZEC swaps: the same completed week, once.
+        ...(collectors.btcWeeklyCandidates && Date.parse(`${completedWeekEnd(now)}T06:00:00Z`) >= Date.parse(activatedAt)
+          && !history.some(p => p.dedup_key === `analysis:btc_weekly:${week}`)
+          ? [['btc_weekly', () => collectors.btcWeeklyCandidates(reader,now)]] : []),
         ['hashrate', () => collectors.hashrateCandidate(reader,now)],
         ['signals', () => collectors.signalCandidates(reader,now)],
         // Routine cross-chain totals remain available as source data. Only

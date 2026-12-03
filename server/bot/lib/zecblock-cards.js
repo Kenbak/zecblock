@@ -766,6 +766,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'series') drawChartHeading(ctx, card, accent);
   else if (v?.kind === 'comparison') { /* Comparison has its own paired heading. */ }
   else if (v?.kind === 'netflow' || v?.kind === 'balance') drawCompactHeading(ctx, card, accent);
+  else if (v?.kind === 'btcweekly') { /* drawn whole below, heading included. */ }
   else drawText(ctx, card, accent, v ? 590 : W - 2 * PAD);
   if (v?.kind === 'series') drawSeries(ctx, seriesModel(story), accent);
   else if (v?.kind === 'comparison') drawComparison(ctx, v, card);
@@ -779,6 +780,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'pulse') drawPulse(ctx, v);
   else if (v?.kind === 'netflow') drawNetflowRows(ctx, v, await netflowLogos(v));
   else if (v?.kind === 'balance') drawBalance(ctx, v);
+  else if (v?.kind === 'btcweekly') await require('./btc-weekly').drawBtcWeeklyStill(ctx, card);
   else if (v && v.kind !== 'briefing') throw new Error(`Unknown card visual: ${v.kind}`);
   drawFooter(ctx, card.source, v?.kind === 'comparison' && card.date ? `Latest window: ${card.date} UTC` : card.date);
   const file = path.join(os.tmpdir(), `zecblock-card-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);

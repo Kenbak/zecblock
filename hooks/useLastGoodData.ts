@@ -11,7 +11,7 @@ interface Stored<T> {
 }
 
 export interface LastGoodData<T> {
-  /** Live data when available, otherwise the last good copy saved in this browser. */
+  /** Live data when available; after a failed live request, the last good copy saved in this browser. */
   data: T | null;
   /** When `data` came from the browser copy instead of a live response, when it was saved (ms). */
   savedAt: number | null;
@@ -41,10 +41,13 @@ export function writeLastGood<T>(key: string, data: T) {
 /**
  * Keeps the last successful response for `key` in localStorage so a page load
  * whose first request fails can still show recent data instead of an empty
- * list. The browser copy is read after mount (never during render) to keep
- * server and client HTML identical. Live data always wins over the copy.
+ * list. The copy is shown only once the live request has failed (`failed`),
+ * never while it is still loading, so visitors never see saved data passed off
+ * as current; callers label it with `savedAt`. It is read after mount (never
+ * during render) to keep server and client HTML identical, and live data
+ * always wins over it.
  */
-export function useLastGoodData<T>(key: string, live: T | null, maxAgeMs = DEFAULT_MAX_AGE_MS): LastGoodData<T> {
+export function useLastGoodData<T>(key: string, live: T | null, failed: boolean, maxAgeMs = DEFAULT_MAX_AGE_MS): LastGoodData<T> {
   const [stored, setStored] = useState<Stored<T> | null>(null);
 
   useEffect(() => {
@@ -56,5 +59,5 @@ export function useLastGoodData<T>(key: string, live: T | null, maxAgeMs = DEFAU
   }, [key, live]);
 
   if (live != null) return { data: live, savedAt: null };
-  return stored ? { data: stored.data, savedAt: stored.savedAt } : { data: null, savedAt: null };
+  return failed && stored ? { data: stored.data, savedAt: stored.savedAt } : { data: null, savedAt: null };
 }

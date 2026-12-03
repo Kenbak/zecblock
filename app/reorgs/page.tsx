@@ -141,7 +141,7 @@ const nodeColumns: DataTableColumn<MonitoredNode>[] = [
 
 interface NoticeSource {
   label: string;
-  query: { error: string | null; loading: boolean; isRefreshing: boolean };
+  query: { error: string | null };
   fallback: { data: unknown; savedAt: number | null };
 }
 
@@ -149,7 +149,7 @@ interface NoticeSource {
 function competingBlocksNotice(sources: NoticeSource[]): string | null {
   const parts: string[] = [];
   for (const { label, query, fallback } of sources) {
-    if (fallback.savedAt != null && !query.loading) {
+    if (fallback.savedAt != null) {
       parts.push(`${label}: couldn't refresh, showing data saved ${formatRelativeTime(fallback.savedAt / 1000)}`);
     } else if (query.error && fallback.data == null) {
       parts.push(`${label}: temporarily unavailable, so counts below leave them out`);
@@ -168,10 +168,11 @@ export default function ForkWatchPage() {
   const observedQuery = useApiQuery<{ orphanedBlocks: ObservedOrphan[] }>('/v1/uncles/observed', { limit: 200 }, REFRESH);
   const forkQuery = useApiQuery<{ forks: ForkEvent[] }>('/v1/uncles/forks', { limit: 100 }, REFRESH);
   // A failed first request would otherwise drop that whole list for this load,
-  // so the table falls back to the last good copy saved in this browser.
-  const orphans = useLastGoodData('reorgs:uncles', orphanQuery.data);
-  const observed = useLastGoodData('reorgs:observed', observedQuery.data);
-  const forks = useLastGoodData('reorgs:forks', forkQuery.data);
+  // so after a failure (not while loading) the table falls back to the last
+  // good copy saved in this browser, labelled by the notice below.
+  const orphans = useLastGoodData('reorgs:uncles', orphanQuery.data, orphanQuery.error != null);
+  const observed = useLastGoodData('reorgs:observed', observedQuery.data, observedQuery.error != null);
+  const forks = useLastGoodData('reorgs:forks', forkQuery.data, forkQuery.error != null);
   const orphanData = orphans.data;
   const observedData = observed.data;
   const forkData = forks.data;

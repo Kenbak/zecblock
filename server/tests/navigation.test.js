@@ -180,7 +180,7 @@ test('the footer is one row of even columns that keeps every link and indents ch
   // One row at desktop width: the grid has six tracks, so a seventh column would wrap.
   assert.match(fs.readFileSync('components/Footer.tsx', 'utf8'), /lg:grid-cols-6/);
   assert.deepEqual(columns.map(column => [column.label, column.items.length]), [
-    ['Explorer', 6], ['Privacy', 6], ['Network', 10], ['Analytics', 6], ['Developers', 2], ['Learn', 4],
+    ['Explorer', 6], ['Privacy', 7], ['Network', 10], ['Analytics', 6], ['Developers', 2], ['Learn', 4],
   ]);
   assert.deepEqual(columns.find(column => column.label === 'Developers').items.map(item => item.href), ['/docs', '/tools']);
   for (const network of ['mainnet', 'testnet', 'crosslink']) {
@@ -198,7 +198,7 @@ test('the footer is one row of even columns that keeps every link and indents ch
   }
   const nested = label => nestNavigationItems(columns.find(column => column.label === label).items)
     .map(entry => [entry.item.href, entry.children.map(child => child.href)]);
-  assert.deepEqual(nested('Privacy'), [['/pools', ['/turnstile']], ['/ironwood', []], ['/privacy', []], ['/privacy-risks', ['/privacy/wallets']]]);
+  assert.deepEqual(nested('Privacy'), [['/pools', ['/turnstile']], ['/ironwood', []], ['/quantum', []], ['/privacy', []], ['/privacy-risks', ['/privacy/wallets']]]);
 });
 
 test('nested menu/support scroll locks preserve each other and the original body style', () => {

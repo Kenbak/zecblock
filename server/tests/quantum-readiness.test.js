@@ -1,0 +1,68 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+
+const code = ts.transpileModule(fs.readFileSync('lib/quantum-readiness.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const mod = { exports: {} };
+new Function('module', 'exports', 'require', code)(mod, mod.exports, () => { throw new Error('no imports expected'); });
+const { buildQuantumReadiness, formatCompactZec, formatShare } = mod.exports;
+
+const pools = { current: { sprout: 1222421094946, sapling: 25652135114616, orchard: 31258488952928, ironwood: 428312368718773, transparent: 1213038319917129, updatedAt: '2026-12-03T09:00:12.269Z' } };
+const exposed = { total_addresses: 288037, total_balance: 745192652747281, combined_total_balance: 745271500660635, last_updated: '2026-12-03T09:54:05.457Z' };
+
+test('key-on-chain and hidden transparent balances stay exact zatoshis', () => {
+  const view = buildQuantumReadiness(pools, exposed);
+  assert.equal(view.exposed.zat, 745271500660635n);
+  assert.equal(view.exposed.addressZat, 745192652747281n);
+  assert.equal(view.hiddenTransparentZat, 1213038319917129n - 745271500660635n);
+  assert.equal(view.exposed.addresses, 288037);
+  assert.equal(view.exposed.updatedAt, '2026-12-03T09:54:05.457Z');
+  assert.equal(formatShare(view.exposedShare), '61%');
+  assert.equal(formatCompactZec(view.exposed.zat), '7.45M');
+});
+
+test('the Ironwood share is of all shielded ZEC, Sprout included', () => {
+  const view = buildQuantumReadiness(pools, exposed);
+  assert.equal(view.olderShieldedZat, 1222421094946n + 25652135114616n + 31258488952928n);
+  assert.equal(formatShare(view.ironwoodShare), '88%');
+  assert.equal(formatCompactZec(view.olderShieldedZat), '581.3K');
+  assert.equal(formatCompactZec(view.pools.ironwood), '4.28M');
+});
+
+test('a missing source is unknown, never zero', () => {
+  const view = buildQuantumReadiness(pools, null);
+  assert.equal(view.exposed, null);
+  assert.equal(view.hiddenTransparentZat, null);
+  assert.equal(view.exposedShare, null);
+  assert.equal(formatCompactZec(null), '—');
+  assert.equal(formatShare(null), '—');
+  const noPools = buildQuantumReadiness(null, exposed);
+  assert.equal(noPools.pools.ironwood, null);
+  assert.equal(noPools.ironwoodShare, null);
+  assert.equal(noPools.olderShieldedZat, null);
+  assert.equal(noPools.exposed.zat, 745271500660635n);
+});
+
+test('a key-on-chain balance above a lagging pool total clamps hidden to zero', () => {
+  const view = buildQuantumReadiness({ current: { ...pools.current, transparent: 1 } }, exposed);
+  assert.equal(view.hiddenTransparentZat, 0n);
+});
+
+test('the page is in the Privacy menu and core sitemap, mainnet-only and indexable', () => {
+  assert.match(fs.readFileSync('lib/navigation.ts', 'utf8'), /href: '\/quantum'/);
+  assert.match(fs.readFileSync('lib/sitemaps.ts', 'utf8'), /'\/quantum'/);
+  const page = fs.readFileSync('app/quantum/page.tsx', 'utf8');
+  assert.match(page, /path: '\/quantum', index: true, networks: \['mainnet'\]/);
+});
+
+test('the page never claims quantum security today and never renders a dash sentence', () => {
+  const page = fs.readFileSync('app/quantum/page.tsx', 'utf8');
+  assert.match(page, /not quantum-secure yet/);
+  assert.match(page, /temporarily unavailable/);
+  assert.doesNotMatch(page, /first in line|Ready to upgrade|already has a recovery path/i);
+});

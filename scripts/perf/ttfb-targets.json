@@ -178,6 +178,12 @@
       "core": true
     },
     {
+      "id": "quantum",
+      "routeGroup": "/quantum",
+      "path": "/quantum",
+      "core": true
+    },
+    {
       "id": "governance",
       "routeGroup": "/governance",
       "path": "/governance",

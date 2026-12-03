@@ -1,0 +1,27 @@
+# Tachyon X watch: new posts from the people building Zcash's Tachyon protocol
+# and its PIR/sync/wallet layer, written as dated Markdown digests that the
+# private research wiki pulls. Read-only on X (bot token, never refreshed);
+# no posting, no Telegram, no database.
+
+[Unit]
+Description=ZecBlock Tachyon X watch (X recent search -> Markdown digests)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/cipherscan
+Environment=TACHYON_X_WATCH_STATE=/var/lib/cipherscan-tachyon-watch/state.json
+StateDirectory=cipherscan-tachyon-watch
+StateDirectoryMode=0700
+
+ExecStart=/usr/bin/flock -n -E 0 /run/cipherscan-tachyon-watch.lock /usr/bin/node /root/cipherscan/server/jobs/watch-tachyon-x.js
+# Keep 90 days of digests.
+ExecStartPost=-/usr/bin/find /var/lib/cipherscan-tachyon-watch/digests -name '*.md' -mtime +90 -delete
+TimeoutStartSec=180
+Nice=10
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cipherscan-tachyon-watch

@@ -1,0 +1,13 @@
+[Unit]
+Description=Collect Tachyon-related posts from X every six hours
+
+[Timer]
+# Six-hourly so a run lands while the bot's two-hour token is fresh; offset from
+# the calendar watcher (:17) and the five-minute venue/NEAR slots.
+OnCalendar=*-*-* 03/6:41:00 UTC
+RandomizedDelaySec=120
+Persistent=true
+Unit=cipherscan-tachyon-watch.service
+
+[Install]
+WantedBy=timers.target

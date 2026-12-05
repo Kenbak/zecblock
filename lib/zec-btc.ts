@@ -63,6 +63,33 @@ export function periodChange(points: readonly ZecBtcPoint[]): number | null {
   return Number.isFinite(change) ? change : null;
 }
 
+export interface ZecBtcChartPoint extends ZecBtcPoint {
+  /** True for the live quote appended after the last daily sample. */
+  live?: boolean;
+}
+
+/**
+ * Daily samples sit at 00:00 UTC, so the line would otherwise stop hours behind the
+ * headline quote. Append the quote as the final point when it is newer than the last
+ * daily sample, so the line, its change and its extremes end where the headline is.
+ */
+export function withLiveQuote(
+  points: readonly ZecBtcPoint[],
+  quote: Pick<ZecBtcQuoteData, 'btcPerZec' | 'observedAt'> | null | undefined,
+  now: number,
+): ZecBtcChartPoint[] {
+  const result: ZecBtcChartPoint[] = [...points];
+  const lastDaily = points.findLast(point => positive(point.btcPerZec));
+  if (!quote || !lastDaily || !positive(quote.btcPerZec)) return result;
+  const observedAt = quote.observedAt;
+  if (observedAt === null || !Number.isFinite(observedAt)
+    || observedAt <= lastDaily.timestamp || observedAt > now + FUTURE_TOLERANCE) return result;
+  // Do not bridge a long gap; two days covers the minutes before the new daily sample.
+  if (observedAt - lastDaily.timestamp > 2 * ZEC_BTC_DAY_MS) return result;
+  result.push({ timestamp: observedAt, btcPerZec: quote.btcPerZec, live: true });
+  return result;
+}
+
 /** CoinGecko normally publishes its new UTC daily sample by 00:10. */
 export function expectedZecBtcHistoryEnd(now: number): number {
   const midnight = Math.floor(now / ZEC_BTC_DAY_MS) * ZEC_BTC_DAY_MS;

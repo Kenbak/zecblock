@@ -9,7 +9,7 @@ import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
-import { btcPercentage, periodChange, ratioAxis, type ZecBtcPeriod, type ZecBtcSnapshot } from '@/lib/zec-btc';
+import { btcPercentage, periodChange, ratioAxis, withLiveQuote, type ZecBtcPeriod, type ZecBtcSnapshot } from '@/lib/zec-btc';
 
 const PERIODS = [
   { key: '7d', label: '7D' }, { key: '30d', label: '30D' },
@@ -78,9 +78,11 @@ export function ZecBtcCard() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const history = data?.history;
-  const points = useMemo(() => history?.points.map(point => ({
+  // The line ends at the live quote, so it matches the headline instead of 00:00 UTC.
+  const points = useMemo(() => history ? withLiveQuote(history.points, quote, now).map(point => ({
     ...point, percentage: point.btcPerZec === null ? null : btcPercentage(point.btcPerZec),
-  })) ?? [], [history]);
+  })) : [], [history, quote, now]);
+  const livePoint = points.at(-1)?.live ? points.at(-1) : undefined;
   const valid = points.filter(point => point.percentage !== null);
   const first = valid[0];
   const last = valid.at(-1);
@@ -129,13 +131,14 @@ export function ZecBtcCard() {
               <CartesianGrid vertical={false} stroke={colors.gridStroke} />
               <XAxis dataKey="timestamp" type="number" domain={['dataMin', 'dataMax']} minTickGap={55} tickFormatter={value => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} tick={{ fill: colors.axis, fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis width={66} domain={axis?.domain ?? ['auto', 'auto']} ticks={axis?.ticks} allowDataOverflow={false} tickFormatter={percentage} tick={{ fill: colors.axis, fontSize: 12 }} axisLine={false} tickLine={false} />
-              <ChartTooltip labelFormatter={value => `${day(Number(value))} · 00:00 UTC`} formatter={value => [percentage(Number(value)), 'One ZEC / one BTC']} />
+              <ChartTooltip labelFormatter={value => Number(value) === livePoint?.timestamp ? `Now · ${instant(Number(value))}` : `${day(Number(value))} · 00:00 UTC`} formatter={value => [percentage(Number(value)), 'One ZEC / one BTC']} />
               <Line dataKey="percentage" name="ZEC / BTC" type="linear" stroke={colors.gold} strokeWidth={2} connectNulls={false} isAnimationActive={false} dot={({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) => {
                 const isolated = index !== undefined && !points[index - 1]?.percentage && !points[index + 1]?.percentage;
                 return <circle key={index} cx={cx} cy={cy} r={isolated || points.length <= 8 ? 2.5 : 0} fill={colors.gold} strokeWidth={0} />;
               }} />
               {extremes.map(({ point, label, position }) => <ReferenceDot key={label} x={point.timestamp} y={point.percentage!} r={3} fill={colors.gold} stroke="none" ifOverflow="visible"
                 label={{ value: `${label} ${percentage(point.percentage!)}`, position, offset: 8, fill: colors.axis, fontSize: 12 }} />)}
+              {livePoint && !extremes.some(({ point }) => point === livePoint) && <ReferenceDot x={livePoint.timestamp} y={livePoint.percentage!} r={3} fill={colors.gold} stroke="none" ifOverflow="visible" />}
             </LineChart>
           </ResponsiveContainer>
           <ChartWatermark />

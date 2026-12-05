@@ -10,6 +10,7 @@ export interface CanonicalBlockSummary {
   minerPoolUrl?: string | null;
   minerPoolRegion?: string | null;
   minerPoolIsFundingStream?: boolean;
+  minerPoolAttribution?: 'payout-address' | 'coinbase-tag' | null;
 }
 
 export interface BlockData {
@@ -47,6 +48,8 @@ export interface BlockData {
    * recipient "Miner".
    */
   minerPoolIsFundingStream?: boolean;
+  /** 'payout-address' when the payout address is a known pool; 'coinbase-tag' is a miner-written claim. */
+  minerPoolAttribution?: 'payout-address' | 'coinbase-tag' | null;
   finality?: string | null;
   isOrphaned?: boolean;
   orphanSource?: string | null;

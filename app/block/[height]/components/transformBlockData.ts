@@ -68,6 +68,7 @@ export function transformExpressBlockData(blockData: any): BlockData {
         minerPoolUrl: blockData.canonicalBlock.miner_pool_url || null,
         minerPoolRegion: blockData.canonicalBlock.miner_pool_region || null,
         minerPoolIsFundingStream: Boolean(blockData.canonicalBlock.miner_pool_is_funding_stream),
+        minerPoolAttribution: blockData.canonicalBlock.miner_pool_attribution || null,
       }
     : null;
 
@@ -98,6 +99,7 @@ export function transformExpressBlockData(blockData: any): BlockData {
     minerPoolUrl: blockData.miner_pool_url || null,
     minerPoolRegion: blockData.miner_pool_region || null,
     minerPoolIsFundingStream: Boolean(blockData.miner_pool_is_funding_stream),
+    minerPoolAttribution: blockData.miner_pool_attribution || null,
     finality: blockData.finality || blockData.finality_status || null,
     isOrphaned: Boolean(blockData.isOrphaned),
     firstSeenAt: blockData.firstSeenAt || null,

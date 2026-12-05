@@ -247,6 +247,30 @@ const POOL_BY_ADDRESS = {
     isFundingStream: true,
   },
 
+  // Mainnet Major Grants funding-stream address from height 3,612,390, as
+  // the node reports in getblocksubsidy. Before the indexer's largest-output
+  // rule, blocks with a shielded miner payout stored it as miner_address.
+  't1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG': {
+    name: null,
+    url: null,
+    region: null,
+    isFundingStream: true,
+  },
+  // NU6.1 one-time lockbox disbursement recipients: ten 7,875-ZEC/TAZ outputs
+  // in the coinbase of mainnet 3,146,400 and testnet 3,536,500.
+  't3ev37Q2uL1sfTsiJQJiWJoFzQpDhmnUwYo': {
+    name: null,
+    url: null,
+    region: null,
+    isFundingStream: true,
+  },
+  't2RnBRiqrN1nW4ecZs1Fj3WWjNdnSs4kiX8': {
+    name: null,
+    url: null,
+    region: null,
+    isFundingStream: true,
+  },
+
   // --- Testnet Funding Streams ---
   // ZIP-214 testnet FPF / Zcash Community Grants funding-stream address,
   // used for all post-NU6 and post-NU6.1 address slots. This is distinct
@@ -303,14 +327,36 @@ function getPoolTagSql(column = 'coinbase_hex') {
   if (!/^[a-z_]+(?:\.[a-z_]+)?$/.test(column)) throw new Error('Invalid coinbase SQL column');
   return `CASE ${TAG_PATTERNS.map(([tag, pattern]) => `WHEN ${column} ~* '${pattern}' THEN '${tag}'`).join(' ')} ELSE NULL END`;
 }
-function getPoolName(address, coinbaseHex) {
+// Attribution strength. A payout address match comes from the indexer's
+// largest-output rule: the address received most of the block reward. A
+// coinbase tag is free text any miner can write, so a tag-only match is a
+// claim: fine for labelling a block, never for crediting a pool with a
+// ballot or a "mined by" post.
+const PAYOUT_ADDRESS = 'payout-address';
+const COINBASE_TAG = 'coinbase-tag';
+
+/** Pool proven by the payout address alone, or null. */
+function getAddressPoolName(address) {
   const pool = address ? POOL_BY_ADDRESS[address] : null;
-  if (pool && !pool.isFundingStream) return pool.name;
-  return POOL_BY_TAG[getPoolTag(coinbaseHex)]?.name || null;
+  return pool && !pool.isFundingStream && pool.name ? pool.name : null;
+}
+
+/** { name, attribution } where attribution is 'payout-address' or 'coinbase-tag'. */
+function getPoolAttribution(address, coinbaseHex) {
+  const name = getAddressPoolName(address);
+  if (name) return { name, attribution: PAYOUT_ADDRESS };
+  const tagged = POOL_BY_TAG[getPoolTag(coinbaseHex)];
+  return tagged ? { name: tagged.name, attribution: COINBASE_TAG } : null;
+}
+
+function getPoolName(address, coinbaseHex) {
+  return getPoolAttribution(address, coinbaseHex)?.name || null;
 }
 
 function getPoolInfo(address, coinbaseHex) {
-  return (address ? POOL_BY_ADDRESS[address] : null) || POOL_BY_TAG[getPoolTag(coinbaseHex)] || null;
+  const pool = address ? POOL_BY_ADDRESS[address] : null;
+  if (pool) return pool.isFundingStream ? pool : { ...pool, attribution: PAYOUT_ADDRESS };
+  return POOL_BY_TAG[getPoolTag(coinbaseHex)] || null;
 }
 
 // Pool label -> company. A label without an explicit operator is its own
@@ -351,4 +397,4 @@ function summarizeOperators(pools, totalBlocks) {
   return { operators, unattributedBlocks, nakamotoCoefficient };
 }
 
-module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, getPoolOperator, summarizeOperators };
+module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolAttribution, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, getPoolOperator, summarizeOperators };

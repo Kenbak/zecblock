@@ -38,7 +38,8 @@ async function main() {
     health = { version: 1, network: process.env.NETWORK ?? null, checkedAt: new Date().toISOString(), status: 'unhealthy',
       reason: 'monitor_unavailable' };
   }
-  await writePrivateJson(healthFile, health);
+  // The public API (/health/deep) reads this as group zecblock-api; state.json stays 0600.
+  await writePrivateJson(healthFile, health, { mode: 0o640 });
   console.log(JSON.stringify(health));
   process.exitCode = health.status === 'healthy' ? 0 : 1;
 }

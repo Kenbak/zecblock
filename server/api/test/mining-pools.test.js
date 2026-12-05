@@ -57,3 +57,10 @@ test('current Major Grants and lockbox disbursement recipients are never miners'
     assert.equal(getAddressPoolName(recipient), null);
   }
 });
+
+test('both Luxor t3 payout addresses are payout-address matches', () => {
+  const { getAddressPoolName } = require('../mining-pools');
+  for (const address of ['t3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne', 't3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui']) {
+    assert.equal(getAddressPoolName(address), 'Luxor');
+  }
+});

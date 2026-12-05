@@ -73,6 +73,21 @@ const POOL_BY_ADDRESS = {
     url: 'https://luxor.tech',
     region: 'US',
   },
+  // Second payout, alternating with t1TVdj…: 2,246 blocks 3560856–3644782
+  // (2026-12-05), every one tagged "/Mined by Luxor/"; pool.zecminingpool.com
+  // /network independently labels them Luxor.
+  't3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+  },
+  // Its predecessor: 102 blocks 3534178–3560324, all "/Mined by Luxor/".
+  't3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+    deprecated: '2026-11-11',
+  },
   // Previous payout (last block 3522962, same coinbase tag).
   // Source: Shawn Murphy peer analysis (IP: 15.204.182.52, Reston VA)
   't1XQZdZMnzXBcL8yx2PR27dSNrqctgwLgux': {

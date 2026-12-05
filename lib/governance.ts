@@ -5,6 +5,14 @@ import { CURRENT_GRANT_ROUND, GRANT_ROUNDS, grantRoundForDiscussion, type GrantR
 export const GOVERNANCE_API = 'https://prod.vote-chain-primary.valargroup.org/shielded-vote/v1';
 // Pin both identity and address: a new registry entry is not automatically trusted.
 export const TRUSTED_ENDORSER = { id: 'zodl', address: 'sv17k5lukq3g49qkemf7e6cax2umweftm0k3mrkzq' };
+/**
+ * Exact rounds the product owner reviewed and approved for listing before (or
+ * without) an endorsement. Pin the round ID, never a title or creator.
+ */
+export const REVIEWED_ROUND_IDS: ReadonlySet<string> = new Set([
+  // Post-Quantum Signatures and Shielded Pool Changes (snapshot 3,643,110; closes 2026-12-08 13:00 UTC).
+  '095338dee37c7d27148ce3334d0b7500796a59a2a54ddf9822d382529be4c311',
+]);
 /** The currently announced grants round (kept as GRANTS for existing callers). */
 export const GRANTS = {
   slug: CURRENT_GRANT_ROUND.slug,
@@ -66,7 +74,8 @@ export function selectTrustedRounds(raw: unknown, registry: unknown, endorsement
     // Reject malformed trusted records rather than silently dropping an existing vote.
     const candidate = z.object({ vote_round_id: bytes32 }).safeParse(item);
     if (!candidate.success) continue;
-    if (roundHex(candidate.data.vote_round_id) !== NU7_ROUND_ID && !ids.has(candidate.data.vote_round_id)) continue;
+    const hex = roundHex(candidate.data.vote_round_id);
+    if (hex !== NU7_ROUND_ID && !REVIEWED_ROUND_IDS.has(hex) && !ids.has(candidate.data.vote_round_id)) continue;
     const round = roundSchema.parse(item);
     if (rounds.some(r => r.vote_round_id === round.vote_round_id)) throw new Error('Duplicate round');
     const proposalIds = new Set(round.proposals.map(p => p.id));

@@ -17,7 +17,7 @@ function load(file, dependencies = {}) {
 const nu7 = load('lib/nu7-vote-results.ts');
 const grantRounds = load('lib/grant-rounds.ts');
 const model = load('lib/governance.ts', { './nu7-vote-results': nu7, './grant-rounds': grantRounds });
-const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS } = model;
+const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS, REVIEWED_ROUND_IDS } = model;
 const { ProposalList } = load('app/governance/ProposalList.tsx', { './ResultBits': load('app/governance/ResultBits.tsx') });
 function fixture() {
   const summary = structuredClone(require('./fixtures/nu7/summary.json'));
@@ -65,6 +65,9 @@ test('discovery admits reviewed NU7 and pinned-identity endorsements, not arbitr
   assert.equal(selectTrustedRounds(directory, { endorsers: [{ endorser_id: TRUSTED_ENDORSER.id, address: 'replaced-address' }] }, { vote_round_ids: [other.vote_round_id] }).length, 1);
   assert.throws(() => selectTrustedRounds({ rounds: [round, round] }, registry, {}));
   assert.throws(() => selectTrustedRounds({ rounds: [{ ...round, proposals: [] }] }, registry, {}));
+  // A reviewed round is listed without an endorsement or a trusted registry.
+  const reviewed = { ...round, vote_round_id: Buffer.from([...REVIEWED_ROUND_IDS][0], 'hex').toString('base64'), title: 'Reviewed vote' };
+  assert.equal(selectTrustedRounds({ rounds: [reviewed, other] }, { endorsers: [] }, { vote_round_ids: [] }).map(r => r.title).join(), 'Reviewed vote');
 });
 
 test('state transitions use chain status, closing time never fabricates results, timeout overrides finalized', () => {

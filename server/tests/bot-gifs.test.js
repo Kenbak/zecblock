@@ -118,6 +118,7 @@ test('PostgreSQL: landing histograms equal the ranking samples; heatmap needs a 
       CREATE TABLE cross_chain_swaps(id integer,source_chain text,dest_chain text,source_amount_usd numeric,zec_txid text,status text,swap_created_at timestamptz);
       CREATE TABLE sync_state(job_name text,updated_at timestamptz);
       CREATE TABLE fork_events(id integer,depth integer,fork_height bigint,detected_at timestamptz);
+      CREATE TABLE orphaned_blocks(height bigint,hash text,fork_event_id integer);
       INSERT INTO blocks SELECT i,md5(i::text),extract(epoch FROM timestamptz '2026-09-29T06:00:00Z'),100,1 FROM generate_series(0,400) i;
       UPDATE blocks SET timestamp=extract(epoch FROM timestamptz '2026-09-29T07:50:00Z') WHERE height=400;
       INSERT INTO transactions(txid,block_height,block_time,value_balance_ironwood)

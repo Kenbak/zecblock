@@ -25,6 +25,7 @@ test('editorial SQL: canonical flows, provider samples, UTC dates and atomic pub
       CREATE TABLE cross_chain_swaps(id integer,source_chain text,dest_chain text,source_amount_usd numeric,zec_txid text,status text,swap_created_at timestamptz);
       CREATE TABLE sync_state(job_name text,updated_at timestamptz);
       CREATE TABLE fork_events(id integer,depth integer,fork_height bigint,detected_at timestamptz);
+      CREATE TABLE orphaned_blocks(height bigint,hash text,fork_event_id integer);
       CREATE TABLE mvrv_daily(date date,mvrv numeric);
       CREATE TABLE turnstile_daily(date date,exchange_zat bigint);
       INSERT INTO blocks SELECT i,md5(i::text),extract(epoch FROM timestamptz '2026-09-29T06:00:00Z'),100 FROM generate_series(0,400) i;
@@ -80,6 +81,13 @@ test('editorial SQL: canonical flows, provider samples, UTC dates and atomic pub
     assert.equal(priced.evidence.price_usd,1240);assert.equal(priced.evidence.price_quote.source,'coingecko');
     const unpriced=(await data.liveCandidates(reader,now,withoutPrice)).candidates.find(c=>c.type==='flow_shield');
     assert.doesNotMatch(unpriced.content,/\$/);assert.equal(unpriced.evidence.usd,null);
+    // Reorg posts need replaced hashes: a rollback that re-indexed the same
+    // blocks (node behind the indexer) is not a reorg, whatever depth it logged.
+    await db.query(`INSERT INTO fork_events VALUES (1,3,396,'2026-09-29T07:40:00Z'),(2,4,390,'2026-09-29T07:45:00Z');
+      INSERT INTO orphaned_blocks SELECT h,md5(h::text),1 FROM generate_series(397,399) h;
+      INSERT INTO orphaned_blocks VALUES (397,'stale-397',2),(398,'stale-398',2),(399,md5('399'),2),(400,md5('400'),2)`);
+    assert.deepEqual((await data.reorgCandidates(db,now)).map(c=>[c.key,c.evidence.depth]),[['reorg:2',2]]);
+    await db.query('DELETE FROM orphaned_blocks;DELETE FROM fork_events');
     const milestones=await data.milestoneCandidates(reader,now);
     assert.deepEqual(milestones.map(m=>m.key),['milestone:ironwood_zec:4000000']);
     const swap=live.candidates.find(c=>c.type==='swap');assert.ok(swap);assert.equal(swap.evidence.exceptional,true);

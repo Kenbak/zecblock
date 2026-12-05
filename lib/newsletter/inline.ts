@@ -1,12 +1,31 @@
 /** Inline markdown → HTML for newsletter prose (links, emphasis, code). */
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Only web, mail and same-site links; anything else (javascript:, data:, …) renders as text. */
+function isSafeHref(url: string): boolean {
+  const href = url.trim();
+  if (/^(https?:|mailto:)/i.test(href)) return true;
+  return /^(\/(?!\/)|#)/.test(href);
+}
+
 export function inlineMarkdown(text: string): string {
-  let html = text;
+  // Escape first so raw HTML in source text can never reach the page; the
+  // block renderers' own line breaks are the only markup restored.
+  let html = escapeHtml(text).replace(/&lt;br\/&gt;/g, '<br/>');
 
   html = html.replace(/`([^`]+)`/g, '<code class="nl-code">$1</code>');
-  html = html.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener noreferrer" class="nl-link">$1</a>'
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, url: string) =>
+    isSafeHref(url)
+      ? `<a href="${url.trim()}" target="_blank" rel="noopener noreferrer" class="nl-link">${label}</a>`
+      : label
   );
   html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong class="text-primary font-semibold"><em>$1</em></strong>');
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="text-primary font-semibold">$1</strong>');

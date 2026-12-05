@@ -189,10 +189,17 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
   return result;
 }
 
+// A rollback is a reorg only when the canonical chain now holds a different
+// block at the rolled-back heights. Rolling back to a lagging or restored node
+// re-indexes the same hashes; that is our infrastructure, not the chain, and
+// must never be posted. Depth is the count of heights actually replaced.
 async function reorgCandidates(db,now) {
-  const { rows } = await db.query(`SELECT id,depth,fork_height,detected_at FROM fork_events
-    WHERE detected_at >= $1::timestamptz-interval '1 hour' AND detected_at<=$1 AND depth>=2
-    ORDER BY detected_at DESC LIMIT 3`, [now.toISOString()]);
+  const { rows } = await db.query(`SELECT fe.id,replaced.depth,fe.depth AS recorded_depth,fe.fork_height,fe.detected_at
+    FROM fork_events fe
+    CROSS JOIN LATERAL (SELECT count(DISTINCT ob.height)::int AS depth FROM orphaned_blocks ob
+      JOIN blocks b ON b.height=ob.height AND b.hash<>ob.hash WHERE ob.fork_event_id=fe.id) replaced
+    WHERE fe.detected_at >= $1::timestamptz-interval '1 hour' AND fe.detected_at<=$1 AND replaced.depth>=2
+    ORDER BY fe.detected_at DESC LIMIT 3`, [now.toISOString()]);
   return rows.map(policy.reorgStory).filter(Boolean);
 }
 

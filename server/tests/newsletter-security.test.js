@@ -90,3 +90,23 @@ test('RSS encodes issue paths and escapes XML text and attribute URLs', async ()
   assert.equal(response.body.includes('<tag>'), false);
   assert.equal(response.options.headers['Content-Type'], 'application/xml; charset=utf-8');
 });
+
+test('newsletter inline markdown escapes raw HTML and drops unsafe link schemes', () => {
+  const { inlineMarkdown, proseMarkdown } = load('lib/newsletter/inline.ts');
+  const hostile = inlineMarkdown('<script>alert(1)</script><img src=x onerror=alert(1)> "q"');
+  assert.doesNotMatch(hostile, /<script|<img/);
+  assert.match(hostile, /&lt;script&gt;/);
+  for (const href of ['javascript:alert%281%29', 'JaVaScRiPt:void0', ' data:text/html,x', '//evil.example', 'vbscript:x']) {
+    const html = inlineMarkdown(`[click](${href})`);
+    assert.doesNotMatch(html, /<a /, href);
+    assert.equal(html, 'click');
+  }
+  assert.equal(
+    inlineMarkdown('[a](https://x.example/?a=1&b="2")'),
+    '<a href="https://x.example/?a=1&amp;b=&quot;2&quot;" target="_blank" rel="noopener noreferrer" class="nl-link">a</a>',
+  );
+  assert.match(inlineMarkdown('[docs](/learn)'), /href="\/learn"/);
+  assert.match(inlineMarkdown('`npx zcash-faucet <address>`'), /<code class="nl-code">npx zcash-faucet &lt;address&gt;<\/code>/);
+  assert.match(proseMarkdown('line one\nline two'), /line one<br\/>line two/);
+  assert.doesNotMatch(proseMarkdown('> quote <b onmouseover=x>'), /<b /);
+});

@@ -1,13 +1,19 @@
 #!/bin/bash
-# Usage: check.sh <database>. Logs in as zecblock_api over ::1 (as the API does)
+# Usage: check.sh <database>. Logs in as zecblock_api over TCP to $PGHOST (default
+# localhost, matching the API's DB_HOST; mainnet PostgreSQL listens on 127.0.0.1 only)
 # and runs each statement inside BEGIN ... ROLLBACK. Nothing is committed.
 set -uo pipefail
 db="$1"
+host="${PGHOST:-localhost}"
 PGPASSWORD="$(sed -n 's/^DB_PASSWORD=//p' /etc/zecblock/api-db.env)"
 export PGPASSWORD
+# A failed login would make every line FAIL with an empty reason; stop and say why instead.
+if ! login=$(psql -X -At -h "$host" -U zecblock_api -d "$db" -c "SELECT current_user" 2>&1); then
+  echo "cannot log in as zecblock_api via $host: $(echo "$login" | head -1)"; exit 2
+fi
 run() { # expect sql
   local expect="$1" sql="$2" out
-  out=$(psql -X -At -h ::1 -U zecblock_api -d "$db" -v ON_ERROR_STOP=1 -c "BEGIN" -c "$sql" -c "ROLLBACK" 2>&1)
+  out=$(psql -X -At -h "$host" -U zecblock_api -d "$db" -v ON_ERROR_STOP=1 -c "BEGIN" -c "$sql" -c "ROLLBACK" 2>&1)
   if [ $? -eq 0 ]; then got=allowed; else got=denied; fi
   if echo "$out" | grep -q "permission denied\|must be owner"; then got=denied; elif [ "$got" = denied ]; then got="error: $(echo "$out" | grep -m1 ERROR)"; fi
   [ "$got" = "$expect" ] && mark=PASS || mark=FAIL

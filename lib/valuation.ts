@@ -54,3 +54,27 @@ export function modeledPremium(snapshot: ValuationSnapshot | null, quote: PriceQ
   if (!snapshot || !positive(snapshot.realizedPrice) || !snapshotIsRecent(snapshot.date, now) || !quoteIsFresh(quote, now)) return null;
   return quote!.price! / snapshot.realizedPrice;
 }
+const DAY = 86400_000;
+const quoteTime = (quote: PriceQuote) => quote.sourceUpdatedAt ?? quote.timestamp;
+/**
+ * Daily prices are CoinGecko's 00:00 UTC samples and the history stops before today,
+ * so a price line would end a day or more behind the quote. Append the fresh quote as
+ * today's point (price only: modeled on-chain fields stay per completed day).
+ */
+export function withLivePrice<T extends { date: string }>(points: T[], quote: PriceQuote | null, now: number): Array<T | { date: string; priceUsd: number; liveAt: number }> {
+  const last = points.at(-1);
+  if (!last || !quoteIsFresh(quote, now) || !snapshotIsRecent(last.date, now)) return points;
+  const at = quoteTime(quote!);
+  const date = new Date(at).toISOString().slice(0, 10);
+  if (utcDay(date) <= utcDay(last.date)) return points;
+  return [...points, { date, priceUsd: quote!.price!, liveAt: at }];
+}
+/** Fresh quote against the 00:00 UTC sample `days` calendar days before today. */
+export function livePriceChange(points: ValuationPoint[], quote: PriceQuote | null, now: number, days: number): { change: number; since: string } | null {
+  if (!quoteIsFresh(quote, now)) return null;
+  const since = new Date(Math.floor(quoteTime(quote!) / DAY) * DAY - days * DAY).toISOString().slice(0, 10);
+  const previous = points.find(p => p.date.slice(0, 10) === since)?.priceUsd;
+  if (!positive(previous)) return null;
+  const change = (quote!.price! / previous - 1) * 100;
+  return Number.isFinite(change) ? { change, since } : null;
+}

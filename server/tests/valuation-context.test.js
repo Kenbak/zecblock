@@ -68,3 +68,21 @@ test('reimporting identical values does not fabricate a fresher timestamp',async
   const result=await importSnapshot({connect:async()=>client},csv,'2026-09-07T00:00:00Z');
   assert.equal(result.imported,false);assert.equal(calls.length,3);assert.ok(calls[1].includes('DO NOTHING'));
 });
+test('the price line and USD changes end at the fresh quote, not the 00:00 UTC sample',()=>{
+  const { withLivePrice, livePriceChange } = m.exports;
+  const at=Date.parse('2026-12-05T05:14:00Z');
+  const live={price:840,timestamp:at,sourceUpdatedAt:at};
+  const days=Array.from({length:95},(_,i)=>({date:new Date(Date.parse('2026-12-04T00:00:00Z')-(94-i)*86400000).toISOString().slice(0,10),priceUsd:500+i}));
+  const plotted=withLivePrice(days,live,at+1000);
+  assert.deepEqual(plotted.at(-1),{date:'2026-12-05',priceUsd:840,liveAt:at});
+  assert.equal(plotted.length,96);
+  // Stale quote, stale history, or a quote dated no later than the last sample add nothing.
+  assert.equal(withLivePrice(days,live,at+301000).length,95);
+  assert.equal(withLivePrice(days.slice(0,-5),live,at+1000).length,90);
+  assert.equal(withLivePrice(days,{...live,timestamp:Date.parse('2026-12-04T23:00:00Z'),sourceUpdatedAt:Date.parse('2026-12-04T23:00:00Z')},Date.parse('2026-12-04T23:01:00Z')).length,95);
+  const c30=livePriceChange(days,live,at+1000,30);
+  assert.equal(c30.since,'2026-11-05');
+  assert.equal(c30.change,(840/days.find(d=>d.date==='2026-11-05').priceUsd-1)*100);
+  assert.equal(livePriceChange(days,live,at+301000,30),null);
+  assert.equal(livePriceChange(days,live,at+1000,365),null,'missing comparison day is unavailable, not zero');
+});

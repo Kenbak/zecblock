@@ -351,3 +351,23 @@ test('the ZEC/BTC card opens on 90 days and uses the fitted axis', () => {
   assert.match(card, /domain=\{axis\?\.domain/);
   assert.doesNotMatch(card, /Math\.max\(5/);
 });
+
+test('the chart line ends at the live quote, not the 00:00 UTC daily sample', () => {
+  const daily = [{ timestamp: midnight - DAY, btcPerZec: 0.0125 }, { timestamp: midnight, btcPerZec: 0.0201 }];
+  const quote = { btcPerZec: 0.0188, observedAt: midnight + 5 * 3_600_000 };
+  const points = model.withLiveQuote(daily, quote, now);
+  assert.deepEqual(points.at(-1), { timestamp: quote.observedAt, btcPerZec: 0.0188, live: true });
+  assert.equal(points.length, 3);
+  assert.equal(daily.length, 2, 'daily samples are not mutated');
+  // The stated change and the line's end now agree with the headline quote.
+  assert.equal(Number(model.periodChange(points).toFixed(4)), Number(((0.0188 / 0.0125 - 1) * 100).toFixed(4)));
+  for (const bad of [
+    null,
+    { btcPerZec: 0, observedAt: quote.observedAt },
+    { btcPerZec: 0.0188, observedAt: null },
+    { btcPerZec: 0.0188, observedAt: midnight },
+    { btcPerZec: 0.0188, observedAt: midnight + 3 * DAY },
+  ]) assert.equal(model.withLiveQuote(daily, bad, midnight + 4 * DAY).length, 2);
+  assert.equal(model.withLiveQuote([{ timestamp: midnight, btcPerZec: null }], quote, now).length, 1);
+  assert.equal(model.withLiveQuote(daily, { btcPerZec: 0.0188, observedAt: now + 120_000 }, now).length, 2);
+});

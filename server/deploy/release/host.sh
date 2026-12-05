@@ -15,6 +15,11 @@
 #   ALSO_RESTART space-separated units restarted after a healthy API (optional)
 #   ENFORCE_MIGRATIONS  1 = refuse to restart while schema files are unrecorded
 #   CHECKOUT     defaults to /root/cipherscan
+#
+# Runs as root, or as the unprivileged zecblock-deploy user on hosts set up by
+# server/deploy/api-user/apply.sh. That user owns the checkout and reaches
+# systemd and PostgreSQL only through /usr/local/sbin/zecblock-deploy-priv
+# (sudo), which takes its unit names from /etc/zecblock/deploy.env.
 set -euo pipefail
 
 CHECKOUT="${CHECKOUT:-/root/cipherscan}"
@@ -22,6 +27,23 @@ command="${1:-}"
 cd "$CHECKOUT"
 
 log() { printf '[%s] %s\n' "${NETWORK:-?}/${ROLE:-?}" "$*"; }
+
+# Packages whose install script must run (native binaries). Everything else is
+# installed with --ignore-scripts; server/tests/install-scripts.test.js fails
+# when the lockfiles gain a new one.
+ROOT_INSTALL_SCRIPTS=(canvas)
+
+if [[ $EUID -eq 0 ]]; then
+  priv() {
+    case "$1" in
+      restart) systemctl restart "$SERVICE" ;;
+      restart-also) local unit; for unit in ${ALSO_RESTART:-}; do systemctl restart "$unit" || true; done ;;
+      disable) systemctl disable --now "$SERVICE" ;;
+    esac
+  }
+else
+  priv() { sudo -n /usr/local/sbin/zecblock-deploy-priv "$@"; }
+fi
 
 # Tracked modifications are drift; untracked logs and deploy markers are not.
 tracked_changes() { git status --porcelain --untracked-files=no; }
@@ -52,10 +74,24 @@ status() {
   printf 'tracked_changes=%s\n' "$(printf '%s' "$changes" | grep -c . || true)"
   if [[ -n "$changes" ]]; then printf '%s\n' "$changes" | sed 's/^/changed: /' | head -40; fi
   printf 'node=%s\n' "$("$(node_bin)" --version)"
+  printf 'deploy_user=%s\n' "$(id -un)"
+  if [[ $EUID -ne 0 ]]; then
+    priv status "$([[ "$ROLE" == passive ]] && echo passive || echo serving)"
+    return
+  fi
   printf 'service=%s active=%s enabled=%s\n' "$SERVICE" \
     "$(systemctl is-active "$SERVICE" || true)" "$(systemctl is-enabled "$SERVICE" || true)"
+  printf 'service_user=%s\n' "$(systemctl show -p User --value "$SERVICE")"
   printf 'pg_in_recovery=%s\n' "$(sudo -u postgres psql -qtAX -c 'SELECT pg_is_in_recovery()' 2>/dev/null || echo unknown)"
   printf 'applied_migrations=%s\n' "$(applied_migrations)"
+}
+
+migrations_ok() {
+  if [[ $EUID -eq 0 ]]; then
+    "$(node_bin)" server/deploy/release/migrations.js check --network "$NETWORK"
+  else
+    priv migrations-check "$NETWORK"
+  fi
 }
 
 wait_healthy() {
@@ -75,9 +111,11 @@ checkout_sha() {
   git fetch --quiet origin main
   git merge-base --is-ancestor "$sha" origin/main
   git checkout --quiet --detach "$sha"
-  # Shared lib modules resolve dependencies from the repository root.
-  npm ci --omit=dev --no-audit --no-fund
-  (cd server/api && npm ci --omit=dev --no-audit --no-fund)
+  # Shared lib modules resolve dependencies from the repository root. No
+  # dependency install script runs except the allowlisted native builds.
+  npm ci --omit=dev --no-audit --no-fund --ignore-scripts
+  npm rebuild --no-audit --no-fund "${ROOT_INSTALL_SCRIPTS[@]}"
+  (cd server/api && npm ci --omit=dev --no-audit --no-fund --ignore-scripts)
 }
 
 deploy() {
@@ -90,6 +128,20 @@ deploy() {
     exit 3
   fi
 
+  if [[ $EUID -ne 0 ]]; then
+    # A file root created inside node_modules or a tracked directory would
+    # make npm ci or git checkout fail halfway; stop before touching anything.
+    local me foreign
+    me="$(id -un)"
+    foreign="$( { { echo .; git ls-files | sed -n 's#/[^/]*$##p'; } | sort -u | xargs -r stat -c '%U %n' | awk -v me="$me" '$1 != me {print $2}';
+                  find node_modules server/api/node_modules ! -user "$me" -print 2>/dev/null; } | head -5)"
+    if [[ -n "$foreign" ]]; then
+      log "refusing to deploy: not owned by $me (run apply.sh --deploy-user again):"
+      printf '%s\n' "$foreign"
+      exit 3
+    fi
+  fi
+
   prev_sha="$(git rev-parse HEAD)"
   echo "$prev_sha" > .previous-deploy-sha
   log "deploying $new_sha (previous $prev_sha)"
@@ -98,29 +150,28 @@ deploy() {
   if [[ "$ROLE" == passive ]]; then
     # Keep the failover checkout current without turning the database
     # standby into a second public API host.
-    systemctl disable --now "$SERVICE"
+    priv disable
     log "checkout ready at $new_sha; $SERVICE remains disabled"
     return 0
   fi
 
   if [[ "${ENFORCE_MIGRATIONS:-0}" == 1 ]] \
-     && ! "$(node_bin)" server/deploy/release/migrations.js check --network "$NETWORK"; then
+     && ! migrations_ok; then
     log "unrecorded migrations for $NETWORK; restoring $prev_sha without restarting"
     checkout_sha "$prev_sha"
     exit 4
   fi
 
-  systemctl restart "$SERVICE"
+  priv restart
   if wait_healthy; then
-    local unit
-    for unit in ${ALSO_RESTART:-}; do systemctl restart "$unit" || true; done
+    priv restart-also
     log "healthy at $new_sha"
     return 0
   fi
 
   log "failed readiness at $new_sha; rolling back to $prev_sha"
   checkout_sha "$prev_sha"
-  systemctl restart "$SERVICE"
+  priv restart
   if wait_healthy; then
     log "rollback to $prev_sha healthy"
   else

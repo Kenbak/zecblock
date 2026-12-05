@@ -69,8 +69,11 @@ jobs:
         run: |
           # targets.json names the writable mainnet database host. If the
           # roles have flipped (failover), the manifest is stale: stop rather
-          # than restart the API on what is now a replica.
-          primary_is_recovery=$(ssh zcash-mainnet "sudo -u postgres psql -qtAX -c 'SELECT pg_is_in_recovery();'")
+          # than restart the API on what is now a replica. host.sh status
+          # works for root and for the unprivileged deploy user.
+          primary=$(jq -c '.targets[] | select(.name == "mainnet-primary")' server/deploy/release/targets.json)
+          status="$(ssh zcash-mainnet "NETWORK=mainnet ROLE=serving SERVICE=$(jq -r .service <<< "$primary") bash -s -- status" < server/deploy/release/host.sh)"
+          primary_is_recovery="$(sed -n 's/^pg_in_recovery=//p' <<< "$status")"
           if [[ "$primary_is_recovery" != "f" ]]; then
             echo "::error::mainnet-primary PostgreSQL is in recovery; update targets.json before deploying"
             exit 1
@@ -78,7 +81,7 @@ jobs:
 
           # This is also the backup/rollback reference: whatever commit is
           # currently live on the primary box before we touch anything.
-          prev_sha="$(ssh zcash-mainnet 'cd /root/cipherscan && git rev-parse HEAD')"
+          prev_sha="$(sed -n 's/^head=//p' <<< "$status")"
           if [[ ! "$prev_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Could not read a valid current commit from primary (got: $prev_sha)"
             exit 1

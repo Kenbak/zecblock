@@ -1,9 +1,10 @@
 {
-  "description": "Desired state for every explorer API host. The deploy workflow and drift report both read this file; `ssh` names an alias defined in ~/.ssh/config (CI writes the same aliases from secrets).",
+  "description": "Desired state for every explorer API host. The deploy workflow and drift report both read this file; `ssh` names an alias defined in ~/.ssh/config (CI writes the same aliases from secrets, logging in as `sshUser`: root, or zecblock-deploy on hosts set up by server/deploy/api-user/apply.sh).",
   "targets": [
     {
       "name": "mainnet-primary",
       "ssh": "zcash-mainnet",
+      "sshUser": "root",
       "hostSecret": "PRIMARY_HOST",
       "network": "mainnet",
       "role": "serving",
@@ -15,6 +16,7 @@
     {
       "name": "mainnet-standby",
       "ssh": "zcash-standby",
+      "sshUser": "root",
       "hostSecret": "STANDBY_HOST",
       "network": "mainnet",
       "role": "passive",
@@ -26,6 +28,7 @@
     {
       "name": "testnet",
       "ssh": "zcash-testnet",
+      "sshUser": "zecblock-deploy",
       "hostSecret": "TESTNET_HOST",
       "network": "testnet",
       "role": "serving",

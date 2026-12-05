@@ -1,0 +1,11 @@
+# Template: apply.sh installs it as /etc/systemd/system/zecblock-api-cookie.service
+# when server/api/.env names an existing ZEBRA_RPC_COOKIE_FILE (mainnet). The
+# node writes its RPC cookie root 0600 and replaces it on restart; this keeps
+# an atomic 0640 copy for group @GROUP@ that the API reads instead.
+[Unit]
+Description=Copy the node RPC cookie for zecblock-api (server/deploy/api-user)
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/sh -c 'd=/run/zecblock-api-cookie; install -d -m 0750 -o root -g @GROUP@ "$$d" && cp @COOKIE@ "$$d/.tmp" && chgrp @GROUP@ "$$d/.tmp" && chmod 0640 "$$d/.tmp" && mv -f "$$d/.tmp" "$$d/cookie"'

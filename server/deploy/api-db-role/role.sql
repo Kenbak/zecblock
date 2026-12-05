@@ -1,0 +1,20 @@
+-- Public API role: read everything, write only the fork-monitor tables.
+-- Run as postgres with -v db=<database>; expects :'pw' set by the include.
+\set ON_ERROR_STOP on
+\i /run/zecblock-api-pw.psql
+BEGIN;
+SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zecblock_api') AS need_role \gset
+\if :need_role
+  CREATE ROLE zecblock_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 60;
+\endif
+ALTER ROLE zecblock_api PASSWORD :'pw';
+COMMENT ON ROLE zecblock_api IS 'Public API: read all, write only tip_reports and fork_monitor_nodes (2026-12-05 data-integrity review)';
+GRANT CONNECT ON DATABASE :"db" TO zecblock_api;
+GRANT USAGE ON SCHEMA public TO zecblock_api;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO zecblock_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE zcash_user IN SCHEMA public GRANT SELECT ON TABLES TO zecblock_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO zecblock_api;
+GRANT INSERT ON tip_reports TO zecblock_api;
+GRANT USAGE ON SEQUENCE tip_reports_id_seq TO zecblock_api;
+GRANT INSERT, UPDATE, DELETE ON fork_monitor_nodes TO zecblock_api;
+COMMIT;

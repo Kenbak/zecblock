@@ -247,8 +247,8 @@ const POOL_BY_ADDRESS = {
     isFundingStream: true,
   },
 
-  // Mainnet Major Grants funding-stream address from height 3,612,390, as
-  // the node reports in getblocksubsidy. Before the indexer's largest-output
+  // Mainnet FPF/ZCG funding-stream address (FS_FPF_ZCG_H3, ZIP 214 Revision 3
+  // via ZIP 2008), first paid at height 3,612,390 per getblocksubsidy. Before the indexer's largest-output
   // rule, blocks with a shielded miner payout stored it as miner_address.
   't1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG': {
     name: null,

@@ -93,7 +93,9 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
         // outputs or because the same public key appeared directly in a P2PK
         // or bare-multisig script. The latter is an analytical relationship;
         // direct output value is never added to the reusable address balance.
-        const canonicalExposureFilter = `(
+        // Post-quantum (Bonsai) addresses (tu…) reveal a hash-based key when
+        // they spend, which is not a quantum exposure, so they are excluded.
+        const canonicalExposureFilter = `a.address NOT LIKE 'tu%' AND (
                 a.total_sent > 0
                 OR EXISTS (
                   SELECT 1
@@ -217,6 +219,7 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
                     COALESCE(SUM(a.balance), 0) AS total_balance
              FROM addresses a
              WHERE a.balance > 0
+               AND a.address NOT LIKE 'tu%'
                AND (
                  a.total_sent > 0
                  OR EXISTS (

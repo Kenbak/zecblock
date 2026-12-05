@@ -3,7 +3,12 @@
  * Authoritative checksum and receiver validation happens in the API and the
  * zcash_address WASM decoder; callers must not treat this as validation.
  */
-export function detectAddressType(address: string): 'shielded' | 'transparent' | 'unified' | 'tex' | 'invalid' {
+export function detectAddressType(address: string): 'shielded' | 'transparent' | 'unified' | 'tex' | 'pq' | 'invalid' {
+  // Post-quantum (PQ) transparent addresses (draft NU8 PQ transparent ZIP): a
+  // ZIP 316 Revision 2 `tu` Unified Address naming one Bonsai lock.
+  if (/^(?:tu|tutest|turegtest)1/.test(address)) {
+    return 'pq';
+  }
   if (address.startsWith('utest') || address.startsWith('u1')) {
     return 'unified';
   }

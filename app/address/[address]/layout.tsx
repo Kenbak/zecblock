@@ -22,6 +22,7 @@ export function generateStaticParams(): Array<{ address: string }> {
 
 function getAddressTypeLabel(addr: string, type: string): string {
   if (detectAddressType(addr) === 'tex') return 'TEX';
+  if (detectAddressType(addr) === 'pq') return 'Post-Quantum Transparent';
   if (addr.startsWith('u1') || addr.startsWith('utest')) return 'Unified';
   if (addr.startsWith('zs') || addr.startsWith('ztestsapling')) return 'Sapling Shielded';
   if (type === 'shielded') return 'Shielded';

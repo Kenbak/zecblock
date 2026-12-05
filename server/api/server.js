@@ -39,7 +39,7 @@ function redactPathForLogging(path) {
     .map((segment) => {
       if (/^[0-9a-fA-F]{64}$/.test(segment)) return ':txhash';
       if (/^[0-9a-fA-F]{40,66}$/.test(segment)) return ':hash';
-      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn)[0-9a-zA-Z]{10,}$/.test(segment)) {
+      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn|tu1|tutest1|turegtest1)[0-9a-zA-Z]{10,}$/.test(segment)) {
         return ':address';
       }
       if (/^\d+$/.test(segment)) return ':n';

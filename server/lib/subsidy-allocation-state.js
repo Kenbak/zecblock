@@ -50,12 +50,15 @@ async function readAllocationState(filePath, network) {
   return { ...empty, ...input };
 }
 
-async function writePrivateJson(filePath, value, { beforePublish = () => {} } = {}) {
+// `mode` 0o640 lets the directory's group (zecblock-api, see
+// server/deploy/api-user) read a file; chmod bypasses the unit's UMask.
+async function writePrivateJson(filePath, value, { beforePublish = () => {}, mode = 0o600 } = {}) {
   await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
   const temporary = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   let handle;
   try {
     handle = await fs.open(temporary, 'wx', 0o600);
+    if (mode !== 0o600) await handle.chmod(mode);
     await handle.writeFile(`${JSON.stringify(value)}\n`);
     await handle.sync();
     await handle.close();

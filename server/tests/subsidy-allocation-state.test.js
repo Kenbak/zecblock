@@ -65,6 +65,18 @@ test('state replacement is atomic and private, with no leftover temporary files'
   assert.deepEqual(await fs.readdir(path.dirname(filePath)), ['state.json']);
 });
 
+test('the health file can be group-readable for the API while state stays private', async t => {
+  const filePath = await stateFile(t);
+  const healthPath = path.join(path.dirname(filePath), 'health.json');
+  const previous = process.umask(0o077);
+  try {
+    await writePrivateJson(healthPath, { status: 'healthy' }, { mode: 0o640 });
+    await writePrivateJson(filePath, initialState('testnet'));
+  } finally { process.umask(previous); }
+  assert.equal((await fs.stat(healthPath)).mode & 0o777, 0o640);
+  assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+});
+
 test('partial progress persists with a failed exit, and deferred hashes do not block other work', async t => {
   const filePath = await stateFile(t);
   const first = await runMaintenanceWithState({ filePath, network: 'testnet', now: () => baseTime,

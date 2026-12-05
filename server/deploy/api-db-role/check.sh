@@ -3,7 +3,8 @@
 # and runs each statement inside BEGIN ... ROLLBACK. Nothing is committed.
 set -uo pipefail
 db="$1"
-export PGPASSWORD="$(sed -n 's/^DB_PASSWORD=//p' /etc/zecblock/api-db.env)"
+PGPASSWORD="$(sed -n 's/^DB_PASSWORD=//p' /etc/zecblock/api-db.env)"
+export PGPASSWORD
 run() { # expect sql
   local expect="$1" sql="$2" out
   out=$(psql -X -At -h ::1 -U zecblock_api -d "$db" -v ON_ERROR_STOP=1 -c "BEGIN" -c "$sql" -c "ROLLBACK" 2>&1)

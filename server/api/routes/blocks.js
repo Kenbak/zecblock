@@ -501,6 +501,7 @@ async function fetchCanonicalBlockSummary(blockHeight) {
     miner_pool_url: poolInfo?.url || null,
     miner_pool_region: poolInfo?.region || null,
     miner_pool_is_funding_stream: poolInfo?.isFundingStream || false,
+    miner_pool_attribution: (poolInfo?.name && poolInfo.attribution) || null,
   };
 }
 
@@ -666,6 +667,7 @@ async function buildOrphanedBlockResponse(orphanRow, archive = ORPHAN_ARCHIVES.n
     miner_pool_url: poolInfo?.url || null,
     miner_pool_region: poolInfo?.region || null,
     miner_pool_is_funding_stream: poolInfo?.isFundingStream || false,
+    miner_pool_attribution: (poolInfo?.name && poolInfo.attribution) || null,
   };
 }
 
@@ -737,6 +739,7 @@ async function findObserverOrphan(hash) {
     miner_pool_url: poolInfo?.url || null,
     miner_pool_region: poolInfo?.region || null,
     miner_pool_is_funding_stream: poolInfo?.isFundingStream || false,
+    miner_pool_attribution: (poolInfo?.name && poolInfo.attribution) || null,
   };
 }
 
@@ -885,6 +888,7 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
         miner_pool_url: poolInfo?.url || null,
         miner_pool_region: poolInfo?.region || null,
         miner_pool_is_funding_stream: poolInfo?.isFundingStream || false,
+        miner_pool_attribution: (poolInfo?.name && poolInfo.attribution) || null,
       });
     }
 
@@ -986,6 +990,7 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
       miner_pool_url: poolInfo?.url || null,
       miner_pool_region: poolInfo?.region || null,
       miner_pool_is_funding_stream: poolInfo?.isFundingStream || false,
+      miner_pool_attribution: (poolInfo?.name && poolInfo.attribution) || null,
       coinbase_text: coinbaseText,
     };
 

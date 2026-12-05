@@ -87,7 +87,7 @@ function captureBlockApiRoute() {
     express: { Router: () => router },
     '../mining-pools': {
       getPoolName: () => null,
-      getPoolInfo: () => ({ name: 'Example Pool', url: 'https://pool.invalid', region: 'US' }),
+      getPoolInfo: () => ({ name: 'Example Pool', url: 'https://pool.invalid', region: 'US', attribution: 'payout-address' }),
     },
     '../coinbase-data': { decodeCoinbaseText: () => null },
     '../list-cache': require('../api/list-cache'),
@@ -351,6 +351,7 @@ test('block summary feed avoids transaction detail fan-out', async () => {
     miner_pool_url: 'https://pool.invalid',
     miner_pool_region: 'US',
     miner_pool_is_funding_stream: false,
+    miner_pool_attribution: 'payout-address',
   });
   assert.equal(
     response.headers.get('cache-control'),

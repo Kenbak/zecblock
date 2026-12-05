@@ -111,6 +111,8 @@ const NEW_LABELS = [
   // Funding streams (ZIP-214). These are not mining-pool addresses. The
   // separate deferred-development lockbox does not have an output address.
   { address: 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow', label: 'FPF / Zcash Community Grants', category: 'funding-stream', description: 'ZIP-214 FPF/ZCG funding-stream payout address (mainnet)' },
+  // FS_FPF_ZCG_H3 address from NU7 (ZIP 214 Revision 3, ZIP 2008); first paid at 3,612,390.
+  { address: 't1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG', label: 'FPF / Zcash Community Grants', category: 'funding-stream', description: 'ZIP-214 FPF/ZCG funding-stream payout address (mainnet, from NU7 per ZIP 2008)' },
   { address: 't2HifwjUj9uyxr9bknR8LFuQbc98c3vkXtu', label: 'FPF / Zcash Community Grants (Testnet)', category: 'funding-stream', description: 'ZIP-214 FPF/ZCG funding-stream payout address (testnet)' },
 ];
 

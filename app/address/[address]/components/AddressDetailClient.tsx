@@ -232,7 +232,7 @@ export function AddressDetailClient({ address, initialMeta = null }: AddressDeta
     );
   }
 
-  const typeInfo = getTypeInfo(data.type);
+  const typeInfo = getTypeInfo(data.type, address);
   const totalTxCount = data.transactionCount || data.transactions.length;
 
   return (

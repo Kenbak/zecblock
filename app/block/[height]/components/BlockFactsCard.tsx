@@ -72,11 +72,13 @@ function BlockRewardBreakdown({
 }) {
   const recipients = getRewardRecipients(data);
   const total = recipients.reduce((sum, r) => sum + r.valueZec, 0);
+  // A coinbase tag is miner-written text: never pair it with the payout address.
+  const tagClaim = data.minerPoolAttribution === 'coinbase-tag';
 
   return (
     <FactBox label="Coinbase Outputs" tooltip="The visible outputs created by this block's coinbase transaction. Deferred-development-lockbox accrual is part of the subsidy but is not a transaction output.">
-      {minerPool && !data.minerAddress && (
-        <p className="mb-2 flex flex-wrap items-center gap-1.5 text-caption text-muted" title="Pool identified from the public coinbase tag; payout recipient remains shielded">
+      {minerPool && (tagClaim || !data.minerAddress) && (
+        <p className="mb-2 flex flex-wrap items-center gap-1.5 text-caption text-muted" title="Pool named by the public coinbase tag, which the miner writes; the payout address does not confirm it">
           <span>Pool ·</span>
           {!data.minerPoolIsFundingStream && <PoolLogo name={minerPool} />}
           {minerPoolUrl ? <a href={minerPoolUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{minerPool}</a> : minerPool}
@@ -94,7 +96,7 @@ function BlockRewardBreakdown({
               ) : (
                 <span className="font-mono text-cipher-yellow">Shielded Pool</span>
               )}
-              {r.label === 'Miner' && r.address === data.minerAddress && minerPool && (
+              {r.label === 'Miner' && r.address === data.minerAddress && minerPool && !tagClaim && (
                 <span className="inline-flex items-center gap-1.5 font-mono text-muted whitespace-nowrap">
                   <PoolLogo name={minerPool} />
                   <span>({minerPoolUrl ? (

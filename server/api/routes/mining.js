@@ -9,7 +9,7 @@ const { softwareHistory, SoftwareQueryError } = require('../lib/mining-software'
 
 const express = require('express');
 const router = express.Router();
-const { POOL_BY_ADDRESS, POOL_BY_TAG, getPoolTagSql, getPoolName, getPoolOperator, summarizeOperators } = require('../mining-pools');
+const { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolTagSql, getPoolName, getPoolOperator, summarizeOperators } = require('../mining-pools');
 const { logSafeError } = require('../lib/safe-log');
 const { orphanRates } = require('../lib/orphan-rates');
 const { observationLag } = require('../lib/observation-lag');
@@ -156,6 +156,7 @@ router.get('/api/mining/pool-distribution', async (req, res) => {
       if (!poolAgg[name]) {
         poolAgg[name] = { address: name === 'Unknown' ? null : row.miner_address, name, blocks: 0, totalFeesZat: BigInt(0) };
       }
+      if (getAddressPoolName(row.miner_address)) poolAgg[name].attribution = PAYOUT_ADDRESS;
       poolAgg[name].blocks += parseInt(row.block_count);
       poolAgg[name].totalFeesZat += BigInt(row.total_fees_zat || '0');
     }
@@ -246,6 +247,8 @@ router.get('/api/mining/pool-ranking', async (req, res) => {
           name,
           url: poolInfo?.url || null,
           region: poolInfo?.region || null,
+          // 'coinbase-tag' until a block also matches a known payout address.
+          attribution: name === 'Unknown' ? null : COINBASE_TAG,
           blocks: 0,
           totalFeesZat: BigInt(0),
           firstBlockTs: Infinity,
@@ -269,6 +272,7 @@ router.get('/api/mining/pool-ranking', async (req, res) => {
         operator: getPoolOperator(p.name),
         url: p.url,
         region: p.region,
+        attribution: p.attribution,
         blocks: p.blocks,
         share: totalBlocks > 0 ? p.blocks / totalBlocks : 0,
         totalFeesZat: p.totalFeesZat.toString(),

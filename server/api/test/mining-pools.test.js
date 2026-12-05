@@ -31,3 +31,36 @@ test('does not treat funding streams as miners', () => {
     assert.equal(getPoolName(funding, tagged), 'MySoloPool');
   }
 });
+
+test('tag-only matches are coinbase-tag claims; payout addresses are proof', () => {
+  const { getPoolAttribution, getAddressPoolName } = require('../mining-pools');
+  const foundry = hex('Foundry Zcash Pool #PrivacyMatters');
+  // Any miner can write a pool's tag: it names the pool but proves nothing.
+  assert.deepEqual(getPoolAttribution('t1SpoofingMinerAddressxxxxxxxxxxxxx', foundry),
+    { name: 'Foundry USA', attribution: 'coinbase-tag' });
+  assert.equal(getAddressPoolName('t1SpoofingMinerAddressxxxxxxxxxxxxx'), null);
+  assert.equal(getPoolInfo(null, foundry).attribution, 'coinbase-tag');
+  // A known payout address wins over any tag.
+  assert.deepEqual(getPoolAttribution('t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7', foundry),
+    { name: 'ViaBTC', attribution: 'payout-address' });
+  assert.equal(getPoolInfo('t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7').attribution, 'payout-address');
+  assert.equal(getAddressPoolName('t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7'), 'ViaBTC');
+  assert.equal(getPoolAttribution(null, null), null);
+});
+
+test('current Major Grants and lockbox disbursement recipients are never miners', () => {
+  const { getAddressPoolName } = require('../mining-pools');
+  for (const recipient of ['t1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG',
+    't3ev37Q2uL1sfTsiJQJiWJoFzQpDhmnUwYo', 't2RnBRiqrN1nW4ecZs1Fj3WWjNdnSs4kiX8']) {
+    assert.equal(getPoolInfo(recipient).isFundingStream, true);
+    assert.equal(getPoolName(recipient), null);
+    assert.equal(getAddressPoolName(recipient), null);
+  }
+});
+
+test('both Luxor t3 payout addresses are payout-address matches', () => {
+  const { getAddressPoolName } = require('../mining-pools');
+  for (const address of ['t3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne', 't3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui']) {
+    assert.equal(getAddressPoolName(address), 'Luxor');
+  }
+});

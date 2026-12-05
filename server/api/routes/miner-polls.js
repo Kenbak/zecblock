@@ -6,7 +6,7 @@
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
-const { getPoolName } = require('../mining-pools');
+const { getAddressPoolName } = require('../mining-pools');
 const { START_HEIGHT, END_HEIGHT, TALLY_SQL, tallyRows } = require('../lib/miner-poll');
 
 const router = express.Router();
@@ -36,7 +36,7 @@ router.get('/api/mining/polls/nu7-1', async (req, res) => {
     const rows = tipHeight >= START_HEIGHT
       ? (await pool.query(TALLY_SQL, [START_HEIGHT, Math.min(tipHeight, END_HEIGHT)])).rows
       : [];
-    const data = { ...tallyRows(rows, { tipHeight, getPoolName }), generatedAt: new Date().toISOString() };
+    const data = { ...tallyRows(rows, { tipHeight, getPoolName: getAddressPoolName }), generatedAt: new Date().toISOString() };
 
     // Short TTL while blocks still arrive or the end is unconfirmed; reorgs can still change it.
     const ttl = data.state === 'final' ? 600 : 20;

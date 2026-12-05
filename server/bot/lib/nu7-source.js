@@ -6,7 +6,7 @@
 // blocks by height AND hash and kept as exact zatoshi strings.
 const { networkSchedule, halvingIndex, halvingHeight, targetSeconds } = require('../../api/lib/network-schedule');
 const { referenceProtocol } = require('../../api/lib/upgrade-protocol');
-const { getPoolName, getPoolTagSql, POOL_BY_TAG } = require('../../api/mining-pools');
+const { getAddressPoolName } = require('../../api/mining-pools');
 const { censusTable } = require('../../lib/node-census');
 const s = require('./nu7-stories');
 
@@ -67,13 +67,14 @@ async function nu7Candidates(db, now) {
     return { candidates, decisions };
   }
 
-  const { rows: [act] } = await db.query(`SELECT height, hash, timestamp, miner_address, coinbase_hex,
-      ${getPoolTagSql('coinbase_hex')} AS tag FROM blocks WHERE height=$1`, [nu7Height]);
+  const { rows: [act] } = await db.query(`SELECT height, hash, timestamp, miner_address
+      FROM blocks WHERE height=$1`, [nu7Height]);
   const { rows: [prev] } = await db.query('SELECT height, timestamp FROM blocks WHERE height=$1', [nu7Height - 1]);
   if (!act || !prev) return { candidates, decisions: [{ key: 'nu7', reason: 'activation-block-unavailable' }] };
   const block = { height: Number(act.height), hash: act.hash, timestamp: Number(act.timestamp) };
   const start = { height: Number(prev.height), timestamp: Number(prev.timestamp) };
-  const pool = getPoolName(act.miner_address, act.coinbase_hex) || POOL_BY_TAG[act.tag]?.name || null;
+  // "Mined by" needs the payout address: a coinbase tag is a free-text claim.
+  const pool = getAddressPoolName(act.miner_address);
 
   // Twenty minutes of 75-second blocks, then every NU7 block so far.
   const { rows: recent } = await db.query(`SELECT height, timestamp FROM blocks

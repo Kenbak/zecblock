@@ -102,3 +102,18 @@ test('tally lifecycle follows the 100-confirmation finality rule', () => {
   assert.equal(server.tallyRows([], { tipHeight: 3591199, getPoolName }).expectedObservedBlocks, 0);
   assert.equal(server.tallyRows([], { tipHeight: 3700000, getPoolName }).expectedObservedBlocks, 38451);
 });
+
+test('per-pool ballots credit payout addresses, never a coinbase tag claim', () => {
+  const pools = require('../api/mining-pools');
+  const foundryTag = hex('Foundry Zcash Pool #PrivacyMatters');
+  const viaBtc = 't1MKn34KBa8Xh4g8qU8psibBXvURafphVn7';
+  const rows = [
+    // A spoofing miner writes Foundry's tag and its own ballot.
+    row(3591200, 't1SpoofingMinerAddressxxxxxxxxxxxxx', `${foundryTag}${hex('zpoll:nu7-1:11111/')}`),
+    row(3591201, viaBtc, hex('zpoll:nu7-1:22222/')),
+  ];
+  const t = server.tallyRows(rows, { tipHeight: 3591201, getPoolName: pools.getAddressPoolName });
+  assert.equal(t.blocksWithBallot, 2); // totals are unchanged: one block, one vote
+  assert.deepEqual(t.pools.map(p => [p.pool, p.ballots]), [['ViaBTC', 1], [null, 1]]);
+  assert.equal(t.recentBallots.find(b => b.height === 3591200).pool, null);
+});

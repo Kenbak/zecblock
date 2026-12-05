@@ -76,6 +76,11 @@ const TALLY_SQL = `
  * percentages are relative to N (all blocks in the Voting Period), and a block
  * without a ballot answers no question.
  */
+/**
+ * Per-pool attribution needs proof the pool was paid: `getPoolName` must be
+ * address-only (mining-pools `getAddressPoolName`). A coinbase tag is a
+ * free-text claim any miner can write, so tag-only blocks stay unattributed.
+ */
 function tallyRows(rows, { tipHeight, getPoolName }) {
   const n = END_HEIGHT - START_HEIGHT + 1;
   const counts = Array.from({ length: QUESTION_COUNT }, () => [0, 0, 0]);
@@ -89,7 +94,7 @@ function tallyRows(rows, { tipHeight, getPoolName }) {
     const height = Number(row.height);
     if (!Number.isSafeInteger(height) || height < START_HEIGHT || height > END_HEIGHT) continue;
     observed += 1;
-    const pool = getPoolName(row.miner_address, row.coinbase_hex) || null;
+    const pool = getPoolName(row.miner_address) || null;
     const poolKey = pool || '';
     if (!pools.has(poolKey)) pools.set(poolKey, { pool, blocks: 0, ballots: 0, latest: null });
     const entry = pools.get(poolKey);

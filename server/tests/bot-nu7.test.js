@@ -194,6 +194,14 @@ test('NU7 reader: node schedule, canonical joins, exact NSM and countdown readin
   const tipTime = t0 + 1200 * 75 + 4 * 25;
   result = await nu7Candidates(db, at(tipTime + 30));
   assert.ok(result.candidates.some(c => c.key === `nu7:activation:${h}`));
+  // A pool's coinbase tag on an unknown payout address is a claim: no "mined by".
+  await db.query(`UPDATE blocks SET coinbase_hex=$2 WHERE height=$1`,
+    [h, Buffer.from('Foundry Zcash Pool #PrivacyMatters').toString('hex')]);
+  let activation = (await nu7Candidates(db, at(tipTime + 30))).candidates.find(c => c.key === `nu7:activation:${h}`);
+  assert.doesNotMatch(activation.content, /mined by/);
+  await db.query(`UPDATE blocks SET miner_address='t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7' WHERE height=$1`, [h]);
+  activation = (await nu7Candidates(db, at(tipTime + 30))).candidates.find(c => c.key === `nu7:activation:${h}`);
+  assert.match(activation.content, /mined by ViaBTC/);
   // NSM stories are priced after the snapshot; the reader returns their context.
   assert.equal(result.nsm.crossing.height, h + 1, 'five blocks × 0.5 ZEC first crosses 1 ZEC at the second block');
   const nsm = s.nsmMilestoneStory({ ...result.nsm, quote: { usd: 1250 } });

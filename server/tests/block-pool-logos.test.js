@@ -79,8 +79,17 @@ test('tag-only attribution retains its qualifier and unknown payouts do not acqu
   });
   assert.equal(logoCount(tagged), 1);
   assert.match(tagged, /\(coinbase tag\)/);
-  assert.match(tagged, /payout recipient remains shielded/);
+  assert.match(tagged, /Pool named by the public coinbase tag, which the miner writes/);
   assert.match(tagged, /Funding stream/);
+
+  // A tag claim is never paired with the payout address it does not prove.
+  const claimed = facts({ ...base, minerPoolAttribution: 'coinbase-tag' });
+  assert.equal(logoCount(claimed), 1, 'only the qualified tag line carries the logo');
+  assert.match(claimed, /\(coinbase tag\)/);
+  assert.doesNotMatch(claimed, /\(<a[^>]*>Luxor<\/a> US\)/, 'no pool beside the Miner payout');
+  const proven = facts({ ...base, minerPoolAttribution: 'payout-address' });
+  assert.doesNotMatch(proven, /\(coinbase tag\)/);
+  assert.match(proven, /Luxor<\/a> US\)/);
 
   const unknown = facts({ ...base, minerPool: null, minerAddress: 'ViaBTC' });
   assert.equal(logoCount(unknown), 0, 'an arbitrary address/name cannot select a logo');

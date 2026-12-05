@@ -4,7 +4,10 @@
 # running as zecblock-api broke something:
 #   - an EACCES / EPERM / "permission denied" / seccomp line in the API journal
 #     since the guard started (seccomp denials return EPERM; see the unit);
-#   - 4 consecutive failed /health/deep probes (15 s apart);
+#   - 4 consecutive /health/deep failures (15 s apart) that a permission
+#     problem could cause: not HTTP 200 and not solely explained by the
+#     subsidy job reporting its own data "unhealthy" (anchor mismatch, gaps;
+#     testnet sees ~40 such minutes a week, independent of the API's user);
 #   - 3 or more API restarts.
 # switch.sh starts it as a transient unit (zecblock-api-user-guard) so it
 # survives the SSH session. Log: /var/log/zecblock-api-user-guard.log
@@ -20,8 +23,11 @@ note "guard start unit=$unit port=$port minutes=$minutes restarts=$restarts0"
 rollback() { note "ROLLBACK: $*"; "$here/rollback.sh" "$unit" >> "$log" 2>&1; note "rollback done"; exit 1; }
 while (( $(date +%s) < end )); do
   probes=$((probes+1))
-  code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/health/deep")"
-  if [[ "$code" == 200 ]]; then bad=0; else bad=$((bad+1)); note "health/deep $code ($bad consecutive)"; fi
+  body="$(curl -s -m 10 -w '\n%{http_code}' "http://127.0.0.1:$port/health/deep")"; code="${body##*$'\n'}"
+  if [[ "$code" == 200 ]]; then bad=0
+  elif [[ "$body" == *'"subsidy_allocations":{"status":"unhealthy"'* && "$body" != *'"status":"down"'* ]]; then
+    note "health/deep $code: subsidy job reports its data unhealthy; not counted"
+  else bad=$((bad+1)); note "health/deep $code ($bad consecutive): $(printf '%s' "${body%$'\n'*}" | head -c 300)"; fi
   (( bad >= 4 )) && rollback "4 consecutive /health/deep failures"
   restarts="$(systemctl show -p NRestarts --value "$unit")"
   (( restarts - restarts0 >= 3 )) && rollback "$((restarts - restarts0)) restarts"

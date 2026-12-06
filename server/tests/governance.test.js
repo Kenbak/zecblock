@@ -330,3 +330,32 @@ test('wallet support is per round: Vizor only for the post-quantum vote, all wal
   assert.equal(votingWalletsFor('290ce255ee4c4d63457a55b3e72e07c579e44b6e578438a01c3eaad5c158991e').map(w => w.name).join(), 'Zodl,Vizor,Zkool');
   assert.equal(votingWalletsFor().map(w => w.name).join(), 'Zodl,Vizor,Zkool');
 });
+
+test('live revealed-share counts render as shares, never ZEC, and fail closed on ballot mismatch', () => {
+  const { round } = fixture();
+  const live = { vote_round_id: round.vote_round_id, status: 1, proposals: round.proposals.map(p => ({ id: p.id, title: p.title,
+    // Protobuf omits a zero index and zero counts.
+    options: p.options.map((o, i) => ({ ...(o.index ? { index: o.index } : {}), label: o.label, ...(i === 0 ? { ballot_count: 1214 } : i === 1 ? { ballot_count: '45' } : {}) })) })) };
+  const proposals = model.parseLiveShares(round, live);
+  assert.equal(proposals.length, round.proposals.length);
+  assert.deepEqual(proposals[0].options.map(o => o.total_value).slice(0, 3), [1214, 45, 0]);
+  assert.equal(proposals[0].description, round.proposals[0].description);
+  const html = renderToStaticMarkup(React.createElement(ProposalList, { proposals, published: false, live: true, zecPerUnit: 0.125 }));
+  assert.match(html, /Live tally/);
+  assert.match(html, /1,214 shares/);
+  assert.match(html, /not ZEC/);
+  assert.doesNotMatch(html, /\d ZEC</);
+  for (const mutate of [
+    s => { s.status = 3; },
+    s => { s.vote_round_id = Buffer.alloc(32, 9).toString('base64'); },
+    s => { s.proposals.pop(); },
+    s => { s.proposals[0].title = 'Other'; },
+    s => { s.proposals[0].options[1].label = 'Other'; },
+    s => { s.proposals[0].options.push({ index: 99, label: 'Extra' }); },
+    s => { s.proposals[1].id = s.proposals[0].id; },
+  ]) {
+    const copy = structuredClone(live);
+    mutate(copy);
+    assert.equal(model.parseLiveShares(round, copy), null);
+  }
+});

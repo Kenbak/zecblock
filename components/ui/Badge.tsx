@@ -29,7 +29,7 @@ interface BadgeProps {
  * - gold: Information, links, highlights
  * - shielded: Aggregate privacy state (gold)
  * - ironwood: Ironwood pool identity (honey gold)
- * - pq: Post-quantum (Bonsai) transparent coins (teal)
+ * - pq: Post-quantum (Bonsai) transparent coins (mint green)
  * - purple: Orchard and unrelated categorical uses
  * - green: Success, confirmed
  * - orange: Warning, attention

@@ -224,8 +224,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-ironwood-rgb: 232 207 120;
   --color-ironwood-ink: #E8CF78;
   /* Post-quantum (Bonsai, NU8) transparent coins: public but quantum-safe. */
-  --color-pq-rgb: 94 210 222;
-  --color-pq-ink: #5ED2DE;
+  --color-pq-rgb: 52 224 161;
+  --color-pq-ink: #34E0A1;
   --color-green-rgb: 101 199 154;
   --color-yellow-rgb: 248 188 33;
   --color-purple-rgb: 182 160 224;
@@ -452,8 +452,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-shielded-ink: #876000;
   --color-ironwood-rgb: 186 138 26;
   --color-ironwood-ink: #805D10;
-  --color-pq-rgb: 14 133 148;
-  --color-pq-ink: #0B6874;
+  --color-pq-rgb: 16 150 104;
+  --color-pq-ink: #0A6B4A;
   --color-green-rgb: 20 115 75;
   --color-yellow-rgb: 219 158 0;
   --color-purple-rgb: 112 64 181;
@@ -1227,8 +1227,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
     --color-shielded-ink: #F8BC21;
     --color-ironwood-rgb: 232 207 120;
     --color-ironwood-ink: #E8CF78;
-    --color-pq-rgb: 94 210 222;
-    --color-pq-ink: #5ED2DE;
+    --color-pq-rgb: 52 224 161;
+    --color-pq-ink: #34E0A1;
     --tx-transparent-rgb: 161 169 173;
     --tx-mixed-rgb: 100 110 125;
     --color-purple-rgb: 182 160 224;

@@ -81,7 +81,7 @@ export const TX_CATEGORY_CONFIG: Record<TxCategory, { label: string; color: Badg
   // both keeps every other color meaningful when it does appear.
   mixed: { label: 'MIXED', color: 'muted', icon: <MixedIcon size={ICON_SIZE} /> },
   // Post-quantum (Bonsai) transparent coins: public like transparent, but
-  // locked to a hash-based signature key. Teal marks them out from legacy t.
+  // locked to a hash-based signature key. Mint green marks them out from legacy t.
   bonsai: { label: 'POST-QUANTUM', color: 'pq', icon: <BonsaiIcon /> },
   transparent: { label: 'TRANSPARENT', color: 'muted', icon: <TransparentIcon /> },
 };

@@ -95,11 +95,53 @@ function receiveEnvelope({ raw, ownInstanceId, tracker }) {
   return envelope.body;
 }
 
+/**
+ * Connects the three Redis clients sequentially and subscribes `redisSub`
+ * to the broadcast channel ONLY AFTER `redisSub.connect()` resolves.
+ * Calling `redisSub.subscribe()` in a separate unawaited IIFE races startup
+ * and sees `redisSub.isOpen === false`, silently disabling cross-instance
+ * broadcast relay.
+ */
+async function connectAndSubscribeRelay({
+  redisClient,
+  redisPub,
+  redisSub,
+  channel = 'zcash:broadcast',
+  onMessage,
+  onConnected = () => {},
+  onSubscribed = () => {},
+  onConnectError = () => {},
+  onSubscribeError = () => {},
+}) {
+  try {
+    await redisClient.connect();
+    await redisPub.connect();
+    await redisSub.connect();
+    onConnected();
+  } catch (err) {
+    onConnectError(err);
+    return { connected: false, subscribed: false };
+  }
+
+  try {
+    if (redisSub.isOpen) {
+      await redisSub.subscribe(channel, onMessage);
+      onSubscribed();
+      return { connected: true, subscribed: true };
+    }
+    return { connected: true, subscribed: false };
+  } catch (err) {
+    onSubscribeError(err);
+    return { connected: true, subscribed: false };
+  }
+}
+
 module.exports = {
   createInstanceId,
   wrapEnvelope,
   parseEnvelope,
   createSeenMessageTracker,
   receiveEnvelope,
+  connectAndSubscribeRelay,
   DEFAULT_MAX_SEEN_MESSAGE_IDS,
 };

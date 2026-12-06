@@ -27,8 +27,10 @@ const {
   wrapEnvelope,
   createSeenMessageTracker,
   receiveEnvelope,
+  connectAndSubscribeRelay,
 } = require('./broadcast-relay');
 const { createChainTipBroadcaster } = require('./chain-tip-broadcast');
+const { createChainTipState, createRawMempoolTracker } = require('./lib/ws-state');
 const { createIndexNowNotifier, resolveIndexNowConfig } = require('./indexnow');
 
 // Redacts dynamic path segments (addresses, tx/block hashes, heights) before
@@ -135,6 +137,25 @@ app.locals.writePool = pool;
 app.locals.poolRouting = poolRouting;
 app.locals.queryWithFallback = poolRouting.queryWithReplicaFallback;
 
+// In-memory canonical chain tip, seeded once at boot and updated on every
+// new block (gRPC, poll, or cross-instance Redis relay). Routes include this
+// in list-cache keys for chain-derived families, and WebSocket connections
+// serve their initial `chain_tip` snapshot directly from memory instead of
+// running a per-socket DB query during reconnect storms.
+let lastKnownHeight = 0;
+const chainTipState = createChainTipState({
+  queryLatestBlock: async () => {
+    const result = await app.locals.pool.query(
+      'SELECT height, hash, timestamp FROM blocks ORDER BY height DESC LIMIT 1'
+    );
+    return result.rows[0] || null;
+  },
+  onChange: (tip) => {
+    app.locals.chainTip = tip;
+  },
+});
+app.locals.chainTip = chainTipState.get();
+
 // Test the authoritative database before accepting traffic. Only after the
 // primary is confirmed do we probe an optional replica's PostgreSQL role;
 // reads stay on the primary until that probe confirms recovery mode.
@@ -145,6 +166,15 @@ pool.query('SELECT NOW()', (err, res) => {
   }
   console.log('✅ Database connected:', res.rows[0].now);
   if (poolRouting.hasReplica()) void poolRouting.verifyReplicaRole();
+  void chainTipState.seed()
+    .then((seeded) => {
+      if (seeded && seeded.height > lastKnownHeight) {
+        lastKnownHeight = seeded.height;
+      }
+    })
+    .catch((seedErr) => {
+      logSafeError('⚠️  Initial chain tip seed failed:', seedErr);
+    });
 });
 
 // ============================================================================
@@ -165,19 +195,6 @@ const listCache = createListCache({ redisClient });
 const redisPub = redisClient.duplicate();
 const redisSub = redisClient.duplicate();
 
-// Connect to Redis
-(async () => {
-  try {
-    await redisClient.connect();
-    await redisPub.connect();
-    await redisSub.connect();
-    console.log('✅ Redis connected');
-  } catch (err) {
-    logSafeError('❌ Redis connection failed:', err);
-    console.warn('⚠️  Continuing without Redis (fallback to in-memory cache)');
-  }
-})();
-
 // Handle Redis errors
 redisClient.on('error', (err) => logSafeError('Redis Client Error:', err));
 redisPub.on('error', (err) => logSafeError('Redis Pub Error:', err));
@@ -192,35 +209,51 @@ redisSub.on('error', (err) => logSafeError('Redis Sub Error:', err));
 const SERVER_INSTANCE_ID = createInstanceId();
 const seenBroadcastMessages = createSeenMessageTracker();
 
-// Subscribe to Redis broadcast channel (for multi-server support)
-(async () => {
-  try {
-    if (redisSub.isOpen) {
-      await redisSub.subscribe('zcash:broadcast', (message) => {
-        // Drops self-echoes (already delivered locally by broadcastToAll)
-        // and already-seen message IDs; forwards everything else — i.e.
-        // events genuinely originating from another instance.
-        const body = receiveEnvelope({
-          raw: message,
-          ownInstanceId: SERVER_INSTANCE_ID,
-          tracker: seenBroadcastMessages,
-        });
-        if (body === null) return;
+// Connect to Redis and subscribe to the broadcast channel only AFTER
+// redisSub.connect() completes (avoids startup race where redisSub.isOpen
+// was still false and cross-instance relay silently stayed disabled).
+void connectAndSubscribeRelay({
+  redisClient,
+  redisPub,
+  redisSub,
+  channel: 'zcash:broadcast',
+  onConnected: () => {
+    console.log('✅ Redis connected');
+  },
+  onConnectError: (err) => {
+    logSafeError('❌ Redis connection failed:', err);
+    console.warn('⚠️  Continuing without Redis (fallback to in-memory cache)');
+  },
+  onMessage: (message) => {
+    // Drops self-echoes (already delivered locally by broadcastToAll)
+    // and already-seen message IDs; forwards everything else — i.e.
+    // events genuinely originating from another instance.
+    const body = receiveEnvelope({
+      raw: message,
+      ownInstanceId: SERVER_INSTANCE_ID,
+      tracker: seenBroadcastMessages,
+    });
+    if (body === null) return;
 
-        console.log('📡 [Redis] Received broadcast from another server');
-        const bodyStr = JSON.stringify(body);
-        clients.forEach((client) => {
-          if (client.readyState === WebSocket.OPEN) {
-            client.send(bodyStr);
-          }
-        });
-      });
-      console.log('✅ Subscribed to Redis broadcast channel');
+    if (body.type === 'new_block' && body.data) {
+      chainTipState.updateFromBlock(body.data);
     }
-  } catch (err) {
+
+    console.log('📡 [Redis] Received broadcast from another server');
+    const bodyStr = JSON.stringify(body);
+    clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(bodyStr);
+      }
+    });
+  },
+  onSubscribed: () => {
+    console.log('✅ Subscribed to Redis broadcast channel');
+  },
+  onSubscribeError: (err) => {
     logSafeError('❌ Redis subscribe error:', err);
-  }
-})();
+  },
+});
 
 // ============================================================================
 // ZEBRA RPC HELPER
@@ -517,7 +550,7 @@ console.log(`📊 Registered ${app.locals.apiRouteCount} API routes`);
 // ============================================================================
 
 let clients = new Set();
-let rawMempoolSubscribers = 0;
+const rawMempoolTracker = createRawMempoolTracker();
 
 /**
  * In-process fallback limiter used only when Redis is unavailable, so the
@@ -612,18 +645,27 @@ wss.on('connection', async (ws, req) => {
 
   clients.add(ws);
 
-  // Push current chain tip immediately so the client can detect staleness
+  const cleanup = () => {
+    if (rawMempoolTracker.cleanup(ws)) {
+      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolTracker.getCount()} remaining)`);
+    }
+    clients.delete(ws);
+  };
+
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+
+  // Push current chain tip immediately from memory (single-flight DB fallback
+  // only if a client arrives before startup seeding completes).
   try {
-    const tipResult = await pool.query(
-      'SELECT height, hash, timestamp FROM blocks ORDER BY height DESC LIMIT 1'
-    );
-    if (tipResult.rows[0] && ws.readyState === WebSocket.OPEN) {
+    const tip = await chainTipState.getInitialTip();
+    if (tip && tip.height > 0 && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: 'chain_tip',
         data: {
-          height: parseInt(tipResult.rows[0].height),
-          hash: tipResult.rows[0].hash,
-          timestamp: parseInt(tipResult.rows[0].timestamp),
+          height: tip.height,
+          hash: tip.hash,
+          timestamp: tip.timestamp,
         },
       }));
     }
@@ -635,30 +677,15 @@ wss.on('connection', async (ws, req) => {
     if (!ws.isService) return;
     try {
       const msg = JSON.parse(raw);
-      if (msg.subscribe === 'raw_mempool' && !ws.subscriptions.has('raw_mempool')) {
-        ws.subscriptions.add('raw_mempool');
-        rawMempoolSubscribers++;
-        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolSubscribers} total)`);
+      if (msg.subscribe === 'raw_mempool' && rawMempoolTracker.subscribe(ws)) {
+        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolTracker.getCount()} total)`);
         ws.send(JSON.stringify({ type: 'subscribed', channel: 'raw_mempool' }));
-      } else if (msg.unsubscribe === 'raw_mempool' && ws.subscriptions.has('raw_mempool')) {
-        ws.subscriptions.delete('raw_mempool');
-        rawMempoolSubscribers = Math.max(0, rawMempoolSubscribers - 1);
-        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolSubscribers} total)`);
+      } else if (msg.unsubscribe === 'raw_mempool' && rawMempoolTracker.unsubscribe(ws)) {
+        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolTracker.getCount()} total)`);
         ws.send(JSON.stringify({ type: 'unsubscribed', channel: 'raw_mempool' }));
       }
     } catch {}
   });
-
-  const cleanup = () => {
-    if (ws.subscriptions.has('raw_mempool')) {
-      rawMempoolSubscribers = Math.max(0, rawMempoolSubscribers - 1);
-      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolSubscribers} remaining)`);
-    }
-    clients.delete(ws);
-  };
-
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
 });
 
 // Keep WebSocket connections alive for long-running clients (screensaver mode).
@@ -688,7 +715,7 @@ async function broadcastToAll(message, serviceExtra = null) {
   const regularStr = JSON.stringify(message);
 
   let serviceStr = null;
-  if (serviceExtra && rawMempoolSubscribers > 0) {
+  if (serviceExtra && rawMempoolTracker.getCount() > 0) {
     serviceStr = JSON.stringify({
       ...message,
       data: { ...message.data, ...serviceExtra },
@@ -720,12 +747,6 @@ async function broadcastToAll(message, serviceExtra = null) {
   }
 }
 
-// In-memory canonical chain tip, updated on every new block (gRPC or poll).
-// Routes include this in list-cache keys for chain-derived families so a
-// reorg (same height, different hash) automatically invalidates stale data.
-let chainTip = { height: 0, hash: '' };
-app.locals.chainTip = chainTip;
-
 // IndexNow discovery hints for durable mainnet URL state changes only (see
 // indexnow.js). Disabled unless INDEXNOW_KEY, INDEXNOW_HOST and an explicit
 // mainnet ZCASH_NETWORK/NETWORK are all configured; enable it on exactly one
@@ -741,11 +762,7 @@ console.log(indexNowConfig.enabled
 
 // Broadcast new block to all connected clients
 function broadcastNewBlock(block) {
-  const h = parseInt(block.height, 10);
-  if (h >= chainTip.height) {
-    chainTip = { height: h, hash: block.hash || '' };
-    app.locals.chainTip = chainTip;
-  }
+  chainTipState.updateFromBlock(block);
   broadcastToAll({
     type: 'new_block',
     data: block,
@@ -778,8 +795,6 @@ async function purgeChainTipCache() {
 // ZEBRA GRPC STREAMING (real-time mempool + blocks)
 // ============================================================================
 
-let lastKnownHeight = 0;
-
 // Bounds the PRIMARY (write pool) commit-polling window for a just-announced
 // chain tip and self-corrects with the full row once the indexer catches up.
 // `pool` here is intentionally the top-level primary Pool (== app.locals.writePool),
@@ -792,7 +807,7 @@ const chainTipBroadcaster = createChainTipBroadcaster({
     return result.rows[0] || null;
   },
   broadcast: broadcastNewBlock,
-  getChainTip: () => chainTip,
+  getChainTip: () => chainTipState.get(),
   onError: (context, err) => {
     logSafeError(`[chain-tip:${context}] primary query failed:`, err);
   },
@@ -831,7 +846,7 @@ const zebraGrpc = new ZebraGrpcClient(
 
             // tx.hex is included in the verbose response — pass it to
             // service subscribers without an extra RPC call.
-            const serviceExtra = (rawMempoolSubscribers > 0 && tx.hex)
+            const serviceExtra = (rawMempoolTracker.getCount() > 0 && tx.hex)
               ? { raw_hex: tx.hex }
               : null;
 
@@ -919,7 +934,7 @@ app.get('/api/grpc-status', (req, res) => {
     websocket: {
       clients: [...clients].filter(c => c.readyState === WebSocket.OPEN).length,
       serviceClients,
-      rawMempoolSubscribers,
+      rawMempoolSubscribers: rawMempoolTracker.getCount(),
     },
   });
 });

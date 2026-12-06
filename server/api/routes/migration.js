@@ -81,25 +81,74 @@ router.use('/api/migration', (req, res, next) => {
 
 // Reference node for testnet: zec.rocks lightwalletd gRPC
 const REFERENCE_GRPC_URL = 'testnet.zec.rocks:443';
+const REFERENCE_CACHE_TTL_MS = 30_000;
+const REFERENCE_GRPC_DEADLINE_MS = 3_000;
 let referenceHeight = null;
 let referenceLastFetched = 0;
+let referenceFetchInFlight = null;
 
-async function fetchReferenceHeight() {
+function readReferenceHeightFromForkMonitor(forkMonitor) {
+  if (typeof forkMonitor?.getStatus !== 'function') return null;
+  const nodes = forkMonitor.getStatus();
+  if (!Array.isArray(nodes)) return null;
+  const match = nodes.find((node) => node?.host === REFERENCE_GRPC_URL);
+  if (!match || match.status === 'offline') return null;
+  const height = parseInt(match.height, 10);
+  return Number.isSafeInteger(height) && height > 0 ? height : null;
+}
+
+async function fetchReferenceHeight(locals = {}) {
   if (resolveNetwork() !== 'testnet') return null;
-  if (Date.now() - referenceLastFetched < 30000) return referenceHeight;
-  try {
-    const { execSync } = require('child_process');
-    const out = execSync(
-      `grpcurl -max-time 3 ${REFERENCE_GRPC_URL} cash.z.wallet.sdk.rpc.CompactTxStreamer/GetLatestBlock 2>/dev/null`,
-      { timeout: 5000, encoding: 'utf8' }
-    );
-    const parsed = JSON.parse(out);
-    referenceHeight = parseInt(parsed.height) || null;
+  if (Date.now() - referenceLastFetched < REFERENCE_CACHE_TTL_MS) return referenceHeight;
+
+  const monitoredHeight = readReferenceHeightFromForkMonitor(locals.forkMonitor);
+  if (monitoredHeight !== null) {
+    referenceHeight = monitoredHeight;
     referenceLastFetched = Date.now();
-  } catch {
-    // Non-critical — don't block the response
+    return referenceHeight;
   }
-  return referenceHeight;
+
+  if (referenceFetchInFlight) return referenceFetchInFlight;
+
+  const { CompactTxStreamer, grpc } = locals;
+  if (typeof CompactTxStreamer !== 'function' || typeof grpc?.credentials?.createSsl !== 'function') {
+    return referenceHeight;
+  }
+
+  referenceFetchInFlight = (async () => {
+    let client = null;
+    try {
+      client = new CompactTxStreamer(REFERENCE_GRPC_URL, grpc.credentials.createSsl());
+      const response = await new Promise((resolve, reject) => {
+        const deadline = new Date(Date.now() + REFERENCE_GRPC_DEADLINE_MS);
+        client.getLatestBlock({}, { deadline }, (err, res) => {
+          if (err) reject(err);
+          else resolve(res);
+        });
+      });
+      const parsedHeight = parseInt(response?.height, 10);
+      if (Number.isSafeInteger(parsedHeight) && parsedHeight > 0) {
+        referenceHeight = parsedHeight;
+      }
+    } catch {
+      // Non-critical — don't block the response
+    } finally {
+      referenceLastFetched = Date.now();
+      try {
+        if (typeof client?.close === 'function') client.close();
+      } catch {}
+      referenceFetchInFlight = null;
+    }
+    return referenceHeight;
+  })();
+
+  return referenceFetchInFlight;
+}
+
+function resetReferenceHeightCache() {
+  referenceHeight = null;
+  referenceLastFetched = 0;
+  referenceFetchInFlight = null;
 }
 
 // Shared WHERE clause identifying a compliant Orchard → Ironwood migration tx.
@@ -358,7 +407,7 @@ router.get('/api/migration/overview', async (req, res) => {
         source: poolSnapshot.source,
       });
 
-      const refHeight = await fetchReferenceHeight();
+      const refHeight = await fetchReferenceHeight(req.app.locals);
 
       return {
         network,
@@ -1256,5 +1305,8 @@ router.get('/api/migration/tiers', async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+router._fetchReferenceHeight = fetchReferenceHeight;
+router._resetReferenceHeightCache = resetReferenceHeightCache;
 
 module.exports = router;

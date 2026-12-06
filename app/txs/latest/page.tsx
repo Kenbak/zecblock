@@ -20,5 +20,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function LatestTransactionsPage() {
-  return renderTransactionsPage(Promise.resolve({}), 'shell');
+  return renderTransactionsPage(Promise.resolve({}), 'throw');
 }

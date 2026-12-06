@@ -114,6 +114,11 @@ test('accepts a correct secret and an allow-listed tag, and revalidates exactly 
   assert.deepEqual(json, { revalidated: true, tag: 'chain-tip' });
   assert.equal(revalidatedTags.length, 1);
   assert.equal(revalidatedTags[0].tag, 'chain-tip');
+  assert.deepEqual(
+    revalidatedTags[0].options,
+    { expire: 120 },
+    'on-demand revalidation must use bounded stale-while-revalidate instead of synchronous expire: 0',
+  );
 });
 
 test('rejects a valid secret paired with a tag outside the allow-list — this is the P0 "restrict tags" requirement', async (t) => {

@@ -43,6 +43,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing or invalid tag' }, { status: 400 });
   }
 
-  revalidateTag(tag, { expire: 0 });
+  // Mark the tag stale for background stale-while-revalidate rather than
+  // forcing a synchronous cold rebuild ({ expire: 0 }) on every 25s block.
+  // A 120s expiry ceiling covers ~99% of post-NU7 block intervals via SWR
+  // while still capping staleness at 2 minutes during low-traffic gaps.
+  revalidateTag(tag, { expire: 120 });
   return NextResponse.json({ revalidated: true, tag });
 }

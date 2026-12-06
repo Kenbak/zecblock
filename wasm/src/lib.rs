@@ -52,7 +52,7 @@ fn parse_orchard_actions(data: &[u8]) -> Result<(Vec<OrchardActionRaw>, usize, u
     if version == 0x8000_0004 {
         return Err("Sapling memo decryption is not supported by this decoder".into());
     }
-    if !matches!(version, 0x8000_0005 | 0x8000_0006 | 0x8000_0007) {
+    if !(0x8000_0005..=0x8000_0007).contains(&version) {
         return Err("Unsupported transaction version (expected v5, v6 or v7)".into());
     }
     let mut remaining = data;

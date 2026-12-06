@@ -9,7 +9,8 @@ export interface ApiPage {
 }
 export interface ApiMeta {
   requestId: string;
-  network: 'mainnet' | 'testnet' | 'crosslink-testnet';
+  /** `regtest` is a private devnet such as Valar's post-quantum pqnet. */
+  network: 'mainnet' | 'testnet' | 'crosslink-testnet' | 'regtest';
   generatedAt: string;
   indexedHeight: number | null;
   source: { indexedHeight: number | null; observedAt: string | null };
@@ -49,7 +50,7 @@ export function parseApiResponse<T = unknown>(response: Response, body: unknown)
   }
   const meta = record?.meta as Partial<ApiMeta> | undefined;
   if (!record || !Object.hasOwn(record, 'data') || !meta || typeof meta.requestId !== 'string'
-      || !['mainnet', 'testnet', 'crosslink-testnet'].includes(meta.network ?? '')) {
+      || !['mainnet', 'testnet', 'crosslink-testnet', 'regtest'].includes(meta.network ?? '')) {
     throw new ApiError('The API returned an incompatible response.', 502);
   }
   return record as unknown as ApiEnvelope<T>;

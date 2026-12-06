@@ -53,11 +53,14 @@ test('a key-on-chain balance above a lagging pool total clamps hidden to zero', 
   assert.equal(view.hiddenTransparentZat, 0n);
 });
 
-test('the page is in the Privacy menu and core sitemap, mainnet-only and indexable', () => {
+test('the page is in the Privacy menu and core sitemap, indexable on mainnet, noindex on testnet', () => {
   assert.match(fs.readFileSync('lib/navigation.ts', 'utf8'), /href: '\/quantum'/);
   assert.match(fs.readFileSync('lib/sitemaps.ts', 'utf8'), /'\/quantum'/);
   const page = fs.readFileSync('app/quantum/page.tsx', 'utf8');
-  assert.match(page, /path: '\/quantum', index: true, networks: \['mainnet'\]/);
+  // Testnet renders live data (NU8 post-quantum coins arrive there first) but,
+  // without indexOnTestnet, buildPageMetadata keeps it noindex, follow.
+  assert.match(page, /path: '\/quantum', index: true, networks: \['mainnet', 'testnet'\] \}/);
+  assert.doesNotMatch(page, /indexOnTestnet/);
 });
 
 test('the page never claims quantum security today and never renders a dash sentence', () => {

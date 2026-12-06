@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { CURRENCY } from '@/lib/config';
 
 export interface LatticeSegment {
   label: string;
@@ -91,8 +92,8 @@ export function Lattice({ segments, color, cellValue, label }: {
 
       <p className="mt-3 h-5 text-caption text-muted font-mono tabular-nums" aria-live="polite">
         {current
-          ? <><span style={{ color: colorOf(active as number) }}>{current.label}</span>: {current.value} ZEC · {current.shareText}</>
-          : <>Each cell ≈ {cellValue} ZEC · hover to explore</>}
+          ? <><span style={{ color: colorOf(active as number) }}>{current.label}</span>: {current.value} {CURRENCY} · {current.shareText}</>
+          : <>Each cell ≈ {cellValue} {CURRENCY} · hover to explore</>}
       </p>
 
       <dl className={`mt-3 grid gap-4 ${segments.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
@@ -107,7 +108,7 @@ export function Lattice({ segments, color, cellValue, label }: {
               {segment.label}
             </dt>
             <dd className="mt-1 font-mono text-primary tabular-nums text-lg">
-              {segment.value} <span className="text-muted text-sm">ZEC</span>
+              {segment.value} <span className="text-muted text-sm">{CURRENCY}</span>
               <span className="ml-2 text-sm" style={{ color: colorOf(index) }}>{segment.shareText}</span>
             </dd>
           </button>

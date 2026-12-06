@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
-import { isMainnet } from '@/lib/config';
+import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
@@ -18,7 +18,7 @@ const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
 const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Tachyon’s path to post-quantum privacy.';
 
 export function generateMetadata() {
-  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet'] });
+  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet', 'testnet'] });
 }
 
 /**
@@ -43,6 +43,7 @@ async function fetchData(path: string, attempts = 1, minTimeoutMs = 0): Promise<
   return null;
 }
 
+const networkName = isMainnet ? 'Mainnet' : 'Testnet';
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
 const green = 'rgb(var(--color-green-rgb))';
@@ -84,7 +85,7 @@ function Stage({ step, name, status, statusColor, title, value, caption, href }:
 function PoolTotal({ value, caption }: { value: string; caption: string }) {
   return (
     <div className="mb-5">
-      <p className="type-metric tabular-nums text-primary">{value} <span className="text-muted text-base">ZEC</span></p>
+      <p className="type-metric tabular-nums text-primary">{value} <span className="text-muted text-base">{CURRENCY}</span></p>
       <p className="text-caption text-muted mt-1">{caption}</p>
     </div>
   );
@@ -189,7 +190,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
           <Stage step="01" name="Ironwood" status="Live" statusColor="green" href="/ironwood"
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
-            caption={ironwoodKnown ? 'ZEC in Ironwood' : 'Balance temporarily unavailable'} />
+            caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
           <Stage step="02" name="Bonsai" status="Proposed" statusColor="gold" href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on SHA-2" />
@@ -203,12 +204,15 @@ function Hero({ data }: { data: QuantumReadiness }) {
 }
 
 export default async function QuantumPage() {
-  if (!isMainnet) {
+  // Mainnet and testnet both render live data; NU8 post-quantum coins arrive
+  // on testnet first. Testnet stays noindex (see generateMetadata) and is
+  // left out of the sitemap, per the testnet SEO policy.
+  if (!isMainnet && !isTestnet) {
     return (
       <div className="min-h-screen py-8 sm:py-12 px-4">
         <div className="max-w-3xl mx-auto card text-center py-12">
-          <h1 className="type-page font-sans text-primary mb-4">Quantum Readiness Available on Mainnet Only</h1>
-          <p className="text-muted mb-6">Post-quantum progress is tracked for Zcash mainnet funds.</p>
+          <h1 className="type-page font-sans text-primary mb-4">Quantum Readiness Available on Mainnet and Testnet</h1>
+          <p className="text-muted mb-6">Post-quantum progress is tracked for Zcash mainnet and testnet funds.</p>
           <a href="https://zecblock.com/quantum" className="btn btn-md btn-primary">View on Mainnet</a>
         </div>
       </div>
@@ -226,7 +230,7 @@ export default async function QuantumPage() {
   const schema = {
     '@context': 'https://schema.org', '@graph': [
       { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: 'Zcash quantum readiness', description: DESCRIPTION, isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' }, mainEntity: { '@id': `${url}#dataset` }, breadcrumb: { '@id': `${url}#breadcrumb` } },
-      { '@type': 'Dataset', '@id': `${url}#dataset`, url, name: 'Zcash post-quantum readiness data', description: 'Mainnet ZEC in the Ironwood pool, and transparent ZEC on addresses whose public key has or has not appeared on-chain.', creator: { '@id': 'https://zecblock.com/#organization' }, isPartOf: { '@id': `${base}/#website` }, ...(data.exposed?.updatedAt ? { dateModified: data.exposed.updatedAt } : {}) },
+      { '@type': 'Dataset', '@id': `${url}#dataset`, url, name: 'Zcash post-quantum readiness data', description: `${networkName} ${CURRENCY} in the Ironwood pool, and transparent ${CURRENCY} on addresses whose public key has or has not appeared on-chain, or in post-quantum coins.`, creator: { '@id': 'https://zecblock.com/#organization' }, isPartOf: { '@id': `${base}/#website` }, ...(data.exposed?.updatedAt ? { dateModified: data.exposed.updatedAt } : {}) },
       { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Dashboard', item: `${base}/` }, { '@type': 'ListItem', position: 2, name: 'Quantum readiness', item: url }] },
     ],
   };
@@ -236,8 +240,8 @@ export default async function QuantumPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
         <PageHeader eyebrow="POST_QUANTUM" title="Quantum readiness"
-          subtitle="The steps Zcash is taking toward post-quantum security, with live mainnet balances."
-          actions={<Badge color="muted" variant="subtle">Mainnet</Badge>} />
+          subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkName.toLowerCase()} balances.`}
+          actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
 
         <Hero data={data} />
 
@@ -292,7 +296,7 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
               {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="Already post-quantum on mainnet" /></div>
+                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkName.toLowerCase()}`} /></div>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
@@ -352,7 +356,7 @@ export default async function QuantumPage() {
         </section>
 
         <p className="text-caption text-muted">
-          Balances in ZEC from ZecBlock’s mainnet index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain balance. Zcash is not quantum-secure yet; this page tracks the steps toward it.
+          Balances in {CURRENCY} from ZecBlock’s {networkName.toLowerCase()} index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain and post-quantum balances. Zcash is not quantum-secure yet; this page tracks the steps toward it.
         </p>
       </div>
       <PageAbout path="/quantum" />

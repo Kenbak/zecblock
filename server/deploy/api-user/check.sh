@@ -57,6 +57,12 @@ const pw = source.DB_PASSWORD || '';
 const leaked = pw && Object.entries(live).filter(([, v]) => v.includes(pw) || v.includes(encodeURIComponent(pw))).map(([k]) => k);
 say(pw && leaked.length === 0, `writer password in no environment variable${leaked.length ? ` (found in ${leaked.join(',')})` : ''}`);
 const skip = new Set(['DB_USER', 'DB_PASSWORD', 'NODE_PATH', 'REPLICA_DATABASE_URL', 'NODE_ENV']);
+// apply.sh points the API at its readable copy of the node RPC cookie.
+const cookieCopy = '/run/zecblock-api-cookie/cookie';
+if (source.ZEBRA_RPC_COOKIE_FILE && fs.existsSync(cookieCopy)) {
+  skip.add('ZEBRA_RPC_COOKIE_FILE');
+  say(live.ZEBRA_RPC_COOKIE_FILE === cookieCopy, `node RPC cookie read from ${live.ZEBRA_RPC_COOKIE_FILE}`);
+}
 const differ = Object.keys(source).filter((k) => !skip.has(k) && live[k] !== source[k]);
 say(differ.length === 0, `remaining settings equal server/api/.env${differ.length ? ` (differ: ${differ.join(',')})` : ''}`);
 if (source.REPLICA_DATABASE_URL) say(new URL(live.REPLICA_DATABASE_URL || 'x:').username === 'zecblock_api', 'replica login is zecblock_api');

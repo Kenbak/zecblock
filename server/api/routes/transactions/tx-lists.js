@@ -3,7 +3,7 @@
  */
 
 const express = require('express');
-const { hasBonsaiSql } = require('../../lib/bonsai-sql');
+const { hasBonsaiSql, bonsaiTxidsSql } = require('../../lib/bonsai-sql');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -21,7 +21,7 @@ router.get('/api/transactions/list', async (req, res) => {
     const cursor = req.query.cursor ? parseInt(req.query.cursor) : null;
     const cursorIdx = req.query.cursor_idx !== undefined ? parseInt(req.query.cursor_idx) : null;
     const direction = req.query.direction || 'next';
-    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase
+    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase, bonsai
     const isLatest = cursor === null;
     const cacheable = isCanonicalIntegerQuery(req.query.limit)
       && isCanonicalIntegerQuery(req.query.cursor)
@@ -52,6 +52,9 @@ router.get('/api/transactions/list', async (req, res) => {
           typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false';
         } else if (typeFilter === 'coinbase') {
           typeCondition = 'AND t.is_coinbase = true';
+        } else if (typeFilter === 'bonsai') {
+          // NU8 post-quantum (Bonsai) transactions, from the partial index.
+          typeCondition = `AND t.txid IN (${bonsaiTxidsSql()})`;
         }
 
         // Keep the unfiltered total as a fast planner estimate. Filtered counts use

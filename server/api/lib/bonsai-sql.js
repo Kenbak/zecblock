@@ -9,4 +9,15 @@ function hasBonsaiSql(alias = 't') {
              WHERE bonsai_in.txid = ${alias}.txid AND bonsai_in.address LIKE 'tu%'))`;
 }
 
-module.exports = { hasBonsaiSql };
+// Txids of every transaction with Bonsai entries: those that create a Bonsai
+// output, and those that spend one (spent_txid). Both read migration 054's
+// partial index, so the set is computed from Bonsai rows only and is empty,
+// and free, before NU8. Use inside `t.txid IN (...)`.
+function bonsaiTxidsSql() {
+  return `SELECT txid FROM transaction_outputs WHERE script_type = 'pq_bonsai'
+          UNION
+          SELECT spent_txid FROM transaction_outputs
+          WHERE script_type = 'pq_bonsai' AND spent_txid IS NOT NULL`;
+}
+
+module.exports = { hasBonsaiSql, bonsaiTxidsSql };

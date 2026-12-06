@@ -10,7 +10,7 @@ import TxsClient from './TxsClient';
 const API_URL = getApiUrl();
 const PAGE_SIZE = 25;
 
-export type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase';
+export type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 export type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 export type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -45,7 +45,7 @@ function parsePositiveInteger(value: string | undefined): number | null {
 }
 
 function parseTxType(value: string | undefined): TxType {
-  return value === 'shielded' || value === 'transparent' || value === 'coinbase'
+  return value === 'shielded' || value === 'transparent' || value === 'coinbase' || value === 'bonsai'
     ? value
     : 'all';
 }

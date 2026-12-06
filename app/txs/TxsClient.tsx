@@ -17,7 +17,7 @@ import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
-import { CURRENCY } from '@/lib/config';
+import { CURRENCY, isMainnet } from '@/lib/config';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -37,7 +37,7 @@ import { PanelShareControl } from '@/components/charts/PanelShareControl';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase';
+type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
 export type ViewTab = 'recent' | 'activity';
@@ -666,6 +666,8 @@ const TYPE_FILTERS: { id: TxType; label: string }[] = [
   { id: 'shielded', label: 'Shielded' },
   { id: 'transparent', label: 'Transparent' },
   { id: 'coinbase', label: 'Coinbase' },
+  // NU8 post-quantum (Bonsai) transactions; hidden on mainnet until NU8.
+  ...(isMainnet ? [] : [{ id: 'bonsai' as const, label: 'Post-quantum' }]),
 ];
 
 const FLOW_FILTERS: { id: FlowFilter; label: string }[] = [

@@ -504,9 +504,12 @@ test('homepage, rich list, and detail HTML opt into the Next full route cache', 
     'app/txs/latest/page.tsx',
   ]) {
     const latestSource = source(filename);
-    assert.match(latestSource, /['"]shell['"]/);
+    assert.match(latestSource, /['"]throw['"]/);
     assert.match(latestSource, /export const revalidate = 30/);
   }
+
+  const vercelConfig = JSON.parse(source('vercel.json'));
+  assert.deepEqual(vercelConfig.regions, ['arn1']);
 
   const addressPage = source('app/address/[address]/page.tsx');
   assert.match(addressPage, /<Suspense/);

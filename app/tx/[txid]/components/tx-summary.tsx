@@ -168,6 +168,10 @@ export function generateTxSummary(
       const a = o.scriptPubKey?.addresses?.[0];
       return a && !isBonsaiAddress(a);
     })?.scriptPubKey?.addresses?.[0];
+    const legacyOutputValue = data.outputs.reduce((sum: number, o: any) => {
+      const a = o.scriptPubKey?.addresses?.[0];
+      return a && !isBonsaiAddress(a) ? sum + (o.value || 0) : sum;
+    }, 0);
     const caveat = ' Like other transparent coins, their amounts and addresses stay public.';
     if (bonsaiFlow === 'into') {
       return (
@@ -186,10 +190,10 @@ export function generateTxSummary(
       return (
         <>
           <span className="text-primary font-semibold">
-            {bonsaiInputValue.toFixed(4)} {CURRENCY}
+            {legacyOutputValue.toFixed(4)} {CURRENCY}
           </span>{' '}
-          in post-quantum Bonsai coins
-          {fromAddr ? <> from <AddressWithLabel address={fromAddr} /></> : null} was spent to{' '}
+          left post-quantum Bonsai coins
+          {fromAddr ? <> at <AddressWithLabel address={fromAddr} /></> : null} for{' '}
           {legacyTo ? <>the legacy transparent address <AddressWithLabel address={legacyTo} /></> : 'legacy transparent outputs'}.
           {' '}Its Bonsai signature makes the transaction much larger than an ECDSA spend.
         </>

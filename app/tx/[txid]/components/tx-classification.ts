@@ -110,13 +110,25 @@ export function classifyTransaction(data: TransactionData): TxClassification {
     }
   }
   const hasBonsai = hasBonsaiInputs || hasBonsaiOutputs;
+  const hasLegacyInputs = data.inputs.some((i) => !i.coinbase && i.address && !isBonsaiAddress(i.address));
+  const hasLegacyOutputs = data.outputs.some((o) => {
+    const a = o.scriptPubKey?.addresses?.[0];
+    return a && !isBonsaiAddress(a);
+  });
+  // Change decides nothing: a Bonsai spend paying a t1 address with Bonsai
+  // change still leaves Bonsai, and a t1 spend into Bonsai with t1 change
+  // still enters it. Only Bonsai on both sides and no legacy side is 'within'.
   const bonsaiFlow = !hasBonsai
     ? null
-    : hasBonsaiInputs && hasBonsaiOutputs
-      ? 'within'
-      : hasBonsaiOutputs
-        ? 'into'
-        : 'out';
+    : !hasBonsaiInputs
+      ? 'into'
+      : !hasBonsaiOutputs
+        ? 'out'
+        : hasLegacyOutputs && !hasLegacyInputs
+          ? 'out'
+          : hasLegacyInputs && !hasLegacyOutputs
+            ? 'into'
+            : 'within';
 
   const txType = isCoinbase
     ? 'COINBASE'

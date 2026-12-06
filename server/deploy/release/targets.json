@@ -4,7 +4,7 @@
     {
       "name": "mainnet-primary",
       "ssh": "zcash-mainnet",
-      "sshUser": "root",
+      "sshUser": "zecblock-deploy",
       "hostSecret": "PRIMARY_HOST",
       "network": "mainnet",
       "role": "serving",
@@ -16,7 +16,7 @@
     {
       "name": "mainnet-standby",
       "ssh": "zcash-standby",
-      "sshUser": "root",
+      "sshUser": "zecblock-deploy",
       "hostSecret": "STANDBY_HOST",
       "network": "mainnet",
       "role": "passive",

@@ -293,7 +293,7 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
               {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-                <Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="In Bonsai coins on mainnet" />
+                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="Already in Bonsai coins on mainnet" /></div>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">

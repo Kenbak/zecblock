@@ -13,7 +13,7 @@ import {
 } from '@/lib/seo';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { CopyButton } from '@/components/CopyButton';
-import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
+import { clientShellWhenUnavailable } from '@/lib/isr-fallback';
 
 type Props = {
   params: Promise<{ txid: string }>;
@@ -115,11 +115,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       index: false,
       canonical: true,
     });
-    return retainLastGoodOrBuildFallback(
-      fallback,
-      new Error(`Transaction ${normalizedTxid} metadata is unavailable`),
-      'transaction detail metadata',
-    );
+    return clientShellWhenUnavailable(fallback, 'transaction detail metadata');
   }
 
   if (resolution.state === 'absent') {
@@ -183,11 +179,7 @@ export default async function TxLayout({ params, children }: Props) {
   const resolution = await getTxResolution(normalizedTxid);
 
   if (resolution.state === 'unavailable') {
-    retainLastGoodOrBuildFallback(
-      undefined,
-      new Error(`Transaction ${normalizedTxid} is unavailable`),
-      'transaction detail',
-    );
+    clientShellWhenUnavailable(undefined, 'transaction detail');
   }
 
   if (resolution.state === 'absent') {
@@ -195,11 +187,7 @@ export default async function TxLayout({ params, children }: Props) {
     if (alternate === 'block') redirect(`/block/${normalizedTxid}`);
     if (alternate === 'finalizer') redirect(`/finalizer/${normalizedTxid}`);
     if (alternate === 'absent') notFound();
-    retainLastGoodOrBuildFallback(
-      undefined,
-      new Error(`Alternate hash resolution for ${normalizedTxid} is unavailable`),
-      'transaction alternate hash resolution',
-    );
+    clientShellWhenUnavailable(undefined, 'transaction alternate hash resolution');
   }
 
   const tx = resolution.state === 'found' ? resolution.meta : null;

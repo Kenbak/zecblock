@@ -371,6 +371,7 @@ test('block metadata uses resolved canonical identity through the shared builder
     '@/lib/network-upgrades': { readUpgradeSnapshot: () => null, getFutureBlockUpgrade: () => null },
     '@/lib/isr-fallback': {
       retainLastGoodOrBuildFallback: (fallback) => fallback,
+      clientShellWhenUnavailable: (fallback) => fallback,
     },
     '@/lib/server-fetch': {
       fetchWithDeadline: (...args) => fetchTip(...args),
@@ -810,6 +811,7 @@ test('transaction archive metadata indexes only unfiltered first pages', async (
     '@/lib/api-config': { getApiUrl: () => 'https://api.mainnet.cipherscan.app' },
     '@/lib/isr-fallback': {
       retainLastGoodOrBuildFallback: (fallback) => fallback,
+      clientShellWhenUnavailable: (fallback) => fallback,
     },
     '@/lib/seo': {
       buildPageMetadata: (options) => options,

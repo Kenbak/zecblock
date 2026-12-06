@@ -10,7 +10,7 @@ import {
   truncateHash,
 } from '@/lib/seo';
 import { fetchWithDeadline } from '@/lib/server-fetch';
-import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
+import { clientShellWhenUnavailable } from '@/lib/isr-fallback';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 import { readUpgradeSnapshot, getFutureBlockUpgrade } from '@/lib/network-upgrades';
 
@@ -90,11 +90,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       index: false,
       imageAlt: title,
     });
-    return retainLastGoodOrBuildFallback(
-      fallback,
-      new Error(`Block ${height} metadata is unavailable`),
-      'block detail metadata',
-    );
+    return clientShellWhenUnavailable(fallback, 'block detail metadata');
   }
 
   const block = resolution.block;

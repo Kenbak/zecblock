@@ -4,6 +4,7 @@ import type { MinerTally } from '@/lib/miner-poll-data';
 import type { Vote } from '@/lib/governance';
 import { MINER_POLL } from '@/lib/miner-poll';
 import { MINER_POLL_PATH } from '@/components/MinerPollBallot';
+import { ResultsHeading } from './VoteHeader';
 import { Chevron, KIND_LABEL as LABEL, KIND_TEXT as TEXT, Legend, StackedBar, SUMMARY_RESET, pct } from './ResultBits';
 
 type Group = {
@@ -87,14 +88,10 @@ export function Nu71Results({ vote, miners }: { vote: Vote; miners: MinerTally |
   // Full matrix from lg up; below that each question stacks its group cells.
   // Seven groups: coinholders, the five panels and miners.
   const grid = 'grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-[minmax(11rem,1.5fr)_repeat(7,minmax(0,1fr))]';
-  return <section aria-labelledby="nu71-results" className="rounded-2xl border border-cipher-border bg-cipher-card">
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
-      <h2 id="nu71-results" className="text-lg font-semibold text-primary">Results by group</h2>
-      <Legend noBallot />
-    </div>
-    <p className="px-4 pt-1 text-sm text-secondary sm:px-5">Each cell shows the group’s leading answer. Select a question for exact counts.</p>
-
-    <div className="mt-4">
+  return <section aria-labelledby="nu71-results">
+    <ResultsHeading id="nu71-results" aside={<Legend noBallot />}>Results by group · {NU7_1_QUESTIONS.length}</ResultsHeading>
+    <div className="rounded-xl border border-cipher-border bg-cipher-card">
+    <div className="pt-2">
       <div className="px-2 pb-2 sm:px-3">
         <div className={`${grid} hidden items-end border-b border-cipher-border px-2 pb-2 lg:grid`}>
           <span className="font-mono text-caption uppercase tracking-wider text-muted">Question</span>
@@ -136,15 +133,17 @@ export function Nu71Results({ vote, miners }: { vote: Vote; miners: MinerTally |
       </div>
     </div>
 
-    <div className="border-t border-cipher-border px-4 py-3 sm:px-5">
-      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
+    <details className="group border-t border-cipher-border px-4 py-3 sm:px-5">
+      <summary className={`${SUMMARY_RESET} text-xs text-muted hover:text-secondary`}>Advisory and non-binding. Coinholders by ZEC, panels by ballot, miners by block. <span className="whitespace-nowrap text-secondary">Sources <Chevron /></span></summary>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
         {groups.map(g => <li key={g.key}>
           <span className="text-secondary">{g.name}</span> · {g.method} · {g.source.internal
             ? <Link href={g.source.href} className="text-brand-gold hover:underline">{g.source.label}</Link>
             : <a href={g.source.href} target="_blank" rel="noopener noreferrer" className="text-brand-gold hover:underline">{g.source.label} ↗</a>}
         </li>)}
       </ul>
-      <p className="mt-2 text-xs text-muted">Advisory and non-binding. Coinholders are weighted by ZEC, panels by ballot, miners by block: miner shares are of all {int(MINER_POLL.endHeight - MINER_POLL.startHeight + 1)} blocks in the window. Panel tallies as posted in the <a href={NU7_1_RESULTS_TOPIC} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-primary">organizers’ results topic ↗</a>.</p>
+      <p className="mt-2 text-xs text-muted">Miner shares are of all {int(MINER_POLL.endHeight - MINER_POLL.startHeight + 1)} blocks in the window. Panel tallies as posted in the <a href={NU7_1_RESULTS_TOPIC} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-primary">organizers’ results topic ↗</a>.</p>
+    </details>
     </div>
   </section>;
 }

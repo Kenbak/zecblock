@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { votingWalletsFor } from '@/lib/governance';
+import { OpenOnHash } from './OpenOnHash';
 
 const ZODL_GUIDE = 'https://zodl.com/zodl-3-10-0-coinholder-polling-with-ironwood-support/';
 
@@ -8,15 +9,16 @@ export function HowToVote({ snapshotHeight, roundId }: { snapshotHeight?: number
   const wallets = votingWalletsFor(roundId);
   const only = wallets.length === 1 ? wallets[0] : null;
   return (
-    <section
+    <details
       id="how-to-vote"
-      aria-labelledby="how-to-vote-title"
-      className="scroll-mt-48 rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-5"
+      className="group scroll-mt-48 rounded-xl border border-cipher-border bg-cipher-card"
     >
-      <h2 id="how-to-vote-title" className="text-base font-semibold text-primary">How to vote</h2>
-      <p className="mt-1 text-sm text-secondary">When a poll is open, cast your vote in your wallet. Use ZecBlock to explore the proposals and results.</p>
-
-      <ol className="mt-5 grid gap-5 md:grid-cols-3">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-5">
+        <span className="text-sm font-semibold text-primary">How to vote <span className="ml-1 inline-block text-muted transition-transform group-open:rotate-90" aria-hidden="true">›</span></span>
+        <span className="text-xs text-muted">{only ? `In ${only.name} only · ` : 'In your wallet · '}3 steps</span>
+      </summary>
+      <div className="border-t border-cipher-border-subtle px-4 pb-4 sm:px-5">
+      <ol className="mt-4 grid gap-5 md:grid-cols-3">
         <li>
           <h3 className="text-sm font-medium text-primary"><span className="mr-2 font-mono text-cipher-gold">01</span>Open a supported wallet</h3>
           <p className="mt-2 text-sm leading-relaxed text-secondary">{only ? <>This poll is supported in <span className="font-medium text-primary">{only.name}</span> only. </> : null}Update your wallet to the latest version and let it finish syncing. Use its voting section to find the poll.</p>
@@ -49,6 +51,8 @@ export function HowToVote({ snapshotHeight, roundId }: { snapshotHeight?: number
         <p className="mt-2 text-muted">ZecBlock never asks for your recovery phrase or private keys. You do not send ZEC to ZecBlock to vote.</p>
         <a href="https://shieldedlabs.net/governance/" target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-muted underline decoration-cipher-border underline-offset-4 hover:text-secondary">Supported wallets &amp; participation information ↗</a>
       </div>
-    </section>
+      </div>
+      <OpenOnHash id="how-to-vote" />
+    </details>
   );
 }

@@ -16,10 +16,14 @@ export function optionKind(label: string): Kind {
 }
 
 export const KIND_LABEL: Record<Exclude<Kind, 'other'>, string> = { support: 'Support', oppose: 'Oppose', abstain: 'Abstain' };
-export const KIND_TEXT: Record<Kind, string> = { support: 'text-cipher-green', oppose: 'text-danger', abstain: 'text-secondary', other: 'text-brand-gold' };
+export const KIND_TEXT: Record<Kind, string> = { support: 'text-cipher-green', oppose: 'text-danger', abstain: 'text-secondary', other: 'text-cipher-green' };
 const KIND_BAR: Record<Exclude<Kind, 'other'>, string> = { support: 'bg-cipher-green', oppose: 'bg-danger', abstain: 'bg-glass-18' };
-/** Options without a yes/no meaning are ranked: the leader in full gold, the rest fading. */
-const RANK_BAR = ['bg-brand-gold', 'bg-brand-gold/45', 'bg-brand-gold/25', 'bg-brand-gold/15'];
+/**
+ * Options without a yes/no meaning are ranked in the same green as support:
+ * the leader in full, the rest fading. One palette on every vote page: green
+ * leads or supports, red is an explicit no, grey abstains.
+ */
+const RANK_BAR = ['bg-cipher-green', 'bg-cipher-green/45', 'bg-cipher-green/25', 'bg-cipher-green/15'];
 
 export type Slice = { key: string | number; label: string; value: number };
 

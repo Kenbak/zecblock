@@ -17,7 +17,7 @@ function load(file, dependencies = {}) {
 const nu7 = load('lib/nu7-vote-results.ts');
 const grantRounds = load('lib/grant-rounds.ts');
 const model = load('lib/governance.ts', { './nu7-vote-results': nu7, './grant-rounds': grantRounds });
-const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS, REVIEWED_ROUND_IDS } = model;
+const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS, REVIEWED_ROUND_IDS, votingWalletsFor } = model;
 const { ProposalList } = load('app/governance/ProposalList.tsx', { './ResultBits': load('app/governance/ResultBits.tsx') });
 function fixture() {
   const summary = structuredClone(require('./fixtures/nu7/summary.json'));
@@ -323,4 +323,10 @@ test('catalog publishes the live Q3 sparse tally instead of falling back to unav
   const catalog = await data.getGovernanceCatalog();
   assert.equal(catalog.unavailable, false);
   assert.equal(catalog.votes[0].state, 'results');
+});
+
+test('wallet support is per round: Vizor only for the post-quantum vote, all wallets otherwise', () => {
+  assert.equal(votingWalletsFor('095338dee37c7d27148ce3334d0b7500796a59a2a54ddf9822d382529be4c311').map(w => w.name).join(), 'Vizor');
+  assert.equal(votingWalletsFor('290ce255ee4c4d63457a55b3e72e07c579e44b6e578438a01c3eaad5c158991e').map(w => w.name).join(), 'Zodl,Vizor,Zkool');
+  assert.equal(votingWalletsFor().map(w => w.name).join(), 'Zodl,Vizor,Zkool');
 });

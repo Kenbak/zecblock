@@ -112,7 +112,7 @@ export default async function VotePage({ params }: Props) {
     {curated && <p className="mt-3 text-xs text-muted">{curated.ballotNote} Approval requires the program’s decision rules. The team behind this explorer has applications in this round; every proposal receives the same presentation.</p>}
     {curated && <div className="mt-6">{!published && <GrantRoundStepper round={curated} now={Date.now()} registered catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} />}{curated.proposals.length > 0 && <GrantRoundStats round={curated} />}</div>}
     {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
-    {(vote.state === 'active' || vote.state === 'upcoming') && <div className="mt-6"><HowToVote snapshotHeight={vote.round.snapshot_height} /></div>}
+    {(vote.state === 'active' || vote.state === 'upcoming') && <div className="mt-6"><HowToVote snapshotHeight={vote.round.snapshot_height} roundId={vote.id} /></div>}
     {nu71 && published
       ? <div className="mt-6"><Nu71Results vote={vote} miners={miners} /></div>
       : <ProposalList proposals={vote.proposals} published={published} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} />}

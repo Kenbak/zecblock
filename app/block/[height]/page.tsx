@@ -12,7 +12,7 @@ import {
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import BlockPageClient, { type BlockPageSummary } from './BlockPageClient';
 import { FutureBlockView } from './FutureBlockView';
-import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
+import { clientShellWhenUnavailable } from '@/lib/isr-fallback';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 import { readUpgradeSnapshot, getFutureBlockUpgrade } from '@/lib/network-upgrades';
 
@@ -82,12 +82,11 @@ export default async function BlockPage({
   }
 
   if (resolution.state === 'unavailable') {
-    return retainLastGoodOrBuildFallback(
+    return clientShellWhenUnavailable(
       <BlockPageClient
         identifier={normalizeBlockIdentifier(identifier)}
         initialSummary={null}
       />,
-      new Error(`Block ${identifier} is unavailable`),
       'block detail',
     );
   }

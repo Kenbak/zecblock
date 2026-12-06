@@ -186,7 +186,7 @@ test('address server/loading/empty/overview amounts and metadata use the configu
       'next/navigation': { notFound: () => { throw new Error('Unexpected not found'); } },
       '@/lib/zcash': { detectAddressType: () => 'transparent' },
       '@/lib/address-syntax': { isValidAddressSyntax: () => true },
-      '@/lib/isr-fallback': { retainLastGoodOrBuildFallback: value => value },
+      '@/lib/isr-fallback': { retainLastGoodOrBuildFallback: value => value, clientShellWhenUnavailable: value => value },
       '@/lib/seo': {
         getAddressResolution: async () => ({ state: 'found', meta }),
         formatNumber: value => String(value),
@@ -213,7 +213,7 @@ test('TEX address pages (ZIP 320) link their P2PKH form and leave indexing to it
     'next/navigation': { notFound: () => { throw new Error('Unexpected not found'); } },
     '@/lib/zcash': zcash,
     '@/lib/address-syntax': loadAddressComponent('../../../lib/address-syntax.ts', 'ZEC', { './zcash': zcash }),
-    '@/lib/isr-fallback': { retainLastGoodOrBuildFallback: value => value },
+    '@/lib/isr-fallback': { retainLastGoodOrBuildFallback: value => value, clientShellWhenUnavailable: value => value },
     '@/lib/seo': {
       getAddressResolution: async () => ({ state: 'found', meta }),
       formatNumber: value => String(value),

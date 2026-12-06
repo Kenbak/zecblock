@@ -6,7 +6,7 @@ import { buildPageMetadata, getAddressResolution, formatNumber, getBaseUrl } fro
 import type { AddressMeta } from '@/lib/seo';
 import { detectAddressType } from '@/lib/zcash';
 import { isValidAddressSyntax } from '@/lib/address-syntax';
-import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
+import { clientShellWhenUnavailable } from '@/lib/isr-fallback';
 import { CURRENCY } from '@/lib/config';
 
 type Props = {
@@ -72,11 +72,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       path,
       index: false,
     });
-    return retainLastGoodOrBuildFallback(
-      fallback,
-      new Error(`Address ${shortAddr} metadata is unavailable`),
-      'address detail metadata',
-    );
+    return clientShellWhenUnavailable(fallback, 'address detail metadata');
   }
 
   const meta = resolution.meta;
@@ -117,11 +113,7 @@ export default async function AddressLayout({
   const resolution = await getAddressResolution(address);
   if (resolution.state === 'absent') notFound();
   if (resolution.state === 'unavailable') {
-    retainLastGoodOrBuildFallback(
-      undefined,
-      new Error(`Address ${address} is unavailable`),
-      'address detail',
-    );
+    clientShellWhenUnavailable(undefined, 'address detail');
   }
   const meta = resolution.state === 'found' ? resolution.meta : null;
   const path = `/address/${encodeURIComponent(address)}`;

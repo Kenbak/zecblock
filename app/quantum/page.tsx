@@ -44,7 +44,12 @@ async function fetchData(path: string, attempts = 1, minTimeoutMs = 0): Promise<
   return null;
 }
 
-const networkName = isMainnet ? 'Mainnet' : 'Testnet';
+// A private devnet (pqnet) names itself, e.g. "PQ DEVNET" → "PQ devnet".
+const devnetLabel = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim();
+const networkName = isMainnet ? 'Mainnet'
+  : devnetLabel ? devnetLabel.replace(/\bDEVNET\b/, 'devnet') : 'Testnet';
+/** Mid-sentence form: "mainnet", "testnet", or the devnet's own name. */
+const networkNameInline = devnetLabel && !isMainnet ? networkName : networkName.toLowerCase();
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
 const green = 'rgb(var(--color-green-rgb))';
@@ -241,7 +246,7 @@ export default async function QuantumPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
         <PageHeader eyebrow="POST_QUANTUM" title="Quantum readiness"
-          subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkName.toLowerCase()} balances.`}
+          subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkNameInline} balances.`}
           actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
 
         <Hero data={data} />
@@ -299,7 +304,7 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
               {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkName.toLowerCase()}`} /></div>
+                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkNameInline}`} /></div>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
@@ -359,7 +364,7 @@ export default async function QuantumPage() {
         </section>
 
         <p className="text-caption text-muted">
-          Balances in {CURRENCY} from ZecBlock’s {networkName.toLowerCase()} index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain and post-quantum balances. Zcash is not quantum-secure yet; this page tracks the steps toward it.
+          Balances in {CURRENCY} from ZecBlock’s {networkNameInline} index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain and post-quantum balances. Zcash is not quantum-secure yet; this page tracks the steps toward it.
         </p>
       </div>
       <PageAbout path="/quantum" />

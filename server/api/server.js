@@ -750,12 +750,17 @@ function broadcastNewBlock(block) {
     type: 'new_block',
     data: block,
   });
-  purgeChainTipCache();
+  purgeChainTipCache(block);
   indexNow.blockConnected(block);
 }
 
-// Purge the Next.js CDN cache for chain-tip tagged pages (on-demand ISR)
-async function purgeChainTipCache() {
+// Purge the Next.js CDN cache for chain-tip tagged pages (on-demand ISR).
+// Skip partial `{ height, hash }` placeholder broadcasts before the indexer
+// commits the full block row (otherwise Vercel re-fetches the previous tip
+// only to be purged again milliseconds later when the DB row lands).
+async function purgeChainTipCache(block) {
+  if (block && block.timestamp == null) return;
+
   const url = process.env.REVALIDATION_URL;
   const secret = process.env.REVALIDATE_SECRET;
   if (!url || !secret) return;
@@ -768,6 +773,7 @@ async function purgeChainTipCache() {
         'x-revalidate-secret': secret,
       },
       body: JSON.stringify({ tag: 'chain-tip' }),
+      signal: AbortSignal.timeout(5000),
     });
   } catch (err) {
     // Non-fatal — ISR time-based fallback handles freshness

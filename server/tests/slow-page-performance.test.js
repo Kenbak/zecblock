@@ -374,12 +374,14 @@ test('server metadata uses lightweight endpoints with deadlines', async () => {
 
 test('ISR outage shells require the exact offline-build opt-in', () => {
   const original = process.env.CIPHERSCAN_ALLOW_BUILD_UPSTREAM_FALLBACK;
+  const originalPhase = process.env.NEXT_PHASE;
   const {
     isIsrBuildFallbackEnabled,
     retainLastGoodOrBuildFallback,
   } = loadTypeScriptModule('lib/isr-fallback.ts');
 
   try {
+    process.env.NEXT_PHASE = 'phase-production-build';
     delete process.env.CIPHERSCAN_ALLOW_BUILD_UPSTREAM_FALLBACK;
     assert.equal(isIsrBuildFallbackEnabled(), false);
     assert.throws(
@@ -400,9 +402,22 @@ test('ISR outage shells require the exact offline-build opt-in', () => {
       retainLastGoodOrBuildFallback('empty', new Error('offline'), 'test route'),
       'empty',
     );
+
+    // Runtime ISR regeneration keeps the last good entry even when the
+    // platform also exposes the build flag to functions.
+    delete process.env.NEXT_PHASE;
+    assert.equal(isIsrBuildFallbackEnabled(), false);
+    assert.throws(
+      () => retainLastGoodOrBuildFallback('empty', new Error('offline'), 'test route'),
+      /offline/,
+    );
+    process.env.NEXT_PHASE = 'phase-production-server';
+    assert.equal(isIsrBuildFallbackEnabled(), false);
   } finally {
     if (original === undefined) delete process.env.CIPHERSCAN_ALLOW_BUILD_UPSTREAM_FALLBACK;
     else process.env.CIPHERSCAN_ALLOW_BUILD_UPSTREAM_FALLBACK = original;
+    if (originalPhase === undefined) delete process.env.NEXT_PHASE;
+    else process.env.NEXT_PHASE = originalPhase;
   }
 });
 
@@ -504,9 +519,12 @@ test('homepage, rich list, and detail HTML opt into the Next full route cache', 
     'app/txs/latest/page.tsx',
   ]) {
     const latestSource = source(filename);
-    assert.match(latestSource, /['"]shell['"]/);
+    assert.match(latestSource, /['"]throw['"]/);
     assert.match(latestSource, /export const revalidate = 30/);
   }
+
+  const vercelConfig = JSON.parse(source('vercel.json'));
+  assert.deepEqual(vercelConfig.regions, ['arn1']);
 
   const addressPage = source('app/address/[address]/page.tsx');
   assert.match(addressPage, /<Suspense/);

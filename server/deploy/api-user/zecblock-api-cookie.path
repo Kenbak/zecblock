@@ -1,0 +1,10 @@
+# Template: installed by apply.sh with zecblock-api-cookie.service.
+[Unit]
+Description=Refresh the zecblock-api copy of the node RPC cookie
+
+[Path]
+PathChanged=@COOKIE@
+Unit=zecblock-api-cookie.service
+
+[Install]
+WantedBy=multi-user.target

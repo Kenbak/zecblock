@@ -1,0 +1,42 @@
+#!/bin/bash
+# Installed by apply.sh as /usr/local/sbin/zecblock-deploy-priv (root 0755).
+# The only root actions the zecblock-deploy user may run (via sudo, see
+# sudoers). Units and the checkout come from /etc/zecblock/deploy.env (root),
+# never from arguments, so the deploy key can restart only the API host's own
+# units and cannot run code as root.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# shellcheck source=/dev/null
+. /etc/zecblock/deploy.env   # SERVICE, ALSO_RESTART, CHECKOUT, API_USER
+CHECKOUT="${CHECKOUT:-/root/cipherscan}"
+API_USER="${API_USER:-zecblock-api}"
+
+db_name() { sed -n 's/^DB_NAME=//p' "$CHECKOUT/server/api/.env" | tr -d "\"'" | head -1; }
+
+case "${1:-}" in
+  status)
+    printf 'service=%s active=%s enabled=%s\n' "$SERVICE" \
+      "$(systemctl is-active "$SERVICE" || true)" "$(systemctl is-enabled "$SERVICE" || true)"
+    printf 'service_user=%s\n' "$(systemctl show -p User --value "$SERVICE")"
+    printf 'pg_in_recovery=%s\n' "$(sudo -u postgres psql -qtAX -c 'SELECT pg_is_in_recovery()' 2>/dev/null || echo unknown)"
+    if [[ "${2:-}" == passive ]]; then echo 'applied_migrations=skipped'; else
+      printf 'applied_migrations=%s\n' "$(sudo -u postgres psql -qtAX -d "$(db_name)" -c \
+        "SELECT CASE WHEN to_regclass('public.schema_migrations') IS NULL THEN 'missing-table'
+                ELSE (SELECT string_agg(version, ',' ORDER BY version) FROM schema_migrations) END" \
+        2>/dev/null || echo 'unreadable')"
+    fi ;;
+  restart) systemctl restart "$SERVICE" ;;
+  restart-also) for unit in ${ALSO_RESTART:-}; do systemctl restart "$unit" || true; done ;;
+  disable) systemctl disable --now "$SERVICE" ;;
+  migrations-check)
+    # Runs release code, so not as root: as the API user, with the API's own
+    # read-mostly login (SELECT on schema_migrations is enough).
+    network="${2:?network}"; [[ "$network" =~ ^[a-z-]+$ ]] || exit 64
+    node="$(systemctl show -p ExecStart --value "$SERVICE" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -1)"
+    exec systemd-run --quiet --wait --pipe --collect -p User="$API_USER" -p Group="$API_USER" \
+      -p TemporaryFileSystem=/root:ro -p BindReadOnlyPaths="$CHECKOUT" -p ProtectSystem=strict -p PrivateTmp=true \
+      -p NoNewPrivileges=true -p EnvironmentFile=/etc/zecblock/api.env -p EnvironmentFile=/etc/zecblock/api-db.env \
+      -p WorkingDirectory="$CHECKOUT" \
+      "${node:-/usr/bin/node}" server/deploy/release/migrations.js check --network "$network" ;;
+  *) echo "usage: zecblock-deploy-priv status [passive] | restart | restart-also | disable | migrations-check <network>" >&2; exit 64 ;;
+esac

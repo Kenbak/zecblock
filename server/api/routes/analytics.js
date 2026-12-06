@@ -9,6 +9,30 @@ const router = express.Router();
 
 const CACHE_TTL = 3600; // 1 hour
 
+// Strict period allowlists prevent arbitrary query strings from creating
+// unbounded Redis cache keys.
+const STANDARD_PERIOD_DAYS = Object.freeze({
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+  '1y': 365,
+  all: 0,
+});
+
+const USAGE_CLOCK_PERIOD_DAYS = Object.freeze({
+  '30d': 30,
+  '90d': 90,
+  '6m': 183,
+  '1y': 365,
+  all: 0,
+});
+
+function resolvePeriod(raw, allowedMap, fallback) {
+  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(allowedMap, raw)
+    ? raw
+    : fallback;
+}
+
 async function getCached(redisClient, key) {
   try {
     if (!redisClient?.isOpen) return null;
@@ -51,7 +75,7 @@ router.get('/api/analytics/anonymity-set', async (req, res) => {
   try {
     const pool = req.app.locals.pool;
     const redisClient = req.app.locals.redisClient;
-    const period = req.query.period || '30d';
+    const period = resolvePeriod(req.query.period, STANDARD_PERIOD_DAYS, '30d');
 
     const cacheKey = `analytics:anonymity-set:${period}`;
     const cached = await getCached(redisClient, cacheKey);
@@ -60,7 +84,7 @@ router.get('/api/analytics/anonymity-set', async (req, res) => {
     let timeFilter = '';
     const params = [];
     if (period !== 'all') {
-      const days = period === '7d' ? 7 : period === '90d' ? 90 : period === '1y' ? 365 : 30;
+      const days = STANDARD_PERIOD_DAYS[period];
       const cutoff = Math.floor(Date.now() / 1000) - (days * 86400);
       timeFilter = 'AND block_time >= $1';
       params.push(cutoff);
@@ -118,7 +142,7 @@ router.get('/api/analytics/shielding-distribution', async (req, res) => {
   try {
     const pool = req.app.locals.pool;
     const redisClient = req.app.locals.redisClient;
-    const period = req.query.period || '30d';
+    const period = resolvePeriod(req.query.period, STANDARD_PERIOD_DAYS, '30d');
 
     const cacheKey = `analytics:shielding-dist:${period}`;
     const cached = await getCached(redisClient, cacheKey);
@@ -127,7 +151,7 @@ router.get('/api/analytics/shielding-distribution', async (req, res) => {
     let timeFilter = '';
     const params = [];
     if (period !== 'all') {
-      const days = period === '7d' ? 7 : period === '90d' ? 90 : period === '1y' ? 365 : 30;
+      const days = STANDARD_PERIOD_DAYS[period];
       const cutoff = Math.floor(Date.now() / 1000) - (days * 86400);
       timeFilter = 'AND block_time >= $1';
       params.push(cutoff);
@@ -182,7 +206,7 @@ router.get('/api/network/fee-distribution', async (req, res) => {
   try {
     const pool = req.app.locals.pool;
     const redisClient = req.app.locals.redisClient;
-    const period = req.query.period || '30d';
+    const period = resolvePeriod(req.query.period, STANDARD_PERIOD_DAYS, '30d');
 
     const cacheKey = `analytics:fee-dist:v2:${period}`;
     const cached = await getCached(redisClient, cacheKey);
@@ -197,7 +221,7 @@ router.get('/api/network/fee-distribution', async (req, res) => {
         return res.json(response);
       }
     }
-    const days = period === '7d' ? 7 : period === '90d' ? 90 : period === '1y' ? 365 : 30;
+    const days = STANDARD_PERIOD_DAYS[period] || 30;
     const cutoff = Math.floor(Date.now() / 1000) - (days * 86400);
 
     const result = await pool.query(`
@@ -298,14 +322,12 @@ router.get('/api/network/block-activity', async (req, res) => {
 // USAGE CLOCK — transaction counts by hour of day and day of week (UTC)
 // ============================================================================
 
-const PERIOD_DAYS = { '30d': 30, '90d': 90, '6m': 183, '1y': 365, 'all': 0 };
-
 router.get('/api/analytics/usage-clock', async (req, res) => {
   try {
     const pool = req.app.locals.pool;
     const redisClient = req.app.locals.redisClient;
-    const period = req.query.period || '1y';
-    const days = PERIOD_DAYS[period] ?? 365;
+    const period = resolvePeriod(req.query.period, USAGE_CLOCK_PERIOD_DAYS, '1y');
+    const days = USAGE_CLOCK_PERIOD_DAYS[period];
 
     const cacheKey = `analytics:usage-clock:${period}`;
     const cached = await getCached(redisClient, cacheKey);

@@ -73,7 +73,23 @@ let _cachedLag = 0;
 let _circuitState = CircuitState.CLOSED;
 let _consecutiveFailures = 0;
 let _circuitOpenedAt = 0;
+let _halfOpenProbeInFlight = false;
 let _healthCheckTimer = null;
+
+/**
+ * Errors that are deterministic to the query itself rather than signs of a
+ * broken replica. Retrying them on the primary only doubles latency/load and
+ * must not count toward tripping the replica circuit breaker.
+ *
+ * Note: PostgreSQL replica recovery conflicts use SQLSTATE 40001
+ * (serialization_failure), NOT 57014, so recovery conflicts still fall back
+ * to the primary.
+ */
+function isNonRetryableQueryError(err) {
+  if (!err || typeof err.code !== 'string') return false;
+  if (err.code === '57014') return true; // query_canceled (e.g. statement_timeout)
+  return /^(22|23|42)/.test(err.code);   // data exception, integrity constraint, syntax/access/schema
+}
 
 function configure({ primary, replica = null }) {
   primaryPool = primary;
@@ -81,6 +97,12 @@ function configure({ primary, replica = null }) {
   // Explicitly injected pools are used by tests and trusted in-process
   // callers. Environment-created pools are verified separately below.
   _replicaRole = replica ? 'standby' : 'not_configured';
+  _circuitState = CircuitState.CLOSED;
+  _consecutiveFailures = 0;
+  _circuitOpenedAt = 0;
+  _halfOpenProbeInFlight = false;
+  _lastLagCheck = 0;
+  _cachedLag = 0;
 }
 
 function configureFromEnv({ primary }) {
@@ -125,6 +147,7 @@ async function verifyReplicaRole() {
       _consecutiveFailures = Math.max(_consecutiveFailures, FAILURE_THRESHOLD);
       _circuitState = CircuitState.OPEN;
       _circuitOpenedAt = Date.now();
+      _halfOpenProbeInFlight = false;
       logSafeWarn(
         '[pool-routing] Replica role validation failed:',
         new Error('configured replica is not in recovery; reads remain on primary'),
@@ -143,6 +166,13 @@ async function verifyReplicaRole() {
 
 function _recordFailure() {
   _consecutiveFailures++;
+  if (_circuitState === CircuitState.HALF_OPEN) {
+    _halfOpenProbeInFlight = false;
+    _circuitState = CircuitState.OPEN;
+    _circuitOpenedAt = Date.now();
+    console.warn(`[circuit-breaker] Re-OPENED from HALF_OPEN after failed probe — reads falling back to primary`);
+    return;
+  }
   if (_consecutiveFailures >= FAILURE_THRESHOLD && _circuitState === CircuitState.CLOSED) {
     _circuitState = CircuitState.OPEN;
     _circuitOpenedAt = Date.now();
@@ -151,6 +181,7 @@ function _recordFailure() {
 }
 
 function _recordSuccess() {
+  _halfOpenProbeInFlight = false;
   if (_consecutiveFailures > 0 || _circuitState !== CircuitState.CLOSED) {
     console.log(`[circuit-breaker] Replica healthy — circuit CLOSED`);
   }
@@ -158,20 +189,33 @@ function _recordSuccess() {
   _circuitState = CircuitState.CLOSED;
 }
 
-function _shouldUseReplica() {
-  if (!replicaPool) return false;
-  if (_replicaRole !== 'standby') return false;
-  if (_circuitState === CircuitState.CLOSED) return true;
+// Pure read-only check used by pool metric getters (must never mutate state).
+function _isReplicaActive() {
+  return Boolean(replicaPool) && _replicaRole === 'standby' && _circuitState === CircuitState.CLOSED;
+}
+
+// Acquires permission to send a request to the replica. In HALF_OPEN, admits
+// only a single in-flight probe; concurrent callers route to the primary until
+// the probe settles.
+function _acquireReplicaSlot() {
+  if (!replicaPool) return { useReplica: false, isProbe: false };
+  if (_replicaRole !== 'standby') return { useReplica: false, isProbe: false };
+  if (_circuitState === CircuitState.CLOSED) return { useReplica: true, isProbe: false };
   if (_circuitState === CircuitState.OPEN) {
     if (Date.now() - _circuitOpenedAt >= OPEN_DURATION_MS) {
       _circuitState = CircuitState.HALF_OPEN;
+      _halfOpenProbeInFlight = true;
       console.log('[circuit-breaker] HALF_OPEN — probing replica');
-      return true;
+      return { useReplica: true, isProbe: true };
     }
-    return false;
+    return { useReplica: false, isProbe: false };
   }
-  // HALF_OPEN: allow one probe
-  return true;
+  // HALF_OPEN: admit only one probe at a time.
+  if (!_halfOpenProbeInFlight) {
+    _halfOpenProbeInFlight = true;
+    return { useReplica: true, isProbe: true };
+  }
+  return { useReplica: false, isProbe: false };
 }
 
 function _startHealthCheck() {
@@ -186,9 +230,9 @@ function _startHealthCheck() {
         } else {
           _recordFailure();
         }
-      } else {
-        _recordFailure();
       }
+      // verifyReplicaRole() already recorded failure or opened the circuit on
+      // role mismatch; avoid double-counting here.
     } catch {
       _recordFailure();
     }
@@ -210,30 +254,21 @@ function getReadPool() {
  * Create a smart read pool that transparently routes queries through the
  * circuit breaker. Drop-in replacement for pg.Pool — same .query() API.
  *
- * When circuit is CLOSED → try replica, fall back to primary on ANY error.
+ * When circuit is CLOSED → try replica, fall back to primary on replica/transport errors.
  * When circuit is OPEN → go straight to primary (zero replica latency).
- * When circuit is HALF_OPEN → probe replica with one query.
+ * When circuit is HALF_OPEN → probe replica with a single in-flight query; concurrent
+ *   callers route to primary until the probe settles.
+ * Non-retryable query errors (e.g. statement_timeout 57014, syntax/schema errors) are
+ *   re-thrown directly instead of re-executing on the primary or tripping the breaker.
  */
 function createSmartReadPool() {
   return {
     async query(text, params) {
-      return measureRequestTiming('database', async () => {
-        if (!_shouldUseReplica()) {
-          return primaryPool.query(text, params);
-        }
-        try {
-          const result = await replicaPool.query(text, params);
-          _recordSuccess();
-          return result;
-        } catch (err) {
-          _recordFailure();
-          logSafeWarn('[pool-routing] Replica query failed, falling back to primary:', err);
-          return primaryPool.query(text, params);
-        }
-      });
+      return queryWithReplicaFallback(text, params);
     },
     async connect() {
-      if (!_shouldUseReplica()) {
+      const { useReplica, isProbe } = _acquireReplicaSlot();
+      if (!useReplica) {
         return primaryPool.connect();
       }
       try {
@@ -241,21 +276,23 @@ function createSmartReadPool() {
         _recordSuccess();
         return client;
       } catch (err) {
+        if (isProbe) _halfOpenProbeInFlight = false;
         _recordFailure();
         logSafeWarn('[pool-routing] Replica connect failed, falling back to primary:', err);
         return primaryPool.connect();
       }
     },
-    get totalCount() { return (_shouldUseReplica() ? replicaPool : primaryPool).totalCount; },
-    get idleCount() { return (_shouldUseReplica() ? replicaPool : primaryPool).idleCount; },
-    get waitingCount() { return (_shouldUseReplica() ? replicaPool : primaryPool).waitingCount; },
+    get totalCount() { return (_isReplicaActive() ? replicaPool : primaryPool).totalCount; },
+    get idleCount() { return (_isReplicaActive() ? replicaPool : primaryPool).idleCount; },
+    get waitingCount() { return (_isReplicaActive() ? replicaPool : primaryPool).waitingCount; },
     on(...args) { return primaryPool.on(...args); },
   };
 }
 
 async function queryWithReplicaFallback(text, params) {
   return measureRequestTiming('database', async () => {
-    if (!_shouldUseReplica()) {
+    const { useReplica, isProbe } = _acquireReplicaSlot();
+    if (!useReplica) {
       return primaryPool.query(text, params);
     }
     try {
@@ -263,6 +300,13 @@ async function queryWithReplicaFallback(text, params) {
       _recordSuccess();
       return result;
     } catch (err) {
+      if (isProbe) _halfOpenProbeInFlight = false;
+      if (isNonRetryableQueryError(err)) {
+        // The replica answered with a deterministic query error (such as
+        // statement_timeout 57014). Do not amplify load onto the primary or
+        // falsely trip the circuit breaker.
+        throw err;
+      }
       _recordFailure();
       logSafeWarn('[pool-routing] Replica query failed, falling back to primary:', err);
       return primaryPool.query(text, params);
@@ -321,7 +365,10 @@ module.exports = {
   hasReplica,
   getCircuitState,
   verifyReplicaRole,
+  isNonRetryableQueryError,
   MAX_ACCEPTABLE_LAG_BLOCKS,
+  OPEN_DURATION_MS,
+  FAILURE_THRESHOLD,
   REPLICA_QUERY_TIMEOUT_MS,
   REPLICA_HEALTH_CHECK_TIMEOUT_MS,
   withTimeout,

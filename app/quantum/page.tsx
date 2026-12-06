@@ -10,6 +10,7 @@ import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { Lattice } from './Lattice';
+import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { BONSAI, TACHYON, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 
 export const revalidate = 300;
@@ -279,6 +280,8 @@ export default async function QuantumPage() {
             ) : <Unavailable>Pool balances are temporarily unavailable.</Unavailable>}
           </Panel>
         </div>
+
+        <PostQuantumSupplyChart />
 
         <div className="grid gap-6 lg:grid-cols-2 mb-8">
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">

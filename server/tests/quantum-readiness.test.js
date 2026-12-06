@@ -80,3 +80,9 @@ test('Bonsai coins are neither exposed nor hidden', () => {
   assert.equal(legacy.bonsaiZat, null);
   assert.equal(legacy.hiddenTransparentZat, 1213038319917129n - 745271500660635n);
 });
+
+test('small balances keep two decimals instead of rounding up', () => {
+  assert.equal(formatCompactZec(250000000n), '2.5');
+  assert.equal(formatCompactZec(123456789n), '1.23');
+  assert.equal(formatCompactZec(78800000000n), '788');
+});

@@ -31,7 +31,8 @@ const POOL_LABEL: Record<ShieldedPoolKey, string> = { sprout: 'Sprout', sapling:
 const POOL_ORDER: ShieldedPoolKey[] = [...SHIELDED_POOL_KEYS].reverse();
 const CHART_HEIGHT = 280;
 
-interface Point extends HistoryPoint { shieldedSupplyPct: number | null }
+interface Point extends HistoryPoint { shieldedSupplyPct: number | null; postQuantum?: number | null }
+interface PostQuantumPoint { date: string; zat: string; zec: number }
 
 function fullDate(value: string, time = false) {
   const date = new Date(value);
@@ -59,9 +60,13 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const [focusPool, setFocusPool] = useState<ShieldedPoolKey | null>(null);
   const [chartWidth, setChartWidth] = useState(800);
 
-  const { data: historyRes, loading, error } = useApiQuery<{ points: Point[] }>('/v1/shielded-pools/history', { period: range }, { refreshInterval: 300_000 });
+  const { data: historyRes, loading, error } = useApiQuery<{ points: Point[]; postQuantum?: PostQuantumPoint[] | null }>('/v1/shielded-pools/history', { period: range }, { refreshInterval: 300_000 });
+  // Post-quantum (Bonsai) supply is exact per UTC day; join it by date so the
+  // vs-public view can show it beside transparent. Absent before NU8.
+  const pqByDate = useMemo(() => new Map((historyRes?.postQuantum ?? []).map(p => [p.date, p.zec])), [historyRes]);
+  const hasPq = useMemo(() => [...pqByDate.values()].some(v => v > 0), [pqByDate]);
   const points = useMemo(() => (historyRes?.points ?? []).filter(p => Number.isFinite(p.shielded) && Number.isFinite(Date.parse(p.date)))
-    .map(p => ({ ...p, t: Date.parse(p.date) })), [historyRes]);
+    .map(p => ({ ...p, t: Date.parse(p.date), postQuantum: pqByDate.get(String(p.date).slice(0, 10)) ?? null })), [historyRes, pqByDate]);
   const axis = useMemo(() => poolDateAxis(points.map(p => p.date), chartWidth - 80), [points, chartWidth]);
   // Short ranges fit the axis to the period so day-to-day changes are visible.
   // ALL keeps a zero baseline; comparisons of very different series (by pool,
@@ -181,6 +186,8 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
                 activeDot={{ r: 3, fill: colors.shielded, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false} />}
               {metric === 'public' && <Line type="linear" dataKey="transparent" stroke={colors.transparent} strokeWidth={2} dot={false}
                 activeDot={{ r: 3, fill: colors.transparent, strokeWidth: 0 }} isAnimationActive={false} />}
+              {metric === 'public' && hasPq && <Line type="linear" dataKey="postQuantum" stroke="rgb(var(--color-pq-rgb))" strokeWidth={2} dot={false}
+                activeDot={{ r: 3, fill: 'rgb(var(--color-pq-rgb))', strokeWidth: 0 }} isAnimationActive={false} connectNulls={false} />}
               {metric === 'public' && <Area type="linear" dataKey="shielded" stroke={colors.shielded} strokeWidth={2} fill="url(#shieldedFade)" dot={false}
                 activeDot={{ r: 3, fill: colors.shielded, strokeWidth: 0 }} isAnimationActive={false} />}
               {metric === 'pools' && POOL_ORDER.map(key => <Line key={key} type="linear" dataKey={key} stroke={colors[key]} dot={false}
@@ -192,6 +199,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
         {(metric === 'public' || metric === 'pools') && points.length > 0 && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted" aria-label="Chart legend">
           {(metric === 'public' ? [['shielded', 'Shielded'], ['transparent', 'Transparent']] as const : POOL_ORDER.map(k => [k, POOL_LABEL[k]] as const)).map(([key, label]) =>
             <span key={key} className="flex items-center gap-2 py-1"><span className="h-2 w-2 rounded-sm" style={{ background: colors[key] }} />{label}</span>)}
+          {metric === 'public' && hasPq && <span className="flex items-center gap-2 py-1"><span className="h-2 w-2 rounded-sm" style={{ background: 'rgb(var(--color-pq-rgb))' }} />Post-quantum (part of transparent)</span>}
         </div>}
       </div>
       <PoolCurrencyNote />

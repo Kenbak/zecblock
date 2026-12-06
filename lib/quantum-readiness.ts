@@ -106,7 +106,10 @@ export function formatCompactZec(zat: bigint | null): string {
   const zec = Number(zat / ZAT_PER_ZEC) + Number(zat % ZAT_PER_ZEC) / 1e8;
   if (zec >= 1e6) return `${(zec / 1e6).toFixed(2)}M`;
   if (zec >= 1e3) return `${(zec / 1e3).toFixed(1)}K`;
-  return Math.round(zec).toLocaleString('en-US');
+  // Small balances (early post-quantum ZEC, testnet) keep two decimals so
+  // 2.5 never reads as 3; whole amounts stay plain.
+  if (zec >= 100) return Math.round(zec).toLocaleString('en-US');
+  return zec.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
 export function formatShare(value: number | null): string {

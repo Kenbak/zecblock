@@ -243,7 +243,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
               </dd>
             </div>)}
           </dl>
-          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox. Latest snapshot.</p>
+          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{(current.bonsai ?? 0) > 0 ? <>, and <span className="text-cipher-gold tabular-nums">{format(zatToZec(current.bonsai as number))}</span> in post-quantum Bonsai coins</> : null}. Latest snapshot.</p>
         </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
       </section>
     </div>

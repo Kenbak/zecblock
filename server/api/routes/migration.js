@@ -104,7 +104,7 @@ async function fetchReferenceHeight() {
 
 // Shared WHERE clause identifying a compliant Orchard → Ironwood migration tx.
 const MIGRATION_PREDICATE = `
-  version = 6
+  version >= 6
   AND has_ironwood = true
   AND value_balance_orchard > 0
   AND value_balance_ironwood < 0
@@ -835,7 +835,7 @@ async function loadCompactScatter({ sinceEpoch, fromHeight, toHeight, afterHeigh
           AND b.height % 144 = 0
       ) THEN true ELSE false END AS anchor_compliant
     FROM transactions t
-    WHERE t.version = 6
+    WHERE t.version >= 6
       AND t.has_ironwood = true
       AND t.value_balance_orchard > 0
       AND t.value_balance_ironwood < 0
@@ -1118,7 +1118,7 @@ router.get('/api/migration/scatter', async (req, res) => {
               AND b.height % 144 = 0
           ) THEN true ELSE false END AS anchor_compliant
         FROM transactions t
-        WHERE t.version = 6
+        WHERE t.version >= 6
           AND t.has_ironwood = true
           AND t.value_balance_orchard > 0
           AND t.value_balance_ironwood < 0

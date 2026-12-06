@@ -528,8 +528,9 @@ router.get('/api/address/:address/graph', validate('addressGraph'), async (req, 
       return res.status(404).json({ success: false, error: 'Invalid TEX address' });
     }
 
-    // Graph analysis only applies to transparent addresses
-    if (!/^t[13m]/.test(address)) {
+    // Graph analysis only applies to transparent addresses, including P2SH
+    // (t2/t3) and post-quantum Bonsai (tu/tutest/turegtest) ones.
+    if (!/^(?:t[123m]|tu1|tutest1|turegtest1)/.test(address)) {
       return res.json({
         success: true,
         address,

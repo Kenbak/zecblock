@@ -50,6 +50,36 @@ async function getMempoolTxids() {
   return Array.isArray(cached.value) ? cached.value : [];
 }
 
+// Transparent side of a verbose RPC transaction, counting NU8 post-quantum
+// (Bonsai) entries. The node lists them apart from vin/vout, as `pqvin` and
+// `pqvout`, but they belong to the same transparent bundle and value pool.
+// A v7 (ZIP 248) coinbase has an empty `vin` and a top-level `coinbase`.
+function transparentSide(tx) {
+  const vin = tx.vin || [];
+  const vout = tx.vout || [];
+  const pqvin = tx.pqvin || [];
+  const pqvout = tx.pqvout || [];
+  const isCoinbase = Boolean(tx.coinbase) || Boolean(vin[0]?.coinbase);
+  const inputCount = vin.length + pqvin.length;
+  const outputCount = vout.length + pqvout.length;
+  const outputs = [
+    ...vout.map((o) => ({ value: o.value || 0, n: o.n, address: o.scriptPubKey?.addresses?.[0] || null, bonsai: false })),
+    // The RPC gives a Bonsai output's lock, not its address.
+    ...pqvout.map((o) => ({ value: o.value || 0, n: o.n, address: null, bonsai: true })),
+  ];
+  return {
+    isCoinbase,
+    hasTransparentInputs: inputCount > 0 && !isCoinbase,
+    hasTransparentOutputs: outputCount > 0,
+    inputCount,
+    outputCount,
+    bonsaiInputs: pqvin.length,
+    bonsaiOutputs: pqvout.length,
+    outputs,
+    totalOutput: outputs.reduce((sum, o) => sum + o.value, 0),
+  };
+}
+
 async function fetchMempoolTxSummary(txid) {
   const tx = await deps.callZebraRPC('getrawtransaction', [txid, 1]);
 
@@ -61,8 +91,8 @@ async function fetchMempoolTxSummary(txid) {
                              (tx.vJoinSplit && tx.vJoinSplit.length > 0) ||
                              (tx.orchard && tx.orchard.actions && tx.orchard.actions.length > 0) ||
                              (tx.ironwood && tx.ironwood.actions && tx.ironwood.actions.length > 0);
-  const hasTransparentInputs = tx.vin && tx.vin.length > 0 && !tx.vin[0].coinbase;
-  const hasTransparentOutputs = tx.vout && tx.vout.length > 0;
+  const transparent = transparentSide(tx);
+  const { hasTransparentInputs, hasTransparentOutputs } = transparent;
 
   // Determine transaction type
   let txType = 'transparent';
@@ -78,7 +108,7 @@ async function fetchMempoolTxSummary(txid) {
   const size = tx.hex ? tx.hex.length / 2 : 0;
 
   // Sum transparent output value (shielded values are encrypted)
-  const totalOutput = (tx.vout || []).reduce((sum, o) => sum + (o.value || 0), 0);
+  const totalOutput = transparent.totalOutput;
 
   const valueBalanceSapling = tx.valueBalance ?? 0;
   const valueBalanceOrchard = tx.orchard?.valueBalance ?? 0;
@@ -89,8 +119,11 @@ async function fetchMempoolTxSummary(txid) {
     size,
     type: txType,
     time: tx.time || Math.floor(Date.now() / 1000),
-    vin: tx.vin?.length || 0,
-    vout: tx.vout?.length || 0,
+    vin: transparent.inputCount,
+    vout: transparent.outputCount,
+    bonsaiInputs: transparent.bonsaiInputs,
+    bonsaiOutputs: transparent.bonsaiOutputs,
+    hasBonsai: transparent.bonsaiInputs + transparent.bonsaiOutputs > 0,
     vShieldedSpend: tx.vShieldedSpend?.length || 0,
     vShieldedOutput: tx.vShieldedOutput?.length || 0,
     orchardActions: tx.orchard?.actions?.length || 0,
@@ -213,8 +246,8 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
                                 (tx.vJoinSplit?.length > 0) ||
                                 (tx.orchard?.actions?.length > 0) ||
                                 (tx.ironwood?.actions?.length > 0);
-    const hasTransparentInputs = tx.vin?.length > 0 && !tx.vin[0]?.coinbase;
-    const hasTransparentOutputs = tx.vout?.length > 0;
+    const transparent = transparentSide(tx);
+    const { hasTransparentInputs, hasTransparentOutputs } = transparent;
 
     let txType = 'transparent';
     if (hasShieldedInputs || hasShieldedOutputs) {
@@ -223,7 +256,7 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
 
     const size = tx.hex ? tx.hex.length / 2 : 0;
 
-    const totalOutput = (tx.vout || []).reduce((sum, o) => sum + (o.value || 0), 0);
+    const totalOutput = transparent.totalOutput;
 
     res.json({
       success: true,
@@ -235,8 +268,11 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
         version: tx.version,
         locktime: tx.locktime,
         firstSeen: Math.floor(Date.now() / 1000),
-        vinCount: tx.vin?.length || 0,
-        voutCount: tx.vout?.length || 0,
+        vinCount: transparent.inputCount,
+        voutCount: transparent.outputCount,
+        bonsaiInputs: transparent.bonsaiInputs,
+        bonsaiOutputs: transparent.bonsaiOutputs,
+        hasBonsai: transparent.bonsaiInputs + transparent.bonsaiOutputs > 0,
         saplingSpendCount: tx.vShieldedSpend?.length || 0,
         saplingOutputCount: tx.vShieldedOutput?.length || 0,
         orchardActions: tx.orchard?.actions?.length || 0,
@@ -244,11 +280,7 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
         hasIronwood: (tx.ironwood?.actions?.length || 0) > 0,
         valueBalanceIronwood: tx.ironwood?.valueBalance ?? 0,
         totalOutput,
-        outputs: (tx.vout || []).map(o => ({
-          value: o.value || 0,
-          n: o.n,
-          address: o.scriptPubKey?.addresses?.[0] || null,
-        })),
+        outputs: transparent.outputs,
       },
     });
   } catch (error) {
@@ -258,3 +290,4 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.transparentSide = transparentSide;

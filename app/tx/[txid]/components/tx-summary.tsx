@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CURRENCY } from '@/lib/config';
 import { AddressWithLabel, AddressDisplay } from '@/components/AddressWithLabel';
+import { isBonsaiAddress } from '@/lib/zcash';
 import { firstOutputAddress, rankedRecipients } from './tx-classification';
 import type { BridgeData, TransactionData, TxClassification } from './types';
 
@@ -147,7 +148,7 @@ export function generateTxSummary(
       return (
         <>
           {amount.toFixed(4)} {CURRENCY} moved out of the private shielded pool to the public
-          address <AddressWithLabel address={toAddr} />.
+          {isBonsaiAddress(toAddr) ? ' post-quantum (Bonsai)' : ''} address <AddressWithLabel address={toAddr} />.
         </>
       );
     }
@@ -156,6 +157,57 @@ export function generateTxSummary(
 
   if (txType === 'MIXED') {
     return 'This transaction combines public and private funds in a single operation. Some inputs or outputs are visible on-chain, while shielded parts remain encrypted.';
+  }
+
+  if (txType === 'BONSAI') {
+    const { bonsaiFlow, bonsaiInputValue, bonsaiOutputValue } = classification;
+    const fromAddr = data.inputs[0]?.address;
+    const bonsaiTo = data.outputs.find((o: any) => isBonsaiAddress(o.scriptPubKey?.addresses?.[0]))
+      ?.scriptPubKey?.addresses?.[0];
+    const legacyTo = data.outputs.find((o: any) => {
+      const a = o.scriptPubKey?.addresses?.[0];
+      return a && !isBonsaiAddress(a);
+    })?.scriptPubKey?.addresses?.[0];
+    const caveat = ' Like other transparent coins, their amounts and addresses stay public.';
+    if (bonsaiFlow === 'into') {
+      return (
+        <>
+          <span className="text-primary font-semibold">
+            {bonsaiOutputValue.toFixed(4)} {CURRENCY}
+          </span>{' '}
+          moved from {fromAddr ? <>the legacy transparent address <AddressWithLabel address={fromAddr} /></> : 'legacy transparent coins'}{' '}
+          into post-quantum Bonsai coins at{' '}
+          {bonsaiTo ? <AddressWithLabel address={bonsaiTo} /> : 'a Bonsai address'}, protected by a hash-based
+          signature instead of ECDSA.{caveat}
+        </>
+      );
+    }
+    if (bonsaiFlow === 'out') {
+      return (
+        <>
+          <span className="text-primary font-semibold">
+            {bonsaiInputValue.toFixed(4)} {CURRENCY}
+          </span>{' '}
+          in post-quantum Bonsai coins
+          {fromAddr ? <> from <AddressWithLabel address={fromAddr} /></> : null} was spent to{' '}
+          {legacyTo ? <>the legacy transparent address <AddressWithLabel address={legacyTo} /></> : 'legacy transparent outputs'}.
+          {' '}Its Bonsai signature makes the transaction much larger than an ECDSA spend.
+        </>
+      );
+    }
+    return (
+      <>
+        Transfer between post-quantum Bonsai coins:{' '}
+        <span className="text-primary font-semibold">
+          {bonsaiInputValue.toFixed(4)} {CURRENCY}
+        </span>{' '}
+        spent from Bonsai coins and{' '}
+        <span className="text-primary font-semibold">
+          {bonsaiOutputValue.toFixed(4)} {CURRENCY}
+        </span>{' '}
+        sent to Bonsai addresses.{caveat}
+      </>
+    );
   }
 
   const fromAddr = data.inputs[0]?.address;

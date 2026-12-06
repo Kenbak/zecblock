@@ -1,5 +1,6 @@
 'use client';
 
+import { isBonsaiAddress } from '@/lib/zcash';
 import Link from 'next/link';
 import { CURRENCY } from '@/lib/config';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
@@ -100,6 +101,7 @@ export function OutputsSection({
                         copiedText={copiedText}
                         onCopy={onCopy}
                       />
+                      {isBonsaiAddress(outputAddr) && <TxTypeBadge category="bonsai" className="shrink-0" />}
                       {matchedBridge && (
                         <Badge
                           color="gold"

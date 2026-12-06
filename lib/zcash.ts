@@ -3,6 +3,16 @@
  * Authoritative checksum and receiver validation happens in the API and the
  * zcash_address WASM decoder; callers must not treat this as validation.
  */
+/**
+ * True for a post-quantum (Bonsai) transparent address: a ZIP 316 Revision 2
+ * `tu` Unified Address naming one Bonsai lock (draft NU8 PQ transparent ZIP).
+ * Bonsai coins are public like other transparent coins and share the
+ * transparent pool; only their signature scheme differs.
+ */
+export function isBonsaiAddress(address: string | null | undefined): boolean {
+  return !!address && /^(?:tu|tutest|turegtest)1/.test(address);
+}
+
 export function detectAddressType(address: string): 'shielded' | 'transparent' | 'unified' | 'tex' | 'pq' | 'invalid' {
   // Post-quantum (PQ) transparent addresses (draft NU8 PQ transparent ZIP): a
   // ZIP 316 Revision 2 `tu` Unified Address naming one Bonsai lock.

@@ -26,6 +26,7 @@ const TX_TYPE_TO_CATEGORY: Partial<Record<TxType, TxCategory>> = {
   SHIELDING: 'shielding',
   UNSHIELDING: 'unshielding',
   MIXED: 'mixed',
+  BONSAI: 'bonsai',
   REGULAR: 'transparent',
 };
 
@@ -70,6 +71,11 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
           </Badge>
         )}
         {category && <TxTypeBadge category={category} variant="subtle" />}
+        {/* A shielding, deshielding, mixed or coinbase tx can also touch
+            Bonsai coins; keep its type and mark the post-quantum side. */}
+        {classification.hasBonsai && txType !== 'BONSAI' && (
+          <TxTypeBadge category="bonsai" variant="subtle" />
+        )}
       </div>
       <ExportButton
         data={{

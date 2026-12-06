@@ -99,10 +99,12 @@ export function resolveTxCategory(input: {
   hasOrchard?: boolean;
   hasSapling?: boolean;
   hasTransparent?: boolean;
+  /** NU8 post-quantum (Bonsai) inputs or outputs. */
+  hasBonsai?: boolean;
 }): TxCategory {
   if (input.isCoinbase) return 'coinbase';
   const hasShielded = input.hasIronwood || input.hasOrchard || input.hasSapling;
-  if (!hasShielded) return 'transparent';
+  if (!hasShielded) return input.hasBonsai ? 'bonsai' : 'transparent';
   if (input.hasTransparent) return 'mixed';
   if (input.hasIronwood) return 'ironwood';
   if (input.hasOrchard && input.hasSapling) return 'orchard_sapling';

@@ -8,6 +8,7 @@ export function transformTransactions(apiData: { address: string }, txList: unkn
       hasOrchard?: boolean;
       hasSapling?: boolean;
       hasIronwood?: boolean;
+      hasBonsai?: boolean;
       netChange: number;
       counterparty?: string;
       txid: string;
@@ -46,6 +47,7 @@ export function transformTransactions(apiData: { address: string }, txList: unkn
     return {
       txid: tx.txid,
       hasIronwood: tx.hasIronwood,
+      hasBonsai: tx.hasBonsai,
       hasOrchard: tx.hasOrchard,
       hasSapling: tx.hasSapling,
       timestamp: parseTransactionTimestamp(tx.blockTime),

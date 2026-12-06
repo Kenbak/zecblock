@@ -1,4 +1,5 @@
 const { parseBlockFilters, filteredBlocks, SoftwareQueryError } = require('../lib/mining-software');
+const { isPqAddress } = require('../lib/zcash-address');
 /**
  * Block Routes
  * /health, /health/deep, /api/info, /api/blocks, /api/block/:height
@@ -952,11 +953,17 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
     });
 
     // Attach inputs and outputs to transactions
-    const transactions = txResult.rows.map(tx => ({
-      ...tx,
-      inputs: inputsByTxid[tx.txid] || [],
-      outputs: outputsByTxid[tx.txid] || [],
-    }));
+    const transactions = txResult.rows.map(tx => {
+      const inputs = inputsByTxid[tx.txid] || [];
+      const outputs = outputsByTxid[tx.txid] || [];
+      return {
+        ...tx,
+        // NU8 post-quantum (Bonsai) entries carry a `tu…` PQ address.
+        has_bonsai: inputs.some(i => isPqAddress(i.address)) || outputs.some(o => isPqAddress(o.address)),
+        inputs,
+        outputs,
+      };
+    });
 
     const [currentHeightResult, finalizedHeight] = await Promise.all([
       pool.query('SELECT MAX(height) as max_height FROM blocks'),

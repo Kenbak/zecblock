@@ -476,6 +476,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
           hasSapling: tx.has_sapling,
           hasOrchard: tx.has_orchard,
           hasIronwood: tx.has_ironwood,
+          hasBonsai: tx.has_bonsai === true,
           inputValue: parseFloat(tx.input_value),
           outputValue: parseFloat(tx.output_value),
           netChange,

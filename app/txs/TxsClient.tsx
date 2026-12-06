@@ -16,6 +16,8 @@ import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { CURRENCY } from '@/lib/config';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -88,7 +90,9 @@ function getTxBadge(tx: Transaction) {
           ? 'orchard'
           : tx.has_sapling
             ? 'sapling'
-            : 'transparent';
+            : tx.has_bonsai
+              ? 'bonsai'
+              : 'transparent';
   return <TxTypeBadge category={category} />;
 }
 
@@ -110,6 +114,13 @@ function getFlowBadge(tx: Transaction) {
     valueBalanceIronwood: Number(tx.value_balance_ironwood),
   });
 
+  if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    return (
+      <span className="inline-flex items-center text-cipher-pq" title="Post-quantum (Bonsai)">
+        <BonsaiIcon />
+      </span>
+    );
+  }
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type) {
     return (
       <span className="inline-flex items-center text-muted" title="Transparent">
@@ -162,7 +173,7 @@ const txColumns: DataTableColumn<Transaction>[] = [
     cell: (tx) => {
       const amount = knownAmountZec(tx);
       if (amount === null) return <RedactedAmount className="!text-xs" />;
-      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">ZEC</span></span>;
+      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">{CURRENCY}</span></span>;
     },
   },
   {

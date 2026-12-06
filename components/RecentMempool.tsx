@@ -16,6 +16,8 @@ interface MempoolTx {
   hasIronwood?: boolean;
   hasOrchard?: boolean;
   hasSapling?: boolean;
+  /** NU8 post-quantum (Bonsai) entries (pqvin/pqvout). */
+  hasBonsai?: boolean;
   valueBalanceSapling?: number;
   valueBalanceOrchard?: number;
   valueBalanceIronwood?: number;
@@ -32,7 +34,7 @@ interface MempoolStats {
 // aren't available on this row.
 function getTypeBadge(tx: MempoolTx) {
   if (tx.type === 'mixed') return <TxTypeBadge category="mixed" />;
-  if (tx.type !== 'shielded') return <TxTypeBadge category="transparent" />;
+  if (tx.type !== 'shielded') return <TxTypeBadge category={tx.hasBonsai ? 'bonsai' : 'transparent'} />;
   return (
     <TxTypeBadge
       category={resolveTxCategory({
@@ -92,6 +94,7 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
         hasIronwood: !!msg.data.hasIronwood,
         hasOrchard: !!msg.data.hasOrchard,
         hasSapling: !!msg.data.hasSapling,
+        hasBonsai: !!msg.data.hasBonsai,
         valueBalanceSapling: msg.data.valueBalanceSapling || 0,
         valueBalanceOrchard: msg.data.valueBalanceOrchard || 0,
         valueBalanceIronwood: msg.data.valueBalanceIronwood || 0,

@@ -109,6 +109,9 @@ export default function MempoolClient() {
           vShieldedOutput: 0,
           orchardActions: msg.data.orchardActions || 0,
           ironwoodActions: msg.data.ironwoodActions || 0,
+          hasBonsai: !!msg.data.hasBonsai,
+          bonsaiInputs: msg.data.bonsaiInputs || 0,
+          bonsaiOutputs: msg.data.bonsaiOutputs || 0,
           valueBalanceIronwood: msg.data.valueBalanceIronwood || 0,
           totalOutput: msg.data.totalOutput,
         };

@@ -15,6 +15,8 @@ export interface Transaction {
   from?: string | null;
   to?: string | null;
   hasIronwood?: boolean;
+  /** NU8 post-quantum (Bonsai) entries. */
+  hasBonsai?: boolean;
   hasOrchard?: boolean;
   hasSapling?: boolean;
   isCoinbase?: boolean;

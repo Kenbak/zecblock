@@ -823,9 +823,14 @@ const zebraGrpc = new ZebraGrpcClient(
               valueBalanceSapling: tx.valueBalance || 0,
               valueBalanceOrchard: tx.orchard?.valueBalance || 0,
               valueBalanceIronwood: tx.ironwood?.valueBalance || 0,
-              totalOutput: (tx.vout || []).reduce((sum, o) => sum + (o.value || 0), 0),
-              inputCount: tx.vin?.length || 0,
-              outputCount: tx.vout?.length || 0,
+              // NU8 post-quantum (Bonsai) entries are reported in pqvin/pqvout,
+              // outside vin/vout, so a Bonsai-only spend has an empty vin.
+              totalOutput: [...(tx.vout || []), ...(tx.pqvout || [])].reduce((sum, o) => sum + (o.value || 0), 0),
+              inputCount: (tx.vin?.length || 0) + (tx.pqvin?.length || 0),
+              outputCount: (tx.vout?.length || 0) + (tx.pqvout?.length || 0),
+              bonsaiInputs: tx.pqvin?.length || 0,
+              bonsaiOutputs: tx.pqvout?.length || 0,
+              hasBonsai: (tx.pqvin?.length || 0) + (tx.pqvout?.length || 0) > 0,
               time: Math.floor(Date.now() / 1000),
             };
 

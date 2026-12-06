@@ -16,7 +16,9 @@ function poolBadge(tx: any) {
         ? 'orchard'
         : tx.has_sapling
           ? 'sapling'
-          : 'transparent';
+          : tx.has_bonsai
+            ? 'bonsai'
+            : 'transparent';
   return <TxTypeBadge category={category} />;
 }
 

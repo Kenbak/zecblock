@@ -26,6 +26,10 @@ export function getConfiguredNetwork(): AppNetwork | undefined {
  * into different wording for the same three states.
  */
 export function getNetworkLabel(): string {
+  // A private devnet built in testnet mode (such as Valar's post-quantum
+  // pqnet) names itself instead of claiming to be the public testnet.
+  const override = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim();
+  if (override) return override;
   const network = getConfiguredNetwork();
   if (network === 'testnet') return 'ZCASH TESTNET (TAZ)';
   if (network === 'crosslink-testnet') return 'ZCASH CROSSLINK TESTNET';

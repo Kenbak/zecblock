@@ -53,11 +53,14 @@ test('a key-on-chain balance above a lagging pool total clamps hidden to zero', 
   assert.equal(view.hiddenTransparentZat, 0n);
 });
 
-test('the page is in the Privacy menu and core sitemap, mainnet-only and indexable', () => {
+test('the page is in the Privacy menu and core sitemap, indexable on mainnet, noindex on testnet', () => {
   assert.match(fs.readFileSync('lib/navigation.ts', 'utf8'), /href: '\/quantum'/);
   assert.match(fs.readFileSync('lib/sitemaps.ts', 'utf8'), /'\/quantum'/);
   const page = fs.readFileSync('app/quantum/page.tsx', 'utf8');
-  assert.match(page, /path: '\/quantum', index: true, networks: \['mainnet'\]/);
+  // Testnet renders live data (NU8 post-quantum coins arrive there first) but,
+  // without indexOnTestnet, buildPageMetadata keeps it noindex, follow.
+  assert.match(page, /path: '\/quantum', index: true, networks: \['mainnet', 'testnet'\] \}/);
+  assert.doesNotMatch(page, /indexOnTestnet/);
 });
 
 test('the page never claims quantum security today and never renders a dash sentence', () => {
@@ -65,4 +68,21 @@ test('the page never claims quantum security today and never renders a dash sent
   assert.match(page, /not quantum-secure yet/);
   assert.match(page, /temporarily unavailable/);
   assert.doesNotMatch(page, /first in line|Ready to upgrade|already has a recovery path/i);
+});
+
+test('Bonsai coins are neither exposed nor hidden', () => {
+  const view = buildQuantumReadiness(pools, { ...exposed, bonsai: { output_count: 2, address_count: 2, total_balance: '100000000000' } });
+  assert.equal(view.bonsaiZat, 100000000000n);
+  assert.equal(view.hiddenTransparentZat, 1213038319917129n - 745271500660635n - 100000000000n);
+  assert.equal(formatCompactZec(view.bonsaiZat), '1.0K');
+  // Older API responses carry no Bonsai field: unknown, and hidden is unchanged.
+  const legacy = buildQuantumReadiness(pools, exposed);
+  assert.equal(legacy.bonsaiZat, null);
+  assert.equal(legacy.hiddenTransparentZat, 1213038319917129n - 745271500660635n);
+});
+
+test('small balances keep two decimals instead of rounding up', () => {
+  assert.equal(formatCompactZec(250000000n), '2.5');
+  assert.equal(formatCompactZec(123456789n), '1.23');
+  assert.equal(formatCompactZec(78800000000n), '788');
 });

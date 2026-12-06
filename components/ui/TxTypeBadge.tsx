@@ -11,6 +11,15 @@ const CoinbaseIcon = () => (
   </svg>
 );
 
+// A small bonsai tree: the post-quantum (Bonsai) transparent coins of NU8.
+const BonsaiIcon = () => (
+  <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 9.5a3 3 0 0 1 3-3.5 3.5 3.5 0 0 1 6.5 1A2.75 2.75 0 0 1 16 12.5H8.5A2.5 2.5 0 0 1 7 9.5z" />
+    <path d="M12 12.5v3.5M12 14l-2.5-1.5M12 15l2.5-1.5" />
+    <path d="M7 16h10l-1.5 4h-7z" />
+  </svg>
+);
+
 const TransparentIcon = () => (
   <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -48,6 +57,7 @@ export type TxCategory =
   | 'shielding'
   | 'unshielding'
   | 'mixed'
+  | 'bonsai'
   | 'transparent';
 
 export const TX_CATEGORY_CONFIG: Record<TxCategory, { label: string; color: BadgeColor; icon: ReactNode }> = {
@@ -70,6 +80,9 @@ export const TX_CATEGORY_CONFIG: Record<TxCategory, { label: string; color: Badg
   // transparent has no shielded activity to signal. Reserving muted for
   // both keeps every other color meaningful when it does appear.
   mixed: { label: 'MIXED', color: 'muted', icon: <MixedIcon size={ICON_SIZE} /> },
+  // Post-quantum (Bonsai) transparent coins: public like transparent, but
+  // locked to a hash-based signature key. Mint green marks them out from legacy t.
+  bonsai: { label: 'POST-QUANTUM', color: 'pq', icon: <BonsaiIcon /> },
   transparent: { label: 'TRANSPARENT', color: 'muted', icon: <TransparentIcon /> },
 };
 
@@ -97,6 +110,8 @@ export function resolveTxCategory(input: {
   if (input.hasSapling) return 'sapling';
   return 'shielded';
 }
+
+export { BonsaiIcon };
 
 export function TxTypeBadge({
   category,

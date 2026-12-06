@@ -17,7 +17,9 @@ const { applyListCacheHeaders, createListCache } = require('../list-cache');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
 const {
+  isPqAddress,
   isValidBase58CheckAddress,
+  isValidPqAddress,
   isValidSaplingAddress,
   isValidUnifiedAddress,
   texToTransparentAddress,
@@ -358,8 +360,14 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
       });
     }
 
-    const isTransparent = /^(t1|t3|tm|t2)/.test(address);
-    if (!isTransparent || !isValidBase58CheckAddress(address)) {
+    // PQ addresses name transparent PQ coins: the indexer stores them as
+    // transparent outputs with this address, so they share the lookup below.
+    const isPq = isPqAddress(address);
+    if (isPq && !isValidPqAddress(address)) {
+      return res.status(404).json({ error: 'Invalid post-quantum address' });
+    }
+    const isTransparent = isPq || /^(t1|t3|tm|t2)/.test(address);
+    if (!isTransparent || (!isPq && !isValidBase58CheckAddress(address))) {
       return res.status(404).json({ error: 'Invalid transparent address' });
     }
 
@@ -381,7 +389,8 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
 
       if (summaryResult.rows.length === 0) {
         // Check if this is a valid Zcash address format
-        const isValidTransparent = /^t[13][a-zA-Z0-9]{32,34}$/.test(address) || // mainnet t1/t3
+        const isValidTransparent = isPq ||
+                                    /^t[13][a-zA-Z0-9]{32,34}$/.test(address) || // mainnet t1/t3
                                     /^tm[a-zA-Z0-9]{32,34}$/.test(address);      // testnet
 
         if (!isValidTransparent) {
@@ -519,8 +528,9 @@ router.get('/api/address/:address/graph', validate('addressGraph'), async (req, 
       return res.status(404).json({ success: false, error: 'Invalid TEX address' });
     }
 
-    // Graph analysis only applies to transparent addresses
-    if (!/^t[13m]/.test(address)) {
+    // Graph analysis only applies to transparent addresses, including P2SH
+    // (t2/t3) and post-quantum Bonsai (tu/tutest/turegtest) ones.
+    if (!/^(?:t[123m]|tu1|tutest1|turegtest1)/.test(address)) {
       return res.json({
         success: true,
         address,

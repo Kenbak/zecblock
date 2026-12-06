@@ -97,7 +97,16 @@ export function formatHumanDate(timestamp: number): string {
   });
 }
 
-export function getTypeInfo(type: AddressData['type']) {
+export function getTypeInfo(type: AddressData['type'], address = '') {
+  // Post-quantum (Bonsai) addresses are transparent in the data model; name
+  // them by their prefix so the badge does not call them plain transparent.
+  if (type === 'transparent' && /^(?:tu|tutest|turegtest)1/.test(address)) {
+    return {
+      label: 'POST-QUANTUM',
+      color: 'pq',
+      description: 'Public address locked by a hash-based (Bonsai) signature key',
+    };
+  }
   switch (type) {
     case 'shielded':
       return {

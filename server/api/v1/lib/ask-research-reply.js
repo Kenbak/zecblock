@@ -419,7 +419,7 @@ const spelledNumber=/\b(?:one|two) thousand\b|\btwenty[- ](?:one|two|three|four|
 // result cells, the server facts or the question, with the same unit when it
 // names one. Identifiers must appear verbatim in the evidence.
 const numberToken=/(?<![\p{L}\p{N}_.,])([-+−]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\p{L}\p{N}])(\s*(?:percentage points?|percent|%|×|ZEC\b|USD\b|zatoshis?\b|zats?\b|thousand\b|million\b|billion\b))?/gu;
-const identifierToken=/\b(?:t1|t3|u1|zs1)[A-Za-z0-9]{20,}\b|\b[0-9a-f]{64}\b/g;
+const identifierToken=/\b(?:t1|t3|tu1|u1|zs1)[A-Za-z0-9]{20,}\b|\b[0-9a-f]{64}\b/g;
 const scaleOf={thousand:3,million:6,billion:9};
 const unitOf=word=>{const w=String(word||'').trim().toLowerCase();return !w?null:/^percentage points?$/.test(w)?'points':w==='%'||w==='percent'?'percent':w==='×'?'ratio':w==='zec'?'zec':w==='usd'?'usd':/^zat/.test(w)?'zatoshi':null;};
 // "28000.00025" → "28000.00025", "-0.50" → "0.5": magnitude only, the sign is

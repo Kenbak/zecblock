@@ -87,9 +87,12 @@ async function getBlockCoinbaseHex(height) {
     if (!coinbaseTx) return null;
 
     const coinbaseInput = coinbaseTx.vin?.[0];
-    if (!coinbaseInput || !coinbaseInput.coinbase) return null;
+    if (coinbaseInput?.coinbase) return coinbaseInput.coinbase;
 
-    return coinbaseInput.coinbase;
+    // A v7 (ZIP 248, NU8) coinbase has no coinbase input; the miner's data
+    // is the coinbase bundle's `coinbaseData`, which the indexer stores as
+    // coinbase_hex the same way.
+    return coinbaseTx.coinbase?.coinbaseData || null;
   } catch (e) {
     return null;
   }

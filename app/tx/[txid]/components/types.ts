@@ -96,6 +96,7 @@ export type TxType =
   | 'SHIELDING'
   | 'UNSHIELDING'
   | 'MIXED'
+  | 'BONSAI'
   | 'REGULAR';
 
 export type LookupState = 'available' | 'missing' | 'unavailable' | null;
@@ -121,6 +122,16 @@ export interface TxClassification {
   migrationDestPool: 'Ironwood' | 'Sapling' | null;
   isMigration: boolean;
   txType: TxType;
+  /** Post-quantum (Bonsai) transparent coins spent or created (draft NU8). */
+  hasBonsai: boolean;
+  bonsaiInputValue: number;
+  bonsaiOutputValue: number;
+  /**
+   * Which way value crosses the Bonsai boundary: 'into' Bonsai coins (from
+   * legacy t, a shielded pool or a block reward), 'out' of them, or 'within'
+   * when Bonsai coins are both spent and created. Null without Bonsai.
+   */
+  bonsaiFlow: 'into' | 'out' | 'within' | null;
   allBridges: BridgeData[];
   bridgeOutputAddresses: Map<string, BridgeData>;
 }

@@ -228,3 +228,31 @@ test('TEX address pages (ZIP 320) link their P2PKH form and leave indexing to it
   const markup = renderToStaticMarkup(await layout.default(props));
   assert.ok(markup.includes(`href="/address/${P2PKH}"`), 'the header links the P2PKH form');
 });
+
+test('post-quantum (Bonsai) addresses are detected, syntax-checked and checksum-validated', () => {
+  // Generated with Zakura's PqAddress encoder (zakura-core/zakura a6178de) for
+  // a Bonsai lock with a commitment of 32 bytes of 0x28.
+  const PQ = {
+    mainnet: 'tu1m8gya59zu00n8rjc4gqtkzzgpnyx73y48ktkjxch09yez7ful2vnnjaj3qqcz0x9uwe3t0sv6hdxaac2cn04p9',
+    testnet: 'tutest1ea95kq0l5tn2y57zu9vr5fsvlkuutmlegrh449wpazy8csq8sc95mjgdv29s3er029g55hgkvnklcakhn60rdf',
+    regtest: 'turegtest138ujsfe0ccmqgkpmjs78gx9n6mfccuxe7nx9eng6ga4frgkrxmtzpj92ds0rkgzm3eg07tqm6eclypzx8aygmy',
+  };
+  const zcash = loadAddressComponent('../../../lib/zcash.ts');
+  const syntax = loadAddressComponent('../../../lib/address-syntax.ts', 'ZEC', { './zcash': zcash });
+  const { isPqAddress, isValidPqAddress } = require('../api/lib/zcash-address');
+
+  for (const address of Object.values(PQ)) {
+    assert.equal(zcash.detectAddressType(address), 'pq');
+    assert.equal(syntax.isValidAddressSyntax(address), true);
+    assert.equal(isPqAddress(address), true);
+    assert.equal(isValidPqAddress(address), true);
+  }
+  // A changed character breaks the Bech32m checksum.
+  const corrupted = PQ.testnet.slice(0, -1) + (PQ.testnet.endsWith('q') ? 'p' : 'q');
+  assert.equal(isValidPqAddress(corrupted), false);
+  // Legacy prefixes are unaffected.
+  assert.equal(zcash.detectAddressType('tmTwLU5Y855hfBZ25ZaWuTvcrqjrCMFAZR9'), 'transparent');
+  assert.equal(zcash.detectAddressType('utest1abc'), 'unified');
+  assert.equal(isPqAddress('t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC'), false);
+  assert.equal(syntax.isValidAddressSyntax(`tutest1${'q'.repeat(260)}`), false);
+});

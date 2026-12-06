@@ -20,6 +20,8 @@ export interface PoolOverviewData {
     orchard: number;
     ironwood: number;
     transparent: number;
+    /** Post-quantum (Bonsai) ZEC, part of `transparent`; null or absent when unknown. */
+    bonsai?: number | null;
     shielded: number;
     chainSupply: number;
     updatedAt: string;

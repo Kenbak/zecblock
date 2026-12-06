@@ -250,8 +250,13 @@ export default async function QuantumPage() {
                   label={`${formatShare(data.exposedShare)} of transparent ZEC has a public key on-chain`}
                   segments={[
                     { label: 'Public key on-chain', value: formatCompactZec(data.exposed.zat), share: data.exposedShare, shareText: formatShare(data.exposedShare) },
-                    { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.exposedShare === null ? null : 1 - data.exposedShare, shareText: formatShare(data.exposedShare === null ? null : 1 - data.exposedShare), hollow: true },
+                    { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.hiddenShare, shareText: formatShare(data.hiddenShare), hollow: true },
                   ]} />
+                {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
+                  <p className="text-caption text-secondary mt-3">
+                    <span className="text-primary tabular-nums">{formatCompactZec(data.bonsaiZat)} ZEC</span> ({formatShare(data.bonsaiShare)}) is already in post-quantum Bonsai coins and counts as neither.
+                  </p>
+                )}
               </>
             ) : <Unavailable>Transparent key data is temporarily unavailable.</Unavailable>}
           </Panel>
@@ -287,6 +292,9 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.publicKeyBytes} bytes`} label="Public key" />
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
+              {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
+                <Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="In Bonsai coins on mainnet" />
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>

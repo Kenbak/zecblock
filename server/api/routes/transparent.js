@@ -213,7 +213,7 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
       cacheable: true,
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => {
-        const [addressResult, directResult] = await measure('db_summary', () => Promise.all([
+        const [addressResult, directResult, bonsaiResult] = await measure('db_summary', () => Promise.all([
           pool.query(
             `SELECT COUNT(*) AS total_addresses,
                     COALESCE(SUM(a.balance), 0) AS total_balance
@@ -262,6 +262,17 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
                     COALESCE(SUM(value) FILTER (WHERE script_type = 'multisig'), 0) AS multisig_balance
              FROM unspent_direct`
           ),
+          // Post-quantum (Bonsai) coins, NU8: transparent and public, but locked
+          // to a hash-based key, so never part of the exposure above. The node
+          // reports no separate pool for them; migration 054 indexes this sum.
+          pool.query(
+            `SELECT COUNT(*) AS output_count,
+                    COUNT(DISTINCT address) AS address_count,
+                    COALESCE(SUM(value), 0) AS total_balance
+             FROM transaction_outputs
+             WHERE script_type = 'pq_bonsai'
+               AND spent = false`
+          ),
         ]));
 
         const { total_addresses, total_balance } = addressResult.rows[0];
@@ -284,12 +295,18 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
             multisig_output_count: parseInt(direct.multisig_output_count),
             multisig_balance: parseInt(direct.multisig_balance),
           },
+          bonsai: {
+            output_count: parseInt(bonsaiResult.rows[0].output_count),
+            address_count: parseInt(bonsaiResult.rows[0].address_count),
+            total_balance: String(bonsaiResult.rows[0].total_balance),
+          },
           combined_total_balance: reusableBalance + directBalance,
           combined_total_balance_zec: (reusableBalance + directBalance) / 1e8,
           coverage: {
             reusableAddressBalances: 'canonical_exposed_addresses',
             directAddressless: 'unspent_p2pk_and_bare_multisig_outputs',
             mutuallyExclusive: true,
+            bonsai: 'unspent_pq_bonsai_outputs',
           },
           last_updated: new Date().toISOString(),
         };

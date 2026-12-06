@@ -20,6 +20,8 @@ export interface PoolOverviewData {
     orchard: number;
     ironwood: number;
     transparent: number;
+    /** Post-quantum (Bonsai) ZEC, part of `transparent`; null or absent when unknown. */
+    bonsai?: number | null;
     shielded: number;
     chainSupply: number;
     updatedAt: string;
@@ -71,6 +73,7 @@ export function PoolOverviewHero({ data }: { data: PoolOverviewData }) {
     footerNote={`${point ? 'Historical' : 'Latest available'} snapshot · ${dateLabel}`}>
     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
       <p className="max-w-2xl text-xs leading-relaxed text-secondary">Public supply, shielded pools and remaining issuance. Map labels show each share of the 21 million ZEC cap.</p>
+      {(data.current.bonsai ?? 0) > 0 && <p className="mt-1 max-w-2xl text-xs leading-relaxed text-secondary">Public supply includes <span className="text-primary tabular-nums">{format(zatToZec(data.current.bonsai as number))}</span> in post-quantum Bonsai coins. They are transparent coins locked to a hash-based key.</p>}
       <div className="flex flex-wrap shrink-0 items-center gap-2"><PoolCurrencyToggle />
       <button type="button" aria-pressed={split} onClick={toggleSplit} className="shrink-0 self-start rounded-md border border-cipher-border px-3 py-2 text-caption font-mono text-secondary hover:bg-glass-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cipher-gold">
         {split ? 'Hide pool split' : 'Show pool split'}

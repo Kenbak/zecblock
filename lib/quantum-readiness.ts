@@ -8,8 +8,12 @@
  *   appeared in a P2PK or bare-multisig script); `combined_total_balance` adds
  *   unspent P2PK and bare-multisig outputs, which have no address.
  *
+ * `bonsai` (NU8) is unspent post-quantum Bonsai ZEC. Bonsai coins are part of
+ * the transparent pool but are locked to a hash-based key, so they are neither
+ * exposed nor "key still hidden".
+ *
  * "Key still hidden" is derived as the transparent pool minus the key-on-chain
- * balance. The two sources refresh separately, so it is an approximation and is
+ * and Bonsai balances. The two sources refresh separately, so it is an approximation and is
  * clamped at zero. A missing source leaves a value null (unknown), never zero.
  */
 
@@ -29,6 +33,12 @@ export interface QuantumReadiness {
   exposed: { zat: bigint; addressZat: bigint | null; addresses: number | null; updatedAt: string | null } | null;
   hiddenTransparentZat: bigint | null;
   exposedShare: number | null;
+  /** Unspent post-quantum (Bonsai) ZEC; null when the source omits it. */
+  bonsaiZat: bigint | null;
+  /** Bonsai as a share of the transparent pool. */
+  bonsaiShare: number | null;
+  /** Transparent ZEC neither exposed nor in Bonsai, as a share of the pool. */
+  hiddenShare: number | null;
   /** Ironwood as a share of all shielded ZEC (Sprout, Sapling, Orchard, Ironwood). */
   ironwoodShare: number | null;
   /** Sprout + Sapling + Orchard: pools whose notes ZIP 2005 does not make recoverable. */
@@ -70,8 +80,10 @@ export function buildQuantumReadiness(poolOverview: unknown, exposedSummary: unk
     updatedAt: typeof summary?.last_updated === 'string' ? summary.last_updated : null,
   };
 
-  const hiddenTransparentZat = exposed && pools.transparent !== null
-    ? (pools.transparent > exposed.zat ? pools.transparent - exposed.zat : BigInt(0))
+  const bonsaiZat = toZat((summary?.bonsai as Record<string, unknown> | undefined)?.total_balance);
+  const notHidden = exposed ? exposed.zat + (bonsaiZat ?? BigInt(0)) : null;
+  const hiddenTransparentZat = notHidden !== null && pools.transparent !== null
+    ? (pools.transparent > notHidden ? pools.transparent - notHidden : BigInt(0))
     : null;
   const olderShieldedZat = sum([pools.sprout, pools.sapling, pools.orchard]);
 
@@ -80,6 +92,9 @@ export function buildQuantumReadiness(poolOverview: unknown, exposedSummary: unk
     exposed,
     hiddenTransparentZat,
     exposedShare: share(exposed?.zat ?? null, pools.transparent),
+    bonsaiZat,
+    bonsaiShare: share(bonsaiZat, pools.transparent),
+    hiddenShare: share(hiddenTransparentZat, pools.transparent),
     ironwoodShare: share(pools.ironwood, sum([olderShieldedZat, pools.ironwood])),
     olderShieldedZat,
   };

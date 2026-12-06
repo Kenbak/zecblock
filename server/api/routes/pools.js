@@ -81,6 +81,21 @@ router.get('/api/pools/overview', async (req, res) => {
       if (!current.rows.length) return null;
       const s = current.rows[0];
 
+      // Post-quantum (Bonsai) coins (NU8) are part of the transparent pool:
+      // the node reports no pool of their own, so sum the indexed unspent
+      // Bonsai outputs (migration 054's partial index). Null if unavailable.
+      let bonsai = null;
+      try {
+        const bonsaiResult = await pool.query(`
+          SELECT COALESCE(SUM(value), 0) AS total
+          FROM transaction_outputs
+          WHERE script_type = 'pq_bonsai' AND spent = false
+        `);
+        bonsai = Number(bonsaiResult.rows[0].total) || 0;
+      } catch (err) {
+        logSafeError('pools/overview bonsai sum error:', err);
+      }
+
       const deltas = await pool.query(`
         SELECT date,
                sprout_pool_size, sapling_pool_size, orchard_pool_size, ironwood_pool_size,
@@ -113,6 +128,8 @@ router.get('/api/pools/overview', async (req, res) => {
           orchard: Number(s.orchard_pool_size) || 0,
           ironwood: Number(s.ironwood_pool_size) || 0,
           transparent: Number(s.transparent_pool_size) || 0,
+          /** Bonsai (post-quantum) ZEC, a subset of `transparent`. */
+          bonsai,
           shielded: Number(s.shielded_pool_size) || 0,
           chainSupply: Number(s.chain_supply) || 0,
           updatedAt: s.updated_at,

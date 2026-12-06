@@ -66,3 +66,14 @@ test('the page never claims quantum security today and never renders a dash sent
   assert.match(page, /temporarily unavailable/);
   assert.doesNotMatch(page, /first in line|Ready to upgrade|already has a recovery path/i);
 });
+
+test('Bonsai coins are neither exposed nor hidden', () => {
+  const view = buildQuantumReadiness(pools, { ...exposed, bonsai: { output_count: 2, address_count: 2, total_balance: '100000000000' } });
+  assert.equal(view.bonsaiZat, 100000000000n);
+  assert.equal(view.hiddenTransparentZat, 1213038319917129n - 745271500660635n - 100000000000n);
+  assert.equal(formatCompactZec(view.bonsaiZat), '1.0K');
+  // Older API responses carry no Bonsai field: unknown, and hidden is unchanged.
+  const legacy = buildQuantumReadiness(pools, exposed);
+  assert.equal(legacy.bonsaiZat, null);
+  assert.equal(legacy.hiddenTransparentZat, 1213038319917129n - 745271500660635n);
+});

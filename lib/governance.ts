@@ -38,6 +38,22 @@ export const roundSchema = z.object({
   discussion_url: z.string().default(''), proposals: z.array(proposal).max(GOVERNANCE_LIMITS.proposals).min(1),
   tally_timed_out: z.boolean().default(false),
 });
+/** Wallets that can cast votes; each poll lists the subset that supports it. */
+export const VOTING_WALLETS = [
+  { id: 'zodl', name: 'Zodl', href: 'https://zodl.com/' },
+  { id: 'vizor', name: 'Vizor', href: 'https://vizor.cash/' },
+  { id: 'zkool', name: 'Zkool', href: 'https://hhanh00.github.io/zkool2/' },
+] as const;
+export type VotingWalletId = typeof VOTING_WALLETS[number]['id'];
+/** Owner-confirmed wallet support for rounds that differ from the default (all wallets). */
+const ROUND_WALLETS: Readonly<Record<string, readonly VotingWalletId[]>> = {
+  // Post-Quantum Signatures and Shielded Pool Changes: Vizor only (owner, 2026-12-06).
+  '095338dee37c7d27148ce3334d0b7500796a59a2a54ddf9822d382529be4c311': ['vizor'],
+};
+export function votingWalletsFor(roundId?: string) {
+  const ids = roundId === undefined ? undefined : ROUND_WALLETS[roundId];
+  return ids ? VOTING_WALLETS.filter(w => ids.includes(w.id)) : [...VOTING_WALLETS];
+}
 export type Round = z.infer<typeof roundSchema>;
 export type Proposal = z.infer<typeof proposal>;
 export type VoteState = 'upcoming' | 'active' | 'tallying' | 'results' | 'failed' | 'unavailable';

@@ -51,6 +51,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-cipher-purple: rgb(var(--color-purple-rgb));
   --color-cipher-shielded: rgb(var(--color-shielded-rgb));
   --color-cipher-ironwood: rgb(var(--color-ironwood-rgb));
+  --color-cipher-pq: rgb(var(--color-pq-rgb));
   --color-cipher-yellow: rgb(var(--color-yellow-rgb));
   --color-cipher-orange: rgb(var(--color-orange-rgb));
 
@@ -222,6 +223,9 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-shielded-ink: #F8BC21;
   --color-ironwood-rgb: 232 207 120;
   --color-ironwood-ink: #E8CF78;
+  /* Post-quantum (Bonsai, NU8) transparent coins: public but quantum-safe. */
+  --color-pq-rgb: 94 210 222;
+  --color-pq-ink: #5ED2DE;
   --color-green-rgb: 101 199 154;
   --color-yellow-rgb: 248 188 33;
   --color-purple-rgb: 182 160 224;
@@ -448,6 +452,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-shielded-ink: #876000;
   --color-ironwood-rgb: 186 138 26;
   --color-ironwood-ink: #805D10;
+  --color-pq-rgb: 14 133 148;
+  --color-pq-ink: #0B6874;
   --color-green-rgb: 20 115 75;
   --color-yellow-rgb: 219 158 0;
   --color-purple-rgb: 112 64 181;
@@ -757,6 +763,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-shielded { background: rgb(var(--color-shielded-rgb) / 0.12); color: var(--color-shielded-ink); }
   .badge-ironwood { background: rgb(var(--color-ironwood-rgb) / 0.12); color: var(--color-ironwood-ink); }
+  .badge-pq { background: rgb(var(--color-pq-rgb) / 0.12); color: var(--color-pq-ink); }
 
   .badge-purple {
     background: var(--badge-purple-bg);
@@ -824,6 +831,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-subtle.badge-shielded .badge-icon { color: var(--color-shielded-ink); }
   .badge-subtle.badge-ironwood .badge-icon { color: var(--color-ironwood-ink); }
+  .badge-subtle.badge-pq .badge-icon { color: var(--color-pq-ink); }
 
   .badge-subtle.badge-purple .badge-icon {
     color: var(--color-purple);
@@ -1219,6 +1227,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
     --color-shielded-ink: #F8BC21;
     --color-ironwood-rgb: 232 207 120;
     --color-ironwood-ink: #E8CF78;
+    --color-pq-rgb: 94 210 222;
+    --color-pq-ink: #5ED2DE;
     --tx-transparent-rgb: 161 169 173;
     --tx-mixed-rgb: 100 110 125;
     --color-purple-rgb: 182 160 224;
@@ -1845,6 +1855,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 @layer utilities {
   .text-cipher-shielded { color: var(--color-shielded-ink); }
   .text-cipher-ironwood { color: var(--color-ironwood-ink); }
+  .text-cipher-pq { color: var(--color-pq-ink); }
   /* Cypherpunk scan line animation */
   @keyframes scan {
     0% {

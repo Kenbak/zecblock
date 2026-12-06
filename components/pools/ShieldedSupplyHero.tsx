@@ -103,6 +103,17 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
     transparent: current.transparent, shielded: current.shielded, chainSupply: current.chainSupply,
     colors: { transparent: colors.transparent, shielded: colors.shielded, unmined: colors.transparent },
   });
+  // Post-quantum (Bonsai, NU8) coins are part of public supply. Split them out
+  // of it in the 21M card so they show at a glance, not only in a footnote.
+  const pqZat = current.bonsai ?? 0;
+  const pqRow = { key: 'pq', label: 'Post-quantum', zat: pqZat, color: 'rgb(var(--color-pq-rgb))' };
+  const showPq = pqZat > 0 && topLevel.some(s => s.key === 'public' && s.zat >= pqZat);
+  // The bar splits public into legacy-key and post-quantum parts; the list
+  // keeps the public total and nests post-quantum under it.
+  const capRows = showPq
+    ? topLevel.flatMap(s => s.key === 'public' ? [{ ...s, zat: s.zat - pqZat }, pqRow] : [s])
+    : topLevel;
+  const listRows = showPq ? topLevel.flatMap(s => s.key === 'public' ? [s, pqRow] : [s]) : topLevel;
 
   const indexByTime = useMemo(() => new Map(points.map((p, i) => [p.t, i])), [points]);
   const onScrub = useCallback((t: number | null) => {
@@ -228,22 +239,22 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
         </div>
         {topLevel.length > 0 ? <>
           <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img"
-            aria-label={topLevel.map(s => `${s.label} ${(s.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%`).join(', ')}>
-            {topLevel.map(s => <span key={s.key} style={{ width: `${s.zat / MAX_SUPPLY_ZAT * 100}%`, background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} />)}
+            aria-label={capRows.map(s => `${s.label} ${(s.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%`).join(', ')}>
+            {capRows.map(s => <span key={s.key} style={{ width: `${s.key === 'pq' ? Math.max(s.zat / MAX_SUPPLY_ZAT * 100, 0.6) : s.zat / MAX_SUPPLY_ZAT * 100}%`, background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} />)}
           </div>
           <dl className="mt-5 space-y-3">
-            {topLevel.map(s => <div key={s.key} className="flex items-baseline justify-between gap-3">
+            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' ? ' -mt-1.5 pl-4' : ''}`}>
               <dt className="flex items-center gap-2 text-caption font-mono text-muted">
                 <span className="h-2 w-2 rounded-full" style={{ background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} aria-hidden="true" />
-                {s.key === 'public' ? 'Public' : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
+                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
               </dt>
               <dd className="text-sm font-mono tabular-nums">
-                <span className={s.key === 'shielded' ? 'text-cipher-gold' : 'text-primary'}>{formatSupplySegment(s)}</span>
+                <span className={s.key === 'shielded' ? 'text-cipher-gold' : s.key === 'pq' ? 'text-cipher-pq' : 'text-primary'}>{formatSupplySegment(s)}</span>
                 <span className="ml-3 inline-block w-12 text-right text-caption text-muted">{(s.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%</span>
               </dd>
             </div>)}
           </dl>
-          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{(current.bonsai ?? 0) > 0 ? <>, and <span className="text-cipher-gold tabular-nums">{format(zatToZec(current.bonsai as number))}</span> in post-quantum Bonsai coins</> : null}. Latest snapshot.</p>
+          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}. Latest snapshot.</p>
         </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
       </section>
     </div>

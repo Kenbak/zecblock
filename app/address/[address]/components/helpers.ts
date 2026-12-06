@@ -103,7 +103,7 @@ export function getTypeInfo(type: AddressData['type'], address = '') {
   if (type === 'transparent' && /^(?:tu|tutest|turegtest)1/.test(address)) {
     return {
       label: 'POST-QUANTUM',
-      color: 'gold',
+      color: 'pq',
       description: 'Public address locked by a hash-based (Bonsai) signature key',
     };
   }

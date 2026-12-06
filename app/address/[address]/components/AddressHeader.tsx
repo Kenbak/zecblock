@@ -1,4 +1,5 @@
 'use client';
+import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
 
 import { ExportButton } from '@/components/ExportButton';
 import { AddressLabel } from '@/components/AddressLabel';
@@ -25,7 +26,7 @@ export function AddressHeader({
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Badge color={typeInfo.color as 'purple' | 'gold' | 'muted'} icon={<Icons.Shield />}>{typeInfo.label}</Badge>
+        <Badge color={typeInfo.color as 'purple' | 'gold' | 'muted' | 'pq'} icon={typeInfo.color === 'pq' ? <BonsaiIcon /> : <Icons.Shield />}>{typeInfo.label}</Badge>
         <AddressLabel address={address} />
       </div>
         <ExportButton

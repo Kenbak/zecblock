@@ -46,6 +46,7 @@ async function fetchData(path: string, attempts = 1, minTimeoutMs = 0): Promise<
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
 const green = 'rgb(var(--color-green-rgb))';
+const pq = 'rgb(var(--color-pq-rgb))';
 
 function formatUtc(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -250,13 +251,11 @@ export default async function QuantumPage() {
                   label={`${formatShare(data.exposedShare)} of transparent ZEC has a public key on-chain`}
                   segments={[
                     { label: 'Public key on-chain', value: formatCompactZec(data.exposed.zat), share: data.exposedShare, shareText: formatShare(data.exposedShare) },
+                    ...(data.bonsaiZat !== null && data.bonsaiZat > BigInt(0)
+                      ? [{ label: 'Post-quantum', value: formatCompactZec(data.bonsaiZat), share: data.bonsaiShare, shareText: formatShare(data.bonsaiShare), color: pq }]
+                      : []),
                     { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.hiddenShare, shareText: formatShare(data.hiddenShare), hollow: true },
                   ]} />
-                {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-                  <p className="text-caption text-secondary mt-3">
-                    <span className="text-primary tabular-nums">{formatCompactZec(data.bonsaiZat)} ZEC</span> ({formatShare(data.bonsaiShare)}) is already in post-quantum Bonsai coins and counts as neither.
-                  </p>
-                )}
               </>
             ) : <Unavailable>Transparent key data is temporarily unavailable.</Unavailable>}
           </Panel>
@@ -293,7 +292,7 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
               {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="Already in Bonsai coins on mainnet" /></div>
+                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ZEC`} label="Already post-quantum on mainnet" /></div>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">

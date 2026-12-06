@@ -8,6 +8,8 @@ export interface LatticeSegment {
   shareText: string;
   share: number | null;
   hollow?: boolean;
+  /** Overrides the lattice color for this segment's cells and legend. */
+  color?: string;
 }
 
 const COLS = 25;
@@ -20,7 +22,8 @@ const TOTAL = COLS * ROWS;
  * tapping a cell or legend item highlights its group and shows its amount.
  */
 export function Lattice({ segments, color, cellValue, label }: {
-  segments: [LatticeSegment, LatticeSegment];
+  /** Filled segments in order, then at most one hollow remainder. */
+  segments: LatticeSegment[];
   color: string;
   /** Approximate ZEC per cell, e.g. "60.7K". */
   cellValue: string;
@@ -28,8 +31,23 @@ export function Lattice({ segments, color, cellValue, label }: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const [active, setActive] = useState<0 | 1 | null>(null);
-  const filled = segments[0].share === null ? 0 : Math.round(segments[0].share * TOTAL);
+  const [active, setActive] = useState<number | null>(null);
+  // Cell ranges for filled segments, in order. A non-zero share keeps at least
+  // one cell so a small segment (e.g. early post-quantum ZEC) stays visible.
+  const hollowIndex = segments.findIndex(segment => segment.hollow);
+  const ends: number[] = [];
+  let used = 0;
+  segments.forEach((segment, index) => {
+    if (index === hollowIndex) { ends.push(used); return; }
+    const cells = segment.share === null || segment.share <= 0 ? 0 : Math.max(1, Math.round(segment.share * TOTAL));
+    used = Math.min(TOTAL, used + cells);
+    ends.push(used);
+  });
+  const groupOf = (i: number) => {
+    const index = segments.findIndex((_, s) => s !== hollowIndex && i < ends[s]);
+    return index === -1 ? (hollowIndex === -1 ? segments.length - 1 : hollowIndex) : index;
+  };
+  const colorOf = (index: number) => segments[index]?.color ?? color;
 
   useEffect(() => {
     const node = ref.current;
@@ -52,16 +70,17 @@ export function Lattice({ segments, color, cellValue, label }: {
       <svg viewBox={`0 0 ${COLS * 12} ${ROWS * 12}`} className="w-full h-auto cursor-pointer" role="img" aria-label={label}>
         {Array.from({ length: TOTAL }, (_, i) => {
           const col = Math.floor(i / ROWS), row = i % ROWS;
-          const group: 0 | 1 = i < filled ? 0 : 1;
-          const on = group === 0;
+          const group = groupOf(i);
+          const on = group !== hollowIndex;
+          const cellColor = colorOf(group);
           const dimmed = active !== null && active !== group;
           const lit = active === group;
           return (
             <rect key={i} x={col * 12 + 1.5} y={row * 12 + 1.5} width="9" height="9" rx="2"
               onMouseEnter={() => setActive(group)} onClick={() => setActive(active === group ? null : group)}
-              fill={color}
+              fill={cellColor}
               fillOpacity={!visible ? 0 : on ? (dimmed ? 0.25 : 0.9) : (lit ? 0.25 : 0)}
-              stroke={color} strokeOpacity={on ? 0 : dimmed ? 0.15 : lit ? 0.9 : 0.35} strokeWidth="1"
+              stroke={cellColor} strokeOpacity={on ? 0 : dimmed ? 0.15 : lit ? 0.9 : 0.35} strokeWidth="1"
               style={{
                 transition: 'all 350ms ease',
                 transitionDelay: visible && active === null ? `${col * 28}ms` : '0ms',
@@ -72,24 +91,24 @@ export function Lattice({ segments, color, cellValue, label }: {
 
       <p className="mt-3 h-5 text-caption text-muted font-mono tabular-nums" aria-live="polite">
         {current
-          ? <><span style={{ color }}>{current.label}</span>: {current.value} ZEC · {current.shareText}</>
+          ? <><span style={{ color: colorOf(active as number) }}>{current.label}</span>: {current.value} ZEC · {current.shareText}</>
           : <>Each cell ≈ {cellValue} ZEC · hover to explore</>}
       </p>
 
-      <dl className="mt-3 grid grid-cols-2 gap-4">
+      <dl className={`mt-3 grid gap-4 ${segments.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
         {segments.map((segment, index) => (
           <button key={segment.label} type="button"
             className={`text-left rounded-lg -m-2 p-2 transition-colors ${active === index ? 'bg-cipher-hover' : ''}`}
-            onMouseEnter={() => setActive(index as 0 | 1)} onFocus={() => setActive(index as 0 | 1)} onBlur={() => setActive(null)}
-            onClick={() => setActive(active === index ? null : index as 0 | 1)}>
+            onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)}
+            onClick={() => setActive(active === index ? null : index)}>
             <dt className="flex items-center gap-1.5 type-label text-muted uppercase">
               <span className="w-2.5 h-2.5 rounded-[3px]"
-                style={segment.hollow ? { boxShadow: `inset 0 0 0 1px ${color}`, opacity: 0.6 } : { background: color }} />
+                style={segment.hollow ? { boxShadow: `inset 0 0 0 1px ${colorOf(index)}`, opacity: 0.6 } : { background: colorOf(index) }} />
               {segment.label}
             </dt>
             <dd className="mt-1 font-mono text-primary tabular-nums text-lg">
               {segment.value} <span className="text-muted text-sm">ZEC</span>
-              <span className="ml-2 text-sm" style={{ color }}>{segment.shareText}</span>
+              <span className="ml-2 text-sm" style={{ color: colorOf(index) }}>{segment.shareText}</span>
             </dd>
           </button>
         ))}

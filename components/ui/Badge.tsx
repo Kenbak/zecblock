@@ -2,7 +2,7 @@
 
 import { ReactNode } from 'react';
 
-export type BadgeColor = 'shielded' | 'ironwood' | 'gold' | 'purple' | 'green' | 'orange' | 'amber' | 'danger' | 'muted';
+export type BadgeColor = 'shielded' | 'ironwood' | 'pq' | 'gold' | 'purple' | 'green' | 'orange' | 'amber' | 'danger' | 'muted';
 
 interface BadgeProps {
   children: ReactNode;
@@ -29,6 +29,7 @@ interface BadgeProps {
  * - gold: Information, links, highlights
  * - shielded: Aggregate privacy state (gold)
  * - ironwood: Ironwood pool identity (honey gold)
+ * - pq: Post-quantum (Bonsai) transparent coins (teal)
  * - purple: Orchard and unrelated categorical uses
  * - green: Success, confirmed
  * - orange: Warning, attention
@@ -44,6 +45,7 @@ export function Badge({
   const colorClasses: Record<BadgeColor, string> = {
     shielded: 'badge-shielded',
     ironwood: 'badge-ironwood',
+    pq: 'badge-pq',
     gold: 'badge-gold',
     purple: 'badge-purple',
     green: 'badge-green',

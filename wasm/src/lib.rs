@@ -52,15 +52,15 @@ fn parse_orchard_actions(data: &[u8]) -> Result<(Vec<OrchardActionRaw>, usize, u
     if version == 0x8000_0004 {
         return Err("Sapling memo decryption is not supported by this decoder".into());
     }
-    if version != 0x8000_0005 && version != 0x8000_0006 {
-        return Err("Unsupported transaction version (expected v5 or v6)".into());
+    if !matches!(version, 0x8000_0005 | 0x8000_0006 | 0x8000_0007) {
+        return Err("Unsupported transaction version (expected v5, v6 or v7)".into());
     }
     let mut remaining = data;
-    // v5/v6 carry their own branch ID; the argument applies only to older versions.
+    // v5/v6/v7 carry their own branch ID; the argument applies only to older versions.
     let tx = Transaction::read(&mut remaining, BranchId::Nu5)
         .map_err(|e| format!("Invalid transaction encoding: {e}"))?;
     if !remaining.is_empty() { return Err("Trailing transaction bytes".into()); }
-    if !matches!(tx.version(), TxVersion::V5 | TxVersion::V6)
+    if !matches!(tx.version(), TxVersion::V5 | TxVersion::V6 | TxVersion::V7)
         || !tx.version().valid_in_branch(tx.consensus_branch_id()) {
         return Err("Transaction version is invalid for its consensus branch".into());
     }
@@ -113,7 +113,7 @@ pub fn test_wasm() -> String {
 #[wasm_bindgen]
 pub fn detect_key_type(viewing_key: &str) -> String {
     if viewing_key.len() > 4096 { return "unknown".into(); }
-    match Ufvk::decode(viewing_key).map(|(network, _)| network) {
+    match Ufvk::decode(viewing_key).map(|(network, _, _)| network) {
         Ok(zcash_protocol::consensus::NetworkType::Main) => "ufvk-mainnet",
         Ok(zcash_protocol::consensus::NetworkType::Test) => "ufvk-testnet",
         _ => "unknown",
@@ -125,7 +125,7 @@ pub fn detect_key_type(viewing_key: &str) -> String {
 pub fn decode_unified_address(ua_string: &str) -> Result<String, String> {
     if ua_string.len() > 4096 { return Err("Unified address exceeds size limit".into()); }
     // Decode the unified address
-    let (_network, ua) = UnifiedAddress::decode(ua_string)
+    let (_network, _revision, ua) = UnifiedAddress::decode(ua_string)
         .map_err(|e| format!("Failed to decode unified address: {:?}", e))?;
 
     let is_mainnet = ua_string.starts_with("u1");
@@ -200,13 +200,13 @@ impl ScanSession {
     pub fn new(viewing_key: &str) -> Result<ScanSession, String> {
         if viewing_key.len() > 4096 { return Err("Viewing key exceeds size limit".into()); }
         // Step 1: Parse UFVK
-        let (_network, ufvk) = Ufvk::decode(viewing_key)
+        let (_network, _revision, ufvk) = Ufvk::decode(viewing_key)
             .map_err(|e| format!("UFVK decode failed: {:?}", e))?;
 
         // Step 2: Extract Orchard FVK
         let orchard_fvk_bytes = ufvk.items().iter().find_map(|fvk| {
             match fvk {
-                Fvk::Orchard(data) => Some(*data),
+                Fvk::Orchard(data) => Some(data.to_owned()),
                 _ => None,
             }
         }).ok_or("No Orchard FVK found in UFVK")?;
@@ -365,13 +365,13 @@ pub fn decrypt_compact_output(
         if field.len() != bytes * 2 { return Err("Invalid compact field length".into()); }
     }
     // Step 1: Parse UFVK
-    let (_network, ufvk) = Ufvk::decode(viewing_key)
+    let (_network, _revision, ufvk) = Ufvk::decode(viewing_key)
         .map_err(|e| format!("UFVK decode failed: {:?}", e))?;
 
     // Step 2: Extract Orchard FVK
     let orchard_fvk_bytes = ufvk.items().iter().find_map(|fvk| {
         match fvk {
-            Fvk::Orchard(data) => Some(*data),
+            Fvk::Orchard(data) => Some(data.to_owned()),
             _ => None,
         }
     }).ok_or("No Orchard FVK found in UFVK")?;
@@ -510,7 +510,7 @@ mod scan_tests {
     fn fixture_for(branch: zcash_protocol::consensus::BranchId, v6: bool) -> (String, Vec<u8>, Vec<u8>) {
         let sk = SpendingKey::from_bytes([7; 32]).unwrap();
         let fvk = FullViewingKey::from(&sk);
-        let key = Ufvk::try_from_items(vec![Fvk::Orchard(fvk.to_bytes())]).unwrap()
+        let key = Ufvk::try_from_items(zcash_address::unified::Revision::R0, vec![zcash_address::unified::Uitem::Data(Fvk::Orchard(fvk.to_bytes()))]).unwrap()
             .encode(&zcash_protocol::consensus::NetworkType::Main);
         let mut records = Vec::new();
         let mut raw_actions = Vec::new();
@@ -599,7 +599,7 @@ mod scan_tests {
         assert!(session.filter_compact(&[]).unwrap().is_empty());
         assert!(ScanSession::new("invalid").is_err());
         let other = FullViewingKey::from(&SpendingKey::from_bytes([8; 32]).unwrap());
-        let other_key = Ufvk::try_from_items(vec![Fvk::Orchard(other.to_bytes())]).unwrap().encode(&zcash_protocol::consensus::NetworkType::Main);
+        let other_key = Ufvk::try_from_items(zcash_address::unified::Revision::R0, vec![zcash_address::unified::Uitem::Data(Fvk::Orchard(other.to_bytes()))]).unwrap().encode(&zcash_protocol::consensus::NetworkType::Main);
         records[0] = 1;
         assert!(ScanSession::new(&other_key).unwrap().filter_compact(&records).unwrap().is_empty());
     }
@@ -609,11 +609,26 @@ mod scan_tests {
         use zcash_protocol::consensus::BranchId;
         for (branch, v6) in [(BranchId::Nu5, false), (BranchId::Nu6_2, false),
             (BranchId::Nu6_3, false), (BranchId::Nu7, false),
-            (BranchId::Nu6_3, true), (BranchId::Nu7, true)] {
+            (BranchId::Nu6_3, true), (BranchId::Nu7, true),
+            // After NU8 every new v5/v6 transaction carries the NU8 branch ID.
+            (BranchId::Nu8, false), (BranchId::Nu8, true)] {
             let (key, _, tx) = fixture_for(branch, v6);
             assert_eq!(u32::from_le_bytes(tx[8..12].try_into().unwrap()), u32::from(branch));
             let outputs = ScanSession::new(&key).unwrap().memo_outputs(&hex::encode(&tx)).unwrap();
             assert_eq!(outputs.len(), if v6 { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn zip248_v7_vectors_expose_their_orchard_and_ironwood_actions() {
+        // Zakura's copy of the zcash_primitives v7 vectors (draft group ID 0xFFFFFFF7).
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../server/tests/fixtures/zip248-v7-vectors.json")).unwrap();
+        let expected = [(2, 2), (0, 2), (0, 0), (0, 2), (0, 0)];
+        for (vector, (orchard, ironwood)) in fixture["vectors"].as_array().unwrap().iter().zip(expected) {
+            let bytes = hex::decode(vector["hex"].as_str().unwrap()).unwrap();
+            let (actions, _, _) = parse_orchard_actions(&bytes).unwrap();
+            assert_eq!(actions.iter().filter(|a| !a.is_ironwood).count(), orchard, "{}", vector["bundles"]);
+            assert_eq!(actions.iter().filter(|a| a.is_ironwood).count(), ironwood, "{}", vector["bundles"]);
         }
     }
 
@@ -670,7 +685,7 @@ mod scan_tests {
     #[test]
     fn sapling_receiver_has_no_fabricated_payment_address() {
         for network in [zcash_protocol::consensus::NetworkType::Main, zcash_protocol::consensus::NetworkType::Test] {
-            let address = UnifiedAddress::try_from_items(vec![Receiver::Sapling([0; 43])]).unwrap().encode(&network);
+            let address = UnifiedAddress::try_from_items(zcash_address::unified::Revision::R0, vec![zcash_address::unified::Uitem::Data(Receiver::Sapling([0; 43]))]).unwrap().encode(&network);
             let decoded: serde_json::Value = serde_json::from_str(&decode_unified_address(&address).unwrap()).unwrap();
             assert_eq!(decoded["has_sapling"], true);
             assert!(decoded["sapling_address"].is_null());

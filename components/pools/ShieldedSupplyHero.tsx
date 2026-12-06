@@ -18,7 +18,7 @@ import { buildTopLevelSegments, MAX_SUPPLY_ZAT, SHIELDED_POOL_KEYS, type Shielde
 import type { PoolOverviewData } from './PoolOverviewHero';
 
 type Range = '7d' | '30d' | '90d' | '1y' | 'all';
-type Metric = 'total' | 'pools' | 'public' | 'share';
+type Metric = 'total' | 'pools' | 'public' | 'share' | 'pq';
 
 const RANGES: Range[] = ['7d', '30d', '90d', '1y', 'all'];
 const METRICS: { key: Metric; label: string }[] = [
@@ -33,6 +33,13 @@ const CHART_HEIGHT = 280;
 
 interface Point extends HistoryPoint { shieldedSupplyPct: number | null; postQuantum?: number | null }
 interface PostQuantumPoint { date: string; zat: string; zec: number }
+
+/** Rounds an axis top up to a round step (2.5 -> 3, 1,234 -> 2,000). */
+function niceCeil(max: number) {
+  if (!(max > 0)) return 1;
+  const step = 10 ** Math.floor(Math.log10(max));
+  return Math.ceil(max / step) * step;
+}
 
 function fullDate(value: string, time = false) {
   const date = new Date(value);
@@ -55,7 +62,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const colors = getChartColors(theme);
   const { currency, price, format, formatSupplySegment } = usePoolCurrency();
   const [range, setRange] = useUrlState<Range>('range', 'all', RANGES);
-  const [metric, setMetric] = useState<Metric>('total');
+  const [metricChoice, setMetric] = useState<Metric>('total');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [focusPool, setFocusPool] = useState<ShieldedPoolKey | null>(null);
   const [chartWidth, setChartWidth] = useState(800);
@@ -65,6 +72,10 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   // vs-public view can show it beside transparent. Absent before NU8.
   const pqByDate = useMemo(() => new Map((historyRes?.postQuantum ?? []).map(p => [p.date, p.zec])), [historyRes]);
   const hasPq = useMemo(() => [...pqByDate.values()].some(v => v > 0), [pqByDate]);
+  // Post-quantum gets its own view, on its own scale: early on it is far too
+  // small to see beside transparent. Offered only once a Bonsai coin exists.
+  const metric: Metric = metricChoice === 'pq' && !hasPq ? 'total' : metricChoice;
+  const metrics = hasPq ? [...METRICS, { key: 'pq' as const, label: 'Post-quantum' }] : METRICS;
   const points = useMemo(() => (historyRes?.points ?? []).filter(p => Number.isFinite(p.shielded) && Number.isFinite(Date.parse(p.date)))
     .map(p => ({ ...p, t: Date.parse(p.date), postQuantum: pqByDate.get(String(p.date).slice(0, 10)) ?? null })), [historyRes, pqByDate]);
   const axis = useMemo(() => poolDateAxis(points.map(p => p.date), chartWidth - 80), [points, chartWidth]);
@@ -97,7 +108,13 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const weekDelta = data.deltas.shielded?.['7d'];
   const usdBlocked = currency === 'usd' && price == null;
 
-  const headline = metric === 'share'
+  const pqLive = zatToZec(current.bonsai ?? 0);
+  const pqShown = scrubbed ? scrubbed.postQuantum ?? null : pqLive;
+  const headline = metric === 'pq'
+    ? pqShown == null ? '—' : usdBlocked ? '—'
+      : currency === 'usd' ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(pqShown * price!)
+      : pqShown.toLocaleString('en-US', { maximumFractionDigits: pqShown < 100 ? 2 : 0 })
+    : metric === 'share'
     ? share == null ? '—' : `${share.toFixed(2)}%`
     : usdBlocked ? '—'
     : currency === 'usd'
@@ -127,23 +144,23 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   }, [indexByTime]);
 
 
-  const yFormat = (v: number) => metric === 'share' ? `${v}%` : format(v, false);
+  const yFormat = (v: number) => metric === 'share' ? `${v}%` : metric === 'pq' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : format(v, false);
   const shareText = `${share == null ? '—' : share.toFixed(1) + '%'} of issued ZEC is shielded — ${Math.round(live.shielded).toLocaleString('en-US')} ZEC.\n\nhttps://zecblock.com/pools`;
 
   const card = 'rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-6';
   const cardTitle = 'text-sm font-semibold leading-snug text-primary';
 
   return <div className="space-y-4">
-    <ShareableCard title="Shielded supply" className="" sharePath="/pools" shareText={shareText} fileName="zecblock-shielded-supply.png"
+    <ShareableCard title={metric === 'pq' ? 'Post-quantum supply' : 'Shielded supply'} className="" sharePath="/pools" shareText={shareText} fileName="zecblock-shielded-supply.png"
       footerNote={scrubbed ? `Daily snapshot · ${fullDate(scrubbed.date)}` : `Latest snapshot · ${fullDate(current.updatedAt, true)}`}>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="flex items-baseline gap-2 font-light tabular-nums text-primary" aria-live="polite">
-            <span className="text-4xl sm:text-6xl tracking-tight">{headline}</span>
+            <span className="text-4xl sm:text-6xl tracking-tight" style={metric === 'pq' ? { color: 'rgb(var(--color-pq-rgb))' } : undefined}>{headline}</span>
             {metric !== 'share' && currency === 'zec' && <span className="text-lg sm:text-xl text-muted">ZEC</span>}
           </p>
           <p className="mt-2 min-h-5 text-xs font-mono text-muted">
-            {scrubbed ? <><span className="text-secondary">{fullDate(scrubbed.date)}</span>{metric !== 'share' && share != null && <><span className="mx-2 opacity-40">·</span><span className="text-cipher-gold">{share.toFixed(1)}%</span> of issued ZEC</>}</> : <>
+            {metric === 'pq' ? <>{scrubbed && <><span className="text-secondary">{fullDate(scrubbed.date)}</span><span className="mx-2 opacity-40">·</span></>}<span>in post-quantum Bonsai coins, part of transparent supply</span></> : scrubbed ? <><span className="text-secondary">{fullDate(scrubbed.date)}</span>{metric !== 'share' && share != null && <><span className="mx-2 opacity-40">·</span><span className="text-cipher-gold">{share.toFixed(1)}%</span> of issued ZEC</>}</> : <>
               {metric === 'share'
                 ? <span>{format(live.shielded)} in shielded pools</span>
                 : <span><span className="text-cipher-gold">{share == null ? '—' : `${share.toFixed(1)}%`}</span> of issued ZEC</span>}
@@ -155,7 +172,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2" data-html2canvas-ignore="true">
-          <PeriodPillTags options={METRICS.map(m => ({ key: m.key, label: m.label }))} value={metric} onChange={setMetric} aria-label="Chart metric" />
+          <PeriodPillTags options={metrics.map(m => ({ key: m.key, label: m.label }))} value={metric} onChange={setMetric} aria-label="Chart metric" />
           <PeriodPillTags options={RANGES.map(r => ({ key: r, label: r === 'all' ? 'All' : r.toUpperCase() }))} value={range} onChange={r => { setRange(r); setActiveIndex(null); }} aria-label="Time range" />
           <PoolCurrencyToggle />
         </div>
@@ -177,7 +194,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
               <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={axis.ticks} tickFormatter={axis.format}
                 tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} minTickGap={32} interval="preserveStartEnd" />
               <YAxis width={56} tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} tickCount={4}
-                tickFormatter={yFormat} domain={fittedY ? [fittedY.lo, fittedY.hi] : metric === 'share' ? ['auto', 'auto'] : [0, 'auto']} />
+                tickFormatter={yFormat} domain={fittedY ? [fittedY.lo, fittedY.hi] : metric === 'share' ? ['auto', 'auto'] : metric === 'pq' ? [0, niceCeil] : [0, 'auto']} />
               <ChartTooltip content={<ScrubReporter onScrub={onScrub} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '2 4' }} isAnimationActive={false} />
               {metric === 'total' && <Area type="linear" dataKey="shielded" stroke={colors.shielded} strokeWidth={2} fill="url(#shieldedFade)" dot={false}
                 baseValue={fittedY ? fittedY.lo : undefined}
@@ -186,7 +203,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
                 activeDot={{ r: 3, fill: colors.shielded, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false} />}
               {metric === 'public' && <Line type="linear" dataKey="transparent" stroke={colors.transparent} strokeWidth={2} dot={false}
                 activeDot={{ r: 3, fill: colors.transparent, strokeWidth: 0 }} isAnimationActive={false} />}
-              {metric === 'public' && hasPq && <Line type="linear" dataKey="postQuantum" stroke="rgb(var(--color-pq-rgb))" strokeWidth={2} dot={false}
+              {metric === 'pq' && <Area type="stepAfter" dataKey="postQuantum" stroke="rgb(var(--color-pq-rgb))" strokeWidth={2} fill="rgb(var(--color-pq-rgb) / 0.12)" dot={false}
                 activeDot={{ r: 3, fill: 'rgb(var(--color-pq-rgb))', strokeWidth: 0 }} isAnimationActive={false} connectNulls={false} />}
               {metric === 'public' && <Area type="linear" dataKey="shielded" stroke={colors.shielded} strokeWidth={2} fill="url(#shieldedFade)" dot={false}
                 activeDot={{ r: 3, fill: colors.shielded, strokeWidth: 0 }} isAnimationActive={false} />}
@@ -199,7 +216,6 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
         {(metric === 'public' || metric === 'pools') && points.length > 0 && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted" aria-label="Chart legend">
           {(metric === 'public' ? [['shielded', 'Shielded'], ['transparent', 'Transparent']] as const : POOL_ORDER.map(k => [k, POOL_LABEL[k]] as const)).map(([key, label]) =>
             <span key={key} className="flex items-center gap-2 py-1"><span className="h-2 w-2 rounded-sm" style={{ background: colors[key] }} />{label}</span>)}
-          {metric === 'public' && hasPq && <span className="flex items-center gap-2 py-1"><span className="h-2 w-2 rounded-sm" style={{ background: 'rgb(var(--color-pq-rgb))' }} />Post-quantum (part of transparent)</span>}
         </div>}
       </div>
       <PoolCurrencyNote />

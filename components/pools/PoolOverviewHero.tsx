@@ -22,6 +22,10 @@ export interface PoolOverviewData {
     transparent: number;
     /** Post-quantum (Bonsai) ZEC, part of `transparent`; null or absent when unknown. */
     bonsai?: number | null;
+    /** Deferred dev fund lockbox, part of non-shielded supply; null when unknown. */
+    lockbox?: number | null;
+    /** ZEC removed by the NU8 Network Sustainability Mechanism (ZIP 233). */
+    nsmBurned?: number | null;
     shielded: number;
     chainSupply: number;
     updatedAt: string;

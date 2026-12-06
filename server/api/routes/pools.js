@@ -12,11 +12,12 @@ const { logSafeError } = require('../lib/safe-log');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityResponse } = require('../lib/pool-activity');
 const router = express.Router();
 
-let pool, redisClient;
+let pool, redisClient, callZebraRPC;
 
 router.use((req, res, next) => {
   pool = req.app.locals.pool;
   redisClient = req.app.locals.redisClient;
+  callZebraRPC = req.app.locals.callZebraRPC;
   next();
 });
 
@@ -30,7 +31,8 @@ async function cached(key, ttl, fn) {
   const data = await fn();
   try {
     const seconds = typeof ttl === 'function' ? ttl(data) : ttl;
-    if (redisClient?.isOpen && seconds > 0) await redisClient.setEx(key, seconds, JSON.stringify(data));
+    // Never cache a missing result: it would hide data that arrives later.
+    if (data != null && redisClient?.isOpen && seconds > 0) await redisClient.setEx(key, seconds, JSON.stringify(data));
   } catch {}
   return data;
 }
@@ -96,6 +98,20 @@ router.get('/api/pools/overview', async (req, res) => {
         logSafeError('pools/overview bonsai sum error:', err);
       }
 
+      // The lockbox (ZIP 1015/2001 deferred dev fund) and the NSM total
+      // (ZIP 233, NU8: burned ZEC returned to future issuance) come from the
+      // node's value pools. Null if the node is unreachable.
+      let lockbox = null;
+      let nsmBurned = null;
+      try {
+        const info = await callZebraRPC('getblockchaininfo');
+        const lockboxPool = (info?.valuePools || []).find(p => p.id === 'lockbox');
+        if (lockboxPool && Number.isSafeInteger(lockboxPool.chainValueZat)) lockbox = lockboxPool.chainValueZat;
+        if (Number.isSafeInteger(info?.nsmValueBalance?.chainValueZat)) nsmBurned = info.nsmValueBalance.chainValueZat;
+      } catch (err) {
+        logSafeError('pools/overview value pools error:', err);
+      }
+
       const deltas = await pool.query(`
         SELECT date,
                sprout_pool_size, sapling_pool_size, orchard_pool_size, ironwood_pool_size,
@@ -130,6 +146,10 @@ router.get('/api/pools/overview', async (req, res) => {
           transparent: Number(s.transparent_pool_size) || 0,
           /** Bonsai (post-quantum) ZEC, a subset of `transparent`. */
           bonsai,
+          /** Deferred dev fund lockbox, a subset of public (non-shielded) supply. */
+          lockbox,
+          /** ZEC removed by the NU8 Network Sustainability Mechanism (ZIP 233). */
+          nsmBurned,
           shielded: Number(s.shielded_pool_size) || 0,
           chainSupply: Number(s.chain_supply) || 0,
           updatedAt: s.updated_at,

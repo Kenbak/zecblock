@@ -23,6 +23,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { ShareableCard } from '@/components/ShareableCard';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { useUrlState } from '@/lib/use-url-state';
+import { CURRENCY } from '@/lib/config';
 
 type Period = 'today' | '7d' | '30d' | '90d' | '1y' | 'all';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard';
@@ -101,7 +102,7 @@ function FlowTooltip({
           <p key={key} className="tabular-nums text-secondary">
             <span style={{ color: entry.color }}>{entryLabel}</span>
             {': '}
-            {shown} ZEC
+            {shown} {CURRENCY}
           </p>
         );
       })}

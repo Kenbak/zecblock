@@ -309,6 +309,10 @@ router.get('/api/rich-list', async (req, res) => {
  * - cursor: Opaque signed snapshot cursor from pagination (Next/Previous/Last)
  * Numeric page URLs near either end remain supported; deep traversal uses cursors.
  */
+// Bonsai (ZPQ-SHA2-160) signing budgets per key, from the Bonsai spec §5.
+const BONSAI_REGULAR_KEY_LIMIT = 2 ** 21;
+const BONSAI_CUSTODY_KEY_LIMIT = 2 ** 28;
+
 router.get('/api/address/:address', validate('addressById'), async (req, res) => {
   try {
     const texAddress = isTexAddress(req.params.address) ? req.params.address : null;
@@ -486,8 +490,29 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
         };
       });
 
+      // Bonsai keys have a hard signing budget (spec §5: at most 2^21
+      // signatures for a regular key, 2^28 for a custody key; the reference
+      // signer does not enforce it). Every spend of this lock's outputs uses
+      // one signature from each signing key, so spends bound per-key usage.
+      let bonsai;
+      if (isPq) {
+        const { rows: [usage] } = await query(
+          `SELECT COUNT(*) FILTER (WHERE spent) AS spends, COUNT(*) AS outputs
+           FROM transaction_outputs
+           WHERE address = $1 AND script_type = 'pq_bonsai'`,
+          [address]
+        );
+        bonsai = {
+          signaturesUsed: Number(usage.spends),
+          outputs: Number(usage.outputs),
+          regularKeyLimit: BONSAI_REGULAR_KEY_LIMIT,
+          custodyKeyLimit: BONSAI_CUSTODY_KEY_LIMIT,
+        };
+      }
+
       return {
         address: summary.address,
+        ...(bonsai ? { bonsai } : {}),
         balance: parseFloat(summary.balance),
         balanceZat: String(summary.balance),
         totalReceived: parseFloat(summary.total_received),

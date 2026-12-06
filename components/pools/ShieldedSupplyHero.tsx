@@ -15,6 +15,7 @@ import { PoolCurrencyNote, PoolCurrencyToggle, usePoolCurrency } from './PoolCur
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import type { HistoryPoint } from './supply-history';
 import { buildTopLevelSegments, MAX_SUPPLY_ZAT, SHIELDED_POOL_KEYS, type ShieldedPoolKey } from './supply-treemap-layout';
+import { CURRENCY } from '@/lib/config';
 import type { PoolOverviewData } from './PoolOverviewHero';
 
 type Range = '7d' | '30d' | '90d' | '1y' | 'all';
@@ -135,7 +136,14 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const capRows = showPq
     ? topLevel.flatMap(s => s.key === 'public' ? [{ ...s, zat: s.zat - pqZat }, pqRow] : [s])
     : topLevel;
-  const listRows = showPq ? topLevel.flatMap(s => s.key === 'public' ? [s, pqRow] : [s]) : topLevel;
+  // The lockbox (deferred dev fund) is issued but not held by anyone yet; list
+  // it under public like post-quantum, from the node's value pool.
+  const lockboxZat = current.lockbox ?? 0;
+  const showLockbox = lockboxZat > 0 && topLevel.some(s => s.key === 'public' && s.zat >= lockboxZat + (showPq ? pqZat : 0));
+  const lockboxRow = { key: 'lockbox', label: 'Lockbox', zat: lockboxZat, color: 'var(--color-text-muted)' };
+  const nestedRows = [...(showPq ? [pqRow] : []), ...(showLockbox ? [lockboxRow] : [])];
+  const listRows = topLevel.flatMap(s => s.key === 'public' ? [s, ...nestedRows] : [s]);
+  const nsmBurnedZat = current.nsmBurned ?? 0;
 
   const indexByTime = useMemo(() => new Map(points.map((p, i) => [p.t, i])), [points]);
   const onScrub = useCallback((t: number | null) => {
@@ -157,13 +165,13 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
         <div>
           <p className="flex items-baseline gap-2 font-light tabular-nums text-primary" aria-live="polite">
             <span className="text-4xl sm:text-6xl tracking-tight" style={metric === 'pq' ? { color: 'rgb(var(--color-pq-rgb))' } : undefined}>{headline}</span>
-            {metric !== 'share' && currency === 'zec' && <span className="text-lg sm:text-xl text-muted">ZEC</span>}
+            {metric !== 'share' && currency === 'zec' && <span className="text-lg sm:text-xl text-muted">{CURRENCY}</span>}
           </p>
           <p className="mt-2 min-h-5 text-xs font-mono text-muted">
             {metric === 'pq' ? <>{scrubbed && <><span className="text-secondary">{fullDate(scrubbed.date)}</span><span className="mx-2 opacity-40">·</span></>}<span>in post-quantum Bonsai coins, part of transparent supply</span></> : scrubbed ? <><span className="text-secondary">{fullDate(scrubbed.date)}</span>{metric !== 'share' && share != null && <><span className="mx-2 opacity-40">·</span><span className="text-cipher-gold">{share.toFixed(1)}%</span> of issued ZEC</>}</> : <>
               {metric === 'share'
                 ? <span>{format(live.shielded)} in shielded pools</span>
-                : <span><span className="text-cipher-gold">{share == null ? '—' : `${share.toFixed(1)}%`}</span> of issued ZEC</span>}
+                : <span><span className="text-cipher-gold">{share == null ? '—' : `${share.toFixed(1)}%`}</span> of issued {CURRENCY}</span>}
               {weekDelta != null && Number.isFinite(weekDelta) && <>
                 <span className="mx-2 opacity-40">·</span>
                 <span className={weekDelta >= 0 ? 'text-cipher-green' : 'text-cipher-orange'}>{weekDelta >= 0 && !usdBlocked ? '+' : ''}{format(zatToZec(weekDelta))}</span> this week
@@ -259,7 +267,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
       {/* 21M cap */}
       <section aria-labelledby="cap-heading" className={`${card} lg:col-span-2 flex flex-col`}>
         <div className="mb-5 flex items-baseline justify-between gap-3">
-          <h2 id="cap-heading" className={cardTitle}>Where all 21M ZEC sit</h2>
+          <h2 id="cap-heading" className={cardTitle}>Where all 21M {CURRENCY} sit</h2>
         </div>
         {topLevel.length > 0 ? <>
           <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img"
@@ -267,10 +275,10 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
             {capRows.map(s => <span key={s.key} style={{ width: `${s.key === 'pq' ? Math.max(s.zat / MAX_SUPPLY_ZAT * 100, 0.6) : s.zat / MAX_SUPPLY_ZAT * 100}%`, background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} />)}
           </div>
           <dl className="mt-5 space-y-3">
-            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' ? ' -mt-1.5 pl-4' : ''}`}>
+            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' || s.key === 'lockbox' ? ' -mt-1.5 pl-4' : ''}`}>
               <dt className="flex items-center gap-2 text-caption font-mono text-muted">
                 <span className="h-2 w-2 rounded-full" style={{ background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} aria-hidden="true" />
-                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
+                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'lockbox' ? 'Lockbox' : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
               </dt>
               <dd className="text-sm font-mono tabular-nums">
                 <span className={s.key === 'shielded' ? 'text-cipher-gold' : s.key === 'pq' ? 'text-cipher-pq' : 'text-primary'}>{formatSupplySegment(s)}</span>
@@ -278,7 +286,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
               </dd>
             </div>)}
           </dl>
-          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}. Latest snapshot.</p>
+          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showLockbox ? ', the deferred development fund held by the protocol' : ''}{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}.{nsmBurnedZat > 0 ? <> The Network Sustainability Mechanism (ZIP 233) has removed {formatSupplySegment({ key: 'nsm', zat: nsmBurnedZat })} from circulation; it goes back to the unissued supply, so it counts as not yet issued.</> : null} Latest snapshot.</p>
         </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
       </section>
     </div>

@@ -232,7 +232,9 @@ test('route publishes observations and survives a failing monitor', async (t) =>
   const crosslink = await serve(t, createWalletServersRouter({ network: 'crosslink' }));
   const none = await (await fetch(crosslink)).json();
   assert.deepEqual([none.network, none.operators.length], ['crosslink-testnet', 0]);
-  assert.throws(() => createWalletServersRouter({ network: 'regtest' }));
+  // A private Regtest devnet (pqnet) has no wallet server registry: no routes.
+  assert.equal(createWalletServersRouter({ network: 'regtest' }).stack.length, 0);
+  assert.throws(() => createWalletServersRouter({ network: 'bogusnet' }));
 });
 
 test('readChain uses a parameterized height list and returns exact canonical hashes', async () => {

@@ -1207,9 +1207,14 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   [data-type='shielded'] {
     --tx-category-rgb: var(--tx-shielded-rgb);
   }
+  /* NU8 post-quantum (Bonsai) transactions. */
+  [data-type='bonsai'] {
+    --tx-category-rgb: var(--color-pq-rgb);
+  }
 
   .tx-category-label { color: var(--color-text-muted); }
   .tx-category-label[data-type='shielded'] { color: var(--color-shielded-ink); }
+  .tx-category-label[data-type='bonsai'] { color: var(--color-pq-ink); }
 
   .tx-category-swatch {
     display: inline-block;

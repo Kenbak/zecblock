@@ -300,6 +300,7 @@
   "GET /v1/privacy/blend-check/split": [
     "amount"
   ],
+  "GET /v1/quantum/stats": [],
   "GET /v1/shielded-pools/overview": [],
   "GET /v1/shielded-pools/flows": [
     "format",

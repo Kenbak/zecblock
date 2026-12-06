@@ -27,6 +27,7 @@ import { MetricWithTooltip } from '@/components/pools/MetricWithTooltip';
 import { InteractiveCompositionBar } from '@/components/pools/InteractiveCompositionBar';
 import { parseTurnstilePeriod, type TurnstilePeriod } from '@/lib/turnstile-period';
 import { objectRowsCsv } from '@/components/charts/PanelShareControl';
+import { CURRENCY } from '@/lib/config';
 
 const PERIOD_SINCE: Record<TurnstilePeriod, string> = {
   'nu6.2': '2026-06-01',
@@ -254,7 +255,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                             <span className="text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-primary">
                               {formatZecCompact(summary.totalDeshielded)}
                             </span>
-                            <span className="text-sm font-mono text-muted">ZEC</span>
+                            <span className="text-sm font-mono text-muted">{CURRENCY}</span>
                           </div>
                           <p className="text-xs font-mono text-muted mt-1">
                             across {summary.txCount.toLocaleString()} txs
@@ -289,7 +290,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                               <span className="text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-primary">
                                 {formatZecCompact(totalShielded)}
                               </span>
-                              <span className="text-sm font-mono text-muted">ZEC</span>
+                              <span className="text-sm font-mono text-muted">{CURRENCY}</span>
                             </div>
                             <p className="text-xs font-mono text-muted mt-1">
                               all shield inflows this period

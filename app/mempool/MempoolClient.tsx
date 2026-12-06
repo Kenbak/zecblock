@@ -189,6 +189,10 @@ export default function MempoolClient() {
 
   const summary = summarizeMempool(data?.transactions ?? []);
   const bonsaiCount = (data?.transactions ?? []).filter((tx) => tx.hasBonsai).length;
+  // The bubbles and treemap draw post-quantum (Bonsai) transactions apart from
+  // ordinary transparent ones.
+  const vizTransactions = (data?.transactions ?? []).map((tx) =>
+    tx.type === 'transparent' && tx.hasBonsai ? { ...tx, type: 'bonsai' as const } : tx);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -271,7 +275,7 @@ export default function MempoolClient() {
             {view === 'bubbles' ? (
               <MempoolBubbles
                 ref={bubblesRef}
-                transactions={data?.transactions ?? []}
+                transactions={vizTransactions}
                 className="h-[350px] sm:h-[420px]"
                 stats={data && summary.shieldedShare !== null ? { total: data.count, shieldedPct: summary.shieldedShare } : null}
                 blockPulse={blockPulse}
@@ -279,7 +283,7 @@ export default function MempoolClient() {
             ) : (
               <MempoolTreemap
                 ref={treemapRef}
-                transactions={data?.transactions ?? []}
+                transactions={vizTransactions}
                 className="h-[350px] sm:h-[420px]"
               />
             )}

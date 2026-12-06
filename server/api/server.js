@@ -69,6 +69,7 @@ const { logSafeError } = require('./lib/safe-log');
 const crosslinkRouter = require('./routes/crosslink');
 const reorgsRouter = require('./routes/reorgs');
 const poolsRouter = require('./routes/pools');
+const quantumRouter = require('./routes/quantum');
 const miningRouter = require('./routes/mining');
 const minerPollsRouter = require('./routes/miner-polls');
 const analyticsRouter = require('./routes/analytics');
@@ -468,6 +469,7 @@ app.use(blendCheckRouter);
 app.use(crosslinkRouter);
 app.use(reorgsRouter);
 app.use(poolsRouter);
+app.use(quantumRouter);
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);

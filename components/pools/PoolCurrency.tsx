@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { quoteIsFresh, type PriceQuote } from '@/lib/valuation';
 import { formatPoolAmount, formatSupplySegmentAmount, type PoolCurrency } from '@/lib/pool-display';
-import { isMainnet } from '@/lib/config';
+import { CURRENCY, isMainnet } from '@/lib/config';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 
 const PoolCurrencyContext = createContext({
@@ -31,8 +31,9 @@ export function usePoolCurrency() {
   const context = useContext(PoolCurrencyContext);
   return {
     ...context,
-    format: (zec: number, unit = true) => formatPoolAmount(zec, context.currency, context.price, unit),
-    formatSupplySegment: (segment: { key: string; zat: number }) => formatSupplySegmentAmount(segment, context.currency, context.price),
+    // The network's own unit (ZEC, TAZ, CTAZ) wherever a unit is shown.
+    format: (zec: number, unit = true) => formatPoolAmount(zec, context.currency, context.price, unit ? CURRENCY : false),
+    formatSupplySegment: (segment: { key: string; zat: number }) => formatSupplySegmentAmount(segment, context.currency, context.price, CURRENCY),
   };
 }
 
@@ -41,7 +42,7 @@ export function PoolCurrencyToggle() {
   if (!isMainnet) return null;
   return <div data-html2canvas-ignore="true" className="shrink-0">
     <PeriodPillTags aria-label="Pool balance currency" value={currency} onChange={setCurrency} options={[
-      { key: 'zec', label: 'ZEC', title: 'Pool balances in ZEC' },
+      { key: 'zec', label: CURRENCY, title: `Pool balances in ${CURRENCY}` },
       { key: 'usd', label: 'USD', disabled: price == null && currency !== 'usd',
         title: price == null ? 'A fresh ZEC price is currently unavailable' : 'Value pool balances at the current ZEC price' },
     ]} />

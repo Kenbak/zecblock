@@ -18,11 +18,22 @@ import { isCrosslink, isTestnet } from '@/lib/config';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { buildPageMetadata, getBaseUrl, getNetwork, getSiteCopy } from '@/lib/seo';
+import { isPrivateDevnet } from '@/lib/network';
 import type { Metadata } from 'next';
 
 export const revalidate = 30;
 
-const homeMetadata = buildPageMetadata({ ...getSiteCopy(), path: '/', indexOnTestnet: true });
+// A private devnet (such as pqnet) names itself instead of the public testnet.
+const devnetLabel = isPrivateDevnet() ? process.env.NEXT_PUBLIC_NETWORK_LABEL!.trim().replace(/\bDEVNET\b/, 'Devnet') : null;
+const homeMetadata = buildPageMetadata({
+  ...getSiteCopy(),
+  ...(devnetLabel ? {
+    title: `Zcash ${devnetLabel} Explorer`,
+    description: `Blocks, transactions and post-quantum (Bonsai) coins on the Zcash ${devnetLabel}, a private test network.`,
+  } : {}),
+  path: '/',
+  indexOnTestnet: true,
+});
 
 export const metadata: Metadata = {
   ...homeMetadata,
@@ -110,6 +121,8 @@ async function getRecentShieldedTxs(): Promise<ShieldedTx[]> {
 
 const crosslinkMode = isCrosslink;
 const homeAbout = getHomeAbout(getNetwork());
+// The testnet FAQ does not describe a private devnet.
+const shownAbout = isPrivateDevnet() ? null : homeAbout;
 
 export default async function Home() {
   const [initialBlocks, initialShieldedTxs] = await Promise.all([
@@ -131,6 +144,8 @@ export default async function Home() {
             <h1 className="text-primary">
               {crosslinkMode
                 ? 'The Zcash Crosslink Explorer'
+                : devnetLabel
+                  ? `The Zcash ${devnetLabel} Explorer (TAZ)`
                 : isTestnet
                   ? 'The Zcash Testnet Explorer (TAZ)'
                   : 'The Zcash Blockchain Explorer'}
@@ -138,6 +153,8 @@ export default async function Home() {
             <p className="home-hero-intro text-secondary">
               {crosslinkMode
                 ? 'Explore the Zcash Crosslink hybrid PoW/PoS feature net. Track finality, staking windows, validators, and blocks in real time.'
+                : devnetLabel
+                  ? 'Search blocks, transactions and post-quantum (Bonsai) coins on a private Zcash test network. Its data resets whenever the network does.'
                 : isTestnet
                   ? 'Search TAZ blocks, transactions, and addresses on the Zcash testnet. Monitor pending transactions and network activity before using mainnet.'
                   : 'Explore Zcash with ZecBlock. Search blocks, transactions and addresses, and understand shielded pools.'}
@@ -231,7 +248,7 @@ export default async function Home() {
           }
         />
       </div>
-      {homeAbout && <HomeAbout about={homeAbout} />}
+      {homeAbout && shownAbout && <HomeAbout about={homeAbout} />}
       </div>
     </div>
     </HomeBlocksProvider>

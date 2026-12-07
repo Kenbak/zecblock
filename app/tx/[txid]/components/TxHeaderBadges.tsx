@@ -33,6 +33,11 @@ const TX_TYPE_TO_CATEGORY: Partial<Record<TxType, TxCategory>> = {
 export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
   const { txType, allBridges } = classification;
   const category = TX_TYPE_TO_CATEGORY[txType];
+  // Which way value moved relative to Bonsai coins: spent from them only,
+  // created only, or Bonsai on both sides (a post-quantum transfer).
+  const pqLabel = classification.bonsaiFlow === 'out' ? 'FROM POST-QUANTUM'
+    : classification.bonsaiFlow === 'into' ? 'TO POST-QUANTUM'
+    : 'POST-QUANTUM';
   const networkLabel = getNetworkLabel();
 
   return (
@@ -70,11 +75,11 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
             {allBridges[0].direction === 'entry' ? 'BRIDGE IN' : 'BRIDGE OUT'}
           </Badge>
         )}
-        {category && <TxTypeBadge category={category} variant="subtle" />}
+        {category && <TxTypeBadge category={category} variant="subtle" label={category === 'bonsai' ? pqLabel : undefined} />}
         {/* A shielding, deshielding, mixed or coinbase tx can also touch
             Bonsai coins; keep its type and mark the post-quantum side. */}
         {classification.hasBonsai && txType !== 'BONSAI' && (
-          <TxTypeBadge category="bonsai" variant="subtle" />
+          <TxTypeBadge category="bonsai" variant="subtle" label={pqLabel} />
         )}
       </div>
       <ExportButton

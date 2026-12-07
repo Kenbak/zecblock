@@ -39,6 +39,8 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
   const pqIcon = classification.bonsaiFlow
     ? <PostQuantumFlowIcon flow={classification.bonsaiFlow} size={14} />
     : undefined;
+  // Same colours as the list's Flow column: orange when value left post-quantum.
+  const pqColor = classification.bonsaiFlow === 'out' ? 'orange' as const : undefined;
   const networkLabel = getNetworkLabel();
 
   return (
@@ -76,11 +78,11 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
             {allBridges[0].direction === 'entry' ? 'BRIDGE IN' : 'BRIDGE OUT'}
           </Badge>
         )}
-        {category && <TxTypeBadge category={category} variant="subtle" icon={category === 'bonsai' ? pqIcon : undefined} />}
+        {category && <TxTypeBadge category={category} variant="subtle" icon={category === 'bonsai' ? pqIcon : undefined} color={category === 'bonsai' ? pqColor : undefined} />}
         {/* A shielding, deshielding, mixed or coinbase tx can also touch
             Bonsai coins; keep its type and mark the post-quantum side. */}
         {classification.hasBonsai && txType !== 'BONSAI' && (
-          <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} />
+          <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} color={pqColor} />
         )}
       </div>
       <ExportButton

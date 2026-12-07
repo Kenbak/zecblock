@@ -116,6 +116,7 @@ export function TxTypeBadge({
   category,
   icon,
   label,
+  color,
   className = '',
   variant = 'subtle',
 }: {
@@ -124,6 +125,8 @@ export function TxTypeBadge({
   icon?: ReactNode;
   /** Override the default label (e.g. a caller-specific plural/singular form) while keeping the category's color. */
   label?: string;
+  /** Override the category's color (e.g. orange for value leaving post-quantum coins, as a deshield is orange). */
+  color?: BadgeColor;
   className?: string;
   /**
    * Every category now carries its own icon, so 'subtle' (icon-colored,
@@ -135,7 +138,7 @@ export function TxTypeBadge({
 }) {
   const config = TX_CATEGORY_CONFIG[category];
   return (
-    <Badge color={config.color} icon={icon ?? config.icon} className={className} variant={variant}>
+    <Badge color={color ?? config.color} icon={icon ?? config.icon} className={className} variant={variant}>
       {label || config.label}
     </Badge>
   );

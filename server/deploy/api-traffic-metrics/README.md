@@ -5,7 +5,10 @@ lookups, service-key use, 429/503 rejections, requests in flight, and for the
 last minute the number of distinct client networks and the busiest network's
 share). With `API_METRICS_TEXTFILE` set it writes them every 15 seconds in
 Prometheus text format. No IP, network prefix, path or key is written; client
-networks (/24 or /48) are counted in memory for the current minute only.
+networks (/24 or /48) and a few shortened User-Agent strings per network are
+kept in memory for the current minute only. Only a busy minute writes them to
+the journal (see `API_SPIKE_LOG_PER_MINUTE`), so abusive scrapers can be
+identified; normal minutes record nothing about callers.
 
 ## Install on an API host (root)
 
@@ -34,7 +37,7 @@ metrics.
 | `SERVICE_RATE_LIMIT_MAX` | 30000 / min | All requests per service key |
 | `SERVICE_ADDRESS_RATE_LIMIT_MAX` | 6000 / min | Address lookups per service key |
 | `SERVICE_KEY_LIMITS` | none | Per-key overrides: `<8-char key id>:<all>:<address>,...` (key id = first 8 hex of the key's SHA-256) |
-| `API_SPIKE_LOG_PER_MINUTE` | 6000 | Logs one summary line for a minute at or above this |
+| `API_SPIKE_LOG_PER_MINUTE` | 2500 | Logs one `[traffic] busy minute` line for a minute at or above this, naming the three busiest client networks (/24 or /48, never full IPs) and each one's most common User-Agent (first 80 characters) |
 | `RATE_LIMIT_MAX_REQUESTS` | 600 / min | Existing per-IP limit for all requests |
 
 Internal v1 adapter calls (loopback, internal service key, no

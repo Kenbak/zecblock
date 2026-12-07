@@ -156,6 +156,7 @@ test('the HTTP server bounds slow request uploads', () => {
   const server = applyServerTimeouts(http.createServer(), {});
   assert.equal(server.headersTimeout, 15000);
   assert.equal(server.requestTimeout, 30000);
+  assert.equal(server.timeout, 120000);
   assert.equal(applyServerTimeouts(http.createServer(), { API_REQUEST_TIMEOUT_MS: '45000' }).requestTimeout, 45000);
 });
 
@@ -172,7 +173,7 @@ test('the metrics textfile is written atomically when configured', async () => {
 
 test('defaults sit well above measured normal traffic and are overridable', () => {
   const defaults = readGuardConfig({});
-  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 16, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 6000, metricsTextfile: '' });
+  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 6000, metricsTextfile: '' });
   const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
   assert.equal(custom.maxInFlight, 50);
   assert.equal(custom.addressPerIpPerMinute, 120);

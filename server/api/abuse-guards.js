@@ -48,7 +48,7 @@ function parseServiceKeyLimits(value) {
 function readGuardConfig(env = process.env) {
   return {
     maxInFlight: positiveInt(env.API_MAX_IN_FLIGHT, 400),
-    maxInFlightPerNetwork: positiveInt(env.API_MAX_IN_FLIGHT_PER_NETWORK, 16),
+    maxInFlightPerNetwork: positiveInt(env.API_MAX_IN_FLIGHT_PER_NETWORK, 48),
     addressPerIpPerMinute: positiveInt(env.ADDRESS_RATE_LIMIT_MAX, 120),
     servicePerMinute: positiveInt(env.SERVICE_RATE_LIMIT_MAX, 30000),
     serviceAddressPerMinute: positiveInt(env.SERVICE_ADDRESS_RATE_LIMIT_MAX, 6000),
@@ -281,10 +281,15 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   return { stats, inFlight: () => inFlight, inFlightNetworks: () => inFlightByNetwork.size, stop: () => clearInterval(timer) };
 }
 
-// Bounds slow uploads so a held request cannot keep a slot for minutes.
+// Bounds slow clients so a held request cannot keep a slot for long:
+// headersTimeout/requestTimeout cover receiving the request; the socket
+// timeout closes a connection with no traffic in either direction (a client
+// that stops reading a large response). Streams that keep sending data are
+// not affected.
 function applyServerTimeouts(server, env = process.env) {
   server.headersTimeout = positiveInt(env.API_HEADERS_TIMEOUT_MS, 15000);
   server.requestTimeout = positiveInt(env.API_REQUEST_TIMEOUT_MS, 30000);
+  server.timeout = positiveInt(env.API_SOCKET_IDLE_TIMEOUT_MS, 120000);
   return server;
 }
 

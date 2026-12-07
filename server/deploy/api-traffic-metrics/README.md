@@ -27,8 +27,9 @@ metrics.
 | Variable | Default | Applies to |
 |---|---|---|
 | `API_MAX_IN_FLIGHT` | 400 | Simultaneous outside requests; past it, 503 + `Retry-After: 5` |
-| `API_MAX_IN_FLIGHT_PER_NETWORK` | 16 | Simultaneous requests from one client network (/24 or /48); service keys excluded |
+| `API_MAX_IN_FLIGHT_PER_NETWORK` | 48 | Simultaneous requests from one client network (/24 or /48); service keys excluded |
 | `API_HEADERS_TIMEOUT_MS` / `API_REQUEST_TIMEOUT_MS` | 15000 / 30000 | Time allowed to receive headers / the whole request |
+| `API_SOCKET_IDLE_TIMEOUT_MS` | 120000 | Closes a connection with no traffic either way (e.g. a client that stops reading) |
 | `ADDRESS_RATE_LIMIT_MAX` | 120 / min | Address lookups per outside IP |
 | `SERVICE_RATE_LIMIT_MAX` | 30000 / min | All requests per service key |
 | `SERVICE_ADDRESS_RATE_LIMIT_MAX` | 6000 / min | Address lookups per service key |

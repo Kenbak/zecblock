@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { TransactionListItem as Tx } from '@/lib/transaction-list';
+import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { RelativeTime } from '@/components/RelativeTime';
 import { formatZecPrecise, zatToZec } from '@/lib/format-numbers';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
@@ -41,6 +42,13 @@ export function FlowCell({ tx }: { tx: Tx }) {
     );
   }
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    if (tx.bonsai_flow) {
+      return (
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
+          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
+        </IconTooltip>
+      );
+    }
     return (
       <IconTooltip label="Post-quantum (Bonsai)" className="text-cipher-pq">
         <BonsaiIcon />

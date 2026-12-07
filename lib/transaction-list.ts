@@ -18,6 +18,8 @@ export interface TransactionListItem {
   has_sprout: boolean;
   /** NU8 post-quantum (Bonsai) entries; absent from older APIs, then false. */
   has_bonsai: boolean;
+  /** Which way value moved relative to Bonsai coins; null without Bonsai or from older APIs. */
+  bonsai_flow: 'into' | 'out' | 'within' | null;
   is_coinbase: boolean;
   value_balance: ZatoshiValue;
   value_balance_sapling: ZatoshiValue;
@@ -76,6 +78,7 @@ export function parseTransactionListItems(value: unknown): TransactionListItem[]
       has_ironwood: boolean(row.has_ironwood, 'has_ironwood'),
       has_sprout: boolean(row.has_sprout, 'has_sprout'),
       has_bonsai: row.has_bonsai === true,
+      bonsai_flow: row.bonsai_flow === 'into' || row.bonsai_flow === 'out' || row.bonsai_flow === 'within' ? row.bonsai_flow : null,
       is_coinbase: boolean(row.is_coinbase, 'is_coinbase'),
       value_balance: zatoshis(row.value_balance, 'value_balance'),
       value_balance_sapling: zatoshis(row.value_balance_sapling, 'value_balance_sapling'),

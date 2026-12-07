@@ -137,3 +137,15 @@ test('block intervals retain signed timestamp differences and unavailable values
   assert.equal(utils.formatBlockInterval(75, 75).level, 'normal');
   assert.equal(utils.formatBlockInterval(75).level, 'unknown');
 });
+
+test('post-quantum direction passes through only as a known value', () => {
+  const base = fixture.transactions[0];
+  const [into, bogus, older] = parseTransactionListItems([
+    { ...base, has_bonsai: true, bonsai_flow: 'into' },
+    { ...base, has_bonsai: true, bonsai_flow: 'sideways' },
+    { ...base },
+  ]);
+  assert.equal(into.bonsai_flow, 'into');
+  assert.equal(bogus.bonsai_flow, null);
+  assert.equal(older.bonsai_flow, null, 'older APIs without the field read as unknown');
+});

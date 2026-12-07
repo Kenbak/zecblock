@@ -20,4 +20,25 @@ function bonsaiTxidsSql() {
           WHERE script_type = 'pq_bonsai' AND spent_txid IS NOT NULL`;
 }
 
-module.exports = { hasBonsaiSql, bonsaiTxidsSql };
+// Which way value moved relative to Bonsai coins, as a SQL text expression:
+// NULL (no Bonsai), 'into' (creates Bonsai only), 'out' (spends Bonsai only)
+// or 'within'. Change decides nothing, matching the transaction page
+// (app/tx/[txid]/components/tx-classification.ts): Bonsai on both sides is
+// 'out' when only the outputs have a legacy side, 'into' when only the
+// inputs do, else 'within'. CASE evaluates lazily, so rows without Bonsai
+// cost the same two index probes as hasBonsaiSql.
+function bonsaiFlowSql(alias = 't') {
+  const pqOut = `EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = ${alias}.txid AND o.script_type = 'pq_bonsai')`;
+  const pqIn = `EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = ${alias}.txid AND i.address LIKE 'tu%')`;
+  const legacyOut = `EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = ${alias}.txid AND o.address IS NOT NULL AND o.script_type IS DISTINCT FROM 'pq_bonsai')`;
+  const legacyIn = `EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = ${alias}.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%')`;
+  return `(CASE
+    WHEN NOT ${pqOut} AND NOT ${pqIn} THEN NULL
+    WHEN NOT ${pqIn} THEN 'into'
+    WHEN NOT ${pqOut} THEN 'out'
+    WHEN ${legacyOut} AND NOT ${legacyIn} THEN 'out'
+    WHEN ${legacyIn} AND NOT ${legacyOut} THEN 'into'
+    ELSE 'within' END)`;
+}
+
+module.exports = { hasBonsaiSql, bonsaiTxidsSql, bonsaiFlowSql };

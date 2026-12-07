@@ -3,7 +3,7 @@
  */
 
 const express = require('express');
-const { hasBonsaiSql, bonsaiTxidsSql } = require('../../lib/bonsai-sql');
+const { hasBonsaiSql, bonsaiTxidsSql, bonsaiFlowSql } = require('../../lib/bonsai-sql');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -84,7 +84,8 @@ router.get('/api/transactions/list', async (req, res) => {
                     t.value_balance_sapling, t.value_balance_orchard, t.value_balance_ironwood,
                     t.ironwood_actions, t.flow_type,
                     t.fee, t.total_input, t.total_output,
-                    ${hasBonsaiSql('t')} AS has_bonsai`;
+                    ${hasBonsaiSql('t')} AS has_bonsai,
+                    ${bonsaiFlowSql('t')} AS bonsai_flow`;
         const result = await measure('db_rows', async () => {
           if (cursor === null) {
             return deps.pool.query(

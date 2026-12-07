@@ -1,7 +1,7 @@
 'use client';
 
 import { IconTooltip } from '@/components/ui';
-import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
 import { isBonsaiAddress } from '@/lib/zcash';
 
 /**
@@ -13,7 +13,7 @@ export function PostQuantumMark({ addresses, className = '' }: { addresses?: str
   if (!addresses?.some(isBonsaiAddress)) return null;
   return (
     <IconTooltip label="Post-quantum (Bonsai) counterpart" className={`text-cipher-pq ${className}`}>
-      <BonsaiIcon />
+      <PostQuantumMarkIcon />
     </IconTooltip>
   );
 }

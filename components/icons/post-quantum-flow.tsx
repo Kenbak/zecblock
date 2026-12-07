@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react';
+
+/**
+ * Post-quantum (Bonsai, NU8) marks. The hexagon is to post-quantum what the
+ * shield is to shielded pools: empty, it says a transaction involves Bonsai
+ * coins; with an arrow, it says which way value moved. Bonsai coins stay
+ * public, so this deliberately is not a shield.
+ */
+export type PostQuantumFlow = 'into' | 'out' | 'within';
+
+export const POST_QUANTUM_FLOW_LABELS: Record<PostQuantumFlow, string> = {
+  into: 'Into post-quantum (Bonsai) coins',
+  out: 'Out of post-quantum (Bonsai) coins',
+  within: 'Between post-quantum (Bonsai) coins',
+};
+
+// Same rule as the shield: towards the stronger protection is green-family
+// (the post-quantum colour), away from it is orange.
+export const POST_QUANTUM_FLOW_COLORS: Record<PostQuantumFlow, string> = {
+  into: 'text-cipher-pq',
+  out: 'text-cipher-orange',
+  within: 'text-cipher-pq',
+};
+
+function HexOutline({ size = 20, children }: { size?: number; children?: ReactNode }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
+      {children}
+    </svg>
+  );
+}
+
+/** Empty hexagon: the transaction involves post-quantum coins. */
+export function PostQuantumMarkIcon({ size = 16 }: { size?: number }) {
+  return <HexOutline size={size} />;
+}
+
+/** Hexagon with the direction value moved relative to post-quantum coins. */
+export function PostQuantumFlowIcon({ flow, size = 20 }: { flow: PostQuantumFlow; size?: number }) {
+  const arrow = flow === 'into' ? 'M12 16V8M8.5 11.5L12 8l3.5 3.5'
+    : flow === 'out' ? 'M12 8v8M8.5 12.5L12 16l3.5-3.5'
+    : 'M8 10h8l-2.5-2.5M16 14H8l2.5 2.5';
+  return (
+    <HexOutline size={size}>
+      <path d={arrow} stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    </HexOutline>
+  );
+}

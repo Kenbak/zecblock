@@ -18,6 +18,7 @@ import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { CURRENCY, isMainnet } from '@/lib/config';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -101,8 +102,8 @@ function getTxBadge(tx: Transaction) {
     return (
       <span className="inline-flex items-center gap-1.5">
         <TxTypeBadge category={category} />
-        <span className="inline-flex items-center text-cipher-pq" title="Also moves post-quantum (Bonsai) coins">
-          <BonsaiIcon />
+        <span className="inline-flex items-center text-cipher-pq" title="Involves post-quantum (Bonsai) coins">
+          <PostQuantumMarkIcon />
         </span>
       </span>
     );
@@ -129,6 +130,13 @@ function getFlowBadge(tx: Transaction) {
   });
 
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    if (tx.bonsai_flow) {
+      return (
+        <span className={`inline-flex items-center ${POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}`} title={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]}>
+          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
+        </span>
+      );
+    }
     return (
       <span className="inline-flex items-center text-cipher-pq" title="Post-quantum (Bonsai)">
         <BonsaiIcon />

@@ -20,7 +20,7 @@ test('synthetic NU7 spacing transition preserves the halving era and extends blo
 test('unknown networks, schedules and upgrades fail closed', () => {
   assert.equal(networkSchedule({}), null);
   assert.equal(networkSchedule(info('regtest')), null);
-  const i = info(); i.upgrades.future = { name: 'NU8', activationheight: 9000000 };
+  const i = info(); i.upgrades.future = { name: 'NU9', activationheight: 9000000 };
   assert.equal(networkSchedule(i), null);
   assert.equal(networkSchedule(info('main', 1)), null);
 });
@@ -32,4 +32,12 @@ test('heightBefore walks back across the NU7 spacing change', () => {
   assert.equal(heightBefore(s, 3601728, 86400), 3600000 - 576);
   assert.equal(heightBefore(s, 1000, 10 ** 12), 0);
   assert.equal(heightBefore(null, 1000, 60), null);
+});
+
+test('NU8 is a known upgrade and keeps the 25-second spacing', () => {
+  const i = info('main', 3600000); i.upgrades.nu8 = { name: 'NU8', activationheight: 3700000 }; // Test fixture heights.
+  const s = networkSchedule(i);
+  assert.ok(s);
+  assert.equal(s.eras.length, 3);
+  assert.equal(targetSpacing(s, 3700001), 25);
 });

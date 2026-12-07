@@ -34,6 +34,8 @@ const CONSENSUS_BRANCH_IDS: Record<number, string> = {
   0x5437f330: 'NU6.2',
   0x37a5165b: 'NU6.3',
   0x77190ad9: 'NU7',
+  // As served by the Zakura NU8 devnets (2026-12-07); recheck when NU8's ZIP is final.
+  0x42e13092: 'NU8',
 };
 
 export interface ParsedVin {

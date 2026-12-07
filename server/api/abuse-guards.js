@@ -82,6 +82,9 @@ function ipPrefix(ip) {
   return 'unknown';
 }
 
+// Appended to rate-limit messages so builders who need more can reach us.
+const RATE_LIMIT_CONTACT = 'Need higher limits for a project? Contact @zecblock on X (https://x.com/zecblock) or open an issue at https://github.com/Kenbak/zecblock/issues.';
+
 const MAX_AGENTS_PER_NETWORK = 5;
 
 function shortAgent(value) {
@@ -272,7 +275,7 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
     standardHeaders: true,
     legacyHeaders: false,
     skip: (req) => !req.abuseGuard.address || req.abuseGuard.internal || Boolean(req.abuseGuard.serviceKeyId),
-    handler: tooMany('Too many address lookups, please slow down.'),
+    handler: tooMany(`Too many address lookups, please slow down. ${RATE_LIMIT_CONTACT}`),
   }));
 
   // 3. Service keys: finite, per key.
@@ -333,4 +336,4 @@ function applyServerTimeouts(server, env = process.env) {
   return server;
 }
 
-module.exports = { installAbuseGuards, applyServerTimeouts, readGuardConfig, parseServiceKeyLimits, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };
+module.exports = { RATE_LIMIT_CONTACT, installAbuseGuards, applyServerTimeouts, readGuardConfig, parseServiceKeyLimits, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };

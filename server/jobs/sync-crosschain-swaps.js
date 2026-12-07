@@ -94,7 +94,13 @@ async function nearRequest(endpoint, params = {}) {
         await delay(10000);
         return nearRequest(endpoint, params);
       }
-      if (!res.ok) throw new Error(`NEAR API ${res.status}: ${res.statusText}`);
+      if (!res.ok) {
+        // NEAR answers an expired/invalid key with 400 + error.code INVALID_TOKEN;
+        // name the code so ops-health can tell it apart from a bad request.
+        const code = await Promise.resolve().then(() => res.json()).then(b => b?.error?.code, () => null);
+        const tag = /^[A-Z_]{1,40}$/.test(code || '') ? ` ${code}` : '';
+        throw new Error(`NEAR API ${res.status}${tag}: ${res.statusText}`);
+      }
       return res.json();
     } catch (err) {
       if (attempt < MAX_RETRIES && (err.name === 'TimeoutError' || err.code === 'UND_ERR_ABORTED')) {

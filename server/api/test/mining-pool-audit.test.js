@@ -22,6 +22,11 @@ const fixtures = [
   // Solo payouts go to each finder's own address, so only the tag names the pool.
   [null, '102f6d696e6572732e736369656e63652f', 'miners.science'],
   [null, '102f6d696e6572732e736369656e63652ffabe6d6d337d975dfcbc2fe9449ce721aebf28c8a1a261fb0821ef7d44aad55c4348253c01000000000000', 'miners.science'],
+  // PointSixPool: payout and tag agree on blocks 3610583 and 3633643. Its
+  // earlier untagged payouts carry only the generic Zebra marker, so they stay unattributed.
+  ['t1Qz3XJarqkNBhTwvNAjEWUK142YsYgHPpD', '2ef09fa6933a204d696e656420627920506f696e74536978506f6f6c207c20706f696e74736978706f6f6c2e636f6d', 'PointSixPool'],
+  [null, '2ef09fa6933a204d696e656420627920506f696e74536978506f6f6c207c20706f696e74736978706f6f6c2e636f6d', 'PointSixPool'],
+  ['t1bZeE5bQuQfP4TjgUUCBtCxE8Gg8KV4Cwm', '04f09fa693', null],
   // A bare CTRL tag (block 3597677) is not yet an established pool identity.
   ['t1QEksYGWyTaPVL3oV2hpW8PYnVu2ZdqySA', '0af09fa6933a204354524c', null],
 ];

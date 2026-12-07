@@ -119,10 +119,13 @@ export function formatShare(value: number | null): string {
 }
 
 /**
- * Bonsai (ZPQ-SHA2-160) facts from the valargroup/bonsai README and spec.
- * The scheme is at research stage and its sizes changed during review, so the
- * page shows the date these were read. Ledger timing is the project's p90 on a
- * Nano S Plus (23.96 s), measured on an earlier commit.
+ * Bonsai (ZPQ-B2SB-160, crate zpq-blake2-160 0.4) facts from the
+ * valargroup/bonsai README and spec: BLAKE2s and BLAKE2b hashing (it replaced
+ * SHA-2 in 0.4), 40-byte public key, 7,812-byte signature, 160-bit target. The
+ * scheme is at research stage and its parameters changed during review, so the
+ * page shows the date these were read. Ledger timing is the project's p90
+ * signing time on a physical Nano S Plus with the Thumb-2 streaming signer
+ * (9.46 s; median 8.38 s).
  */
 export const BONSAI = {
   url: 'https://bonsai.zakura.com',
@@ -130,8 +133,8 @@ export const BONSAI = {
   signatureBytes: 7812,
   publicKeyBytes: 40,
   securityBits: 160,
-  ledgerSignSeconds: 24,
-  asOf: 'December 3, 2026',
+  ledgerSignSeconds: 9,
+  asOf: 'December 7, 2026',
 } as const;
 
 export const TACHYON = { url: 'https://tachyon.z.cash' } as const;

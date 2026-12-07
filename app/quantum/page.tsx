@@ -200,7 +200,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
           <Stage step="02" name="Bonsai" status="Proposed" statusColor="gold" href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
-            value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on SHA-2" />
+            value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
             title="A new shielded pool, moving to hash-based cryptography"
             value="PQ sound" caption="Post-quantum privacy by design" />
@@ -299,7 +299,7 @@ export default async function QuantumPage() {
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
             <p className="type-prose text-secondary">
-              Bonsai is Zakura’s proposed signature scheme for transparent ZEC. It relies on SHA-2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
+              Bonsai is Zakura’s proposed signature scheme for transparent ZEC. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
               <Fact value={`${BONSAI.signatureBytes.toLocaleString('en-US')} bytes`} label="Signature" />

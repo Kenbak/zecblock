@@ -175,7 +175,7 @@ test('the metrics textfile is written atomically when configured', async () => {
 
 test('defaults sit well above measured normal traffic and are overridable', () => {
   const defaults = readGuardConfig({});
-  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, metricsTextfile: '' });
+  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, logTopNetworks: false, metricsTextfile: '' });
   const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
   assert.equal(custom.maxInFlight, 50);
   assert.equal(custom.addressPerIpPerMinute, 120);
@@ -203,7 +203,7 @@ test('a busy minute writes one journal line naming networks, not IPs', async () 
   const lines = [];
   const app = express();
   const stats = createTrafficStats();
-  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
+  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1, logTopNetworks: true, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
   guards.stop();
   assert.equal(typeof guards.logBusyMinute, 'function');
   const busy = { requests: 3222, address: 2810, distinctPrefixes: 195, topPrefixShare: 0.132, service: {}, topNetworks: [{ network: '203.0.113.0/24', requests: 425, agent: 'python-requests/2.32' }] };
@@ -222,11 +222,29 @@ test('a quiet minute with many rejections is also named, with per-network reject
   now += 60 * 1000;
   const lines = [];
   const app = express();
-  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
+  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, logTopNetworks: true, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
   guards.stop();
   guards.logBusyMinute();
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^\[traffic\] rejecting minute: requests=450 address=400 rejected=280 /);
   assert.ok(lines[0].includes('198.51.100.0/24 requests=400 rejected=280 agent="scraper/1.0"'));
   assert.equal(lines[0].includes('198.51.100.7'), false);
+});
+
+test('by default the [traffic] line has totals only and no User-Agent is kept', () => {
+  let now = Date.UTC(2026, 11, 7, 12, 10, 1);
+  const stats = createTrafficStats({ now: () => now, collectAgents: false });
+  for (let i = 0; i < 400; i += 1) stats.record({ status: i < 120 ? 200 : 429, address: true, ip: '198.51.100.7', userAgent: 'scraper/1.0' });
+  now += 60 * 1000;
+  assert.equal(stats.lastMinute().topNetworks[0].agent, '(none)');
+  const lines = [];
+  const config = readGuardConfig({});
+  assert.equal(config.logTopNetworks, false);
+  const guards = installAbuseGuards(express(), { serviceKeys: [], stats, config, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
+  guards.stop();
+  guards.logBusyMinute();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[traffic\] rejecting minute: requests=400 address=400 rejected=280 networks=1 /);
+  for (const fragment of ['198.51.100', 'scraper', 'top_networks']) assert.equal(lines[0].includes(fragment), false, fragment);
+  assert.equal(readGuardConfig({ API_LOG_TOP_NETWORKS: 'true' }).logTopNetworks, true);
 });

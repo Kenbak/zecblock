@@ -168,6 +168,7 @@ test('the metrics textfile is written atomically when configured', async () => {
   stats.record({ status: 200, address: false, serviceKeyId: null, ip: '203.0.113.7' });
   writeTextfileAtomic(file, renderPrometheus(stats, () => 0));
   assert.deepEqual(fs.readdirSync(dir), ['zecblock_api.prom']);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o644);
   assert.match(fs.readFileSync(file, 'utf8'), /zecblock_api_requests_total 1/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

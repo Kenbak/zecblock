@@ -8,6 +8,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { allowedHttpOrigins } = require('./cors-origins');
+const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
@@ -312,34 +313,11 @@ app.set('trust proxy', 1);
 // Security middleware
 app.use(helmet());
 
-// CORS configuration: our domains, listed partner pages and CORS_ORIGINS
+// CORS: public reads from any website, everything else only from our origins.
+// See cors-policy.js.
 const allowedOrigins = allowedHttpOrigins();
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (e.g., curl, server-to-server, mobile apps)
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    // Allow Chrome extensions (chrome-extension://...)
-    if (origin.startsWith('chrome-extension://')) {
-      return callback(null, true);
-    }
-
-    // Allow browser extensions (moz-extension:// for Firefox, safari-web-extension:// for Safari)
-    if (origin.startsWith('moz-extension://') || origin.startsWith('safari-web-extension://')) {
-      return callback(null, true);
-    }
-
-    // Check if origin is in whitelist
-    if (allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      console.warn(`⚠️  Blocked request from unauthorized origin: ${origin}`);
-      callback(Object.assign(new Error('Not allowed by CORS'), { status: 403 }));
-    }
-  },
-  credentials: true,
+app.use(cors(createCorsOptionsDelegate({
+  allowedOrigins,
   exposedHeaders: [
     'X-Request-Id',
     ...dataHeaderNames('Cache'),
@@ -355,7 +333,8 @@ app.use(cors({
     'Link',
     'Payment-Required', 'WWW-Authenticate', 'Payment-Response', 'Payment-Receipt', 'X-Session-Balance', 'X-Session-Id',
   ],
-}));
+  onBlocked: (method, origin) => console.warn(`⚠️  Blocked ${method} from unauthorized origin: ${origin}`),
+})));
 
 app.use(createRequestObservability({
   getIndexedHeight: () => app.locals.chainTip?.height,
@@ -960,6 +939,7 @@ app.use((err, req, res, next) => {
   if (req.path === '/v1' || req.path.startsWith('/v1/')) {
     return sendV1Problem(res, err.status === 403 ? 'access-denied' : 'internal-error', { detail: err.status === 403 ? 'Origin is not allowed.' : 'Internal server error.' });
   }
+  if (err.status === 403) return res.status(403).json({ error: 'Origin is not allowed' });
   res.status(500).json({ error: 'Internal server error' });
 });
 

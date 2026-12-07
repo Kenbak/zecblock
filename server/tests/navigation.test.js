@@ -222,3 +222,11 @@ test('nested menu/support scroll locks preserve each other and the original body
   effects[2]();
   assert.equal(doc.body.style.overflow, 'clip');
 });
+
+test('desktop dropdown panels stay mounted in SSR HTML, keep default prefetch, and have no hidden h2 dialog heading', () => {
+  const navBar = fs.readFileSync('components/NavBar.tsx', 'utf8');
+  assert.match(navBar, /id=\{`nav-panel-\$\{cat\.id\}`\}\s+hidden=\{openDropdown !== cat\.id\}/);
+  assert.doesNotMatch(navBar, /prefetch=\{false\}/);
+  assert.doesNotMatch(navBar, /<h2\b[^>]*id="navigation-search-title"/);
+  assert.match(navBar, /<p\b[^>]*id="navigation-search-title"/);
+});

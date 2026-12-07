@@ -165,3 +165,19 @@ test('label deltas subtract the old classification and add the new one, cancelli
   assert.deepEqual(d.get(`${day}|ironwood|out|exchange|kraken`), { amount: 10_000n, txs: 1 });
   assert.equal(d.has(`${day}|ironwood|out|fee|`), false);
 });
+
+test('post-quantum (Bonsai) legs are their own source and destination, never plain transparent', () => {
+  const PQ = 'tu1q8v0examplebonsaiaddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  assert.equal(ps.isPostQuantumAddress(PQ), true);
+  assert.equal(ps.isPostQuantumAddress('turegtest1abc'), true);
+  assert.equal(ps.isPostQuantumAddress(USER), false);
+  assert.equal(ps.isPostQuantumAddress('tmLegacyTestnet'), false);
+  // Shielding a Bonsai coin and a legacy coin into Orchard splits by input value.
+  const inR = ps.classify(tx({ inputs: [{ address: PQ, value: 300n }, { address: USER, value: 100n }], vb: { orchard: -390n }, fee: 10n }), ctx);
+  assert.deepEqual(rowsOf(inR), [['orchard', 'in', 'post_quantum', '', 293n], ['orchard', 'in', 'transparent', '', 97n]]);
+  // Deshielding from Ironwood straight into a Bonsai output.
+  const outR = ps.classify(tx({ outputs: [{ address: PQ, value: 990n }], vb: { ironwood: 1000n }, fee: 10n }), ctx);
+  assert.deepEqual(rowsOf(outR), [['ironwood', 'out', 'fee', '', 10n], ['ironwood', 'out', 'post_quantum', '', 990n]]);
+  assert.ok(ps.IN_CATEGORIES.includes('post_quantum') && ps.OUT_CATEGORIES.includes('post_quantum'));
+  assert.ok(ps.CLASSIFIER_VERSION >= 2, 'post_quantum needs a rebuild of stored rows');
+});

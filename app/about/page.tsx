@@ -29,6 +29,9 @@ async function getLiveStats() {
     { label: 'Block height', value: formatNumber(network?.blockchain?.height) },
     { label: 'Transactions indexed', value: formatNumber(privacy?.totals?.totalTx) },
     { label: 'Shielded transactions', value: formatNumber(privacy?.totals?.shieldedTx) },
+    // Post-quantum (Bonsai) transactions appear once NU8 has any.
+    ...(typeof privacy?.totals?.postQuantumTx === 'number' && privacy.totals.postQuantumTx > 0
+      ? [{ label: 'Post-quantum transactions', value: formatNumber(privacy.totals.postQuantumTx) }] : []),
     { label: 'Chain data', value: formatNumber(network?.blockchain?.sizeGB, 2), unit: 'GiB' },
   ];
 }

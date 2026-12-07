@@ -37,7 +37,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 
 interface FlowEvent {
   txid: string; entity: string; entityName: string; direction: 'deposit' | 'withdrawal'; amountZat: string;
-  blockHeight: number; blockTime: number; date: string; counterparty: 'transparent' | 'shielded' | 'mixed';
+  blockHeight: number; blockTime: number; date: string; counterparty: 'transparent' | 'shielded' | 'post_quantum' | 'mixed';
 }
 interface EventsResponse { status: 'ok' | 'stale'; events: FlowEvent[]; coverage: { range: 'complete' | 'partial' | 'none' } }
 
@@ -53,7 +53,7 @@ async function read<T>(path: string): Promise<T | null> {
   }
 }
 
-const COUNTERPARTY: Record<FlowEvent['counterparty'], string> = { transparent: 'Transparent', shielded: 'Shielded', mixed: 'Mixed' };
+const COUNTERPARTY: Record<FlowEvent['counterparty'], string> = { transparent: 'Transparent', shielded: 'Shielded', post_quantum: 'Post-quantum', mixed: 'Mixed' };
 
 export default async function ExchangesPage({ searchParams }: { searchParams: Search }) {
   const selection = parseSelection(await searchParams);

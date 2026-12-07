@@ -13,6 +13,7 @@ const SWATCH: Record<Key, string> = {
   transparent: 'rgb(var(--tx-transparent-rgb))',
   held: 'rgb(var(--tx-mixed-rgb))',
   mining: 'rgb(var(--color-purple-rgb))',
+  post_quantum: 'rgb(var(--color-pq-rgb))',
 };
 
 /** One side: the shielded share as the headline, the split as a bar, the rest as one line. */
@@ -61,14 +62,16 @@ function Panel<K extends Key>({ title, side, keys, labels = {}, noun }: {
  */
 export function ExchangeTraces({ sums, windowDays }: { sums: TraceSums; windowDays: number }) {
   const showMining = sums.deposits.mining.zat > BigInt(0);
-  const depositKeys = showMining ? DEPOSIT_TRACE : DEPOSIT_TRACE.filter(k => k !== 'mining');
+  // Post-quantum (Bonsai, NU8) shows only once it carries value, as block rewards do.
+  const depositKeys = DEPOSIT_TRACE.filter(k => (k !== 'mining' || showMining) && (k !== 'post_quantum' || sums.deposits.post_quantum.zat > BigInt(0)));
+  const withdrawalKeys = WITHDRAWAL_TRACE.filter(k => k !== 'post_quantum' || sums.withdrawals.post_quantum.zat > BigInt(0));
   const pending = sums.withdrawals.pending;
   return (
     <div>
       <div className="grid gap-6 md:grid-cols-2 md:gap-10">
         <Panel title="ZEC in · funded from" side={sums.deposits} keys={depositKeys} noun="deposits"
           labels={showMining ? {} : { transparent: 'Transparent' }} />
-        <Panel title={`ZEC out · next ${windowDays} days`} side={sums.withdrawals} keys={WITHDRAWAL_TRACE} noun="withdrawals" />
+        <Panel title={`ZEC out · next ${windowDays} days`} side={sums.withdrawals} keys={withdrawalKeys} noun="withdrawals" />
       </div>
       {pending.zat > BigInt(0) && (
         <p className="mt-4 text-caption text-muted" title={exactZec(pending.zat)}>

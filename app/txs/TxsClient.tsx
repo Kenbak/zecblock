@@ -14,6 +14,7 @@ import { formatZecPrecise, zatToZec } from '@/lib/format-numbers';
 import { getApiUrl } from '@/lib/api-config';
 import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
+import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
@@ -229,7 +230,12 @@ const shieldedColumns: DataTableColumn<ShieldedFlow>[] = [
     header: 'Flow',
     className: 'hidden lg:table-cell',
     skeletonWidth: 'w-16',
-    cell: (flow) => getShieldedFlowBadge(flow.flowType),
+    cell: (flow) => (
+      <span className="inline-flex items-center gap-1.5">
+        {getShieldedFlowBadge(flow.flowType)}
+        <PostQuantumMark addresses={flow.addresses} />
+      </span>
+    ),
   },
   {
     id: 'amount',

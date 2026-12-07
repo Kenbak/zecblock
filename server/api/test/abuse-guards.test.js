@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
-const { installAbuseGuards, createTrafficStats, renderPrometheus, writeTextfileAtomic, readGuardConfig, ipPrefix, serviceKeyId } = require('../abuse-guards');
+const { installAbuseGuards, applyServerTimeouts, createTrafficStats, renderPrometheus, writeTextfileAtomic, readGuardConfig, parseServiceKeyLimits, ipPrefix, serviceKeyId } = require('../abuse-guards');
 
 const KEY = 'test-service-key-0123456789';
 
@@ -19,7 +19,7 @@ async function withApp(config, fn) {
   const gate = new Promise((resolve) => { release = resolve; });
   const guards = installAbuseGuards(app, {
     serviceKeys: [KEY],
-    config: { maxInFlight: 1000, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1e9, metricsTextfile: '', ...config },
+    config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1e9, metricsTextfile: '', ...config },
     logger: { warn: (line) => warnings.push(line) },
     reject: (req, res, status, detail) => res.status(status).json({ error: detail }),
   });
@@ -117,10 +117,46 @@ test('traffic counters summarize networks without keeping or exporting any IP', 
   assert.equal(JSON.stringify(minute).includes('203.0.113'), false);
 });
 
-test('prefixes are /24 for IPv4 and /48 for IPv6', () => {
+test('prefixes are /24 for IPv4 and /48 for IPv6, whatever the IPv6 spelling', () => {
   assert.equal(ipPrefix('203.0.113.7'), '203.0.113');
   assert.equal(ipPrefix('::ffff:203.0.113.7'), '203.0.113');
-  assert.equal(ipPrefix('2001:db8:1:2::5'), '2001:db8:1');
+  assert.equal(ipPrefix('2001:db8:1:2::5'), '2001:0db8:0001');
+  assert.equal(ipPrefix('2001:db8::1'), '2001:0db8:0000');
+  assert.equal(ipPrefix('2001:0DB8:0000:0000::9'), '2001:0db8:0000');
+  assert.equal(ipPrefix('not-an-ip'), 'unknown');
+});
+
+test('one client network cannot hold every slot; other networks and service keys still get through', async () => {
+  await withApp({ maxInFlight: 10, maxInFlightPerNetwork: 2 }, async ({ base, get, release, guards }) => {
+    const held = [0, 1].map(() => fetch(`${base}/slow`, { headers: { 'X-Forwarded-For': '203.0.113.7' } }));
+    for (let i = 0; i < 50 && guards.inFlight() < 2; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal((await get('/api/info', { 'X-Forwarded-For': '203.0.113.99' })).status, 503);
+    assert.equal((await get('/api/info', { 'X-Forwarded-For': '198.51.100.9' })).status, 200);
+    assert.equal((await get('/api/info', { 'X-Forwarded-For': '203.0.113.99', 'X-Service-Key': KEY })).status, 200);
+    release();
+    await Promise.all(held);
+    for (let i = 0; i < 50 && guards.inFlight() > 0; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(guards.inFlightNetworks(), 0);
+  });
+});
+
+test('per-key overrides replace the default service limits', async () => {
+  const id = serviceKeyId(KEY);
+  await withApp({ servicePerMinute: 1, serviceAddressPerMinute: 1, serviceKeyLimits: { [id]: { all: 3, address: 2 } } }, async ({ get }) => {
+    const headers = { 'X-Service-Key': KEY };
+    assert.equal((await get('/api/address/t1abc', headers)).status, 200);
+    assert.equal((await get('/api/address/t1abc', headers)).status, 200);
+    assert.equal((await get('/api/address/t1abc', headers)).status, 429);
+    assert.equal((await get('/api/info', headers)).status, 429);
+  });
+  assert.deepEqual(parseServiceKeyLimits(`${id}:60000:12000, bad, abcdefgh:1:1`), { [id]: { all: 60000, address: 12000 } });
+});
+
+test('the HTTP server bounds slow request uploads', () => {
+  const server = applyServerTimeouts(http.createServer(), {});
+  assert.equal(server.headersTimeout, 15000);
+  assert.equal(server.requestTimeout, 30000);
+  assert.equal(applyServerTimeouts(http.createServer(), { API_REQUEST_TIMEOUT_MS: '45000' }).requestTimeout, 45000);
 });
 
 test('the metrics textfile is written atomically when configured', async () => {
@@ -136,7 +172,7 @@ test('the metrics textfile is written atomically when configured', async () => {
 
 test('defaults sit well above measured normal traffic and are overridable', () => {
   const defaults = readGuardConfig({});
-  assert.deepEqual(defaults, { maxInFlight: 400, addressPerIpPerMinute: 120, servicePerMinute: 6000, serviceAddressPerMinute: 1500, spikeLogPerMinute: 6000, metricsTextfile: '' });
+  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 16, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 6000, metricsTextfile: '' });
   const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
   assert.equal(custom.maxInFlight, 50);
   assert.equal(custom.addressPerIpPerMinute, 120);

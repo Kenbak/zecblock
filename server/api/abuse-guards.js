@@ -2,12 +2,16 @@
 
 // Abuse guards for the public API, in front of the routes:
 //
-// 1. A cap on simultaneous requests. Past it the API answers 503 with
-//    Retry-After instead of slowing down for everyone.
+// 1. Caps on simultaneous requests: per client network (/24 or /48) so one
+//    caller cannot hold every slot, then overall. Past either the API answers
+//    503 with Retry-After instead of slowing down for everyone. Service keys
+//    count only against the overall cap. Slow uploads are bounded by the HTTP
+//    server's request timeouts (server.js).
 // 2. A tighter per-IP limit on address lookups, the most expensive public
 //    route family (/api/address/*, /v1/addresses/*).
 // 3. Finite limits for service keys, which skip the per-IP limiter: one for
-//    all requests and one for address lookups, counted per key.
+//    all requests and one for address lookups, counted per key, with per-key
+//    overrides in SERVICE_KEY_LIMITS ("<key id>:<all>:<address>,...").
 // 4. Traffic counters for alerting. They hold totals only. Client IP
 //    prefixes are kept in memory for the current minute to count how many
 //    distinct networks are calling and how concentrated they are, then
@@ -18,6 +22,7 @@
 // single outside request is never counted several times.
 
 const crypto = require('node:crypto');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const rateLimit = require('express-rate-limit');
@@ -31,12 +36,23 @@ function positiveInt(value, fallback) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function parseServiceKeyLimits(value) {
+  const limits = {};
+  for (const entry of String(value || '').split(',')) {
+    const match = entry.trim().match(/^([0-9a-f]{8}):(\d+):(\d+)$/);
+    if (match) limits[match[1]] = { all: Number(match[2]), address: Number(match[3]) };
+  }
+  return limits;
+}
+
 function readGuardConfig(env = process.env) {
   return {
     maxInFlight: positiveInt(env.API_MAX_IN_FLIGHT, 400),
+    maxInFlightPerNetwork: positiveInt(env.API_MAX_IN_FLIGHT_PER_NETWORK, 16),
     addressPerIpPerMinute: positiveInt(env.ADDRESS_RATE_LIMIT_MAX, 120),
-    servicePerMinute: positiveInt(env.SERVICE_RATE_LIMIT_MAX, 6000),
-    serviceAddressPerMinute: positiveInt(env.SERVICE_ADDRESS_RATE_LIMIT_MAX, 1500),
+    servicePerMinute: positiveInt(env.SERVICE_RATE_LIMIT_MAX, 30000),
+    serviceAddressPerMinute: positiveInt(env.SERVICE_ADDRESS_RATE_LIMIT_MAX, 6000),
+    serviceKeyLimits: parseServiceKeyLimits(env.SERVICE_KEY_LIMITS),
     spikeLogPerMinute: positiveInt(env.API_SPIKE_LOG_PER_MINUTE, 6000),
     metricsTextfile: env.API_METRICS_TEXTFILE || '',
   };
@@ -46,11 +62,19 @@ function serviceKeyId(key) {
   return crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 8);
 }
 
-// IPv4 /24 or IPv6 /48, used only for in-memory counting.
+function expandIPv6(value) {
+  const [head, tail = ''] = value.split('::');
+  const left = head ? head.split(':') : [];
+  const right = value.includes('::') ? (tail ? tail.split(':') : []) : [];
+  const missing = 8 - left.length - right.length;
+  return [...left, ...Array(Math.max(missing, 0)).fill('0'), ...right].map((part) => part.padStart(4, '0').toLowerCase());
+}
+
+// IPv4 /24 or IPv6 /48, used only in memory.
 function ipPrefix(ip) {
-  const value = String(ip || '').replace(/^::ffff:/, '');
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return value.split('.').slice(0, 3).join('.');
-  if (value.includes(':')) return value.split(':').slice(0, 3).join(':');
+  const value = String(ip || '').replace(/^::ffff:(?=\d)/i, '').replace(/%.*$/, '');
+  if (net.isIPv4(value)) return value.split('.').slice(0, 3).join('.');
+  if (net.isIPv6(value)) return expandIPv6(value).slice(0, 3).join(':');
   return 'unknown';
 }
 
@@ -175,17 +199,30 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
     return next();
   });
 
-  // 1. Simultaneous-request cap.
+  // 1. Simultaneous-request caps: per client network, then overall.
+  const inFlightByNetwork = new Map();
   app.use((req, res, next) => {
     const kind = req.abuseGuard;
     if (kind.internal || kind.health) return next();
-    if (inFlight >= config.maxInFlight) {
+    const network = kind.serviceKeyId ? null : ipPrefix(req.ip);
+    const networkCount = network ? (inFlightByNetwork.get(network) || 0) : 0;
+    if (inFlight >= config.maxInFlight || (network && networkCount >= config.maxInFlightPerNetwork)) {
       res.set('Retry-After', '5');
       return reject(req, res, 503, 'The API is busy. Please retry in a few seconds.');
     }
     inFlight += 1;
+    if (network) inFlightByNetwork.set(network, networkCount + 1);
     let released = false;
-    const release = () => { if (!released) { released = true; inFlight -= 1; } };
+    const release = () => {
+      if (released) return;
+      released = true;
+      inFlight -= 1;
+      if (network) {
+        const left = (inFlightByNetwork.get(network) || 1) - 1;
+        if (left > 0) inFlightByNetwork.set(network, left);
+        else inFlightByNetwork.delete(network);
+      }
+    };
     res.on('finish', release);
     res.on('close', release);
     return next();
@@ -206,7 +243,7 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   // 3. Service keys: finite, per key.
   app.use(rateLimit({
     windowMs: 60 * 1000,
-    max: config.servicePerMinute,
+    max: (req) => config.serviceKeyLimits[req.abuseGuard.serviceKeyId]?.all ?? config.servicePerMinute,
     standardHeaders: false,
     legacyHeaders: false,
     keyGenerator: (req) => `svc:${req.abuseGuard.serviceKeyId}`,
@@ -215,7 +252,7 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   }));
   app.use(rateLimit({
     windowMs: 60 * 1000,
-    max: config.serviceAddressPerMinute,
+    max: (req) => config.serviceKeyLimits[req.abuseGuard.serviceKeyId]?.address ?? config.serviceAddressPerMinute,
     standardHeaders: false,
     legacyHeaders: false,
     keyGenerator: (req) => `svc-address:${req.abuseGuard.serviceKeyId}`,
@@ -241,7 +278,14 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   }, 15 * 1000);
   timer.unref();
 
-  return { stats, inFlight: () => inFlight, stop: () => clearInterval(timer) };
+  return { stats, inFlight: () => inFlight, inFlightNetworks: () => inFlightByNetwork.size, stop: () => clearInterval(timer) };
 }
 
-module.exports = { installAbuseGuards, readGuardConfig, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };
+// Bounds slow uploads so a held request cannot keep a slot for minutes.
+function applyServerTimeouts(server, env = process.env) {
+  server.headersTimeout = positiveInt(env.API_HEADERS_TIMEOUT_MS, 15000);
+  server.requestTimeout = positiveInt(env.API_REQUEST_TIMEOUT_MS, 30000);
+  return server;
+}
+
+module.exports = { installAbuseGuards, applyServerTimeouts, readGuardConfig, parseServiceKeyLimits, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };

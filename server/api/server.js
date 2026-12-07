@@ -23,7 +23,7 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
-const { installAbuseGuards } = require('./abuse-guards');
+const { installAbuseGuards, applyServerTimeouts } = require('./abuse-guards');
 const {
   createInstanceId,
   wrapEnvelope,
@@ -54,7 +54,7 @@ function redactPathForLogging(path) {
 
 // Initialize Express
 const app = express();
-const server = http.createServer(app);
+const server = applyServerTimeouts(http.createServer(app));
 
 // Import routes
 const blocksRouter = require('./routes/blocks');

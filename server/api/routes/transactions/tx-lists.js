@@ -49,7 +49,9 @@ router.get('/api/transactions/list', async (req, res) => {
         if (typeFilter === 'shielded') {
           typeCondition = 'AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)';
         } else if (typeFilter === 'transparent') {
-          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false';
+          // Legacy transparent only: post-quantum (Bonsai) transactions have their own tab.
+          typeCondition = `AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false
+            AND t.txid NOT IN (${bonsaiTxidsSql()})`;
         } else if (typeFilter === 'coinbase') {
           typeCondition = 'AND t.is_coinbase = true';
         } else if (typeFilter === 'bonsai') {

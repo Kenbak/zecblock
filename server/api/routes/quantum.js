@@ -2,10 +2,13 @@
  * Post-quantum (Bonsai, NU8) statistics for /quantum.
  *
  * GET /api/quantum/stats
- *   migration   ZEC moved from legacy transparent addresses into Bonsai coins:
- *               the Bonsai outputs of transactions that spend at least one
- *               legacy (non-PQ) transparent input. Totals plus a per-UTC-day
- *               series keyed on the block's time.
+ *   flows       Value entering Bonsai coins (from shielded pools, legacy
+ *               transparent inputs or mining) and leaving them (to shielded
+ *               pools or legacy transparent outputs): totals, per shielded
+ *               pool, and per UTC day of the block. See lib/post-quantum-flows.
+ *   migration   The legacy transparent -> Bonsai part of `flows`, in the
+ *               earlier shape (upgraded amount, transactions, source
+ *               addresses, daily series).
  *   blockSpace  For the most recent blocks: bytes, fees and transaction
  *               counts, split into Bonsai transactions and the rest.
  *
@@ -16,6 +19,7 @@
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
 const { bonsaiTxidsSql } = require('../lib/bonsai-sql');
+const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
 
 const router = express.Router();
 
@@ -43,40 +47,20 @@ async function cached(key, ttl, fn) {
   return data;
 }
 
-// Bonsai outputs created by transactions that also spend a legacy transparent
-// input (coinbase inputs have no address and do not count).
-const UPGRADE_CTE = `
-  upgrades AS (
-    SELECT o.txid, SUM(o.value)::bigint AS value
-    FROM transaction_outputs o
-    WHERE o.script_type = 'pq_bonsai'
-      AND EXISTS (
-        SELECT 1 FROM transaction_inputs i
-        WHERE i.txid = o.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%'
-      )
-    GROUP BY o.txid
-  )`;
-
-async function migrationStats() {
-  const [totals, daily, sources] = await Promise.all([
-    pool.query(`WITH ${UPGRADE_CTE}
-      SELECT COUNT(*) AS txs, COALESCE(SUM(value), 0)::text AS zat FROM upgrades`),
-    pool.query(`WITH ${UPGRADE_CTE}
-      SELECT to_char(to_timestamp(t.block_time) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
-             COUNT(*) AS txs, SUM(u.value)::text AS zat
-      FROM upgrades u JOIN transactions t ON t.txid = u.txid
-      GROUP BY 1 ORDER BY 1`),
-    pool.query(`WITH ${UPGRADE_CTE}
-      SELECT COUNT(DISTINCT i.address) AS addresses
-      FROM upgrades u JOIN transaction_inputs i ON i.txid = u.txid
-      WHERE i.address IS NOT NULL AND i.address NOT LIKE 'tu%'`),
-  ]);
-  return {
-    upgradedZat: totals.rows[0].zat,
-    transactions: Number(totals.rows[0].txs),
-    sourceAddresses: Number(sources.rows[0].addresses),
-    daily: daily.rows.map((r) => ({ date: r.date, zat: r.zat, transactions: Number(r.txs) })),
+// Flows into and out of Bonsai coins (see lib/post-quantum-flows.js for the
+// attribution rule). `migration` keeps its earlier shape for the legacy
+// transparent -> Bonsai upgrade figures and is derived from the same flows.
+async function flowStats() {
+  const flows = await readPostQuantumFlows(pool);
+  const migration = {
+    upgradedZat: flows.totals.fromLegacy.zat,
+    transactions: flows.totals.fromLegacy.transactions,
+    sourceAddresses: flows.legacySourceAddresses,
+    daily: flows.daily
+      .filter((d) => d.fromLegacy !== '0')
+      .map((d) => ({ date: d.date, zat: d.fromLegacy })),
   };
+  return { flows, migration };
 }
 
 async function blockSpaceStats() {
@@ -125,8 +109,8 @@ async function blockSpaceStats() {
 router.get('/api/quantum/stats', async (req, res) => {
   try {
     const data = await cached('zcash:quantum:stats', CACHE_SECONDS, async () => {
-      const [migration, blockSpace] = await Promise.all([migrationStats(), blockSpaceStats()]);
-      return { migration, blockSpace };
+      const [{ flows, migration }, blockSpace] = await Promise.all([flowStats(), blockSpaceStats()]);
+      return { flows, migration, blockSpace };
     });
     res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
     res.json({ success: true, ...data });

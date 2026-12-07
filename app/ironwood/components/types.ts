@@ -59,6 +59,9 @@ export interface Overview {
     fromSaplingTxs: number;
     fromTransparentZat: number;
     fromTransparentTxs: number;
+    /** Shielding from post-quantum (Bonsai) coins; absent before NU8. */
+    fromPostQuantumZat?: number;
+    fromPostQuantumTxs?: number;
     fromCoinbaseZat: number;
     fromCoinbaseTxs: number;
     totalInZat: number;

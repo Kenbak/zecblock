@@ -79,12 +79,16 @@ interface TurnstileSummary {
   bridgePercent: number;
   exchangePercent: number;
   movedPercent: number;
+  /** Deshielded straight into post-quantum (Bonsai) coins; absent before NU8. */
+  totalPostQuantum?: number;
+  postQuantumPercent?: number;
   txCount: number;
 }
 
 interface TurnstilePoint {
   date: string;
   deshielded: number;
+  postQuantum?: number;
   held: number;
   reshielded: number;
   transferred: number;
@@ -106,7 +110,7 @@ const PERIOD_OPTIONS: { key: TurnstilePeriod; label: string }[] = [
   { key: 'all', label: 'ALL' },
 ];
 
-type TurnstileCategory = 'held' | 'reshielded' | 'moved' | 'transferred' | 'bridge' | 'exchange';
+type TurnstileCategory = 'held' | 'reshielded' | 'moved' | 'transferred' | 'bridge' | 'exchange' | 'postQuantum';
 
 const TURNSTILE_HINTS: Record<TurnstileCategory, string> = {
   held: 'sitting at t-addr',
@@ -115,6 +119,7 @@ const TURNSTILE_HINTS: Record<TurnstileCategory, string> = {
   transferred: 'to another t-addr',
   bridge: 'labeled bridge addr',
   exchange: 'labeled exchange addr',
+  postQuantum: 'into Bonsai coins',
 };
 
 export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProps) {
@@ -332,6 +337,10 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                 const movedPct = (summary.transferredPercent ?? 0) + (summary.bridgePercent ?? 0) + summary.exchangePercent;
                 const movedAmt = (summary.totalTransferred ?? 0) + (summary.totalBridge ?? 0) + summary.totalExchange;
                 const movedColor = flowColors.transferred;
+                const pqAmt = summary.totalPostQuantum ?? 0;
+                const pqPct = summary.postQuantumPercent ?? 0;
+                const pq = pqAmt > 0 ? [{ key: 'postQuantum', pct: pqPct, amount: pqAmt }] : [];
+                const pqCard = pqAmt > 0 ? [{ key: 'postQuantum' as const, value: pqAmt, pct: pqPct }] : [];
 
                 const segments = showDetail
                   ? [
@@ -340,11 +349,13 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                       { key: 'transferred', pct: summary.transferredPercent, amount: summary.totalTransferred },
                       { key: 'bridge', pct: summary.bridgePercent ?? 0, amount: summary.totalBridge ?? 0 },
                       { key: 'exchange', pct: summary.exchangePercent, amount: summary.totalExchange },
+                      ...pq,
                     ]
                   : [
                       { key: 'held', pct: summary.heldPercent, amount: summary.totalHeld },
                       { key: 'reshielded', pct: summary.reshieldedPercent, amount: summary.totalReshielded },
                       { key: 'moved', pct: movedPct, amount: movedAmt },
+                      ...pq,
                     ];
 
                 const cards = showDetail
@@ -354,11 +365,13 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                       { key: 'transferred' as const, value: summary.totalTransferred, pct: summary.transferredPercent },
                       { key: 'bridge' as const, value: summary.totalBridge ?? 0, pct: summary.bridgePercent ?? 0 },
                       { key: 'exchange' as const, value: summary.totalExchange, pct: summary.exchangePercent },
+                      ...pqCard,
                     ]
                   : [
                       { key: 'held' as const, value: summary.totalHeld, pct: summary.heldPercent },
                       { key: 'reshielded' as const, value: summary.totalReshielded, pct: summary.reshieldedPercent },
                       { key: 'moved' as const, value: movedAmt, pct: movedPct },
+                      ...pqCard,
                     ];
 
                 const categoryColors: Record<string, string> = {
@@ -368,6 +381,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                   transferred: flowColors.transferred,
                   bridge: flowColors.bridge ?? flowColors.transferred,
                   exchange: flowColors.exchange,
+                  postQuantum: 'rgb(var(--color-pq-rgb))',
                 };
 
                 const categoryLabels: Record<string, string> = {
@@ -377,6 +391,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                   transferred: 'Transferred',
                   bridge: 'To Bridge',
                   exchange: 'To Exchange',
+                  postQuantum: 'Into Post-Quantum',
                 };
 
                 const tooltips: Record<string, string> = {
@@ -386,6 +401,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                   transferred: 'ZEC sent to another transparent address (not an exchange or bridge)',
                   bridge: 'ZEC sent to a labeled cross-chain bridge address (e.g. NEAR Intents)',
                   exchange: 'ZEC sent to a labeled exchange deposit address',
+                  postQuantum: 'ZEC deshielded straight into post-quantum (Bonsai) coins, which stay public',
                 };
 
                 return (
@@ -422,7 +438,7 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                       </label>
                     </div>
 
-                    <div className={`grid gap-3 ${showDetail ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-3'}`}>
+                    <div className={`grid gap-3 ${showDetail ? (pqCard.length ? 'grid-cols-2 lg:grid-cols-6' : 'grid-cols-2 lg:grid-cols-5') : (pqCard.length ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}`}>
                       {cards.map(({ key, value, pct }) => {
                         const isHovered = hoveredCategory === key;
                         const isDimmed = hoveredCategory != null && !isHovered;
@@ -520,6 +536,9 @@ export function TurnstileTracker({ initialPeriod = '30d' }: TurnstileTrackerProp
                 <Area type="linear" dataKey="transferred" stackId="1" stroke={flowColors.transferred} fill={flowColors.transferred} fillOpacity={0.2} name="Transferred" hide={!showDetail} />
                 <Area type="linear" dataKey="bridge" stackId="1" stroke={flowColors.bridge} fill={flowColors.bridge} fillOpacity={0.3} name="To Bridge" hide={!showDetail} />
                 <Area type="linear" dataKey="exchange" stackId="1" stroke={flowColors.exchange} fill={flowColors.exchange} fillOpacity={0.25} name="To Exchange" hide={!showDetail} />
+                {(summary?.totalPostQuantum ?? 0) > 0 && (
+                  <Area type="linear" dataKey="postQuantum" stackId="1" stroke="rgb(var(--color-pq-rgb))" fill="rgb(var(--color-pq-rgb))" fillOpacity={0.3} name="Into Post-Quantum" />
+                )}
               </AreaChart>
             </ResponsiveContainer>
           </ChartCard>

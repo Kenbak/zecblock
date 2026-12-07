@@ -282,8 +282,11 @@ async function isTurnstileViewReady(pg) {
     return turnstileViewAvailable;
   }
   try {
-    const r = await pg.query(`SELECT COUNT(*) AS n FROM turnstile_daily LIMIT 1`);
-    turnstileViewAvailable = parseInt(r.rows[0].n) > 0;
+    // Ready once it has rows, or once the refresh job has run: deshields that
+    // went only into post-quantum (Bonsai) coins add no turnstile_daily row.
+    const r = await pg.query(`SELECT EXISTS (SELECT 1 FROM turnstile_daily)
+      OR EXISTS (SELECT 1 FROM indexer_state WHERE key = 'turnstile_last_processed_time') AS ready`);
+    turnstileViewAvailable = r.rows[0].ready === true;
   } catch {
     turnstileViewAvailable = false;
   }
@@ -309,6 +312,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
 
     const data = await cached(cacheKey, 600, async () => {
       let summaryResult, timeseriesResult;
+      let usedFallback = false;
       try {
         summaryResult = await pool.query(`
           SELECT
@@ -338,6 +342,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
           ORDER BY date
         `, [since]);
       } catch {
+        usedFallback = true;
         summaryResult = await pool.query(`
           WITH deshield_outputs AS (
             SELECT sf.txid, txo.vout_index, txo.value
@@ -358,8 +363,29 @@ router.get('/api/pools/turnstile', async (req, res) => {
         timeseriesResult = { rows: [] };
       }
 
+      // Value deshielded straight into post-quantum (Bonsai) coins. turnstile_daily
+      // leaves Bonsai outputs out of its legacy buckets, so this is its own bucket
+      // (same "pure deshield" rule; reads migration 054's Bonsai index, empty before NU8).
+      const pqResult = await pool.query(`
+        SELECT DATE(TO_TIMESTAMP(sf.block_time))::text AS date, SUM(o.value)::bigint AS zat,
+               -- Deshields with no legacy transparent output are not in turnstile_daily's tx_count.
+               COUNT(DISTINCT sf.txid) FILTER (WHERE NOT EXISTS (
+                 SELECT 1 FROM transaction_outputs lo WHERE lo.txid = sf.txid AND lo.address LIKE 't%'
+                   AND lo.script_type IS DISTINCT FROM 'pq_bonsai')) AS pq_only_txs
+        FROM transaction_outputs o
+        JOIN shielded_flows sf ON sf.txid = o.txid AND sf.flow_type = 'deshield'
+        WHERE o.script_type = 'pq_bonsai'
+          AND sf.block_time >= EXTRACT(EPOCH FROM $1::date)
+          AND NOT EXISTS (SELECT 1 FROM transaction_inputs ti WHERE ti.txid = sf.txid)
+        GROUP BY 1
+      `, [since]).catch(() => ({ rows: [] }));
+      const pqByDate = new Map(pqResult.rows.map(r => [r.date, Number(r.zat) || 0]));
+      const totalPostQuantum = [...pqByDate.values()].reduce((a, b) => a + b, 0);
+      const pqOnlyTxsByDate = new Map(pqResult.rows.map(r => [r.date, Number(r.pq_only_txs) || 0]));
+      const pqOnlyTxs = [...pqOnlyTxsByDate.values()].reduce((a, b) => a + b, 0);
+
       const summary = summaryResult.rows[0] || {};
-      const totalDeshielded = Number(summary.total_deshielded) || 0;
+      const totalDeshielded = (Number(summary.total_deshielded) || 0) + totalPostQuantum;
       const totalHeld = Number(summary.total_held) || 0;
       const totalReshielded = Number(summary.total_reshielded) || 0;
       const totalExchange = Number(summary.total_exchange) || 0;
@@ -367,16 +393,29 @@ router.get('/api/pools/turnstile', async (req, res) => {
       const totalTransferred = Number(summary.total_transferred) || 0;
       const totalMoved = totalReshielded + totalExchange + totalBridge + totalTransferred;
 
-      const timeseries = timeseriesResult.rows.map(r => ({
+      const dayKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+      const seenDays = new Set();
+      const timeseries = timeseriesResult.rows.map(r => {
+        const pq = pqByDate.get(dayKey(r.date)) || 0;
+        seenDays.add(dayKey(r.date));
+        return {
         date: r.date,
-        deshielded: Number(r.deshielded) / 1e8,
+        deshielded: (Number(r.deshielded) + pq) / 1e8,
+        postQuantum: pq / 1e8,
         held: Number(r.held) / 1e8,
         reshielded: Number(r.reshielded) / 1e8,
         exchange: Number(r.exchange) / 1e8,
         bridge: Number(r.bridge) / 1e8,
         transferred: Number(r.transferred) / 1e8,
-        txCount: Number(r.tx_count),
-      }));
+        txCount: Number(r.tx_count) + (pqOnlyTxsByDate.get(dayKey(r.date)) || 0),
+      };
+      });
+      // Days whose only deshields went into Bonsai have no turnstile_daily row.
+      for (const [date, pq] of pqByDate) {
+        if (seenDays.has(date) || usedFallback) continue;
+        timeseries.push({ date, deshielded: pq / 1e8, postQuantum: pq / 1e8, held: 0, reshielded: 0, exchange: 0, bridge: 0, transferred: 0, txCount: pqOnlyTxsByDate.get(date) || 0 });
+      }
+      timeseries.sort((a, b) => (dayKey(a.date) < dayKey(b.date) ? -1 : 1));
 
       // Fetch last refresh timestamp
       let lastUpdated = null;
@@ -398,13 +437,15 @@ router.get('/api/pools/turnstile', async (req, res) => {
           totalBridge: totalBridge / 1e8,
           totalTransferred: totalTransferred / 1e8,
           totalMoved: totalMoved / 1e8,
+          totalPostQuantum: totalPostQuantum / 1e8,
+          postQuantumPercent: totalDeshielded > 0 ? (totalPostQuantum / totalDeshielded) * 100 : 0,
           heldPercent: totalDeshielded > 0 ? (totalHeld / totalDeshielded) * 100 : 0,
           reshieldedPercent: totalDeshielded > 0 ? (totalReshielded / totalDeshielded) * 100 : 0,
           exchangePercent: totalDeshielded > 0 ? (totalExchange / totalDeshielded) * 100 : 0,
           bridgePercent: totalDeshielded > 0 ? (totalBridge / totalDeshielded) * 100 : 0,
           transferredPercent: totalDeshielded > 0 ? (totalTransferred / totalDeshielded) * 100 : 0,
           movedPercent: totalDeshielded > 0 ? (totalMoved / totalDeshielded) * 100 : 0,
-          txCount: Number(summary.total_tx) || 0,
+          txCount: (Number(summary.total_tx) || 0) + pqOnlyTxs,
         },
         timeseries,
       };

@@ -156,7 +156,11 @@ export default async function AddressLayout({
           <span className="block">Zcash address</span>{' '}
           <span className="flex items-start gap-2 mt-3 text-sm sm:text-base font-mono font-normal"><span className="min-w-0 break-all">{address}</span><CopyButton text={address} label="address" size="md" /></span>
         </h1>
-        <p className="mt-3 text-sm text-secondary">{meta?.isShielded ? `${typeLabel} address. Shielded balances and activity are private.` : 'Public balance, indexed activity and transparent address connections.'}</p>
+        <p className="mt-3 text-sm text-secondary">{meta?.isShielded
+            ? `${typeLabel} address. Shielded balances and activity are private.`
+            : detectAddressType(address) === 'pq'
+              ? 'Post-quantum transparent address. Public balance and indexed activity; its coins can only be spent with a post-quantum (Bonsai) signature.'
+              : `${typeLabel} address. Public balance, indexed activity and transparent address connections.`}</p>
         {texTransparentAddress ? (
           <p className="mt-2 text-sm text-secondary break-all">
             TEX form (ZIP 320) of transparent address{' '}

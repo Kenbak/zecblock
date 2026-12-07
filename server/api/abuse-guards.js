@@ -210,6 +210,9 @@ function renderPrometheus(stats, inFlight) {
 function writeTextfileAtomic(file, content) {
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
   fs.writeFileSync(tmp, content, { mode: 0o644 });
+  // The service umask (0027) would leave 0640; the root-run relay has no
+  // CAP_DAC_OVERRIDE, so the file must be world-readable. It holds totals only.
+  fs.chmodSync(tmp, 0o644);
   fs.renameSync(tmp, file);
 }
 

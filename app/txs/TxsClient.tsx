@@ -16,7 +16,7 @@ import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
 import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
-import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
 import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -102,9 +102,9 @@ function getTxBadge(tx: Transaction) {
     return (
       <span className="inline-flex items-center gap-1.5">
         <TxTypeBadge category={category} />
-        <span className="inline-flex items-center text-cipher-pq" title="Involves post-quantum (Bonsai) coins">
+        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
           <PostQuantumMarkIcon />
-        </span>
+        </IconTooltip>
       </span>
     );
   }
@@ -132,25 +132,25 @@ function getFlowBadge(tx: Transaction) {
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
     if (tx.bonsai_flow) {
       return (
-        <span className={`inline-flex items-center ${POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}`} title={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]}>
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
           <PostQuantumFlowIcon flow={tx.bonsai_flow} />
-        </span>
+        </IconTooltip>
       );
     }
     return (
-      <span className="inline-flex items-center text-cipher-pq" title="Post-quantum (Bonsai)">
+      <IconTooltip label="Post-quantum (Bonsai)" className="text-cipher-pq">
         <BonsaiIcon />
-      </span>
+      </IconTooltip>
     );
   }
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type) {
     return (
-      <span className="inline-flex items-center text-muted" title="Transparent">
+      <IconTooltip label="Transparent" className="text-muted">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-      </span>
+      </IconTooltip>
     );
   }
 

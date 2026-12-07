@@ -175,7 +175,7 @@ test('the metrics textfile is written atomically when configured', async () => {
 
 test('defaults sit well above measured normal traffic and are overridable', () => {
   const defaults = readGuardConfig({});
-  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 2500, metricsTextfile: '' });
+  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, metricsTextfile: '' });
   const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
   assert.equal(custom.maxInFlight, 50);
   assert.equal(custom.addressPerIpPerMinute, 120);
@@ -211,5 +211,22 @@ test('a busy minute writes one journal line naming networks, not IPs', async () 
   guards.logBusyMinute();
   guards.logBusyMinute();
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /top_networks=\[203\.0\.113\.0\/24 requests=425 agent="python-requests\/2\.32"\]/);
+  assert.match(lines[0], /top_networks=\[203\.0\.113\.0\/24 requests=425 rejected=0 agent="python-requests\/2\.32"\]/);
+});
+
+test('a quiet minute with many rejections is also named, with per-network rejection counts', () => {
+  let now = Date.UTC(2026, 11, 7, 11, 46, 1);
+  const stats = createTrafficStats({ now: () => now });
+  for (let i = 0; i < 400; i += 1) stats.record({ status: i < 120 ? 200 : 429, address: true, ip: '198.51.100.7', userAgent: 'scraper/1.0' });
+  for (let i = 0; i < 50; i += 1) stats.record({ status: 200, address: false, ip: `203.0.113.${i}`, userAgent: 'Mozilla/5.0' });
+  now += 60 * 1000;
+  const lines = [];
+  const app = express();
+  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 2500, rejectionLogPerMinute: 200, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
+  guards.stop();
+  guards.logBusyMinute();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[traffic\] rejecting minute: requests=450 address=400 rejected=280 /);
+  assert.ok(lines[0].includes('198.51.100.0/24 requests=400 rejected=280 agent="scraper/1.0"'));
+  assert.equal(lines[0].includes('198.51.100.7'), false);
 });

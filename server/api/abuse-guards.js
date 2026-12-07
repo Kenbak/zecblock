@@ -57,6 +57,7 @@ function readGuardConfig(env = process.env) {
     serviceAddressPerMinute: positiveInt(env.SERVICE_ADDRESS_RATE_LIMIT_MAX, 6000),
     serviceKeyLimits: parseServiceKeyLimits(env.SERVICE_KEY_LIMITS),
     spikeLogPerMinute: positiveInt(env.API_SPIKE_LOG_PER_MINUTE, 2500),
+    rejectionLogPerMinute: positiveInt(env.API_REJECTION_LOG_PER_MINUTE, 200),
     metricsTextfile: env.API_METRICS_TEXTFILE || '',
   };
 }
@@ -118,7 +119,7 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
   let last = summarize(current);
 
   function freshMinute() {
-    return { requests: 0, address: 0, service: new Map(), prefixes: new Map() };
+    return { requests: 0, address: 0, rejected: 0, service: new Map(), prefixes: new Map() };
   }
 
   function summarize(minute) {
@@ -128,6 +129,7 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
     return {
       requests: minute.requests,
       address: minute.address,
+      rejected: minute.rejected,
       service: Object.fromEntries(minute.service),
       distinctPrefixes: minute.prefixes.size,
       topPrefixShare: outside > 0 ? Number((top / outside).toFixed(3)) : 0,
@@ -135,6 +137,7 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
       topNetworks: ranked.slice(0, 3).map(([prefix, entry]) => ({
         network: networkLabel(prefix),
         requests: entry.count,
+        rejected: entry.rejected,
         agent: [...entry.agents.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '(none)',
       })),
     };
@@ -159,13 +162,15 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
     } else {
       const prefix = ipPrefix(ip);
       let entry = current.prefixes.get(prefix);
-      if (!entry) { entry = { count: 0, agents: new Map() }; current.prefixes.set(prefix, entry); }
+      if (!entry) { entry = { count: 0, rejected: 0, agents: new Map() }; current.prefixes.set(prefix, entry); }
       entry.count += 1;
+      if (status === 429 || status === 503) entry.rejected += 1;
       const agent = shortAgent(userAgent);
       if (entry.agents.has(agent) || entry.agents.size < MAX_AGENTS_PER_NETWORK) {
         entry.agents.set(agent, (entry.agents.get(agent) || 0) + 1);
       }
     }
+    if (status === 429 || status === 503) current.rejected += 1;
     if (status === 429) totals.rejected429 += 1;
     if (status === 503) totals.rejected503 += 1;
     const bucket = `status${Math.floor(status / 100)}xx`;
@@ -294,10 +299,12 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   let lastLoggedMinute = null;
   const logBusyMinute = () => {
     const minute = stats.lastMinute();
-    if (minute.requests < config.spikeLogPerMinute || lastLoggedMinute === minute) return;
+    const busy = minute.requests >= config.spikeLogPerMinute;
+    const rejecting = (minute.rejected || 0) >= (config.rejectionLogPerMinute ?? Infinity);
+    if ((!busy && !rejecting) || lastLoggedMinute === minute) return;
     lastLoggedMinute = minute;
-    const top = (minute.topNetworks || []).map((n) => `${n.network} requests=${n.requests} agent=${JSON.stringify(n.agent)}`).join('; ');
-    logger.warn(`[traffic] busy minute: requests=${minute.requests} address=${minute.address} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)} top_networks=[${top}]`);
+    const top = (minute.topNetworks || []).map((n) => `${n.network} requests=${n.requests} rejected=${n.rejected ?? 0} agent=${JSON.stringify(n.agent)}`).join('; ');
+    logger.warn(`[traffic] ${busy ? 'busy' : 'rejecting'} minute: requests=${minute.requests} address=${minute.address} rejected=${minute.rejected ?? 0} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)} top_networks=[${top}]`);
   };
   const timer = setInterval(() => {
     logBusyMinute();

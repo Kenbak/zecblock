@@ -5,8 +5,18 @@ const { CANDIDATES_SQL } = require('./subsidy-allocation-maintenance');
 
 const MAX_AGE_MS = 5 * 60_000;
 const GAP_GRACE_BLOCKS = 24;
+// Testnet minimum-difficulty bursts can index 100+ blocks a minute, far past
+// the block grace, while the once-a-minute writer is still on time. A block is
+// only a gap once it is both GAP_GRACE_BLOCKS deep and was indexed long enough
+// ago for at least two writer cycles to have seen it.
+const GAP_GRACE_SECONDS = 180;
+const ANCHOR_RETRY_MS = 5000;
+const AGED_BOUND_SQL = `SELECT height FROM public.blocks
+  WHERE height <= $1 AND (created_at IS NULL OR created_at <= LOCALTIMESTAMP - make_interval(secs => $2))
+  ORDER BY height DESC LIMIT 1`;
 
-async function checkAllocationHealth({ pool, rpc, network, state, systemd, now = Date.now() }) {
+async function checkAllocationHealth({ pool, rpc, network, state, systemd, now = Date.now(),
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const health = { version: 1, network, checkedAt: new Date(now).toISOString(), status: 'unhealthy', reason: '' };
   const fail = reason => ({ ...health, reason });
   const chain = { mainnet: 'main', testnet: 'test' }[network];
@@ -39,26 +49,48 @@ async function checkAllocationHealth({ pool, rpc, network, state, systemd, now =
     if (!/^[0-9a-f]{64}$/.test(hash ?? '') || await rpc('getblockhash', [0], { timeout: 8000 }) !== hash) {
       return fail('genesis_mismatch');
     }
-    const anchor = (await pool.query('SELECT height, hash FROM public.blocks WHERE height <= $1 ORDER BY height DESC LIMIT 1', [info.blocks])).rows[0];
-    const anchorHeight = Number(anchor?.height);
-    if (!Number.isSafeInteger(anchorHeight) || anchorHeight < 0 || anchorHeight > info.blocks
-      || (info.blocks > 0 && anchorHeight === 0) || !/^[0-9a-f]{64}$/.test(anchor?.hash ?? '')) return fail('anchor_unavailable');
+    const readAnchor = async () => {
+      const anchor = (await pool.query('SELECT height, hash FROM public.blocks WHERE height <= $1 ORDER BY height DESC LIMIT 1', [info.blocks])).rows[0];
+      const height = Number(anchor?.height);
+      if (!Number.isSafeInteger(height) || height < 0 || height > info.blocks
+        || (info.blocks > 0 && height === 0) || !/^[0-9a-f]{64}$/.test(anchor?.hash ?? '')) return null;
+      return { height, hash: anchor.hash };
+    };
+    const anchor = await readAnchor();
+    if (!anchor) return fail('anchor_unavailable');
     if (schedule.nu7Height !== null && info.blocks - GAP_GRACE_BLOCKS >= schedule.nu7Height) {
-      const missing = await pool.query(CANDIDATES_SQL, [schedule.nu7Height, info.blocks - GAP_GRACE_BLOCKS, chain, 1, []]);
-      if (missing.rows.length) {
-        const height = Number(missing.rows[0].height);
-        return { ...fail('allocation_gap'), ...(Number.isSafeInteger(height) && height >= 0 ? { missingHeight: height } : {}) };
+      const aged = (await pool.query(AGED_BOUND_SQL, [info.blocks - GAP_GRACE_BLOCKS, GAP_GRACE_SECONDS])).rows[0];
+      const bound = aged ? Number(aged.height) : null;
+      if (bound !== null && (!Number.isSafeInteger(bound) || bound < 0)) return fail('coverage_unavailable');
+      if (bound !== null && bound >= schedule.nu7Height) {
+        const missing = await pool.query(CANDIDATES_SQL, [schedule.nu7Height, bound, chain, 1, []]);
+        if (missing.rows.length) {
+          const height = Number(missing.rows[0].height);
+          return { ...fail('allocation_gap'), ...(Number.isSafeInteger(height) && height >= 0 ? { missingHeight: height } : {}) };
+        }
       }
     }
-    const currentAnchor = (await pool.query('SELECT hash FROM public.blocks WHERE height=$1', [anchorHeight])).rows[0]?.hash;
-    if (currentAnchor !== anchor.hash) return fail('anchor_changed');
-    try {
-      if (await rpc('getblockhash', [anchorHeight], { timeout: 8000 }) !== anchor.hash) return fail('anchor_mismatch');
-    } catch { return fail('anchor_unavailable'); }
+    // A tip reorg can land between the database read and the node call. Give
+    // the indexer one short window to follow it before reporting divergence.
+    const compareAnchor = async ({ height, hash }) => {
+      const currentAnchor = (await pool.query('SELECT hash FROM public.blocks WHERE height=$1', [height])).rows[0]?.hash;
+      if (currentAnchor !== hash) return 'anchor_changed';
+      try {
+        if (await rpc('getblockhash', [height], { timeout: 8000 }) !== hash) return 'anchor_mismatch';
+      } catch { return 'anchor_unavailable'; }
+      return null;
+    };
+    let anchorFailure = await compareAnchor(anchor);
+    if (anchorFailure === 'anchor_changed' || anchorFailure === 'anchor_mismatch') {
+      await sleep(ANCHOR_RETRY_MS);
+      const retried = await readAnchor();
+      anchorFailure = retried ? await compareAnchor(retried) : 'anchor_unavailable';
+    }
+    if (anchorFailure) return fail(anchorFailure);
     return { ...health, status: 'healthy', reason: 'ok' };
   } catch {
     return fail('coverage_unavailable');
   }
 }
 
-module.exports = { MAX_AGE_MS, GAP_GRACE_BLOCKS, checkAllocationHealth };
+module.exports = { MAX_AGE_MS, GAP_GRACE_BLOCKS, GAP_GRACE_SECONDS, AGED_BOUND_SQL, checkAllocationHealth };

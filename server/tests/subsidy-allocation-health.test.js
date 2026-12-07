@@ -16,13 +16,22 @@ const systemd = { timerActive: 'active', timerEnabled: 'enabled', serviceResult:
 
 function harness(options = {}) {
   const queries = [];
+  let slept = false;
+  const sleep = async () => { slept = true; };
   const pool = { async query(sql, params) {
     queries.push({ sql, params });
     if (options.databaseError) throw new Error('password=private database inaccessible');
     if (/pg_is_in_recovery/.test(sql)) return { rows: [{ recovery: options.passive === true }] };
     if (/height=0/.test(sql)) return { rows: [{ hash: genesis }] };
+    if (/make_interval/.test(sql)) {
+      if (options.noneAged) return { rows: [] };
+      return { rows: [{ height: options.agedHeight === undefined ? params[0] : Math.min(options.agedHeight, params[0]) }] };
+    }
     if (/SELECT height, hash/.test(sql)) return { rows: options.anchorMissing ? [] : [{ height: options.anchorHeight ?? options.height ?? activation + 100, hash: anchorHash }] };
-    if (/WHERE height=\$1/.test(sql)) return { rows: [{ hash: options.anchorChanged ? 'e'.repeat(64) : anchorHash }] };
+    if (/WHERE height=\$1/.test(sql)) {
+      const changed = options.anchorChanged && !(options.anchorRecovers && slept);
+      return { rows: [{ hash: changed ? 'e'.repeat(64) : anchorHash }] };
+    }
     return { rows: options.missingHeight == null ? [] : [{ height: options.missingHeight }] };
   } };
   const rpc = async (method, params = []) => {
@@ -30,13 +39,14 @@ function harness(options = {}) {
     if (method === 'getblockhash') {
       if (params[0] === 0) return options.genesis ?? genesis;
       if (options.anchorRpcError) throw new Error('Node checkpoint unavailable');
-      return options.nodeAnchor ?? anchorHash;
+      return options.anchorRecovers && slept ? anchorHash : options.nodeAnchor ?? anchorHash;
     }
     return options.info ?? { chain: 'test', blocks: options.height ?? activation + 100, upgrades: {
       blossom: { name: 'Blossom', activationheight: 584000 }, nu7: { name: 'NU7', activationheight: activation },
     } };
   };
-  return { queries, check: extra => checkAllocationHealth({ pool, rpc, network: 'testnet', state, systemd, now, ...extra }) };
+  return { queries, slept: () => slept,
+    check: extra => checkAllocationHealth({ pool, rpc, network: 'testnet', state, systemd, now, sleep, ...extra }) };
 }
 
 test('health verifies recent execution and canonical allocation gaps with the serving-node grace window', async () => {
@@ -116,6 +126,35 @@ test('the 24-block grace includes its oldest boundary and never fabricates a pre
   assert.equal((await recent.check()).status, 'healthy');
   assert.equal(recent.queries.some(query => /ORDER BY b.height/.test(query.sql)), false);
   assert.equal((await harness({ height: activation + 24, missingHeight: activation }).check()).reason, 'allocation_gap');
+});
+
+test('a block burst within the indexed-age grace is not a gap, but an aged missing block still is', async () => {
+  // Testnet bursts can index far more than 24 blocks between writer runs.
+  const burst = harness({ height: activation + 500, missingHeight: activation + 400, noneAged: true });
+  assert.equal((await burst.check()).status, 'healthy');
+  assert.equal(burst.queries.some(query => /ORDER BY b.height/.test(query.sql)), false);
+  const aged = harness({ height: activation + 500, agedHeight: activation + 300, missingHeight: activation + 10 });
+  assert.equal((await aged.check()).reason, 'allocation_gap');
+  const candidates = aged.queries.find(query => /ORDER BY b.height/.test(query.sql));
+  assert.deepEqual(candidates.params.slice(0, 2), [activation, activation + 300]);
+  const boundQuery = aged.queries.find(query => /make_interval/.test(query.sql));
+  assert.deepEqual(boundQuery.params, [activation + 476, 180]);
+  const preactivation = harness({ height: activation + 500, agedHeight: activation - 1, missingHeight: activation });
+  assert.equal((await preactivation.check()).status, 'healthy');
+});
+
+test('a transient tip reorg recovers within the anchor retry while persistent divergence stays unhealthy', async () => {
+  const recovered = harness({ nodeAnchor: 'e'.repeat(64), anchorRecovers: true });
+  assert.equal((await recovered.check()).status, 'healthy');
+  assert.equal(recovered.slept(), true);
+  const changed = harness({ anchorChanged: true, anchorRecovers: true });
+  assert.equal((await changed.check()).status, 'healthy');
+  const persistent = harness({ nodeAnchor: 'e'.repeat(64) });
+  assert.equal((await persistent.check()).reason, 'anchor_mismatch');
+  assert.equal(persistent.slept(), true);
+  const unavailable = harness({ anchorRpcError: true });
+  assert.equal((await unavailable.check()).reason, 'anchor_unavailable');
+  assert.equal(unavailable.slept(), false, 'RPC failures are not retried as reorgs');
 });
 
 test('systemd units bound hangs and retain private state without a notification sender', () => {

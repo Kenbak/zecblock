@@ -114,7 +114,8 @@ test('traffic counters summarize networks without keeping or exporting any IP', 
   assert.match(text, /^zecblock_api_in_flight 3$/m);
   assert.match(text, /^zecblock_api_last_minute_distinct_networks 3$/m);
   for (const fragment of ['203.0.113', '198.51.100', '2001:db8', KEY]) assert.equal(text.includes(fragment), false, fragment);
-  assert.equal(JSON.stringify(minute).includes('203.0.113'), false);
+  assert.equal(JSON.stringify(minute).includes('203.0.113.7'), false);
+  assert.equal(JSON.stringify(minute).includes('2001:db8:1:2::5'), false);
 });
 
 test('prefixes are /24 for IPv4 and /48 for IPv6, whatever the IPv6 spelling', () => {
@@ -173,9 +174,41 @@ test('the metrics textfile is written atomically when configured', async () => {
 
 test('defaults sit well above measured normal traffic and are overridable', () => {
   const defaults = readGuardConfig({});
-  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 6000, metricsTextfile: '' });
+  assert.deepEqual(defaults, { maxInFlight: 400, maxInFlightPerNetwork: 48, addressPerIpPerMinute: 120, servicePerMinute: 30000, serviceAddressPerMinute: 6000, serviceKeyLimits: {}, spikeLogPerMinute: 2500, metricsTextfile: '' });
   const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
   assert.equal(custom.maxInFlight, 50);
   assert.equal(custom.addressPerIpPerMinute, 120);
   assert.equal(custom.metricsTextfile, '/tmp/a.prom');
+});
+
+test('busy minutes name the top networks and their main User-Agent; the Prometheus file never does', () => {
+  let now = Date.UTC(2026, 11, 7, 11, 4, 1);
+  const stats = createTrafficStats({ now: () => now });
+  for (let i = 0; i < 5; i += 1) stats.record({ status: 200, address: true, ip: `203.0.113.${i}`, userAgent: 'python-requests/2.32' });
+  stats.record({ status: 200, address: true, ip: '203.0.113.9', userAgent: 'curl/8\u0000\nX' });
+  stats.record({ status: 200, address: false, ip: '2001:db8:1:2::5', userAgent: 'Mozilla/5.0 '.repeat(20) });
+  for (let i = 0; i < 20; i += 1) stats.record({ status: 200, address: false, ip: '198.51.100.7', userAgent: `agent-${i}` });
+  now += 60 * 1000;
+  const minute = stats.lastMinute();
+  assert.deepEqual(minute.topNetworks.map((n) => n.network), ['198.51.100.0/24', '203.0.113.0/24', '2001:0db8:0001::/48']);
+  assert.equal(minute.topNetworks[1].agent, 'python-requests/2.32');
+  assert.equal(minute.topNetworks[2].agent.length, 80);
+  assert.ok(minute.topNetworks.every((n) => !/\b203\.0\.113\.\d+\b(?!\/)/.test(n.network)));
+  const text = renderPrometheus(stats, () => 0);
+  for (const fragment of ['203.0.113', '198.51.100', '2001:0db8', 'python-requests', 'agent-']) assert.equal(text.includes(fragment), false, fragment);
+});
+
+test('a busy minute writes one journal line naming networks, not IPs', async () => {
+  const lines = [];
+  const app = express();
+  const stats = createTrafficStats();
+  const guards = installAbuseGuards(app, { serviceKeys: [], stats, config: { maxInFlight: 1000, maxInFlightPerNetwork: 1000, serviceKeyLimits: {}, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1, metricsTextfile: '' }, logger: { warn: (l) => lines.push(l) }, reject: () => {} });
+  guards.stop();
+  assert.equal(typeof guards.logBusyMinute, 'function');
+  const busy = { requests: 3222, address: 2810, distinctPrefixes: 195, topPrefixShare: 0.132, service: {}, topNetworks: [{ network: '203.0.113.0/24', requests: 425, agent: 'python-requests/2.32' }] };
+  stats.lastMinute = () => busy;
+  guards.logBusyMinute();
+  guards.logBusyMinute();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /top_networks=\[203\.0\.113\.0\/24 requests=425 agent="python-requests\/2\.32"\]/);
 });

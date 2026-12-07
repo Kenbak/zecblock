@@ -12,10 +12,13 @@
 // 3. Finite limits for service keys, which skip the per-IP limiter: one for
 //    all requests and one for address lookups, counted per key, with per-key
 //    overrides in SERVICE_KEY_LIMITS ("<key id>:<all>:<address>,...").
-// 4. Traffic counters for alerting. They hold totals only. Client IP
-//    prefixes are kept in memory for the current minute to count how many
-//    distinct networks are calling and how concentrated they are, then
-//    discarded; no IP or prefix is logged, written or exported.
+// 4. Traffic counters for alerting. They hold totals only. Client networks
+//    (IPv4 /24, IPv6 /48, never full IPs) and a few shortened User-Agent
+//    strings per network are kept in memory for the current minute, then
+//    discarded. Only in a busy minute (API_SPIKE_LOG_PER_MINUTE) does one
+//    journal line name the three busiest networks and their most common
+//    User-Agent, so abusive scrapers can be identified; nothing about callers
+//    is logged in normal minutes, and the Prometheus file never names one.
 //
 // Internal v1 adapter calls (the API calling its own legacy handlers over
 // loopback with the internal service key) are not counted by any guard, so a
@@ -53,7 +56,7 @@ function readGuardConfig(env = process.env) {
     servicePerMinute: positiveInt(env.SERVICE_RATE_LIMIT_MAX, 30000),
     serviceAddressPerMinute: positiveInt(env.SERVICE_ADDRESS_RATE_LIMIT_MAX, 6000),
     serviceKeyLimits: parseServiceKeyLimits(env.SERVICE_KEY_LIMITS),
-    spikeLogPerMinute: positiveInt(env.API_SPIKE_LOG_PER_MINUTE, 6000),
+    spikeLogPerMinute: positiveInt(env.API_SPIKE_LOG_PER_MINUTE, 2500),
     metricsTextfile: env.API_METRICS_TEXTFILE || '',
   };
 }
@@ -76,6 +79,18 @@ function ipPrefix(ip) {
   if (net.isIPv4(value)) return value.split('.').slice(0, 3).join('.');
   if (net.isIPv6(value)) return expandIPv6(value).slice(0, 3).join(':');
   return 'unknown';
+}
+
+const MAX_AGENTS_PER_NETWORK = 5;
+
+function shortAgent(value) {
+  const text = String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return text ? text.slice(0, 80) : '(none)';
+}
+
+function networkLabel(prefix) {
+  if (prefix === 'unknown') return prefix;
+  return prefix.includes(':') ? `${prefix}::/48` : `${prefix}.0/24`;
 }
 
 function createRequestClassifier(serviceKeys) {
@@ -107,15 +122,21 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
   }
 
   function summarize(minute) {
-    let top = 0;
-    for (const count of minute.prefixes.values()) top = Math.max(top, count);
     const outside = minute.requests - [...minute.service.values()].reduce((a, b) => a + b, 0);
+    const ranked = [...minute.prefixes.entries()].sort((a, b) => b[1].count - a[1].count);
+    const top = ranked.length ? ranked[0][1].count : 0;
     return {
       requests: minute.requests,
       address: minute.address,
       service: Object.fromEntries(minute.service),
       distinctPrefixes: minute.prefixes.size,
       topPrefixShare: outside > 0 ? Number((top / outside).toFixed(3)) : 0,
+      // For the busy-minute journal line only; never exported.
+      topNetworks: ranked.slice(0, 3).map(([prefix, entry]) => ({
+        network: networkLabel(prefix),
+        requests: entry.count,
+        agent: [...entry.agents.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '(none)',
+      })),
     };
   }
 
@@ -127,7 +148,7 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
     minuteStart = start;
   }
 
-  function record({ status, address, serviceKeyId: keyId, ip }) {
+  function record({ status, address, serviceKeyId: keyId, ip, userAgent }) {
     roll();
     totals.requests += 1;
     current.requests += 1;
@@ -137,7 +158,13 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
       current.service.set(keyId, (current.service.get(keyId) || 0) + 1);
     } else {
       const prefix = ipPrefix(ip);
-      current.prefixes.set(prefix, (current.prefixes.get(prefix) || 0) + 1);
+      let entry = current.prefixes.get(prefix);
+      if (!entry) { entry = { count: 0, agents: new Map() }; current.prefixes.set(prefix, entry); }
+      entry.count += 1;
+      const agent = shortAgent(userAgent);
+      if (entry.agents.has(agent) || entry.agents.size < MAX_AGENTS_PER_NETWORK) {
+        entry.agents.set(agent, (entry.agents.get(agent) || 0) + 1);
+      }
     }
     if (status === 429) totals.rejected429 += 1;
     if (status === 503) totals.rejected503 += 1;
@@ -195,7 +222,7 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
     const kind = classify(req);
     req.abuseGuard = kind;
     if (kind.internal) return next();
-    res.on('finish', () => stats.record({ status: res.statusCode, address: kind.address, serviceKeyId: kind.serviceKeyId, ip: req.ip }));
+    res.on('finish', () => stats.record({ status: res.statusCode, address: kind.address, serviceKeyId: kind.serviceKeyId, ip: req.ip, userAgent: req.headers['user-agent'] }));
     return next();
   });
 
@@ -262,12 +289,15 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
 
   // 4. Publish counters for Prometheus and log one summary line per busy minute.
   let lastLoggedMinute = null;
-  const timer = setInterval(() => {
+  const logBusyMinute = () => {
     const minute = stats.lastMinute();
-    if (minute.requests >= config.spikeLogPerMinute && lastLoggedMinute !== minute) {
-      lastLoggedMinute = minute;
-      logger.warn(`[traffic] busy minute: requests=${minute.requests} address=${minute.address} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)}`);
-    }
+    if (minute.requests < config.spikeLogPerMinute || lastLoggedMinute === minute) return;
+    lastLoggedMinute = minute;
+    const top = (minute.topNetworks || []).map((n) => `${n.network} requests=${n.requests} agent=${JSON.stringify(n.agent)}`).join('; ');
+    logger.warn(`[traffic] busy minute: requests=${minute.requests} address=${minute.address} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)} top_networks=[${top}]`);
+  };
+  const timer = setInterval(() => {
+    logBusyMinute();
     if (config.metricsTextfile) {
       try {
         writeTextfileAtomic(config.metricsTextfile, renderPrometheus(stats, () => inFlight));
@@ -278,7 +308,7 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
   }, 15 * 1000);
   timer.unref();
 
-  return { stats, inFlight: () => inFlight, inFlightNetworks: () => inFlightByNetwork.size, stop: () => clearInterval(timer) };
+  return { stats, inFlight: () => inFlight, inFlightNetworks: () => inFlightByNetwork.size, logBusyMinute, stop: () => clearInterval(timer) };
 }
 
 // Bounds slow clients so a held request cannot keep a slot for long:

@@ -749,6 +749,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-text {
     display: inline-block;
+    white-space: nowrap;
   }
 
   .badge-count {

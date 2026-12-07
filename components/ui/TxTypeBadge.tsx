@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Badge, type BadgeColor } from './Badge';
 import { ShieldedIcon, ShieldingIcon, UnshieldingIcon, MigrationIcon, MixedIcon } from '@/components/icons/shield-flow';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
 
 const ICON_SIZE = 14;
 
@@ -12,13 +13,9 @@ const CoinbaseIcon = () => (
 );
 
 // A small bonsai tree: the post-quantum (Bonsai) transparent coins of NU8.
-const BonsaiIcon = () => (
-  <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M7 9.5a3 3 0 0 1 3-3.5 3.5 3.5 0 0 1 6.5 1A2.75 2.75 0 0 1 16 12.5H8.5A2.5 2.5 0 0 1 7 9.5z" />
-    <path d="M12 12.5v3.5M12 14l-2.5-1.5M12 15l2.5-1.5" />
-    <path d="M7 16h10l-1.5 4h-7z" />
-  </svg>
-);
+// Post-quantum (Bonsai, NU8) is drawn as a hexagon everywhere, the way a
+// shield stands for shielded pools; see components/icons/post-quantum-flow.
+const BonsaiIcon = () => <PostQuantumMarkIcon size={ICON_SIZE} />;
 
 const TransparentIcon = () => (
   <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">

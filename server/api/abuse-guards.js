@@ -13,12 +13,13 @@
 //    all requests and one for address lookups, counted per key, with per-key
 //    overrides in SERVICE_KEY_LIMITS ("<key id>:<all>:<address>,...").
 // 4. Traffic counters for alerting. They hold totals only. Client networks
-//    (IPv4 /24, IPv6 /48, never full IPs) and a few shortened User-Agent
-//    strings per network are kept in memory for the current minute, then
-//    discarded. Only in a busy minute (API_SPIKE_LOG_PER_MINUTE) does one
-//    journal line name the three busiest networks and their most common
-//    User-Agent, so abusive scrapers can be identified; nothing about callers
-//    is logged in normal minutes, and the Prometheus file never names one.
+//    (IPv4 /24, IPv6 /48, never full IPs) are counted in memory for the
+//    current minute, then discarded. A busy or heavily rejecting minute logs
+//    one [traffic] line of totals. Naming the three busiest networks and
+//    their main User-Agent is off by default; API_LOG_TOP_NETWORKS=true turns
+//    it on temporarily to identify an abusive client. With it off, User-Agent
+//    strings are not even kept in memory. The Prometheus file never names a
+//    network or agent.
 //
 // Internal v1 adapter calls (the API calling its own legacy handlers over
 // loopback with the internal service key) are not counted by any guard, so a
@@ -58,6 +59,7 @@ function readGuardConfig(env = process.env) {
     serviceKeyLimits: parseServiceKeyLimits(env.SERVICE_KEY_LIMITS),
     spikeLogPerMinute: positiveInt(env.API_SPIKE_LOG_PER_MINUTE, 2500),
     rejectionLogPerMinute: positiveInt(env.API_REJECTION_LOG_PER_MINUTE, 200),
+    logTopNetworks: env.API_LOG_TOP_NETWORKS === 'true',
     metricsTextfile: env.API_METRICS_TEXTFILE || '',
   };
 }
@@ -115,7 +117,7 @@ function createRequestClassifier(serviceKeys) {
   };
 }
 
-function createTrafficStats({ now = () => Date.now() } = {}) {
+function createTrafficStats({ now = () => Date.now(), collectAgents = true } = {}) {
   const totals = { requests: 0, address: 0, service: 0, rejected429: 0, rejected503: 0, status2xx: 0, status3xx: 0, status4xx: 0, status5xx: 0 };
   let minuteStart = Math.floor(now() / 60000) * 60000;
   let current = freshMinute();
@@ -168,9 +170,11 @@ function createTrafficStats({ now = () => Date.now() } = {}) {
       if (!entry) { entry = { count: 0, rejected: 0, agents: new Map() }; current.prefixes.set(prefix, entry); }
       entry.count += 1;
       if (status === 429 || status === 503) entry.rejected += 1;
-      const agent = shortAgent(userAgent);
-      if (entry.agents.has(agent) || entry.agents.size < MAX_AGENTS_PER_NETWORK) {
-        entry.agents.set(agent, (entry.agents.get(agent) || 0) + 1);
+      if (collectAgents) {
+        const agent = shortAgent(userAgent);
+        if (entry.agents.has(agent) || entry.agents.size < MAX_AGENTS_PER_NETWORK) {
+          entry.agents.set(agent, (entry.agents.get(agent) || 0) + 1);
+        }
       }
     }
     if (status === 429 || status === 503) current.rejected += 1;
@@ -224,7 +228,7 @@ function writeTextfileAtomic(file, content) {
   fs.renameSync(tmp, file);
 }
 
-function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig(), logger = console, stats = createTrafficStats() }) {
+function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig(), logger = console, stats = createTrafficStats({ collectAgents: Boolean(config.logTopNetworks) }) }) {
   const classify = createRequestClassifier(serviceKeys);
   let inFlight = 0;
 
@@ -306,8 +310,10 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
     const rejecting = (minute.rejected || 0) >= (config.rejectionLogPerMinute ?? Infinity);
     if ((!busy && !rejecting) || lastLoggedMinute === minute) return;
     lastLoggedMinute = minute;
-    const top = (minute.topNetworks || []).map((n) => `${n.network} requests=${n.requests} rejected=${n.rejected ?? 0} agent=${JSON.stringify(n.agent)}`).join('; ');
-    logger.warn(`[traffic] ${busy ? 'busy' : 'rejecting'} minute: requests=${minute.requests} address=${minute.address} rejected=${minute.rejected ?? 0} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)} top_networks=[${top}]`);
+    const named = config.logTopNetworks
+      ? ` top_networks=[${(minute.topNetworks || []).map((n) => `${n.network} requests=${n.requests} rejected=${n.rejected ?? 0} agent=${JSON.stringify(n.agent)}`).join('; ')}]`
+      : '';
+    logger.warn(`[traffic] ${busy ? 'busy' : 'rejecting'} minute: requests=${minute.requests} address=${minute.address} rejected=${minute.rejected ?? 0} networks=${minute.distinctPrefixes} top_network_share=${minute.topPrefixShare} service_keys=${JSON.stringify(minute.service)}${named}`);
   };
   const timer = setInterval(() => {
     logBusyMinute();

@@ -37,8 +37,9 @@ metrics.
 | `SERVICE_RATE_LIMIT_MAX` | 30000 / min | All requests per service key |
 | `SERVICE_ADDRESS_RATE_LIMIT_MAX` | 6000 / min | Address lookups per service key |
 | `SERVICE_KEY_LIMITS` | none | Per-key overrides: `<8-char key id>:<all>:<address>,...` (key id = first 8 hex of the key's SHA-256) |
-| `API_SPIKE_LOG_PER_MINUTE` | 2500 | Logs one `[traffic] busy minute` line for a minute at or above this, naming the three busiest client networks (/24 or /48, never full IPs) and each one's most common User-Agent (first 80 characters) |
-| `API_REJECTION_LOG_PER_MINUTE` | 200 | Also writes that line (as `rejecting minute`) when a minute has at least this many 429/503 rejections, with each listed network's rejection count |
+| `API_SPIKE_LOG_PER_MINUTE` | 2500 | Logs one `[traffic] busy minute` line of totals for a minute at or above this |
+| `API_LOG_TOP_NETWORKS` | off | `true` adds the three busiest client networks (/24 or /48, never full IPs) and each one's main User-Agent (80 characters) to that line. Turn on only temporarily to identify an abusive client; when off, User-Agents are not kept even in memory |
+| `API_REJECTION_LOG_PER_MINUTE` | 200 | Also writes that line (as `rejecting minute`) when a minute has at least this many 429/503 rejections (with per-network rejection counts when `API_LOG_TOP_NETWORKS=true`) |
 | `RATE_LIMIT_MAX_REQUESTS` | 600 / min | Existing per-IP limit for all requests |
 
 Internal v1 adapter calls (loopback, internal service key, no

@@ -82,14 +82,30 @@ const siteJsonLd = {
       '@id': 'https://zecblock.com/#organization',
       name: 'ZecBlock',
       alternateName: 'CipherScan',
-      url: 'https://zecblock.com',
+      url: 'https://zecblock.com/',
       logo: 'https://zecblock.com/brand/zecblock-mark.svg',
       sameAs: [
         'https://x.com/zecblock',
         'https://github.com/Kenbak/zecblock',
         'https://z.cash/ecosystem/zecblock/',
+        'https://www.wikidata.org/wiki/Q141913086',
       ],
     },
+    ...(network === 'mainnet'
+      ? [{
+          '@type': 'WebApplication',
+          '@id': 'https://zecblock.com/#webapp',
+          name: 'ZecBlock',
+          alternateName: 'Zcash Explorer',
+          description: siteCopy.description,
+          url: 'https://zecblock.com/',
+          applicationCategory: 'FinanceApplication',
+          operatingSystem: 'Web',
+          isAccessibleForFree: true,
+          license: 'https://opensource.org/licenses/MIT',
+          publisher: { '@id': 'https://zecblock.com/#organization' },
+        }]
+      : []),
   ],
 };
 

@@ -28,7 +28,7 @@ for the SEO foundation branch; editorial wording is reviewed separately in
 | --- | --- | --- |
 | Site identity and defaults | `app/layout.tsx`, `lib/seo.ts` | Site URL, network identity, complete social defaults, robots defaults, and site JSON-LD |
 | Crawler policy | `app/robots.ts`, route metadata | Mainnet/testnet allow crawling so page directives are visible; only the testnet homepage is indexable; Crosslink remains blocked and noindex; `/api/` is excluded |
-| XML discovery | `app/sitemap.ts`, `lib/newsletter/index.ts` | Mainnet static and dynamic discovery; testnet homepage only; Crosslink empty |
+| XML discovery | `app/sitemap.ts`, `lib/newsletter/index.ts` | Mainnet core, content and tool sitemaps (plus configured block ranges) by default; record-level cohorts (names, addresses, orphan blocks, recent transactions) only with `SITEMAP_INCLUDE_DYNAMIC=true`; testnet homepage only; Crosslink empty |
 | Redirects | `next.config.ts` | Permanent legacy-route aliases and canonical host/path consolidation |
 | Buy ZEC intent | CipherSwap homepage, followed global links, `/crosschain` context | CipherSwap owns both transactional and informational purchase intent; CipherScan does not publish a competing buying page or guide |
 | Ironwood intent | Canonical `/ironwood` upgrade and migration tracker | One mainnet-only evergreen Zcash Ironwood/NU6.3 explainer and live tracker; `/migration` redirects permanently; testnet remains useful but noindex |

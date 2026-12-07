@@ -61,13 +61,11 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: 'Bingbot',
         allow: ['/', '/api/governance/announcement$', '/api/calendar$'],
         disallow: ['/api/'],
-        crawlDelay: 5,
       },
       {
         userAgent: '*',
         allow: ['/', '/api/governance/announcement$', '/api/calendar$'],
         disallow: ['/api/'],
-        crawlDelay: 5,
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

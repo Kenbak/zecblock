@@ -29,12 +29,12 @@
     "cors": "^2.8.5",
     "dotenv": "^17.0.0",
     "express": "^5.0.0",
-    "express-rate-limit": "^8.7.4",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.0.0",
     "pg": "^8.23.1",
-    "pgsql-parser": "18.3.4",
-    "redis": "^6.3.1",
-    "ws": "^8.23.0",
+    "pgsql-parser": "18.4.9",
+    "redis": "^6.4.0",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

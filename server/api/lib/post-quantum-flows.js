@@ -17,9 +17,11 @@
  *   net < 0  (value left Bonsai) is attributed, in this order, to
  *            1. shielded pools (value entering them),
  *            2. legacy transparent outputs,
- *            3. whatever remains is the fee.
+ *            3. whatever remains is the fee (toFee).
  *
- * Bonsai-to-Bonsai transfers have net 0 and add no flow. A transaction with
+ * So the totals balance exactly: in - out equals the change in unspent
+ * Bonsai value. Bonsai-to-Bonsai transfers move no value between sides; only
+ * the fee they pay leaves Bonsai. A transaction with
  * both a shielded and a legacy side is split by that order, never counted
  * twice. Sprout is closed to deposits and is ignored. Amounts are integer
  * zatoshis (BigInt internally, decimal strings out); days are UTC days of the
@@ -29,7 +31,7 @@
 const { bonsaiTxidsSql } = require('./bonsai-sql');
 
 const POOLS = ['sapling', 'orchard', 'ironwood'];
-const KINDS = ['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy'];
+const KINDS = ['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy', 'toFee'];
 
 const FLOW_SQL = `
   WITH bt AS (${bonsaiTxidsSql()})
@@ -67,7 +69,7 @@ function classifyTransaction(row) {
   const shieldedOut = POOLS.reduce((s, p) => s + pos(vb[p]), 0n); // left shielded pools
   const shieldedIn = POOLS.reduce((s, p) => s + pos(-vb[p]), 0n); // entered shielded pools
   const net = BigInt(row.pq_out) - BigInt(row.pq_in);
-  const flow = { fromShielded: 0n, fromLegacy: 0n, fromMining: 0n, toShielded: 0n, toLegacy: 0n, pool: null };
+  const flow = { fromShielded: 0n, fromLegacy: 0n, fromMining: 0n, toShielded: 0n, toLegacy: 0n, toFee: 0n, pool: null };
   if (net > 0n) {
     let left = net;
     flow.fromShielded = min(left, shieldedOut); left -= flow.fromShielded;
@@ -77,7 +79,8 @@ function classifyTransaction(row) {
   } else if (net < 0n) {
     let left = -net;
     flow.toShielded = min(left, shieldedIn); left -= flow.toShielded;
-    flow.toLegacy = min(left, BigInt(row.legacy_out));
+    flow.toLegacy = min(left, BigInt(row.legacy_out)); left -= flow.toLegacy;
+    flow.toFee = left;
     if (flow.toShielded > 0n) flow.pool = poolOf(vb, -1);
   }
   return flow;

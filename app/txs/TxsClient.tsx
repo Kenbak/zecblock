@@ -95,6 +95,18 @@ function getTxBadge(tx: Transaction) {
             : tx.has_bonsai
               ? 'bonsai'
               : 'transparent';
+  // A shielded transaction can also create or spend Bonsai coins; mark that
+  // beside the pool badge so the post-quantum filter's rows explain themselves.
+  if (tx.has_bonsai && category !== 'bonsai') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <TxTypeBadge category={category} />
+        <span className="inline-flex items-center text-cipher-pq" title="Also moves post-quantum (Bonsai) coins">
+          <BonsaiIcon />
+        </span>
+      </span>
+    );
+  }
   return <TxTypeBadge category={category} />;
 }
 

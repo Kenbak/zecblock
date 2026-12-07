@@ -132,7 +132,8 @@ export function generateTxSummary(
     if (fromAddr) {
       return (
         <>
-          {amount.toFixed(4)} {CURRENCY} moved from the public address{' '}
+          {amount.toFixed(4)} {CURRENCY} moved from the public
+          {isBonsaiAddress(fromAddr) ? ' post-quantum (Bonsai)' : ''} address{' '}
           <AddressWithLabel address={fromAddr} /> into the private shielded pool, making future
           spending invisible while it stays fully shielded. Later deshielding amounts are public.
         </>

@@ -13,7 +13,7 @@ import { formatCompactZec } from '@/lib/quantum-readiness';
 const PQ = 'rgb(var(--color-pq-rgb))';
 const HEIGHT = 200;
 
-type FlowKind = 'fromShielded' | 'fromLegacy' | 'fromMining' | 'toShielded' | 'toLegacy';
+type FlowKind = 'fromShielded' | 'fromLegacy' | 'fromMining' | 'toShielded' | 'toLegacy' | 'toFee';
 
 interface QuantumStats {
   flows?: {
@@ -110,15 +110,17 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
     fromMining: Number(d.fromMining) / 1e8,
     toShielded: -Number(d.toShielded) / 1e8,
     toLegacy: -Number(d.toLegacy) / 1e8,
+    toFee: -Number(d.toFee ?? 0) / 1e8,
   })), [flows]);
-  const max = t ? (['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy'] as FlowKind[])
-    .reduce((m, k) => (BigInt(t[k].zat) > m ? BigInt(t[k].zat) : m), BigInt(0)) : BigInt(0);
+  const zatOf = (k: FlowKind) => BigInt(t?.[k]?.zat ?? 0);
+  const max = t ? (['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy', 'toFee'] as FlowKind[])
+    .reduce((m, k) => (zatOf(k) > m ? zatOf(k) : m), BigInt(0)) : BigInt(0);
   const inZat = t ? BigInt(t.fromShielded.zat) + BigInt(t.fromLegacy.zat) + BigInt(t.fromMining.zat) : BigInt(0);
-  const outZat = t ? BigInt(t.toShielded.zat) + BigInt(t.toLegacy.zat) : BigInt(0);
+  const outZat = zatOf('toShielded') + zatOf('toLegacy') + zatOf('toFee');
   const net = inZat - outZat;
   const names: Record<string, string> = {
     fromShielded: 'From shielded pools', fromLegacy: 'From legacy transparent', fromMining: 'From mining',
-    toShielded: 'Into shielded pools', toLegacy: 'To legacy transparent',
+    toShielded: 'Into shielded pools', toLegacy: 'To legacy transparent', toFee: 'Fees paid',
   };
 
   return (
@@ -147,6 +149,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
               <ul className="space-y-3">
                 <FlowRow dir="out" label={names.toShielded} zat={t.toShielded.zat} max={max} color={colors.shielded} detail={poolBreakdown(flows!.byPool.toShielded)} />
                 <FlowRow dir="out" label={names.toLegacy} zat={t.toLegacy.zat} max={max} color={colors.transparent} />
+                {zatOf('toFee') > BigInt(0) && <FlowRow dir="out" label={names.toFee} zat={zatOf('toFee').toString()} max={max} color={colors.axis} />}
               </ul>
             </div>
           </div>
@@ -168,6 +171,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
                   <Bar dataKey="fromMining" stackId="f" fill={colors.coinbase} isAnimationActive={false} />
                   <Bar dataKey="toShielded" stackId="f" fill={colors.shielded} fillOpacity={0.55} isAnimationActive={false} />
                   <Bar dataKey="toLegacy" stackId="f" fill={colors.transparent} fillOpacity={0.55} isAnimationActive={false} />
+                  <Bar dataKey="toFee" stackId="f" fill={colors.axis} fillOpacity={0.55} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
               <p className="mt-2 text-caption text-muted">Per UTC day of the block: in above the line, out below.</p>
@@ -175,7 +179,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
           )}
         </>}
       <p className="mt-auto pt-4 text-caption text-muted">
-        Each transaction&apos;s net change in Bonsai coins is attributed first to shielded pools, then to legacy transparent addresses, then to mining (in) or the fee (out). Bonsai-to-Bonsai transfers are not flows.
+        Each transaction&apos;s net change in Bonsai coins is attributed first to shielded pools, then to legacy transparent addresses, then to mining (in) or the fee (out), so the net equals the change in unspent Bonsai value. Bonsai-to-Bonsai transfers only lose their fee.
       </p>
     </section>
   );

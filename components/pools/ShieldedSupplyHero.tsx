@@ -77,8 +77,14 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   // small to see beside transparent. Offered only once a Bonsai coin exists.
   const metric: Metric = metricChoice === 'pq' && !hasPq ? 'total' : metricChoice;
   const metrics = hasPq ? [...METRICS, { key: 'pq' as const, label: 'Post-quantum' }] : METRICS;
-  const points = useMemo(() => (historyRes?.points ?? []).filter(p => Number.isFinite(p.shielded) && Number.isFinite(Date.parse(p.date)))
+  const poolPoints = useMemo(() => (historyRes?.points ?? []).filter(p => Number.isFinite(p.shielded) && Number.isFinite(Date.parse(p.date)))
     .map(p => ({ ...p, t: Date.parse(p.date), postQuantum: pqByDate.get(String(p.date).slice(0, 10)) ?? null })), [historyRes, pqByDate]);
+  // The post-quantum view draws its own exact daily series, so it does not
+  // depend on a pool snapshot existing for each day. Only `date`, `t` and
+  // `postQuantum` are read in that view.
+  const pqPoints = useMemo(() => (historyRes?.postQuantum ?? []).filter(p => Number.isFinite(Date.parse(p.date)))
+    .map(p => ({ date: p.date, t: Date.parse(p.date), postQuantum: p.zec }) as unknown as (typeof poolPoints)[number]), [historyRes]);
+  const points = metric === 'pq' ? pqPoints : poolPoints;
   const axis = useMemo(() => poolDateAxis(points.map(p => p.date), chartWidth - 80), [points, chartWidth]);
   // Short ranges fit the axis to the period so day-to-day changes are visible.
   // ALL keeps a zero baseline; comparisons of very different series (by pool,

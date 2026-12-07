@@ -40,6 +40,8 @@ test('a missing source is unknown, never zero', () => {
   assert.equal(view.hiddenTransparentZat, null);
   assert.equal(view.exposedShare, null);
   assert.equal(formatCompactZec(null), '—');
+  assert.equal(formatCompactZec(464000n), '0.0046', 'fees below a cent keep two significant digits');
+  assert.equal(formatCompactZec(0n), '0');
   assert.equal(formatShare(null), '—');
   const noPools = buildQuantumReadiness(null, exposed);
   assert.equal(noPools.pools.ironwood, null);

@@ -109,6 +109,8 @@ export function formatCompactZec(zat: bigint | null): string {
   // Small balances (early post-quantum ZEC, testnet) keep two decimals so
   // 2.5 never reads as 3; whole amounts stay plain.
   if (zec >= 100) return Math.round(zec).toLocaleString('en-US');
+  // Below a cent, keep two significant digits so fees never read as 0.
+  if (zec > 0 && zec < 0.01) return zec.toLocaleString('en-US', { maximumSignificantDigits: 2 });
   return zec.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 

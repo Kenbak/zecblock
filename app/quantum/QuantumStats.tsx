@@ -197,8 +197,8 @@ export function QuantumStats() {
 
   const blocks = useMemo(() => (data?.blockSpace.blocks ?? []).map(b => ({
     height: b.height,
-    bonsai: b.bonsaiBytes / 1e6,
-    other: (b.bytes - b.bonsaiBytes) / 1e6,
+    bonsai: b.bonsaiBytes,
+    other: b.bytes - b.bonsaiBytes,
   })), [data]);
 
   const s = data?.blockSpace.totals;
@@ -219,7 +219,7 @@ export function QuantumStats() {
           : <>
             <div className="mt-5 grid grid-cols-3 gap-4">
               <Stat value={pct(s.bonsaiBytes, s.bytes)} label={`of bytes (${bytesLabel(s.bonsaiBytes)})`} />
-              <Stat value={pct(Number(s.bonsaiFeesZat), Number(s.feesZat))} label={`of fees (${formatCompactZec(BigInt(s.bonsaiFeesZat))} ${CURRENCY})`} />
+              <Stat value={pct(Number(s.bonsaiFeesZat), Number(s.feesZat))} label={`of fees (${zec(s.bonsaiFeesZat)})`} />
               <Stat value={pct(s.bonsaiTransactions, s.transactions)} label={`of transactions (${s.bonsaiTransactions.toLocaleString('en-US')})`} />
             </div>
             {blocks.length > 1 && (
@@ -230,10 +230,10 @@ export function QuantumStats() {
                     <XAxis dataKey="height" tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} minTickGap={40}
                       tickFormatter={(h: number) => `#${h.toLocaleString('en-US')}`} />
                     <YAxis width={60} tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} tickCount={4}
-                      tickFormatter={(v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`} />
+                      tickFormatter={(v: number) => bytesLabel(v)} />
                     <ChartTooltip cursor={{ fill: colors.gridStroke }} isAnimationActive={false}
                       labelFormatter={(h) => `Block #${Number(h).toLocaleString('en-US')}`}
-                      formatter={(v, name) => [bytesLabel(Math.round(Number(v) * 1e6)), name === 'bonsai' ? 'Post-quantum' : 'Other']} />
+                      formatter={(v, name) => [bytesLabel(Number(v)), name === 'bonsai' ? 'Post-quantum' : 'Other']} />
                     <Bar dataKey="other" stackId="b" fill={colors.axis} fillOpacity={0.35} isAnimationActive={false} />
                     <Bar dataKey="bonsai" stackId="b" fill={PQ} isAnimationActive={false} />
                   </BarChart>

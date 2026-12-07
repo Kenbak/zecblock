@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CURRENCY } from '@/lib/config';
+import { isBonsaiAddress } from '@/lib/zcash';
 
 interface AddressStateProps {
   address: string;
@@ -15,7 +16,10 @@ export function EmptyAddressView({ address }: AddressStateProps) {
       <p className="text-xs font-mono text-muted uppercase tracking-wider">Public balance</p>
       <p className="mt-3 text-3xl text-primary font-mono">0.00 <span className="text-base text-muted">{CURRENCY}</span></p>
       <h2 className="mt-6 text-base font-semibold text-primary">No indexed activity</h2>
-      <p className="mt-2 text-sm text-muted">The index has no transaction history for this transparent address.</p>
+      {isBonsaiAddress(address) ? <>
+        <p className="mt-2 text-sm text-muted">The index has no transaction history for this post-quantum (Bonsai) address.</p>
+        <p className="mt-2 text-sm text-muted max-w-2xl">Post-quantum addresses start with <span className="font-mono">tu1</span> on mainnet, <span className="font-mono">tutest1</span> on testnet and <span className="font-mono">turegtest1</span> on regtest devnets. An address from another network never has activity here.</p>
+      </> : <p className="mt-2 text-sm text-muted">The index has no transaction history for this transparent address.</p>}
     </section>
   </div>;
 }

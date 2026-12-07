@@ -23,7 +23,7 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
-const { installAbuseGuards, applyServerTimeouts } = require('./abuse-guards');
+const { installAbuseGuards, applyServerTimeouts, RATE_LIMIT_CONTACT } = require('./abuse-guards');
 const {
   createInstanceId,
   wrapEnvelope,
@@ -405,8 +405,9 @@ const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 600,
   handler: (req, res) => {
-    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail: 'Too many requests, please try again later.' });
-    res.status(429).send('Too many requests, please try again later.');
+    const detail = `Too many requests, please try again later. ${RATE_LIMIT_CONTACT}`;
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail });
+    res.status(429).send(detail);
   },
   standardHeaders: true,
   legacyHeaders: false,

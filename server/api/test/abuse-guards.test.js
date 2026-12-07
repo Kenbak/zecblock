@@ -42,7 +42,9 @@ async function withApp(config, fn) {
 test('address lookups are limited per outside IP; other routes and other IPs are not affected', async () => {
   await withApp({ addressPerIpPerMinute: 3 }, async ({ get }) => {
     for (let i = 0; i < 3; i += 1) assert.equal((await get('/v1/addresses/t1abc')).status, 200);
-    assert.equal((await get('/api/address/t1abc')).status, 429);
+    const limited = await get('/api/address/t1abc');
+    assert.equal(limited.status, 429);
+    assert.match((await limited.json()).error, /Contact @zecblock on X \(https:\/\/x\.com\/zecblock\)/);
     assert.equal((await get('/api/info')).status, 200);
     assert.equal((await get('/v1/addresses/t1abc', { 'X-Forwarded-For': '198.51.100.9' })).status, 200);
   });

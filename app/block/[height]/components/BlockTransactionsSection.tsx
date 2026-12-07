@@ -3,7 +3,7 @@ import { Badge, DataTable, HashLink, IconTooltip, RedactedAmount, TxTypeBadge, t
 import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
 import { isBonsaiAddress } from '@/lib/zcash';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
-import { zatToZec } from '@/lib/format-numbers';
+import { formatZecExact, zatToZec } from '@/lib/format-numbers';
 import { CURRENCY } from '@/lib/config';
 import type { BlockData } from './types';
 
@@ -246,7 +246,7 @@ const columns: DataTableColumn<any>[] = [
       const feeZec = zatToZec(feeZat);
       return (
         <span className="text-caption text-muted font-mono tabular-nums">
-          {feeZec < 0.001 ? feeZec.toFixed(5) : feeZec.toFixed(4)}
+          {formatZecExact(feeZec)}
         </span>
       );
     },

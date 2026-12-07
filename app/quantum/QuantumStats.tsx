@@ -154,7 +154,9 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
             </div>
           </div>
           <p className="mt-4 text-sm text-secondary">
-            Net <span className="font-mono tabular-nums" style={{ color: net >= BigInt(0) ? PQ : undefined }}>{net >= BigInt(0) ? '+' : '−'}{zec(net >= BigInt(0) ? net : -net)}</span> into post-quantum.
+            {net === BigInt(0)
+              ? <>Net change <span className="font-mono tabular-nums">0 {CURRENCY}</span>: everything that entered post-quantum has left again.</>
+              : <>Net <span className="font-mono tabular-nums" style={{ color: net > BigInt(0) ? PQ : undefined }}>{net > BigInt(0) ? '+' : '−'}{zec(net > BigInt(0) ? net : -net)}</span> into post-quantum.</>}
           </p>
           {daily.length > 1 && (
             <div className="mt-4 [&_.recharts-surface]:outline-none">

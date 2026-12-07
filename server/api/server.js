@@ -22,6 +22,7 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
+const { installAbuseGuards } = require('./abuse-guards');
 const {
   createInstanceId,
   wrapEnvelope,
@@ -431,6 +432,19 @@ const limiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: createServiceKeyOnlySkip(SERVICE_API_KEYS),
+});
+
+// Abuse guards (simultaneous-request cap, address and service-key limits,
+// traffic counters): see abuse-guards.js. Installed before the per-IP
+// limiter so its 429s are counted too.
+installAbuseGuards(app, {
+  serviceKeys: SERVICE_API_KEYS,
+  reject: (req, res, status, detail) => {
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) {
+      return sendV1Problem(res, status === 503 ? 'service-busy' : 'rate-limited', { detail });
+    }
+    return res.status(status).json({ error: detail });
+  },
 });
 
 app.use(limiter);

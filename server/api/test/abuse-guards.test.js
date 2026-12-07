@@ -1,0 +1,144 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const express = require('express');
+const { installAbuseGuards, createTrafficStats, renderPrometheus, writeTextfileAtomic, readGuardConfig, ipPrefix, serviceKeyId } = require('../abuse-guards');
+
+const KEY = 'test-service-key-0123456789';
+
+async function withApp(config, fn) {
+  const app = express();
+  app.set('trust proxy', 1);
+  const warnings = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const guards = installAbuseGuards(app, {
+    serviceKeys: [KEY],
+    config: { maxInFlight: 1000, addressPerIpPerMinute: 1000, servicePerMinute: 1000, serviceAddressPerMinute: 1000, spikeLogPerMinute: 1e9, metricsTextfile: '', ...config },
+    logger: { warn: (line) => warnings.push(line) },
+    reject: (req, res, status, detail) => res.status(status).json({ error: detail }),
+  });
+  app.get('/slow', async (req, res) => { await gate; res.json({ ok: true }); });
+  app.get(['/api/address/:a', '/v1/addresses/:a', '/api/info', '/health'], (req, res) => res.json({ ok: true }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const get = (p, headers = {}) => fetch(base + p, { headers: { 'X-Forwarded-For': '203.0.113.7', ...headers } });
+  try {
+    await fn({ base, get, guards, release, warnings });
+  } finally {
+    release();
+    guards.stop();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('address lookups are limited per outside IP; other routes and other IPs are not affected', async () => {
+  await withApp({ addressPerIpPerMinute: 3 }, async ({ get }) => {
+    for (let i = 0; i < 3; i += 1) assert.equal((await get('/v1/addresses/t1abc')).status, 200);
+    assert.equal((await get('/api/address/t1abc')).status, 429);
+    assert.equal((await get('/api/info')).status, 200);
+    assert.equal((await get('/v1/addresses/t1abc', { 'X-Forwarded-For': '198.51.100.9' })).status, 200);
+  });
+});
+
+test('internal v1 adapter calls are never limited or counted', async () => {
+  await withApp({ addressPerIpPerMinute: 1, serviceAddressPerMinute: 1 }, async ({ base, guards }) => {
+    for (let i = 0; i < 5; i += 1) {
+      const res = await fetch(`${base}/api/address/t1abc`, { headers: { 'X-Service-Key': KEY, 'X-CipherScan-Internal': 'v1-adapter' } });
+      assert.equal(res.status, 200);
+    }
+    assert.equal(guards.stats.totals.requests, 0);
+  });
+});
+
+test('the internal marker does not exempt a request that came through the proxy', async () => {
+  await withApp({ serviceAddressPerMinute: 1 }, async ({ get }) => {
+    const headers = { 'X-Service-Key': KEY, 'X-CipherScan-Internal': 'v1-adapter' };
+    assert.equal((await get('/api/address/t1abc', headers)).status, 200);
+    assert.equal((await get('/api/address/t1abc', headers)).status, 429);
+  });
+});
+
+test('service keys get finite limits for all requests and for address lookups', async () => {
+  await withApp({ servicePerMinute: 4, serviceAddressPerMinute: 2, addressPerIpPerMinute: 1 }, async ({ get }) => {
+    const headers = { 'X-Service-Key': KEY };
+    assert.equal((await get('/api/address/t1abc', headers)).status, 200);
+    assert.equal((await get('/api/address/t1abc', headers)).status, 200);
+    assert.equal((await get('/api/address/t1abc', headers)).status, 429);
+    assert.equal((await get('/api/info', headers)).status, 200);
+    assert.equal((await get('/api/info', headers)).status, 429);
+  });
+});
+
+test('past the simultaneous-request cap the API answers 503 with Retry-After; health checks still pass', async () => {
+  await withApp({ maxInFlight: 2 }, async ({ base, get, release, guards }) => {
+    const slow = [fetch(`${base}/slow`), fetch(`${base}/slow`)];
+    for (let i = 0; i < 50 && guards.inFlight() < 2; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(guards.inFlight(), 2);
+    const busy = await get('/api/info');
+    assert.equal(busy.status, 503);
+    assert.equal(busy.headers.get('retry-after'), '5');
+    assert.equal((await get('/health')).status, 200);
+    release();
+    await Promise.all(slow);
+    for (let i = 0; i < 50 && guards.inFlight() > 0; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(guards.inFlight(), 0);
+    assert.equal((await get('/api/info')).status, 200);
+  });
+});
+
+test('traffic counters summarize networks without keeping or exporting any IP', () => {
+  let now = Date.UTC(2026, 11, 7, 10, 0, 5);
+  const stats = createTrafficStats({ now: () => now });
+  for (let i = 0; i < 6; i += 1) stats.record({ status: 200, address: true, serviceKeyId: null, ip: '203.0.113.7' });
+  stats.record({ status: 200, address: false, serviceKeyId: null, ip: '198.51.100.9' });
+  stats.record({ status: 429, address: true, serviceKeyId: null, ip: '2001:db8:1:2::5' });
+  stats.record({ status: 200, address: false, serviceKeyId: serviceKeyId(KEY), ip: '127.0.0.1' });
+  now += 60 * 1000;
+  const minute = stats.lastMinute();
+  assert.equal(minute.requests, 9);
+  assert.equal(minute.address, 7);
+  assert.equal(minute.distinctPrefixes, 3);
+  assert.equal(minute.topPrefixShare, 0.75);
+  assert.deepEqual(minute.service, { [serviceKeyId(KEY)]: 1 });
+  const text = renderPrometheus(stats, () => 3);
+  assert.match(text, /^zecblock_api_requests_total 9$/m);
+  assert.match(text, /^zecblock_api_rejected_total\{reason="rate_limited"\} 1$/m);
+  assert.match(text, /^zecblock_api_in_flight 3$/m);
+  assert.match(text, /^zecblock_api_last_minute_distinct_networks 3$/m);
+  for (const fragment of ['203.0.113', '198.51.100', '2001:db8', KEY]) assert.equal(text.includes(fragment), false, fragment);
+  assert.equal(JSON.stringify(minute).includes('203.0.113'), false);
+});
+
+test('prefixes are /24 for IPv4 and /48 for IPv6', () => {
+  assert.equal(ipPrefix('203.0.113.7'), '203.0.113');
+  assert.equal(ipPrefix('::ffff:203.0.113.7'), '203.0.113');
+  assert.equal(ipPrefix('2001:db8:1:2::5'), '2001:db8:1');
+});
+
+test('the metrics textfile is written atomically when configured', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-guards-'));
+  const file = path.join(dir, 'zecblock_api.prom');
+  const stats = createTrafficStats();
+  stats.record({ status: 200, address: false, serviceKeyId: null, ip: '203.0.113.7' });
+  writeTextfileAtomic(file, renderPrometheus(stats, () => 0));
+  assert.deepEqual(fs.readdirSync(dir), ['zecblock_api.prom']);
+  assert.match(fs.readFileSync(file, 'utf8'), /zecblock_api_requests_total 1/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('defaults sit well above measured normal traffic and are overridable', () => {
+  const defaults = readGuardConfig({});
+  assert.deepEqual(defaults, { maxInFlight: 400, addressPerIpPerMinute: 120, servicePerMinute: 6000, serviceAddressPerMinute: 1500, spikeLogPerMinute: 6000, metricsTextfile: '' });
+  const custom = readGuardConfig({ API_MAX_IN_FLIGHT: '50', ADDRESS_RATE_LIMIT_MAX: 'x', API_METRICS_TEXTFILE: '/tmp/a.prom' });
+  assert.equal(custom.maxInFlight, 50);
+  assert.equal(custom.addressPerIpPerMinute, 120);
+  assert.equal(custom.metricsTextfile, '/tmp/a.prom');
+});

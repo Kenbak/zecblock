@@ -21,6 +21,7 @@ const PROBLEM_TYPES = {
   'feature-disabled': { title: 'API Version Not Enabled', status: 404 },
   'preview-auth-required': { title: 'Preview Access Required', status: 401 },
   'rate-limited': { title: 'Too Many Requests', status: 429 },
+  'service-busy': { title: 'Service Busy', status: 503 },
   'upstream-error': { title: 'Upstream Service Error', status: 502 },
   'upstream-timeout': { title: 'Upstream Service Timeout', status: 504 },
   'upstream-contract-mismatch': { title: 'Upstream Response Contract Mismatch', status: 502 },

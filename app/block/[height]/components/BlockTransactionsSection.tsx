@@ -1,5 +1,7 @@
 import { forwardRef } from 'react';
-import { Badge, DataTable, HashLink, RedactedAmount, TxTypeBadge, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { Badge, DataTable, HashLink, IconTooltip, RedactedAmount, TxTypeBadge, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
+import { isBonsaiAddress } from '@/lib/zcash';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { zatToZec } from '@/lib/format-numbers';
 import { CURRENCY } from '@/lib/config';
@@ -19,6 +21,18 @@ function poolBadge(tx: any) {
           : tx.has_bonsai
             ? 'bonsai'
             : 'transparent';
+  // A shielded or coinbase transaction can also move Bonsai coins: keep its
+  // type and add the post-quantum hexagon, as in the transactions list.
+  if (tx.has_bonsai && category !== 'bonsai') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <TxTypeBadge category={category} />
+        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
+          <PostQuantumMarkIcon />
+        </IconTooltip>
+      </span>
+    );
+  }
   return <TxTypeBadge category={category} />;
 }
 
@@ -60,7 +74,16 @@ function hasTransparentOutput(tx: any): boolean {
  * transfer render as if it had no destination at all.
  */
 function firstOutputAddress(tx: any): string | undefined {
-  return (tx.vout || []).find((o: any) => o.scriptPubKey?.addresses?.[0])?.scriptPubKey?.addresses?.[0];
+  const addresses: string[] = (tx.vout || []).map((o: any) => o.scriptPubKey?.addresses?.[0]).filter(Boolean);
+  // A transaction that creates Bonsai coins is shown going to its Bonsai
+  // output, not to legacy change that happens to come first.
+  return addresses.find(isBonsaiAddress) ?? addresses[0];
+}
+
+/** The input to show as the sender; a Bonsai spend is shown from its Bonsai input. */
+function firstInputAddress(tx: any): string | undefined {
+  const addresses: string[] = (tx.vin || []).map((i: any) => i.address).filter(Boolean);
+  return addresses.find(isBonsaiAddress) ?? addresses[0];
 }
 
 function destPoolLabel(tx: any): string | null {
@@ -138,7 +161,7 @@ const columns: DataTableColumn<any>[] = [
     skeletonWidth: 'w-24',
     cell: (tx) => {
       const isCoinbase = Boolean(tx.vin?.[0]?.coinbase);
-      const fromAddress = !isCoinbase && tx.vin?.[0]?.address;
+      const fromAddress = !isCoinbase && firstInputAddress(tx);
       if (isCoinbase) return <span className="text-xs text-muted font-mono">Block Reward</span>;
       if (fromAddress) return <HashLink value={fromAddress} href={`/address/${fromAddress}`} copy={false} lead={8} tail={4} responsive />;
       const label = sourcePoolLabel(tx);

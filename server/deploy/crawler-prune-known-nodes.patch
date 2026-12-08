@@ -1,0 +1,321 @@
+From b9b5668c93d4df03f00cb76b90b9e88e41e6624c Mon Sep 17 00:00:00 2001
+From: Antoine Serval <k6nb4k@gmail.com>
+Date: Tue, 8 Dec 2026 12:22:33 +0400
+Subject: [PATCH] Crawler: forget stale known addresses and cap the known set
+
+The known-address map was never pruned. Every address gossiped by a
+qualified peer stayed forever, so after about nine days the regional
+crawlers held 45,093 addresses, crossed their 1.5 GB MemoryHigh and
+were throttled, and random sampling of mostly dead addresses left them
+with zero verified peers.
+
+Each address now records when a chain-verified peer last advertised it.
+Once a minute, addresses with no advertisement, attempt, connection or
+verification for 6 hours are dropped; seeds and anything connected,
+mid-attempt or recently verified are kept. A hard cap of 25,000 evicts
+the oldest evidence first.
+---
+ src/tools/crawler/main.rs    |   8 ++
+ src/tools/crawler/network.rs | 219 ++++++++++++++++++++++++++++++++++-
+ 2 files changed, 226 insertions(+), 1 deletion(-)
+
+diff --git a/src/tools/crawler/main.rs b/src/tools/crawler/main.rs
+index e00f181..bcc5940 100644
+--- a/src/tools/crawler/main.rs
++++ b/src/tools/crawler/main.rs
+@@ -1,4 +1,5 @@
+ use std::{
++    collections::HashSet,
+     net::{IpAddr, SocketAddr},
+     sync::Arc,
+     thread,
+@@ -182,6 +183,9 @@ async fn main() {
+             .insert(*addr, KnownNode::default());
+     }
+ 
++    // Seeds stay known so a crawler can always re-bootstrap after pruning.
++    let protected_addrs: HashSet<SocketAddr> = seed_addrs.iter().copied().collect();
++
+     let crawler_clone = crawler.clone();
+     let crawling_loop_task = tokio::spawn(async move {
+         let crawler = crawler_clone;
+@@ -256,6 +260,10 @@ async fn main() {
+             // Always publish a heartbeat, including an empty graph after expiry.
+             network_metrics.update_graph(&crawler);
+             crawler.known_network.remove_old_connections();
++            let pruned = crawler.known_network.prune_nodes(&protected_addrs);
++            if pruned > 0 {
++                info!(parent: crawler.node().span(), "pruned {} stale addrs, {} known", pruned, crawler.known_network.num_nodes());
++            }
+             let new_summary = network_metrics.request_summary(&crawler);
+             *summary_snapshot.lock() = new_summary;
+ 
+diff --git a/src/tools/crawler/network.rs b/src/tools/crawler/network.rs
+index 3b7d809..4906155 100644
+--- a/src/tools/crawler/network.rs
++++ b/src/tools/crawler/network.rs
+@@ -17,6 +17,14 @@ pub const CHAIN_BLOCK_HASH: &str =
+     "00000000001cfe8c0d46d5f8a7f107546d56168fb5ab1cd66c8033390de10418";
+ /// Match the crawler wire decoder's maximum addresses per Addr frame.
+ pub const MAX_GOSSIP_TARGETS_PER_SOURCE: usize = 1_000;
++/// An address with no advertisement, attempt, connection or verification for this long
++/// is forgotten. Without this the known set grows with every stale address ever gossiped,
++/// and random connection sampling starves once most of the set is dead.
++pub const NODE_RETENTION_SECS: u64 = 6 * 60 * 60;
++/// Hard bound on the known set, applied after age-based pruning.
++pub const MAX_KNOWN_NODES: usize = 25_000;
++/// Attempts in flight are never pruned (connect timeout plus handshake and proof).
++const IN_FLIGHT_GRACE_SECS: u64 = 10 * 60;
+ 
+ /// A directed address advertisement received in the advertiser's current session.
+ /// The peer's advertised address timestamp is deliberately not used.
+@@ -60,6 +68,8 @@ pub struct KnownNode {
+     pub chain_verified_at_ms: Option<u64>,
+     /// Current-session gossip only; candidate targets have no reachability implied.
+     pub gossip: HashMap<SocketAddr, GossipObservation>,
++    /// The last time a chain-verified peer advertised this address.
++    pub last_advertised: Option<Instant>,
+     /// The time it took to complete a connection.
+     pub handshake_time: Option<Duration>,
+     /// The node's protocol version.
+@@ -122,6 +132,37 @@ impl KnownNode {
+         false
+     }
+ 
++    /// The most recent evidence that this address is worth keeping.
++    pub fn last_evidence(&self) -> Option<Instant> {
++        [
++            self.last_advertised,
++            self.last_attempt,
++            self.last_connected,
++            self.last_verified,
++            self.last_chain_verified,
++        ]
++        .into_iter()
++        .flatten()
++        .max()
++    }
++
++    /// True while a connection, handshake or chain proof may still be in progress.
++    fn in_flight(&self) -> bool {
++        self.state == ConnectionState::Connected
++            || self.chain_proof_pending()
++            || self
++                .last_attempt
++                .is_some_and(|t| t.elapsed().as_secs() < IN_FLIGHT_GRACE_SECS)
++    }
++
++    fn is_stale(&self) -> bool {
++        !self.in_flight()
++            && !self.recently_verified()
++            && self
++                .last_evidence()
++                .map_or(true, |t| t.elapsed().as_secs() >= NODE_RETENTION_SECS)
++    }
++
+     pub fn chain_proof_pending(&self) -> bool {
+         self.version_received
+             && self.verack_received
+@@ -191,8 +232,11 @@ impl KnownNetwork {
+                 }
+             }
+         }
++        let advertised_at = Instant::now();
+         for addr in listening_addrs.iter().take(MAX_GOSSIP_TARGETS_PER_SOURCE) {
+-            nodes.entry(*addr).or_default();
++            if *addr != source {
++                nodes.entry(*addr).or_default().last_advertised = Some(advertised_at);
++            }
+         }
+         drop(nodes);
+ 
+@@ -231,6 +275,33 @@ impl KnownNetwork {
+         self.nodes.read().len()
+     }
+ 
++    /// Forgets stale addresses, then enforces [`MAX_KNOWN_NODES`] by evicting the
++    /// entries with the oldest evidence. Protected addresses (the seeds) and anything
++    /// connected, mid-attempt or recently verified are always kept.
++    /// Returns the number of addresses removed.
++    pub fn prune_nodes(&self, protected: &HashSet<SocketAddr>) -> usize {
++        let mut nodes = self.nodes.write();
++        let before = nodes.len();
++        nodes.retain(|addr, node| protected.contains(addr) || !node.is_stale());
++
++        if nodes.len() > MAX_KNOWN_NODES {
++            let mut evictable: Vec<(Option<Instant>, SocketAddr)> = nodes
++                .iter()
++                .filter(|(addr, node)| {
++                    !protected.contains(addr) && !node.in_flight() && !node.recently_verified()
++                })
++                .map(|(addr, node)| (node.last_evidence(), *addr))
++                .collect();
++            // None (never any evidence) sorts first, then oldest evidence.
++            evictable.sort_unstable();
++            let excess = nodes.len() - MAX_KNOWN_NODES;
++            for (_, addr) in evictable.into_iter().take(excess) {
++                nodes.remove(&addr);
++            }
++        }
++        before - nodes.len()
++    }
++
+     /// Prunes the list of known connections by removing connections last seen long ago.
+     pub fn remove_old_connections(&self) {
+         let mut old_conns: HashSet<KnownConnection> = HashSet::new();
+@@ -259,6 +330,152 @@ impl KnownNetwork {
+     }
+ }
+ 
++#[cfg(test)]
++mod prune_tests {
++    use super::*;
++
++    fn ago(secs: u64) -> Option<Instant> {
++        Some(Instant::now() - Duration::from_secs(secs))
++    }
++
++    fn addr(n: u32) -> SocketAddr {
++        SocketAddr::from((std::net::Ipv4Addr::from(0xC000_0000 + n), 8233))
++    }
++
++    #[test]
++    fn stale_addresses_are_forgotten_and_fresh_ones_kept() {
++        let network = KnownNetwork::default();
++        let old = NODE_RETENTION_SECS + 60;
++        let cases = [
++            (addr(1), KnownNode::default(), false), // never any evidence
++            (
++                addr(2),
++                KnownNode {
++                    last_advertised: ago(old),
++                    ..Default::default()
++                },
++                false,
++            ),
++            (
++                addr(3),
++                KnownNode {
++                    last_advertised: ago(60),
++                    ..Default::default()
++                },
++                true,
++            ),
++            (
++                addr(4),
++                KnownNode {
++                    last_attempt: ago(old),
++                    last_advertised: ago(old),
++                    connection_failures: 5,
++                    ..Default::default()
++                },
++                false,
++            ),
++            (
++                addr(5),
++                KnownNode {
++                    last_attempt: ago(60),
++                    ..Default::default()
++                },
++                true,
++            ), // in flight
++            (
++                addr(6),
++                KnownNode {
++                    last_advertised: ago(old),
++                    state: ConnectionState::Connected,
++                    ..Default::default()
++                },
++                true,
++            ),
++            (
++                addr(7),
++                KnownNode {
++                    last_verified: ago(3600),
++                    ..Default::default()
++                },
++                true,
++            ),
++        ];
++        network
++            .nodes
++            .write()
++            .extend(cases.iter().map(|(a, n, _)| (*a, n.clone())));
++        let removed = network.prune_nodes(&HashSet::new());
++        assert_eq!(removed, cases.iter().filter(|(_, _, keep)| !keep).count());
++        for (a, _, keep) in &cases {
++            assert_eq!(network.nodes.read().contains_key(a), *keep, "{a}");
++        }
++    }
++
++    #[test]
++    fn seeds_are_never_pruned() {
++        let network = KnownNetwork::default();
++        let seed = addr(1);
++        network.nodes.write().insert(seed, KnownNode::default());
++        assert_eq!(network.prune_nodes(&HashSet::from([seed])), 0);
++        assert!(network.nodes.read().contains_key(&seed));
++    }
++
++    #[test]
++    fn known_set_is_capped_evicting_oldest_evidence_first() {
++        let network = KnownNetwork::default();
++        let total = MAX_KNOWN_NODES as u32 + 100;
++        {
++            let mut nodes = network.nodes.write();
++            for n in 0..total {
++                // Higher n = older advertisement, all still inside retention.
++                let age = 3600 + u64::from(n % 10_000);
++                nodes.insert(
++                    addr(n),
++                    KnownNode {
++                        last_advertised: ago(age),
++                        ..Default::default()
++                    },
++                );
++            }
++        }
++        let seed = addr(total - 1); // among the oldest, but protected
++        assert_eq!(network.prune_nodes(&HashSet::from([seed])), 100);
++        assert_eq!(network.num_nodes(), MAX_KNOWN_NODES);
++        assert!(network.nodes.read().contains_key(&seed));
++        let nodes = network.nodes.read();
++        let kept_oldest = nodes
++            .iter()
++            .filter(|(a, _)| **a != seed)
++            .map(|(_, n)| n.last_advertised.unwrap())
++            .min()
++            .unwrap();
++        let evicted_youngest = (0..total)
++            .filter(|n| !nodes.contains_key(&addr(*n)))
++            .map(|n| 3600 + u64::from(n % 10_000))
++            .min()
++            .unwrap();
++        assert!(kept_oldest.elapsed().as_secs() <= evicted_youngest);
++    }
++
++    #[test]
++    fn advertisement_refreshes_targets_but_not_the_source() {
++        let network = KnownNetwork::default();
++        let source = addr(1);
++        let target = addr(2);
++        let mut node = KnownNode {
++            version_received: true,
++            verack_received: true,
++            ..Default::default()
++        };
++        assert!(node.record_verification());
++        assert!(node.record_chain_verification());
++        network.nodes.write().insert(source, node);
++        assert!(network.record_qualified_addrs(source, &[source, target]));
++        assert!(network.nodes.read()[&target].last_advertised.is_some());
++        assert!(network.nodes.read()[&source].last_advertised.is_none());
++    }
++}
++
+ #[cfg(test)]
+ mod gossip_tests {
+     use super::*;
+-- 
+2.50.0
+

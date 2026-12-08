@@ -103,6 +103,6 @@ export function nonCoinbaseActivity(blockchain: { tx24hExclCoinbase?: unknown } 
 }
 
 /** Page selection (`type=shielded`) is not an API filter on the shielded endpoint. */
-export function shieldedListParams(flow: string, pool: string, minZec: number): Record<string, string> {
-  return { flow_type: flow, pool, ...(minZec > 0 ? { min_zec: String(minZec) } : {}) };
+export function shieldedListParams(flow: string, pool: string, minZec: number, pqSide = false): Record<string, string> {
+  return { flow_type: flow, pool, ...(minZec > 0 ? { min_zec: String(minZec) } : {}), ...(pqSide ? { pq: '1' } : {}) };
 }

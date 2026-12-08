@@ -15,17 +15,17 @@ serde_json = "1.0"
 
 # Use one compatible Common release for parser, protocol types and note encryption.
 # secp256k1 is optional in Common 4; do not enable transparent-inputs/circuits.
-orchard = { package = "zakura-orchard", version = "=4.0.0", default-features = false, features = ["std", "backend-halo2", "zip32-addresses"] }
-zcash_primitives = { package = "zakura-primitives", version = "=4.0.0", default-features = false, features = ["std", "backend-halo2"] }
-zcash_note_encryption = { package = "zakura-note-encryption", version = "=4.0.0" }
+orchard = { package = "zakura-orchard", version = "=7.0.0-alpha.2", default-features = false, features = ["std", "backend-halo2", "zip32-addresses"] }
+zcash_primitives = { package = "zakura-primitives", version = "=7.0.0-alpha.2", default-features = false, features = ["std", "backend-halo2"] }
+zcash_note_encryption = { package = "zakura-note-encryption", version = "=7.0.0-alpha.2" }
 
 # Encoding
 hex = "0.4"
 bs58 = { version = "0.5", features = ["check"] }
 
 # Zcash address parsing (for UFVK)
-zcash_address = { package = "zakura-address", version = "=4.0.0" }
-zcash_protocol = { package = "zakura-protocol", version = "=4.0.0" }
+zcash_address = { package = "zakura-address", version = "=7.0.0-alpha.2" }
+zcash_protocol = { package = "zakura-protocol", version = "=7.0.0-alpha.2" }
 
 [profile.release]
 opt-level = 3       # Favor repeated scan throughput; see BUILD.md benchmark

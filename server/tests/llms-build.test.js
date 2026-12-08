@@ -89,6 +89,7 @@ const NO_MARKDOWN = {
   '/validators': 'Crosslink feature network only',
   '/finalizer/[pubkey]': 'Crosslink feature network only',
   '/learn/crosslink': 'noindex Crosslink guide',
+  '/try-post-quantum': 'interactive in-browser signing tool, Bonsai Testnet and devnets only (noindex)',
   '/governance/[slug]': 'covered per round through the sitemap governance paths',
   '/charts/[slug]': 'covered per chart from the chart catalog',
   '/newsletter/[slug]': 'covered per issue from content/newsletter',

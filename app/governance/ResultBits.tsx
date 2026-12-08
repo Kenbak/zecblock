@@ -37,7 +37,15 @@ export function sliceTones(slices: readonly Slice[]): string[] {
   });
 }
 
-export const pct = (n: number, d: number, digits = 1) => (d > 0 ? `${((n / d) * 100).toFixed(digits)}%` : '—');
+/** A share rounded for display, never claiming 0% or 100% unless it is exact: 12 of 1.6M ZEC reads "<0.01%", not "0.00%". */
+export const pct = (n: number, d: number, digits = 1) => {
+  if (!(d > 0)) return '—';
+  const shown = ((n / d) * 100).toFixed(digits);
+  const step = 10 ** -digits;
+  if (n > 0 && Number(shown) === 0) return `<${step.toFixed(digits)}%`;
+  if (n < d && Number(shown) === 100) return `>${(100 - step).toFixed(digits)}%`;
+  return `${shown}%`;
+};
 
 export function StackedBar({ slices, total, rest = 0, tall = false }: { slices: readonly Slice[]; total: number; rest?: number; tall?: boolean }) {
   const tones = sliceTones(slices);

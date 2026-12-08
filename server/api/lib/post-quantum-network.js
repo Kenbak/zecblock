@@ -1,0 +1,149 @@
+'use strict';
+
+/**
+ * Post-quantum (Bonsai, NU8) network figures for /quantum, the /txs
+ * post-quantum tab and the home page stats widget. Read-only; each part is
+ * computed on its own so one failure leaves the others available.
+ *
+ *   activity       Bonsai transactions per UTC day (last 30 days, from the
+ *                  flow summary), today's count and share of non-coinbase txs.
+ *   addresses      Bonsai addresses (distinct addresses that ever held a
+ *                  Bonsai coin) and how many first appeared per UTC day.
+ *   exposedMoved   Value moved from legacy transparent addresses into Bonsai
+ *                  coins, and the part from addresses whose public key was
+ *                  already on-chain before the move (migration 059).
+ *   signingBudget  Addresses by share of the Bonsai signing budget used
+ *                  (one signature per spent Bonsai output, as on address pages).
+ *   cost           Average size and fee of Bonsai vs legacy transparent
+ *                  transactions over the last 7 UTC days.
+ *
+ * Amounts are integer zatoshis as decimal strings; days are UTC days of the
+ * block. Only canonical blocks count.
+ */
+
+const DAY = 86_400;
+const BONSAI_REGULAR_KEY_LIMIT = 2 ** 21; // keep in sync with routes/address.js
+
+const utcDayStart = (nowSeconds) => nowSeconds - (nowSeconds % DAY);
+const iso = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
+
+async function activity(db, now) {
+  const today = utcDayStart(now);
+  const from = today - 29 * DAY;
+  const [daily, todayRow] = await Promise.all([
+    db.query(`
+      SELECT (s.block_time - s.block_time % 86400) AS day, SUM(s.bonsai_txs)::bigint AS txs
+      FROM post_quantum_flow_blocks s
+      JOIN blocks b ON b.height = s.height AND b.hash = s.block_hash
+      WHERE s.block_time >= $1
+      GROUP BY 1 ORDER BY 1`, [from]),
+    db.query(`
+      SELECT COUNT(*) FILTER (WHERE NOT t.is_coinbase)::bigint AS txs,
+             COUNT(*) FILTER (WHERE t.has_bonsai AND NOT t.is_coinbase)::bigint AS bonsai
+      FROM transactions t
+      JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+      WHERE t.block_time >= $1`, [today]),
+  ]);
+  const days = daily.rows.map((r) => ({ date: iso(Number(r.day)), transactions: Number(r.txs) }));
+  const total30d = days.reduce((s, d) => s + d.transactions, 0);
+  const todayTxs = Number(todayRow.rows[0]?.txs || 0);
+  const todayBonsai = Number(todayRow.rows[0]?.bonsai || 0);
+  // Average over the days the window actually covers (a young network has
+  // fewer than 30), counting today as a day.
+  const firstDay = daily.rows.length ? Number(daily.rows[0].day) : today;
+  const daysCovered = Math.min(30, Math.round((today - firstDay) / DAY) + 1);
+  return {
+    today: { transactions: todayBonsai, share: todayTxs > 0 ? todayBonsai / todayTxs : null },
+    avgPerDay30d: total30d / daysCovered,
+    daysCovered,
+    daily: days,
+  };
+}
+
+async function addresses(db, now) {
+  const today = utcDayStart(now);
+  const { rows } = await db.query(`
+    WITH pq AS (
+      SELECT DISTINCT o.address FROM transaction_outputs o
+      WHERE o.script_type = 'pq_bonsai' AND o.address IS NOT NULL
+    )
+    SELECT (a.first_seen - a.first_seen % 86400) AS day, COUNT(*)::bigint AS n
+    FROM pq JOIN addresses a ON a.address = pq.address
+    GROUP BY 1 ORDER BY 1`);
+  const all = rows.map((r) => ({ day: Number(r.day), n: Number(r.n) }));
+  const total = all.reduce((s, r) => s + r.n, 0);
+  const recent = all.filter((r) => r.day >= today - 29 * DAY).map((r) => ({ date: iso(r.day), newAddresses: r.n }));
+  return { total, newToday: all.find((r) => r.day === today)?.n ?? 0, daily: recent };
+}
+
+async function exposedMoved(db) {
+  const { rows } = await db.query(`
+    SELECT COALESCE(SUM(l.amount_zat), 0)::text AS moved,
+           COALESCE(SUM(l.amount_zat) FILTER (WHERE l.key_was_exposed), 0)::text AS exposed,
+           COUNT(DISTINCT l.address)::bigint AS addresses,
+           COUNT(DISTINCT l.address) FILTER (WHERE l.key_was_exposed)::bigint AS exposed_addresses,
+           COUNT(*) FILTER (WHERE l.amount_zat IS NULL)::bigint AS pending
+    FROM post_quantum_legacy_sources l
+    JOIN blocks b ON b.height = l.height AND b.hash = l.block_hash`);
+  const r = rows[0];
+  // Rows from before migration 059 carry no amount until the job rebuilds.
+  if (Number(r.pending) > 0) return null;
+  return {
+    movedZat: r.moved,
+    fromExposedKeysZat: r.exposed,
+    sourceAddresses: Number(r.addresses),
+    exposedSourceAddresses: Number(r.exposed_addresses),
+  };
+}
+
+async function signingBudget(db) {
+  const { rows } = await db.query(`
+    WITH used AS (
+      SELECT o.address, COUNT(*) FILTER (WHERE o.spent)::bigint AS used
+      FROM transaction_outputs o
+      WHERE o.script_type = 'pq_bonsai' AND o.address IS NOT NULL
+      GROUP BY o.address
+    )
+    SELECT COUNT(*)::bigint AS addresses,
+           COALESCE(MAX(used), 0)::bigint AS max_used,
+           COUNT(*) FILTER (WHERE used >= $1 * 0.9)::bigint AS over_90,
+           COUNT(*) FILTER (WHERE used >= $1 * 0.5 AND used < $1 * 0.9)::bigint AS over_50,
+           COUNT(*) FILTER (WHERE used >= $1 * 0.01 AND used < $1 * 0.5)::bigint AS over_1,
+           COUNT(*) FILTER (WHERE used < $1 * 0.01)::bigint AS under_1
+    FROM used`, [BONSAI_REGULAR_KEY_LIMIT]);
+  const r = rows[0];
+  return {
+    keyLimit: BONSAI_REGULAR_KEY_LIMIT,
+    addresses: Number(r.addresses),
+    maxSignaturesUsed: Number(r.max_used),
+    buckets: { under1pct: Number(r.under_1), from1to50pct: Number(r.over_1), from50to90pct: Number(r.over_50), over90pct: Number(r.over_90) },
+  };
+}
+
+async function cost(db, now) {
+  const { rows } = await db.query(`
+    SELECT t.has_bonsai AS bonsai, COUNT(*)::bigint AS txs,
+           COALESCE(AVG(t.size), 0)::float8 AS avg_size,
+           COALESCE(AVG(t.fee), 0)::float8 AS avg_fee
+    FROM transactions t
+    JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+    WHERE t.block_time >= $1 AND NOT t.is_coinbase
+      AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false
+    GROUP BY 1`, [utcDayStart(now) - 6 * DAY]);
+  const pick = (b) => {
+    const r = rows.find((x) => x.bonsai === b);
+    return r ? { transactions: Number(r.txs), avgSizeBytes: Math.round(r.avg_size), avgFeeZat: String(Math.round(r.avg_fee)) } : null;
+  };
+  return { windowDays: 7, bonsai: pick(true), legacyTransparent: pick(false) };
+}
+
+async function readPostQuantumNetwork(db, { now = Math.floor(Date.now() / 1000) } = {}) {
+  const parts = { activity, addresses, exposedMoved, signingBudget, cost };
+  const names = Object.keys(parts);
+  const settled = await Promise.allSettled(names.map((n) => parts[n](db, now)));
+  const out = {};
+  settled.forEach((s, i) => { out[names[i]] = s.status === 'fulfilled' ? s.value : null; });
+  return out;
+}
+
+module.exports = { readPostQuantumNetwork, BONSAI_REGULAR_KEY_LIMIT };

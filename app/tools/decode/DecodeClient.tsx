@@ -59,7 +59,8 @@ function deriveTxType(tx: ParsedTransaction): TxType {
   const isCoinbase = tx.vin.some((v) => !!v.coinbase);
   if (isCoinbase) return 'COINBASE';
 
-  const hasTransparent = tx.vin.length > 0 || tx.vout.length > 0;
+  // Post-quantum (v7) inputs and outputs are in the transparent pool.
+  const hasTransparent = tx.vin.length > 0 || tx.vout.length > 0 || !!tx.pqVin?.length || !!tx.pqVout?.length;
   const hasShielded = tx.nSpendsSapling > 0 || tx.nOutputsSapling > 0 || tx.orchardActions > 0 || tx.ironwoodActions > 0;
 
   if (hasTransparent && hasShielded) return 'MIXED';
@@ -81,6 +82,24 @@ function txTypeBadge(txType: TxType) {
 }
 
 function generateSummary(tx: ParsedTransaction, txType: TxType): string {
+  const base = generateBaseSummary(tx, txType);
+  const pqIn = tx.pqVin?.length ?? 0;
+  const pqOut = tx.pqVout?.length ?? 0;
+  if (pqIn + pqOut === 0) return base;
+  const pq = [
+    pqIn > 0 ? `${pqIn} post-quantum input${pqIn !== 1 ? 's' : ''}` : '',
+    pqOut > 0 ? `${pqOut} post-quantum output${pqOut !== 1 ? 's' : ''}` : '',
+  ].filter(Boolean).join(' and ');
+  return `${base}, plus ${pq}`;
+}
+
+function formatZat(zat: string): string {
+  const negative = zat.startsWith('-');
+  const digits = (negative ? zat.slice(1) : zat).padStart(9, '0');
+  return `${negative ? '-' : ''}${digits.slice(0, -8)}.${digits.slice(-8)} ZEC`;
+}
+
+function generateBaseSummary(tx: ParsedTransaction, txType: TxType): string {
   const parts: string[] = [];
 
   if (txType === 'COINBASE') {
@@ -189,6 +208,7 @@ export default function DecodeClient() {
   };
 
   const versionLabel = (tx: ParsedTransaction) => {
+    if (tx.version === 7) return 'v7 (ZIP 248)';
     if (tx.version === 6) return 'v6 (Ironwood)';
     if (tx.version === 5) return 'v5 (NU5)';
     if (tx.version === 4 && tx.fOverwintered) return 'v4 (Sapling)';
@@ -202,11 +222,13 @@ export default function DecodeClient() {
   const totalTransparentOutput = result
     ? result.vout.reduce((sum, o) => sum + o.value, 0)
     : 0;
+  const pqInputCount = result?.pqVin?.length ?? 0;
+  const pqOutputCount = result?.pqVout?.length ?? 0;
   const totalInputCount = result
-    ? result.vin.length + result.nSpendsSapling + result.orchardActions + result.ironwoodActions
+    ? result.vin.length + pqInputCount + result.nSpendsSapling + result.orchardActions + result.ironwoodActions
     : 0;
   const totalOutputCount = result
-    ? result.vout.length + result.nOutputsSapling + result.orchardActions + result.ironwoodActions
+    ? result.vout.length + pqOutputCount + result.nOutputsSapling + result.orchardActions + result.ironwoodActions
     : 0;
   const hasShielded = result
     ? (result.nSpendsSapling > 0 || result.nOutputsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0)
@@ -483,6 +505,7 @@ export default function DecodeClient() {
                         <div className="text-2xl font-semibold font-mono text-primary">
                           {result.vin.some((v) => !!v.coinbase) ? 'COINBASE' : `${result.vin.length} transparent`}
                         </div>
+                        {pqInputCount > 0 && <Badge color="green" className="mt-2">+ {pqInputCount} post-quantum</Badge>}
                         {(result.nSpendsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0) && (
                           <Badge color="purple" className="mt-2">
                             + {result.nSpendsSapling + result.orchardActions + result.ironwoodActions} shielded (hidden)
@@ -490,7 +513,9 @@ export default function DecodeClient() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-sm text-muted font-mono">No transparent inputs</span>
+                      <span className="text-sm text-muted font-mono">
+                        {pqInputCount > 0 ? `${pqInputCount} post-quantum (see below)` : 'No transparent inputs'}
+                      </span>
                     )}
                   </>
                 )}
@@ -610,6 +635,7 @@ export default function DecodeClient() {
                           {totalTransparentOutput.toFixed(8)}
                         </div>
                         <div className="text-sm text-muted font-mono">ZEC</div>
+                        {pqOutputCount > 0 && <Badge color="green" className="mt-2">+ {pqOutputCount} post-quantum</Badge>}
                         {(result.nOutputsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0) && (
                           <Badge color="purple" className="mt-2">
                             + {result.nOutputsSapling + result.orchardActions + result.ironwoodActions} shielded (hidden)
@@ -617,7 +643,9 @@ export default function DecodeClient() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-sm text-muted font-mono">No transparent outputs</span>
+                      <span className="text-sm text-muted font-mono">
+                        {pqOutputCount > 0 ? `${pqOutputCount} post-quantum (see below)` : 'No transparent outputs'}
+                      </span>
                     )}
                   </>
                 )}
@@ -666,6 +694,122 @@ export default function DecodeClient() {
               </CardBody>
             </Card>
           </div>
+
+          {/* NU8 / ZIP 248 v7 details */}
+          {result.version === 7 && (
+            <Card>
+              <CardBody>
+                <div className="flex items-center gap-2 mb-4">
+                  <Icons.Code />
+                  <h3 className="text-lg font-semibold text-primary">v7 Transaction Details</h3>
+                  <Tooltip content="ZIP 248 transactions, introduced at NU8, carry each part of the transaction as a separate bundle with its own value pool delta." />
+                </div>
+
+                <div className="space-y-0 mb-4">
+                  {result.feeZat !== undefined && (
+                    <InfoRow icon={Icons.Currency} label="Fee" value={formatZat(result.feeZat)} tooltip="Explicit fee (ZIP 2002)" />
+                  )}
+                  {result.feesCollectedZat !== undefined && (
+                    <InfoRow icon={Icons.Currency} label="Fees Collected" value={formatZat(result.feesCollectedZat)} tooltip="Transaction fees of the block claimed by this coinbase (ZIP 2002)" />
+                  )}
+                  {result.nsmZat !== undefined && (
+                    <InfoRow icon={Icons.Currency} label="NSM Amount" value={formatZat(result.nsmZat)} tooltip="Value removed from circulation through the Network Sustainability Mechanism (ZIP 233)" />
+                  )}
+                  {result.v7Coinbase && (
+                    <>
+                      <InfoRow icon={Icons.Database} label="Coinbase Height" value={result.v7Coinbase.height.toLocaleString()} />
+                      <InfoRow icon={Icons.Currency} label="Block Subsidy" value={formatZat(result.v7Coinbase.blockSubsidyZat)} />
+                      {result.v7Coinbase.lockboxDeposits.map((d) => (
+                        <InfoRow key={d.lockboxId} icon={Icons.Currency} label={`Lockbox ${d.lockboxId} Deposit`} value={formatZat(d.valueZat)} />
+                      ))}
+                      {result.v7Coinbase.minerSignals.length > 0 && (
+                        <InfoRow
+                          icon={Icons.Hash}
+                          label="Miner Signals"
+                          value={result.v7Coinbase.minerSignals.map((s) => `${s.signalCode}:${s.levelOfSupport}`).join(', ')}
+                          tooltip="Signal code and level of support, as encoded in the coinbase bundle"
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {pqInputCount > 0 && (
+                  <div className="space-y-3 mb-4">
+                    <h4 className="text-xs font-mono text-muted uppercase tracking-wider">Post-quantum inputs</h4>
+                    {result.pqVin!.map((vin, i) => (
+                      <div key={i} className="block-tx-row p-4 rounded-lg border border-cipher-border space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-muted font-mono">PQ INPUT #{i}</span>
+                          <Badge color="green">POST-QUANTUM</Badge>
+                        </div>
+                        <div className="block-hash-bg px-3 py-2 rounded border border-cipher-border">
+                          <Link href={`/tx/${vin.txid}`} prefetch={false}>
+                            <code className="text-xs text-cipher-gold hover:underline break-all block">{vin.txid}</code>
+                          </Link>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-4 text-sm font-mono">
+                          <span><span className="text-muted text-xs">vout: </span><span className="text-primary">{vin.vout}</span></span>
+                          <span><span className="text-muted text-xs">seq: </span><span className="text-primary">0x{vin.sequence.toString(16)}</span></span>
+                          <span><span className="text-muted text-xs">spend script: </span><span className="text-primary">{(vin.scriptSig.hex.length / 2).toLocaleString()} bytes</span></span>
+                        </div>
+                        <code className="text-xs text-secondary break-all block">
+                          {vin.scriptSig.hex.length > 100 ? `${vin.scriptSig.hex.slice(0, 100)}...` : vin.scriptSig.hex}
+                        </code>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {pqOutputCount > 0 && (
+                  <div className="space-y-3 mb-4">
+                    <h4 className="text-xs font-mono text-muted uppercase tracking-wider">Post-quantum outputs</h4>
+                    {result.pqVout!.map((out) => (
+                      <div key={out.n} className="block-tx-row p-4 rounded-lg border border-cipher-border space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-muted font-mono">OUTPUT #{out.n}</span>
+                            <Badge color="green">{out.parameterSet.toUpperCase()}</Badge>
+                          </div>
+                          <span className="text-sm font-mono text-primary font-semibold">{formatZat(out.valueZat)}</span>
+                        </div>
+                        <div>
+                          <label className="text-xs font-mono text-muted uppercase tracking-wider block mb-1">Lock commitment</label>
+                          <div className="block-hash-bg px-3 py-2 rounded border border-cipher-border">
+                            <code className="text-xs text-secondary break-all block">{out.commitment}</code>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <h4 className="text-xs font-mono text-muted uppercase tracking-wider mb-2">Bundles</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs font-mono">
+                    <thead>
+                      <tr className="text-muted text-left">
+                        <th className="py-1 pr-4 font-normal">Bundle</th>
+                        <th className="py-1 pr-4 font-normal text-right">Value delta</th>
+                        <th className="py-1 pr-4 font-normal text-right">Effecting</th>
+                        <th className="py-1 font-normal text-right">Authorizing</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.v7Bundles?.map((b) => (
+                        <tr key={b.type} className="border-t block-info-border">
+                          <td className="py-1.5 pr-4 text-primary">{b.name}</td>
+                          <td className="py-1.5 pr-4 text-right tabular-nums text-primary">{b.deltaZat !== undefined ? formatZat(b.deltaZat) : '—'}</td>
+                          <td className="py-1.5 pr-4 text-right tabular-nums text-secondary">{b.effectBytes !== undefined ? `${b.effectBytes.toLocaleString()} B` : '—'}</td>
+                          <td className="py-1.5 text-right tabular-nums text-secondary">{b.authBytes !== undefined ? `${b.authBytes.toLocaleString()} B` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardBody>
+            </Card>
+          )}
 
           {/* Shielded Data + Raw JSON -- side by side when shielded exists */}
           <div className={`grid grid-cols-1 ${hasShielded ? 'lg:grid-cols-2' : ''} gap-4 lg:gap-6`}>

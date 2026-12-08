@@ -7,7 +7,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { allowedHttpOrigins } = require('./cors-origins');
+const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
 const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -74,6 +74,8 @@ const crosslinkRouter = require('./routes/crosslink');
 const reorgsRouter = require('./routes/reorgs');
 const poolsRouter = require('./routes/pools');
 const quantumRouter = require('./routes/quantum');
+const { createBonsaiRouter } = require('./routes/bonsai');
+const { readConfig: bonsaiFaucetConfig } = require('./lib/bonsai-faucet');
 const miningRouter = require('./routes/mining');
 const minerPollsRouter = require('./routes/miner-polls');
 const analyticsRouter = require('./routes/analytics');
@@ -336,6 +338,8 @@ app.use(cors(createCorsOptionsDelegate({
     'Payment-Required', 'WWW-Authenticate', 'Payment-Response', 'Payment-Receipt', 'X-Session-Balance', 'X-Session-Id',
   ],
   onBlocked: (method, origin) => console.warn(`⚠️  Blocked ${method} from unauthorized origin: ${origin}`),
+  // Post-quantum try-it widget on other sites (Testnet/Regtest faucet only).
+  openPostPaths: bonsaiFaucetConfig().enabled ? ['/api/bonsai/faucet', '/api/tx/broadcast'] : [],
 })));
 
 app.use(createRequestObservability({
@@ -346,19 +350,8 @@ app.use(createRequestObservability({
 // Internal service API keys bypass rate limiting (comma-separated in env)
 const SERVICE_API_KEYS = (process.env.SERVICE_API_KEYS || '').split(',').filter(Boolean);
 
-// Our own frontend domains — never rate-limit browsers visiting CipherScan
-const OWN_ORIGINS = [
-  'https://cipherscan.app',
-  'https://zecblock.com',
-  'https://www.zecblock.com',
-  'https://www.cipherscan.app',
-  'https://testnet.cipherscan.app',
-  'https://testnet.zecblock.com',
-  'https://crosslink.cipherscan.app',
-  'https://crosslink.zecblock.com',
-  'http://localhost:3000',
-  'http://localhost:3001',
-];
+// Own frontends allowed to open WebSockets, including CORS_ORIGINS extras.
+const OWN_ORIGINS = allowedWebSocketOrigins();
 
 // Client messages are tiny JSON subscribe/unsubscribe frames from service
 // clients; ws's default 100 MiB per-message ceiling is far above any of them.
@@ -497,6 +490,8 @@ app.use(crosslinkRouter);
 app.use(reorgsRouter);
 app.use(poolsRouter);
 app.use(quantumRouter);
+// Post-quantum try-it faucet: Testnet/Regtest only, when BONSAI_FAUCET_SEED_FILE is set.
+app.use(createBonsaiRouter());
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);

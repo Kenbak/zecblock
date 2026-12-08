@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import { Badge, DataTable, HashLink, IconTooltip, RedactedAmount, TxTypeBadge, type DataTableColumn, type TxCategory } from '@/components/ui';
-import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
+import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_BADGE_LABELS, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS, type PostQuantumFlow } from '@/components/icons/post-quantum-flow';
 import { isBonsaiAddress } from '@/lib/zcash';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { formatZecExact, zatToZec } from '@/lib/format-numbers';
@@ -21,16 +21,24 @@ function poolBadge(tx: any) {
           : tx.has_bonsai
             ? 'bonsai'
             : 'transparent';
+  const flow: PostQuantumFlow = tx.bonsai_flow === 'out' || tx.bonsai_flow === 'within' ? tx.bonsai_flow : 'into';
   // A shielded or coinbase transaction can also move Bonsai coins: keep its
-  // type and add the post-quantum hexagon, as in the transactions list.
+  // type and add the directional post-quantum hexagon, as in the transactions list.
   if (tx.has_bonsai && category !== 'bonsai') {
     return (
       <span className="inline-flex items-center gap-1.5">
         <TxTypeBadge category={category} />
-        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
-          <PostQuantumMarkIcon />
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[flow]} className={POST_QUANTUM_FLOW_COLORS[flow]}>
+          <PostQuantumFlowIcon flow={flow} size={16} />
         </IconTooltip>
       </span>
+    );
+  }
+  // Post-quantum: say which way value moved, as SHIELDING / DESHIELDING do.
+  if (category === 'bonsai' && tx.bonsai_flow) {
+    return (
+      <TxTypeBadge category="bonsai" label={POST_QUANTUM_FLOW_BADGE_LABELS[flow]}
+        icon={<PostQuantumFlowIcon flow={flow} size={14} />} color={flow === 'out' ? 'orange' : undefined} />
     );
   }
   return <TxTypeBadge category={category} />;

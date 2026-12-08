@@ -189,3 +189,15 @@ test('results announcement lasts five days and is independent of the old dismiss
   assert.equal(banner.getVoteBannerPhase(end), 'ended');
   assert.notEqual(banner.voteBannerDismissKey('results'), banner.voteBannerDismissKey('active'));
 });
+
+test('vote shares never round a minority to 0% or a non-unanimous lead to 100%', () => {
+  const { pct } = resultBits;
+  // Ballot Q3 shape: 12 ZEC oppose, 172 abstain, 1,631,798 support of 1,631,981.
+  assert.equal(pct(12, 1631981, 2), '<0.01%');
+  assert.equal(pct(172, 1631981, 2), '0.01%');
+  assert.equal(pct(1631798, 1631981), '>99.9%');
+  assert.equal(pct(1631798, 1631981, 2), '99.99%');
+  assert.equal(pct(5, 5), '100.0%');
+  assert.equal(pct(0, 5, 2), '0.00%');
+  assert.equal(pct(1, 0), '—');
+});

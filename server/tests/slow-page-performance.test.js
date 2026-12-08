@@ -349,6 +349,7 @@ test('server metadata uses lightweight endpoints with deadlines', async () => {
   const seo = loadTypeScriptModule('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, react: { cache: (callback) => callback },
     '@/lib/network': {
       getConfiguredNetwork: () => 'mainnet',
+      isBonsaiTestnet: () => false,
       normalizeApiBaseUrl: (url) => url,
     },
     '@/lib/api-config': {

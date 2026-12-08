@@ -265,7 +265,7 @@ All cron jobs run from `/root/cipherscan/server/jobs/` on production hosts.
 | `*/5 * * * *` | `sync-crosschain-swaps.js` | NEAR Intents swap sync + MV refresh |
 | `*/5 * * * *` | `refresh-turnstile.js` | Incremental turnstile daily aggregates |
 | `0 4 * * *` | `refresh-turnstile.js --sweep` | Full held-output sweep |
-| `0 * * * *` | `update-privacy-stats.js` | Pool sizes, privacy trends, `flow_daily` MV |
+| `2-59/5 * * * *` | `update-privacy-stats.js` | Pool sizes, privacy trends, `flow_daily` MV |
 | `0 * * * *` | `update-chain-snapshots.js` | Chain supply snapshots |
 | `*/10 * * * *` | `sync-nodes.js` | Network node geo data / fork monitor |
 | `*/30 * * * *` | `run-pattern-scanners.sh` | Privacy linkage edges + batch clusters |

@@ -10,7 +10,8 @@ const { Pool } = require('pg');
 const store = require('../lib/post-quantum-flow-summary');
 const { readPostQuantumFlows } = require('../api/lib/post-quantum-flows');
 
-const MIGRATION = fs.readFileSync(path.join(__dirname, '../deploy/migrations/057_post_quantum_flow_summary.sql'), 'utf8');
+const MIGRATION = ['057_post_quantum_flow_summary.sql', '059_post_quantum_tx_flows.sql']
+  .map((f) => fs.readFileSync(path.join(__dirname, '../deploy/migrations', f), 'utf8')).join('\n');
 const T0 = Date.parse('2026-12-07T23:59:00Z') / 1000;
 
 async function withDatabase(fn) {
@@ -32,23 +33,24 @@ async function withDatabase(fn) {
 
 const SCHEMA = `CREATE TABLE blocks(height bigint PRIMARY KEY, hash text NOT NULL, timestamp bigint NOT NULL);
   CREATE TABLE transactions(txid text, block_height bigint NOT NULL, block_hash text NOT NULL, block_time bigint NOT NULL,
-    is_coinbase boolean DEFAULT false, fee bigint DEFAULT 0, size integer DEFAULT 0,
+    is_coinbase boolean DEFAULT false, fee bigint DEFAULT 0, size integer DEFAULT 0, tx_index integer,
     value_balance_sapling bigint DEFAULT 0, value_balance_orchard bigint DEFAULT 0, value_balance_ironwood bigint DEFAULT 0,
     PRIMARY KEY (txid, block_hash));
   CREATE TABLE transaction_inputs(txid text, vout_index int, prev_txid text, prev_vout int, address text, value bigint, PRIMARY KEY(txid, vout_index));
   CREATE TABLE transaction_outputs(txid text, vout_index int, address text, value bigint, script_type text, spent_txid text, PRIMARY KEY(txid, vout_index));
-  CREATE INDEX idx_transaction_outputs_bonsai_history ON transaction_outputs (txid) INCLUDE (value, spent_txid) WHERE script_type = 'pq_bonsai';`;
+  CREATE INDEX idx_transaction_outputs_bonsai_history ON transaction_outputs (txid) INCLUDE (value, spent_txid) WHERE script_type = 'pq_bonsai';
+  CREATE TABLE transparent_key_exposures(txid text, vout_index int, key_index int, derived_address text);`;
 
 let txSeq = 0;
 async function block(db, height, hash, txs = []) {
   const time = T0 + height * 25;
   await db.query('INSERT INTO blocks VALUES ($1,$2,$3) ON CONFLICT (height) DO UPDATE SET hash = EXCLUDED.hash', [height, hash, time]);
   const all = [{ coinbase: true, out: [{ addr: 'tmMiner', value: 312500000 }] }, ...txs];
-  for (const tx of all) {
+  for (const [index, tx] of all.entries()) {
     const txid = tx.txid ?? `tx${++txSeq}`;
     await db.query(`INSERT INTO transactions (txid, block_height, block_hash, block_time, is_coinbase, fee, size,
-      value_balance_sapling, value_balance_orchard) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [txid, height, hash, time, !!tx.coinbase, tx.fee ?? 0, tx.size ?? 300, tx.sapling ?? 0, tx.orchard ?? 0]);
+      value_balance_sapling, value_balance_orchard, tx_index) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [txid, height, hash, time, !!tx.coinbase, tx.fee ?? 0, tx.size ?? 300, tx.sapling ?? 0, tx.orchard ?? 0, index]);
     for (const [i, input] of (tx.in ?? []).entries()) {
       await db.query('INSERT INTO transaction_inputs VALUES ($1,$2,$3,$4,$5,$6)', [txid, i, input.prev ?? null, 0, input.addr, input.value]);
       if (input.prev) await db.query('UPDATE transaction_outputs SET spent_txid = $1 WHERE txid = $2', [txid, input.prev]);
@@ -173,5 +175,42 @@ test('a chain rebuilt below the old tip is still covered: coverage follows the f
     const s = await assertMatchesLive(db, 'fork re-indexed below the old tip');
     assert.equal(s.coverage.from, 101);
     assert.equal(s.flows.totals.fromLegacy.transactions, 60);
+  });
+});
+
+test('per-transaction directions, legacy source amounts and earlier key exposure (migration 059)', async () => {
+  await withDatabase(async (db) => {
+    await db.query(SCHEMA);
+    await db.query(MIGRATION);
+    // tmA and tmB move 4,000 into Bonsai; 1,990 comes back to tmA as legacy change.
+    await block(db, 1, 'h1', [{ txid: 'up', fee: 10, in: [{ addr: 'tmA', value: 5000 }, { addr: 'tmB', value: 1000 }],
+      out: [{ addr: 'tu1x', value: 4000 }, { addr: 'tmA', value: 1990 }] }]);
+    // The Bonsai coin is shielded into Orchard.
+    await block(db, 2, 'h2', [{ txid: 'sh', fee: 15, orchard: -3985, in: [{ addr: 'tu1x', value: 4000, prev: 'up' }] }]);
+    // tmA spent at height 1, so its key was public before this second move.
+    await block(db, 3, 'h3', [{ txid: 'up2', in: [{ addr: 'tmA', value: 1990 }], out: [{ addr: 'tu1y', value: 1980 }] }]);
+    await store.refresh(db);
+
+    const { rows: flowRows } = await db.query('SELECT txid, flow, with_shielded FROM post_quantum_tx_flows ORDER BY height');
+    assert.deepEqual(flowRows, [
+      { txid: 'up', flow: 'into', with_shielded: false },
+      { txid: 'sh', flow: 'out', with_shielded: true },
+      { txid: 'up2', flow: 'into', with_shielded: false },
+    ]);
+
+    const { rows: src } = await db.query('SELECT height, address, amount_zat::text AS zat, key_was_exposed FROM post_quantum_legacy_sources ORDER BY height, address');
+    // 4,000 split over 5,000 : 1,000 exactly (largest remainder): 3,333 + 667.
+    assert.deepEqual(src, [
+      { height: 1, address: 'tmA', zat: '3333', key_was_exposed: false },
+      { height: 1, address: 'tmB', zat: '667', key_was_exposed: false },
+      { height: 3, address: 'tmA', zat: '1980', key_was_exposed: true },
+    ]);
+
+    // A key revealed in an earlier output script also counts as exposed.
+    await db.query("INSERT INTO transparent_key_exposures VALUES ('up', 1, 0, 'tmK')");
+    await block(db, 4, 'h4', [{ txid: 'up3', in: [{ addr: 'tmK', value: 700 }], out: [{ addr: 'tu1z', value: 690 }] }]);
+    await store.refresh(db);
+    const { rows: k } = await db.query("SELECT key_was_exposed FROM post_quantum_legacy_sources WHERE address = 'tmK'");
+    assert.deepEqual(k, [{ key_was_exposed: true }]);
   });
 });

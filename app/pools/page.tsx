@@ -135,7 +135,7 @@ function RecentLargeFlows() {
 }
 
 export default function PoolsPage() {
-  const { data: overview, loading } = useApiQuery<PoolOverviewData>('/v1/shielded-pools/overview');
+  const { data: overview, loading } = useApiQuery<PoolOverviewData>('/v1/shielded-pools/overview', undefined, { refreshInterval: 300_000 });
   const overviewStatus = loading ? 'loading' : overview?.current ? 'ready' : 'unavailable';
 
   return (

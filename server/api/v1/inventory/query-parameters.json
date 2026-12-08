@@ -442,6 +442,7 @@
   "GET /v1/transactions": [
     "cursor",
     "limit",
+    "pq_flow",
     "type"
   ],
   "GET /v1/transactions/shielded": [
@@ -449,7 +450,8 @@
     "flow_type",
     "limit",
     "min_zec",
-    "pool"
+    "pool",
+    "pq"
   ],
   "GET /v1/transactions/shielded-summary": [
     "limit",

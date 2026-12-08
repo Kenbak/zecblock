@@ -182,6 +182,7 @@ test('transaction list preserves its payload and skips PostgreSQL on a cache hit
     cursorIdx: null,
     direction: 'next',
     type: 'all',
+    pqFlow: null,
     tipHeight: 0,
   });
 });

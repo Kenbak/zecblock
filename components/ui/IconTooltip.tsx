@@ -67,11 +67,16 @@ export function IconTooltip({ label, children, className = '' }: IconTooltipProp
     >
       {children}
       {show && coords && typeof document !== 'undefined' && createPortal(
+        // Position on the outer box, animate the inner one: fadeIn animates `transform`,
+        // which would replace the centering translate and show the tooltip beside the
+        // icon until the animation ends.
         <div
-          className="fixed z-[9999] px-2.5 py-1.5 text-caption font-mono leading-none tooltip-content whitespace-nowrap pointer-events-none animate-fade-in"
+          className="fixed z-[9999] pointer-events-none"
           style={{ top: coords.top, left: coords.left, transform: 'translate(-50%, -100%)', marginTop: -8 }}
         >
-          {label}
+          <div className="px-2.5 py-1.5 text-caption font-mono leading-none tooltip-content whitespace-nowrap animate-fade-in">
+            {label}
+          </div>
         </div>,
         document.body
       )}

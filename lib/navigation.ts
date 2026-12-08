@@ -22,6 +22,8 @@ export interface NavigationItem {
   nested?: boolean;
   /** Listed on its parent's hub page only: kept out of the footer as well as the masthead. */
   hubOnly?: boolean;
+  /** Only where post-quantum (NU8) payments run: Bonsai Testnet and private devnets. */
+  postQuantumOnly?: boolean;
 }
 export interface NavigationCategory {
   id: string;
@@ -35,6 +37,13 @@ export interface NavigationGroup {
 /** Separate site for lookups that do not reveal what was looked up. Mainnet only. */
 export const PRIVATE_EXPLORER_URL = 'https://private.zecblock.com';
 const standard = ['mainnet', 'testnet'] as const;
+/**
+ * Bonsai Testnet or a private devnet, where post-quantum payments run. Same rule as
+ * isBonsaiTestnet() || isPrivateDevnet() in lib/network.ts, read directly so this
+ * module stays dependency-free for the tests that load it alone.
+ */
+const postQuantumSite = () => process.env.NEXT_PUBLIC_NETWORK_VARIANT?.trim() === 'bonsai-testnet'
+  || Boolean(process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim());
 const mainnet = ['mainnet'] as const;
 const crosslink = ['crosslink'] as const;
 
@@ -52,7 +61,6 @@ const categories: NavigationCategory[] = [
   { id: 'privacy', label: 'Privacy', items: [
     { href: '/pools', label: 'Shielded Pools', desc: 'Balances, history and flows', networks: standard },
     { href: '/ironwood', label: 'Ironwood', desc: 'Adoption and migration', networks: standard },
-    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard },
     { href: '/privacy', label: 'Privacy Score', desc: 'Index of shielded usage', networks: standard },
     { href: '/privacy-risks', label: 'Privacy Risks', desc: 'Amount and timing patterns', networks: standard },
     { href: '/turnstile', label: 'Turnstile Tracker', desc: 'Where deshielded ZEC goes', networks: standard, footerOnly: true, nested: true, parent: '/pools' },
@@ -71,6 +79,9 @@ const categories: NavigationCategory[] = [
     { href: '/network/block-speed', label: 'Block Speed', desc: 'Daily block times and confirmations', networks: standard, group: 'Mining & forks' },
     { href: '/fork-monitor', label: 'Fork Monitor', desc: 'Forks across monitored nodes', networks: crosslink, group: 'Mining & forks' },
     { href: '/network/upgrades', label: 'Upgrades', desc: 'Activation history and upcoming changes', networks: standard, group: 'Protocol' },
+    // Post-quantum work protects signatures and changes the protocol; Ironwood keeps its own Privacy entry.
+    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard, group: 'Protocol' },
+    { href: '/try-post-quantum', label: 'Try Post-Quantum', desc: 'Send a Bonsai transaction in your browser', networks: ['testnet'], postQuantumOnly: true, group: 'Protocol' },
     { href: '/governance', label: 'Governance', desc: 'Votes, schedules and results', networks: mainnet, group: 'Protocol' },
     { href: '/calendar', label: 'Calendar', desc: 'Upgrades, votes and key blocks', networks: mainnet, group: 'Protocol' },
   ] },
@@ -102,7 +113,9 @@ const categories: NavigationCategory[] = [
 export function getNavigation(network: NavigationNetwork, surface: 'header' | 'footer' = 'header'): NavigationCategory[] {
   return categories.map(category => ({
     ...category,
-    items: category.items.filter(item => (!item.networks || item.networks.includes(network)) && (surface === 'footer' || !item.footerOnly)),
+    items: category.items.filter(item => (!item.networks || item.networks.includes(network))
+      && (!item.postQuantumOnly || postQuantumSite())
+      && (surface === 'footer' || !item.footerOnly)),
   })).filter(category => category.items.length > 0);
 }
 
@@ -138,7 +151,7 @@ export interface NestedNavigationItem {
 }
 
 /** A footer column holds at most this many links; a longer menu shows one column per group instead. */
-export const FOOTER_COLUMN_MAX = 10;
+export const FOOTER_COLUMN_MAX = 11;
 
 /**
  * Footer sitemap columns, in menu order. A menu is one column under its own name, so the

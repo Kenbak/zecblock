@@ -32,6 +32,8 @@ const MAINTAIN_MS = 60 * 1000;
 function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
   const router = express.Router();
   if (!config.enabled) return router;
+  const networkName = config.network === 'regtest' ? 'Regtest' : 'Testnet';
+  const prefix = config.network === 'regtest' ? 'turegtest1' : 'tutest1';
 
   let faucet = null;
   let faucetError = null;
@@ -110,7 +112,7 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
 
   router.get('/api/bonsai/coins/:address', async (req, res) => {
     const address = await canonical(req.params.address);
-    if (!address) return res.status(400).json({ error: `Not a Bonsai address for ${config.network}.` });
+    if (!address) return res.status(400).json({ error: `Not a Bonsai address for ${networkName}.` });
     try {
       const coins = await readCoins(req.app.locals.pool, address, 50);
       res.set('Cache-Control', 'no-store');
@@ -142,7 +144,7 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
     const f = await start(req.app);
     if (!f) return res.status(503).json({ error: 'The post-quantum faucet is unavailable.' });
     const address = await canonical(req.body?.address);
-    if (!address) return res.status(400).json({ error: `Enter a Bonsai address for ${config.network} (tutest1…).` });
+    if (!address) return res.status(400).json({ error: `Enter a Bonsai address for ${networkName} (${prefix}…).` });
     const now = Date.now();
     for (const [a, t] of recentAddresses) if (now - t > DRIP_PER_ADDRESS_MS) recentAddresses.delete(a);
     if (recentAddresses.has(address)) {

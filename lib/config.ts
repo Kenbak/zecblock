@@ -47,6 +47,7 @@ export const NETWORK_COLOR = isCrosslink ? 'text-cipher-purple' : isMainnet ? 't
 export const MAINNET_URL = 'https://zecblock.com';
 export const TESTNET_URL = 'https://testnet.zecblock.com';
 export const CROSSLINK_URL = 'https://crosslink.zecblock.com';
+export const BONSAI_TESTNET_URL = 'https://bonsai-testnet.zecblock.com';
 
 // Crosslink staking constants (from zebra-consensus)
 export const STAKING_DAY_PERIOD = crosslinkNetwork.stakingPeriod;

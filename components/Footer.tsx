@@ -7,7 +7,11 @@ import { BrandLogo } from '@/components/BrandLogo';
 import Link from 'next/link';
 import { DonateButton } from '@/components/DonateButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { NETWORK, isMainnet, MAINNET_URL, TESTNET_URL, CROSSLINK_URL } from '@/lib/config';
+import { NETWORK, isMainnet, MAINNET_URL, TESTNET_URL, CROSSLINK_URL, BONSAI_TESTNET_URL } from '@/lib/config';
+import { isBonsaiTestnet } from '@/lib/network';
+
+// The Bonsai Testnet is built in testnet mode but is its own network entry.
+const CURRENT_NETWORK = isBonsaiTestnet() ? 'bonsai-testnet' : NETWORK;
 
 const LINK_CLASS = 'footer-link inline-block py-1.5 text-caption font-mono';
 const SECONDARY_LINK_CLASS = 'inline-flex min-h-9 items-center text-caption font-mono text-secondary hover:text-primary hover:underline underline-offset-4 transition-colors';
@@ -119,7 +123,8 @@ export function Footer() {
                 { id: 'mainnet', label: 'Mainnet', href: MAINNET_URL },
                 { id: 'testnet', label: 'Testnet', href: TESTNET_URL },
                 { id: 'crosslink', label: 'Crosslink', href: CROSSLINK_URL },
-              ].map(network => network.id === NETWORK ? (
+                { id: 'bonsai-testnet', label: 'Bonsai Testnet', href: BONSAI_TESTNET_URL },
+              ].map(network => network.id === CURRENT_NETWORK ? (
                 <span key={network.id} aria-current="true" className="inline-flex min-h-9 items-center text-secondary underline decoration-cipher-border underline-offset-4">
                   {network.label}
                 </span>

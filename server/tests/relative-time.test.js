@@ -102,7 +102,8 @@ test('navbar search controls stay present when server pathname is unavailable or
     '@/components/DonateButton': { DonateButton: () => null },
     '@/components/ThemeToggle': { ThemeToggle: () => null },
     '@/contexts/ThemeContext': { useTheme: () => ({ theme: 'dark' }) },
-    '@/lib/config': { NETWORK: 'mainnet', MAINNET_URL: 'https://zecblock.com', TESTNET_URL: 'https://testnet.zecblock.com', CROSSLINK_URL: 'https://crosslink.zecblock.com', NETWORK_LABEL: 'MAINNET', NETWORK_COLOR: '', isMainnet: true, isCrosslink: false },
+    '@/lib/network': { isBonsaiTestnet: () => false },
+    '@/lib/config': { NETWORK: 'mainnet', MAINNET_URL: 'https://zecblock.com', TESTNET_URL: 'https://testnet.zecblock.com', CROSSLINK_URL: 'https://crosslink.zecblock.com', BONSAI_TESTNET_URL: 'https://bonsai-testnet.zecblock.com', NETWORK_LABEL: 'MAINNET', NETWORK_COLOR: '', isMainnet: true, isCrosslink: false },
   });
   const server = renderToStaticMarkup(React.createElement(NavBar));
   for (const route of ['/', '/txs', '/txs/latest']) {

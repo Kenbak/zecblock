@@ -59,7 +59,7 @@ export default async function OpenGraphImage() {
           return (
             <svg key={i} width={CELL + 20} height={CELL + 20} viewBox="0 0 24 24"
               style={{ position: 'absolute', left: GRID_LEFT + col * STEP - 10, top: GRID_TOP + row * STEP - 10 }}>
-              <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" fill={PQ_GREEN} />
+              <path d="M2.5 12l4.75-8.2h9.5L21.5 12l-4.75 8.2h-9.5z" fill={PQ_GREEN} />
             </svg>
           );
         }

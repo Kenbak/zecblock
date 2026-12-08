@@ -6,7 +6,7 @@ const ts = require('typescript');
 
 const root = path.resolve(__dirname, '../..');
 
-function loadImage(network, readFile) {
+function loadImage(network, readFile, { bonsai = false } = {}) {
   const source = fs.readFileSync(path.join(root, 'app/opengraph-image.tsx'), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: {
@@ -22,7 +22,8 @@ function loadImage(network, readFile) {
   };
   const imports = {
     'node:fs/promises': { readFile },
-    '@/lib/seo': { getNetwork: () => network, getBaseUrl: () => hosts[network] },
+    '@/lib/seo': { getNetwork: () => network, getBaseUrl: () => (bonsai ? 'https://bonsai-testnet.zecblock.com' : hosts[network]) },
+    '@/lib/network': { isBonsaiTestnet: () => bonsai },
   };
   const module = { exports: {} };
   new Function('require', 'module', 'exports', code)(
@@ -68,3 +69,13 @@ for (const network of ['mainnet', 'testnet', 'crosslink-testnet']) {
     assert.equal(png.readUInt32BE(20), 630);
   });
 }
+
+test('Bonsai Testnet share card renders a real 1200x630 PNG', async () => {
+  const image = loadImage('testnet', require('node:fs/promises').readFile, { bonsai: true });
+  const response = await image.default();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^image\/png/);
+  const png = Buffer.from(await response.arrayBuffer());
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+});

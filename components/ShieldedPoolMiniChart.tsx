@@ -1,4 +1,6 @@
 'use client';
+import { HOME_FEED_CARD_HEIGHT } from '@/lib/home-feed-preferences';
+import { CURRENCY } from '@/lib/config';
 import { ChartWatermark } from '@/components/ChartWatermark';
 import { ChartSkeleton, Skeleton } from '@/components/ui/Skeleton';
 
@@ -22,11 +24,8 @@ interface PoolPoint {
   shieldedSupplyPct: number | null;
 }
 
-// Pixel-matched to the table-based Customize options (RecentBlocks etc.) —
-// see IronwoodProgressCard for the same constant/reasoning. The chart itself
-// renders at `height="100%"` inside a flex-1 container rather than a fixed
-// pixel value, so it's this outer height driving the total, not the other
-// way around — stats row + legend can't push the total past this number.
+// The card's height is HOME_FEED_CARD_HEIGHT (matched to the table feeds);
+// this number only sizes the loading skeleton.
 const CARD_HEIGHT_PX = 336.5;
 
 // Same stacking order as the full PoolDistributionChart (Ironwood on top,
@@ -63,7 +62,7 @@ function MiniTooltip({
         if (!entry) return null;
         return (
           <p key={key} className="tabular-nums text-secondary">
-            <span style={{ color: colors[key] }}>{seriesLabel}</span>: {formatZecCompact(Number(entry.value ?? 0))} ZEC
+            <span style={{ color: colors[key] }}>{seriesLabel}</span>: {formatZecCompact(Number(entry.value ?? 0))} {CURRENCY}
           </p>
         );
       })}
@@ -88,7 +87,7 @@ export const ShieldedPoolMiniChart = memo(function ShieldedPoolMiniChart({ foote
 
   if (loading) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
         <div className="p-4 flex-1 min-h-0"><Skeleton className="h-5 w-36 mb-4" /><ChartSkeleton height={CARD_HEIGHT_PX - 110} /></div>
         {footer && <div className="px-4 py-3 border-t border-cipher-border text-center">{footer}</div>}
       </div>
@@ -97,7 +96,7 @@ export const ShieldedPoolMiniChart = memo(function ShieldedPoolMiniChart({ foote
 
   if (points.length === 0) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
         <div className="flex-1 flex items-center justify-center px-4 text-center text-sm text-muted font-mono">
           No shielded pool history available
         </div>
@@ -107,17 +106,17 @@ export const ShieldedPoolMiniChart = memo(function ShieldedPoolMiniChart({ foote
   }
 
   return (
-    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
       <div className="px-4 pt-4 flex-1 min-h-0 flex flex-col">
         {latest && (
           <div className="grid grid-cols-3 gap-3 pb-2 mb-2 border-b border-cipher-border/50 shrink-0">
             <div>
               <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Shielded</span>
-              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.shielded)} ZEC</span>
+              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.shielded)} {CURRENCY}</span>
             </div>
             <div>
               <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Transparent</span>
-              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.transparent)} ZEC</span>
+              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.transparent)} {CURRENCY}</span>
             </div>
             <div>
               <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Shielded %</span>
@@ -137,7 +136,7 @@ export const ShieldedPoolMiniChart = memo(function ShieldedPoolMiniChart({ foote
         </div>
         {/* height="100%" (not a fixed px value) — this fills whatever space
             is left after the stats/legend rows above, so the outer
-            CARD_HEIGHT_PX is what's exact, not this chart's own size. */}
+            HOME_FEED_CARD_HEIGHT is what's exact, not this chart's own size. */}
         <div className="flex-1 min-h-0">
           <ResponsiveContainer initialDimension={{ width: 500, height: 300 }} width="100%" height="100%">
             <AreaChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>

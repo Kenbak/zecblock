@@ -10,6 +10,8 @@ import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
+import { PoolFlowSankey } from '@/components/pools/PoolFlowSankey';
+import { groupColors, type Group, type PoolSourcesData, type SourceDetail } from '@/components/pools/pool-sources';
 
 const PQ = 'rgb(var(--color-pq-rgb))';
 const HEIGHT = 200;
@@ -73,26 +75,42 @@ function zec(zat: string | bigint) {
   return `${formatCompactZec(BigInt(zat))} ${CURRENCY}`;
 }
 
-function poolBreakdown(byPool: Record<string, string>) {
-  const parts = Object.entries(byPool).filter(([, v]) => v !== '0').sort((a, b) => (BigInt(b[1]) > BigInt(a[1]) ? 1 : -1));
-  return parts.length ? parts.map(([p, v]) => `${POOL_NAMES[p] ?? p} ${zec(v)}`).join(' · ') : undefined;
-}
+// The pools page's Sankey, with post-quantum's own sides: value comes into
+// Bonsai coins from shielded pools, legacy transparent addresses or mining,
+// and leaves to shielded pools, legacy transparent addresses or the fee.
+const PQ_IN_GROUPS: Group[] = [
+  { key: 'pools', label: 'Shielded pools', categories: ['migration'] },
+  { key: 'transparent', label: 'Legacy transparent', categories: ['transparent'] },
+  { key: 'mining', label: 'Mining', categories: ['coinbase'] },
+];
+const PQ_OUT_GROUPS: Group[] = [
+  { key: 'pools', label: 'Shielded pools', categories: ['migration'] },
+  { key: 'transparent', label: 'Legacy transparent', categories: ['transparent'] },
+  { key: 'fees', label: 'Fees', categories: ['fee'] },
+];
 
-function FlowRow({ label, zat, max, color, detail, dir }: { label: string; zat: string; max: bigint; color: string; detail?: string; dir: 'in' | 'out' }) {
-  const v = BigInt(zat);
-  const width = max > BigInt(0) ? Math.max(v > BigInt(0) ? 2 : 0, Number((v * BigInt(1000)) / max) / 10) : 0;
-  return (
-    <li>
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-secondary">{label}</span>
-        <span className="tabular-nums text-primary font-mono">{dir === 'in' ? '+' : '−'}{zec(v)}</span>
-      </div>
-      <div className="mt-1 h-1.5 rounded-full bg-cipher-border overflow-hidden" aria-hidden="true">
-        <div className="h-full rounded-full" style={{ width: `${width}%`, background: color }} />
-      </div>
-      {detail && <p className="mt-1 text-caption text-muted font-mono">{detail}</p>}
-    </li>
-  );
+type SankeyData = Pick<PoolSourcesData, 'sources' | 'destinations' | 'sourceDetails' | 'destinationDetails'>;
+
+function sankeyData(flows: NonNullable<QuantumStats['flows']>): SankeyData {
+  const t = flows.totals;
+  const pools = (byPool: Record<string, string>): SourceDetail[] => Object.entries(byPool)
+    .filter(([, v]) => BigInt(v) > BigInt(0))
+    .sort((a, b) => (BigInt(b[1]) > BigInt(a[1]) ? 1 : -1))
+    .map(([pool, v]) => ({ category: 'migration', detail: pool, label: POOL_NAMES[pool] ?? pool, amountZat: v, txCount: null }));
+  return {
+    sources: [
+      { category: 'migration', amountZat: t.fromShielded.zat, txCount: t.fromShielded.transactions },
+      { category: 'transparent', amountZat: t.fromLegacy.zat, txCount: t.fromLegacy.transactions },
+      { category: 'coinbase', amountZat: t.fromMining.zat, txCount: t.fromMining.transactions },
+    ],
+    destinations: [
+      { category: 'migration', amountZat: t.toShielded.zat, txCount: t.toShielded.transactions },
+      { category: 'transparent', amountZat: t.toLegacy.zat, txCount: t.toLegacy.transactions },
+      { category: 'fee', amountZat: t.toFee?.zat ?? '0', txCount: t.toFee?.transactions ?? 0 },
+    ],
+    sourceDetails: pools(flows.byPool.fromShielded),
+    destinationDetails: pools(flows.byPool.toShielded),
+  };
 }
 
 /**
@@ -114,11 +132,11 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
     toFee: -Number(d.toFee ?? 0) / 1e8,
   })), [flows]);
   const zatOf = (k: FlowKind) => BigInt(t?.[k]?.zat ?? 0);
-  const max = t ? (['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy', 'toFee'] as FlowKind[])
-    .reduce((m, k) => (zatOf(k) > m ? zatOf(k) : m), BigInt(0)) : BigInt(0);
   const inZat = t ? BigInt(t.fromShielded.zat) + BigInt(t.fromLegacy.zat) + BigInt(t.fromMining.zat) : BigInt(0);
   const outZat = zatOf('toShielded') + zatOf('toLegacy') + zatOf('toFee');
-  const net = inZat - outZat;
+  const sankey = useMemo(() => (flows ? sankeyData(flows) : null), [flows]);
+  const poolColors: Record<string, string> = { sapling: colors.sapling, ironwood: colors.ironwood, orchard: colors.orchard, sprout: colors.sprout };
+  const groupColor = groupColors(theme, colors.shielded);
   const names: Record<string, string> = {
     fromShielded: 'From shielded pools', fromLegacy: 'From legacy transparent', fromMining: 'From mining',
     toShielded: 'Into shielded pools', toLegacy: 'To legacy transparent', toFee: 'Fees paid',
@@ -135,30 +153,16 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
         : !t ? (loading ? <ChartSkeleton height={HEIGHT} /> : <p className="mt-6 text-xs font-mono text-muted">Flow data is temporarily unavailable.</p>)
         : inZat === BigInt(0) && outZat === BigInt(0) ? <p className="mt-6 text-xs font-mono text-muted">No post-quantum flows yet. Counting starts with the first Bonsai coin after NU8.</p>
         : <>
-          <div className="mt-5 grid gap-6 sm:grid-cols-2">
-            <div>
-              <p className="type-label text-muted uppercase mb-3">In · {zec(inZat)}</p>
-              <ul className="space-y-3">
-                <FlowRow dir="in" label={names.fromShielded} zat={t.fromShielded.zat} max={max} color={colors.shielded} detail={poolBreakdown(flows!.byPool.fromShielded)} />
-                <FlowRow dir="in" label={names.fromLegacy} zat={t.fromLegacy.zat} max={max} color={colors.transparent}
-                  detail={t.fromLegacy.transactions ? `${flows!.legacySourceAddresses.toLocaleString('en-US')} legacy ${flows!.legacySourceAddresses === 1 ? 'address' : 'addresses'} upgraded` : undefined} />
-                {BigInt(t.fromMining.zat) > BigInt(0) && <FlowRow dir="in" label={names.fromMining} zat={t.fromMining.zat} max={max} color={colors.coinbase} />}
-              </ul>
-            </div>
-            <div>
-              <p className="type-label text-muted uppercase mb-3">Out · {zec(outZat)}</p>
-              <ul className="space-y-3">
-                <FlowRow dir="out" label={names.toShielded} zat={t.toShielded.zat} max={max} color={colors.shielded} detail={poolBreakdown(flows!.byPool.toShielded)} />
-                <FlowRow dir="out" label={names.toLegacy} zat={t.toLegacy.zat} max={max} color={colors.transparent} />
-                {zatOf('toFee') > BigInt(0) && <FlowRow dir="out" label={names.toFee} zat={zatOf('toFee').toString()} max={max} color={colors.axis} />}
-              </ul>
-            </div>
+          <div className="mt-5">
+            <PoolFlowSankey data={sankey!} poolName="post-quantum" poolColor={PQ} poolColors={poolColors}
+              groupColor={groupColor} inGroups={PQ_IN_GROUPS} outGroups={PQ_OUT_GROUPS}
+              positive={PQ} negative={colors.deshielding} ink={colors.tooltipText} muted={colors.axis} />
           </div>
-          <p className="mt-4 text-sm text-secondary">
-            {net === BigInt(0)
-              ? <>Net change <span className="font-mono tabular-nums">0 {CURRENCY}</span>: everything that entered post-quantum has left again.</>
-              : <>Net <span className="font-mono tabular-nums" style={{ color: net > BigInt(0) ? PQ : undefined }}>{net > BigInt(0) ? '+' : '−'}{zec(net > BigInt(0) ? net : -net)}</span> into post-quantum.</>}
-          </p>
+          {t.fromLegacy.transactions > 0 && (
+            <p className="mt-2 text-caption font-mono text-muted">
+              {flows!.legacySourceAddresses.toLocaleString('en-US')} legacy {flows!.legacySourceAddresses === 1 ? 'address' : 'addresses'} upgraded to post-quantum
+            </p>
+          )}
           {daily.length > 1 && (
             <div className="mt-4 [&_.recharts-surface]:outline-none">
               <ResponsiveContainer width="100%" height={HEIGHT} initialDimension={{ width: 500, height: HEIGHT }}>
@@ -208,7 +212,8 @@ function QuantumStatsContent() {
   const unavailable = !loading && (error || !data);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 mb-8">
+    <div className="grid gap-6 mb-8">
+      {/* Full width: the Sankey needs room for labels on both sides. */}
       <PostQuantumFlows flows={data?.flows} loading={loading} unavailable={!!unavailable} />
 
       <section className="card card-static flex flex-col" aria-labelledby="pq-space-heading">

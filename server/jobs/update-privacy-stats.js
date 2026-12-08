@@ -9,8 +9,8 @@
  * Since cipherscan-rust handles block indexing, this job runs on cron
  * to keep privacy_stats and privacy_trends_daily up to date.
  *
- * Cron (every hour):
- *   0 * * * * cd /root/cipherscan/server/jobs && node update-privacy-stats.js >> /var/log/privacy-stats.log 2>&1
+ * Cron (every 5 minutes; pool balances on /pools follow this snapshot):
+ *   2-59/5 * * * * flock -n /run/cipherscan-privacy-stats.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-privacy-stats.js' >> /var/log/cipherscan/privacy-stats.log 2>&1
  */
 
 const { log, loadEnv } = require('../lib/job-utils');
@@ -321,7 +321,15 @@ async function main() {
     await validatePoolSizesAgainstPriorDay(pools);
     const txStats = await updateTransactionCounts();
     await updatePrivacyStats(pools, txStats);
-    await updatePrivacyTrendsDaily(pools);
+    // Daily trends are keyed by the block's UTC calendar day and require a
+    // tip less than 30 minutes old. Regtest devnets (pqnet) carry genesis-era
+    // timestamps, so that check can never pass there; skip the step instead
+    // of failing the whole job. Mainnet and testnet keep the strict check.
+    if (process.env.NETWORK === 'regtest') {
+      log('Skipping privacy_trends_daily: regtest block timestamps are not calendar dates');
+    } else {
+      await updatePrivacyTrendsDaily(pools);
+    }
 
     // Refresh pool analytics materialized views (if they exist)
     try {

@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getBaseUrl, getNetwork } from '@/lib/seo';
+import { isBonsaiTestnet } from '@/lib/network';
 
 const COPY = {
   mainnet: { headline: ['A clearer view', 'of Zcash.'], descriptor: 'Zcash blockchain explorer', label: null },
@@ -9,8 +10,14 @@ const COPY = {
   'crosslink-testnet': { headline: ['The Crosslink', 'testnet explorer.'], descriptor: 'Finality and staking', label: 'CROSSLINK' },
 } as const;
 
+const BONSAI_TESTNET_COPY = { headline: ['The Zcash Bonsai', 'Testnet explorer.'], descriptor: 'Blocks, transactions, TAZ', label: 'BONSAI TESTNET' } as const;
+// The Bonsai Testnet card marks post-quantum with the site's hexagon and its
+// post-quantum green instead of the gold block.
+const PQ_GREEN = '#34E0A1';
+
 const network = getNetwork();
-const copy = COPY[network];
+const bonsai = isBonsaiTestnet();
+const copy = bonsai ? BONSAI_TESTNET_COPY : COPY[network];
 const host = new URL(getBaseUrl()).host;
 
 export const alt = `ZecBlock — ${copy.headline.join(' ')} ${copy.descriptor}.`;
@@ -48,6 +55,14 @@ export default async function OpenGraphImage() {
         const col = i % COLS;
         const row = Math.floor(i / COLS);
         const isGold = col === GOLD.col && row === GOLD.row;
+        if (isGold && bonsai) {
+          return (
+            <svg key={i} width={CELL + 20} height={CELL + 20} viewBox="0 0 24 24"
+              style={{ position: 'absolute', left: GRID_LEFT + col * STEP - 10, top: GRID_TOP + row * STEP - 10 }}>
+              <path d="M2.5 12l4.75-8.2h9.5L21.5 12l-4.75 8.2h-9.5z" fill={PQ_GREEN} />
+            </svg>
+          );
+        }
         return (
           <div
             key={i}
@@ -77,6 +92,8 @@ export default async function OpenGraphImage() {
             <div key={line} style={{ fontSize: 92, lineHeight: 1.04, letterSpacing: -3.5, color: '#F1F3F5' }}>{line}</div>
           ))}
           <div style={{ display: 'flex', alignItems: 'center', marginTop: 40, fontFamily: 'Geist Mono', fontSize: network === 'mainnet' ? 26 : 22, color: '#9CA4B0' }}>
+            {bonsai && <span style={{ color: PQ_GREEN, marginRight: 16 }}>Post-quantum</span>}
+            {bonsai && <span style={{ marginRight: 16, color: '#484D54' }}>·</span>}
             <span>{copy.descriptor}</span>
             <span style={{ margin: '0 16px', color: '#484D54' }}>·</span>
             <span style={{ color: '#F1F3F5' }}>{host}</span>

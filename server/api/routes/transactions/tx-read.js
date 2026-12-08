@@ -91,7 +91,8 @@ router.get('/api/tx/shielded', validate('shieldedTxs'), async (req, res) => {
         t.fee,
         t.value_balance_sapling,
         t.value_balance_orchard,
-        t.value_balance_ironwood
+        t.value_balance_ironwood,
+        t.has_bonsai
       FROM transactions t
       ${whereClause}
       ORDER BY t.block_height DESC, t.tx_index DESC
@@ -134,6 +135,9 @@ router.get('/api/tx/shielded', validate('shieldedTxs'), async (req, res) => {
         valueBalanceOrchard: tx.value_balance_orchard ? tx.value_balance_orchard / 100000000 : 0,
         valueBalanceIronwood: tx.value_balance_ironwood ? tx.value_balance_ironwood / 100000000 : 0,
         type: (tx.vin_count === 0 && tx.vout_count === 0) ? 'fully-shielded' : 'partial',
+        // Creates or spends post-quantum (Bonsai, NU8) coins; the indexer's
+        // flag (Rust migration 058). False everywhere before NU8.
+        hasBonsai: tx.has_bonsai === true,
       })),
       pagination: {
         total,

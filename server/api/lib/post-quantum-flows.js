@@ -64,12 +64,55 @@ const FLOW_SQL = `
 // the block and size/fee facts the per-block summary stores. Probes each
 // transaction of those blocks (two index lookups), so cost follows the
 // number of blocks, not the Bonsai history.
+// legacy_in_by_address: each legacy transparent input address with the value
+// it spent in the transaction, for attributing value moved into Bonsai coins.
 const BLOCK_FLOW_SQL = `
-  SELECT ${FLOW_COLUMNS}, t.block_height AS height, t.block_hash,
-         COALESCE(t.size, 0)::bigint AS size, COALESCE(t.fee, 0)::text AS fee
+  SELECT ${FLOW_COLUMNS}, t.block_height AS height, t.block_hash, COALESCE(t.tx_index, 0) AS tx_index,
+         COALESCE(t.size, 0)::bigint AS size, COALESCE(t.fee, 0)::text AS fee,
+         (SELECT COALESCE(json_agg(json_build_object('address', x.address, 'zat', x.zat::text)), '[]'::json)
+            FROM (SELECT i.address, SUM(i.value) AS zat FROM transaction_inputs i
+                  WHERE i.txid = t.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%'
+                  GROUP BY i.address) x) AS legacy_in_by_address
   FROM transactions t
   JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
   WHERE t.block_height = ANY($1::int[]) AND ${hasBonsaiSql('t')}`;
+
+/**
+ * Direction of a Bonsai transaction, as lib/bonsai-sql bonsaiFlowSql decides
+ * it: 'into' (creates Bonsai coins only), 'out' (spends them only), else by
+ * which side has a legacy transparent part, 'within' when neither or both.
+ */
+function bonsaiFlowOf(row) {
+  const pqOut = BigInt(row.pq_out) > 0n;
+  const pqIn = BigInt(row.pq_in) > 0n;
+  const legacyOut = BigInt(row.legacy_out) > 0n;
+  const legacyIn = BigInt(row.legacy_in) > 0n;
+  if (!pqIn) return 'into';
+  if (!pqOut) return 'out';
+  if (legacyOut && !legacyIn) return 'out';
+  if (legacyIn && !legacyOut) return 'into';
+  return 'within';
+}
+
+/** Whether the transaction also moves value into or out of a shielded pool. */
+function touchesShielded(row) {
+  return [row.vb_sapling, row.vb_orchard, row.vb_ironwood].some((v) => BigInt(v) !== 0n);
+}
+
+/**
+ * Splits `total` zatoshis over entries in proportion to their zat, exactly
+ * (largest remainder), e.g. value moved into Bonsai over legacy source
+ * addresses when part of their inputs came back as legacy change.
+ */
+function apportion(total, entries) {
+  const sum = entries.reduce((s, e) => s + e.zat, 0n);
+  if (sum === 0n || total <= 0n) return entries.map(() => 0n);
+  const shares = entries.map((e) => (total * e.zat) / sum);
+  let left = total - shares.reduce((s, v) => s + v, 0n);
+  const order = entries.map((e, i) => ({ i, rem: (total * e.zat) % sum })).sort((a, b) => (b.rem > a.rem ? 1 : b.rem < a.rem ? -1 : a.i - b.i));
+  for (const { i } of order) { if (left <= 0n) break; shares[i] += 1n; left -= 1n; }
+  return shares;
+}
 
 const min = (a, b) => (a < b ? a : b);
 const pos = (v) => (v > 0n ? v : 0n);
@@ -164,6 +207,6 @@ async function readPostQuantumFlows(pool) {
 }
 
 module.exports = {
-  KINDS, BLOCK_FLOW_SQL, classifyTransaction, utcDay,
+  KINDS, BLOCK_FLOW_SQL, classifyTransaction, utcDay, bonsaiFlowOf, touchesShielded, apportion,
   newFlows, addAmount, addTransaction, finishFlows, readPostQuantumFlows,
 };

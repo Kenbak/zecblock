@@ -92,3 +92,32 @@ test('browser extensions and requests without Origin keep working for every meth
     assert.equal(noOrigin.status, 200);
   });
 });
+
+test('open POST paths accept any origin without credentials; others stay blocked', async () => {
+  const blocked = [];
+  const app = express();
+  app.use(cors(createCorsOptionsDelegate({
+    allowedOrigins: ['https://zecblock.com'],
+    onBlocked: (method, origin) => blocked.push(`${method} ${origin}`),
+    openPostPaths: ['/api/bonsai/faucet'],
+  })));
+  app.post('/api/bonsai/faucet', (req, res) => res.json({ ok: true }));
+  app.post('/api/other', (req, res) => res.json({ ok: true }));
+  app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const pre = await fetch(`${base}/api/bonsai/faucet`, { method: 'OPTIONS', headers: { Origin: 'https://site.example', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } });
+    assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+    assert.equal(pre.headers.get('access-control-allow-credentials'), null);
+    const ok = await fetch(`${base}/api/bonsai/faucet`, { method: 'POST', headers: { Origin: 'https://site.example' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('access-control-allow-origin'), '*');
+    const no = await fetch(`${base}/api/other`, { method: 'POST', headers: { Origin: 'https://site.example' } });
+    assert.equal(no.status, 403);
+    assert.deepEqual(blocked, ['POST https://site.example']);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

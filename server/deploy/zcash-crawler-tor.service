@@ -21,7 +21,8 @@ TimeoutStopSec=30
 
 LimitNOFILE=2048
 MemoryMax=1G
-MemoryHigh=768M
+# No MemoryHigh: throttling a crawler near its cap left it alive but useless
+# (2026-12-08). Past MemoryMax it is killed and Restart=always brings it back.
 CPUQuota=25%
 
 

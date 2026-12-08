@@ -1,5 +1,6 @@
 'use client';
 
+import { CURRENCY } from '@/lib/config';
 import { useState, useEffect, useCallback, memo, type ReactNode } from 'react';
 import { formatRelativeTime } from '@/lib/utils';
 import { formatZecPrecise, formatBytesCompact } from '@/lib/format-numbers';
@@ -209,7 +210,7 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
                 </td>
                 <td className="px-4 sm:px-5 h-12 border-b border-cipher-border text-right">
                   {knownAmount !== null ? (
-                    <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">ZEC</span></span>
+                    <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">{CURRENCY}</span></span>
                   ) : (
                     <RedactedAmount />
                   )}

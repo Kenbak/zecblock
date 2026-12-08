@@ -139,8 +139,11 @@ const fmt = (zec: number) => {
 };
 const pct = (s: number) => (s > 0 && s < 0.001 ? '<0.1%' : `${(s * 100).toFixed(s < 0.1 ? 1 : 0)}%`);
 
-export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColors, positive, negative, ink, muted }: {
-  data: PoolSourcesData; poolName: string; poolColor: string; groupColor: Record<GroupKey, string>; poolColors: Record<string, string>;
+export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColors, positive, negative, ink, muted, inGroups = IN_GROUPS, outGroups = OUT_GROUPS }: {
+  data: Pick<PoolSourcesData, 'sources' | 'destinations' | 'sourceDetails' | 'destinationDetails'>;
+  poolName: string; poolColor: string; groupColor: Record<GroupKey, string>; poolColors: Record<string, string>;
+  /** Display groups for each side; the shielded pools' own groups by default. */
+  inGroups?: Group[]; outGroups?: Group[];
   positive: string; negative: string;
   /** Explicit text colors: exports do not resolve currentColor inside SVG. */
   ink: string; muted: string;
@@ -162,8 +165,8 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
   const colorOf = (n: { group: GroupKey; pool: string | null }) => (n.pool && poolColors[n.pool]) || groupColor[n.group];
 
   const layout = useMemo(() => {
-    const inRaw = buildNodes('in', IN_GROUPS, data.sources, data.sourceDetails);
-    const outRaw = buildNodes('out', OUT_GROUPS, data.destinations, data.destinationDetails);
+    const inRaw = buildNodes('in', inGroups, data.sources, data.sourceDetails);
+    const outRaw = buildNodes('out', outGroups, data.destinations, data.destinationDetails);
     const inTotal = inRaw.reduce((a, n) => a + n.zec, 0);
     const outTotal = outRaw.reduce((a, n) => a + n.zec, 0);
     const big = Math.max(inTotal, outTotal, 1e-9);
@@ -191,7 +194,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
     };
     shift(left); shift(right);
     return { left, right, height, poolTop, poolH, inTotal, outTotal };
-  }, [data]);
+  }, [data, inGroups, outGroups]);
 
   const { left, right, height, poolTop, poolH, inTotal, outTotal } = layout;
   const activeNode = [...left.nodes, ...right.nodes].find(n => n.id === active) ?? null;
@@ -204,7 +207,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
     <div className="relative">
       <div ref={boxRef} className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${height}`} width={W} height={height} className="block" role="img"
-          aria-label={`Flow into and out of the ${poolName} pool: ${left.nodes.map(n => `${n.label} ${fmt(n.zec)} ZEC in`).join(', ')}; ${right.nodes.map(n => `${n.label} ${fmt(n.zec)} ZEC out`).join(', ')}`}
+          aria-label={`Flow into and out of the ${poolName} pool: ${left.nodes.map(n => `${n.label} ${fmt(n.zec)} ${CURRENCY} in`).join(', ')}; ${right.nodes.map(n => `${n.label} ${fmt(n.zec)} ${CURRENCY} out`).join(', ')}`}
           onMouseLeave={() => setActive(null)}>
           <defs>
             {[...left.nodes, ...right.nodes].map(n => {

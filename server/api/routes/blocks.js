@@ -956,10 +956,22 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
     const transactions = txResult.rows.map(tx => {
       const inputs = inputsByTxid[tx.txid] || [];
       const outputs = outputsByTxid[tx.txid] || [];
+      // NU8 post-quantum (Bonsai) entries carry a `tu…` PQ address. The
+      // direction follows lib/bonsai-sql bonsaiFlowSql: into, out, or within.
+      const pqIn = inputs.some(i => isPqAddress(i.address));
+      const pqOut = outputs.some(o => isPqAddress(o.address));
+      const legacyIn = inputs.some(i => i.address && !isPqAddress(i.address));
+      const legacyOut = outputs.some(o => o.address && !isPqAddress(o.address));
+      const bonsaiFlow = !pqIn && !pqOut ? null
+        : !pqIn ? 'into'
+        : !pqOut ? 'out'
+        : legacyOut && !legacyIn ? 'out'
+        : legacyIn && !legacyOut ? 'into'
+        : 'within';
       return {
         ...tx,
-        // NU8 post-quantum (Bonsai) entries carry a `tu…` PQ address.
-        has_bonsai: inputs.some(i => isPqAddress(i.address)) || outputs.some(o => isPqAddress(o.address)),
+        has_bonsai: pqIn || pqOut,
+        bonsai_flow: bonsaiFlow,
         inputs,
         outputs,
       };

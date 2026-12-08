@@ -1,5 +1,6 @@
 'use client';
 
+import { HOME_FEED_CARD_HEIGHT } from '@/lib/home-feed-preferences';
 import { memo, type ReactNode } from 'react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -39,7 +40,7 @@ export const MiningSoftwareMiniChart = memo(function MiningSoftwareMiniChart({ f
   })) ?? [];
 
   return (
-    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: 336.5 }}>
+    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
       <div className="px-4 sm:px-5 py-4 flex-1 min-h-0 flex flex-col">
         {loading || !data || !data.totalBlocks ? (
           <div role="status" className="h-full flex items-center justify-center text-sm text-muted text-center">

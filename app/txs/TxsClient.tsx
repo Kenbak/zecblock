@@ -16,7 +16,7 @@ import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
 import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
-import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, EmptyState, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
 import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
@@ -1003,6 +1003,7 @@ export default function TxsClient({
               rows={shieldedList.flows}
               rowKey={(flow) => `${flow.txid}-${flow.flowType}-${flow.id}`}
               loading={shieldedList.loading}
+              empty={<EmptyState title={shieldedList.dataAvailable ? 'No shielded flows match these filters' : 'Transaction data is temporarily unavailable'} />}
             />
           ) : (
             <DataTable
@@ -1010,6 +1011,17 @@ export default function TxsClient({
               rows={txList.txs}
               rowKey={(tx) => tx.txid}
               loading={txList.loading}
+              empty={!txList.dataAvailable
+                ? <EmptyState title="Transaction data is temporarily unavailable" />
+                : typeFilter === 'bonsai'
+                  ? (
+                    <EmptyState
+                      title="No post-quantum transactions yet"
+                      description="Transactions that create or spend post-quantum (Bonsai) coins appear here, newest first, once NU8 is active and the first Bonsai coin is sent."
+                      action={<Link href="/quantum#bonsai" className="text-xs font-mono text-primary hover:underline">What is Bonsai? →</Link>}
+                    />
+                  )
+                  : <EmptyState title="No transactions match this filter" />}
             />
           )}
 

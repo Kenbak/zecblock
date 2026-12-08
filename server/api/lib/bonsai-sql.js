@@ -1,12 +1,16 @@
+// One-row probe: true when the subquery finds a row. Written as a LIMIT 1
+// scalar subquery, not EXISTS: the planner may turn an EXISTS in a select
+// list into a hashed subplan over every Bonsai output and input (seconds once
+// Bonsai is busy), while this always runs as a per-row index lookup.
+const probe = (from, where) => `COALESCE((SELECT true FROM ${from} WHERE ${where} LIMIT 1), false)`;
+
 // Whether a transaction carries NU8 post-quantum (Bonsai) entries, as a SQL
 // boolean expression for transaction-list queries. Bonsai outputs are indexed
 // as `script_type = 'pq_bonsai'` (migration 054's partial index on txid, empty
 // before NU8, keeps this cheap); Bonsai inputs carry their `tu…` PQ address.
 function hasBonsaiSql(alias = 't') {
-  return `(EXISTS (SELECT 1 FROM transaction_outputs bonsai_out
-             WHERE bonsai_out.txid = ${alias}.txid AND bonsai_out.script_type = 'pq_bonsai')
-          OR EXISTS (SELECT 1 FROM transaction_inputs bonsai_in
-             WHERE bonsai_in.txid = ${alias}.txid AND bonsai_in.address LIKE 'tu%'))`;
+  return `(${probe('transaction_outputs bonsai_out', `bonsai_out.txid = ${alias}.txid AND bonsai_out.script_type = 'pq_bonsai'`)}
+          OR ${probe('transaction_inputs bonsai_in', `bonsai_in.txid = ${alias}.txid AND bonsai_in.address LIKE 'tu%'`)})`;
 }
 
 // Txids of every transaction with Bonsai entries: those that create a Bonsai
@@ -28,10 +32,10 @@ function bonsaiTxidsSql() {
 // inputs do, else 'within'. CASE evaluates lazily, so rows without Bonsai
 // cost the same two index probes as hasBonsaiSql.
 function bonsaiFlowSql(alias = 't') {
-  const pqOut = `EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = ${alias}.txid AND o.script_type = 'pq_bonsai')`;
-  const pqIn = `EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = ${alias}.txid AND i.address LIKE 'tu%')`;
-  const legacyOut = `EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = ${alias}.txid AND o.address IS NOT NULL AND o.script_type IS DISTINCT FROM 'pq_bonsai')`;
-  const legacyIn = `EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = ${alias}.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%')`;
+  const pqOut = probe('transaction_outputs o', `o.txid = ${alias}.txid AND o.script_type = 'pq_bonsai'`);
+  const pqIn = probe('transaction_inputs i', `i.txid = ${alias}.txid AND i.address LIKE 'tu%'`);
+  const legacyOut = probe('transaction_outputs o', `o.txid = ${alias}.txid AND o.address IS NOT NULL AND o.script_type IS DISTINCT FROM 'pq_bonsai'`);
+  const legacyIn = probe('transaction_inputs i', `i.txid = ${alias}.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%'`);
   return `(CASE
     WHEN NOT ${pqOut} AND NOT ${pqIn} THEN NULL
     WHEN NOT ${pqIn} THEN 'into'

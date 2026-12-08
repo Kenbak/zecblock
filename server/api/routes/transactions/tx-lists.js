@@ -3,7 +3,7 @@
  */
 
 const express = require('express');
-const { hasBonsaiSql, bonsaiFlowSql } = require('../../lib/bonsai-sql');
+const { bonsaiFlowSql } = require('../../lib/bonsai-sql');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -83,38 +83,42 @@ router.get('/api/transactions/list', async (req, res) => {
                     t.is_coinbase, t.value_balance,
                     t.value_balance_sapling, t.value_balance_orchard, t.value_balance_ironwood,
                     t.ironwood_actions, t.flow_type,
-                    t.fee, t.total_input, t.total_output,
-                    ${hasBonsaiSql('t')} AS has_bonsai,
-                    ${bonsaiFlowSql('t')} AS bonsai_flow`;
+                    t.fee, t.total_input, t.total_output, t.has_bonsai`;
+        // The Bonsai direction is computed for the page's rows only, outside the
+        // LIMIT: inline, the planner can turn its EXISTS probes into hashed
+        // subplans over every Bonsai output and input (2.5 s per page at 370k).
+        const page = (inner, order) => `SELECT p.*,
+            CASE WHEN p.has_bonsai THEN ${bonsaiFlowSql('p')} END AS bonsai_flow
+          FROM (${inner}) p ORDER BY ${order}`;
         const result = await measure('db_rows', async () => {
           if (cursor === null) {
             return deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE true ${typeCondition}
                ORDER BY t.block_height DESC, t.tx_index DESC
-               LIMIT $1`,
+               LIMIT $1`, 'p.block_height DESC, p.tx_index DESC'),
               [limit]
             );
           }
           if (direction === 'prev') {
             const previous = await deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE (t.block_height > $1 OR (t.block_height = $1 AND t.tx_index > $2)) ${typeCondition}
                ORDER BY t.block_height ASC, t.tx_index ASC
-               LIMIT $3`,
+               LIMIT $3`, 'p.block_height ASC, p.tx_index ASC'),
               [cursor, cursorIdx || 0, limit]
             );
             previous.rows.reverse();
             return previous;
           }
           return deps.pool.query(
-            `SELECT ${txCols}
+            page(`SELECT ${txCols}
              FROM transactions t
              WHERE (t.block_height < $1 OR (t.block_height = $1 AND t.tx_index < $2)) ${typeCondition}
              ORDER BY t.block_height DESC, t.tx_index DESC
-             LIMIT $3`,
+             LIMIT $3`, 'p.block_height DESC, p.tx_index DESC'),
             [cursor, cursorIdx || 0, limit]
           );
         });

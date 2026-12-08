@@ -9,7 +9,8 @@ import { getApiUrl } from '@/lib/api-config';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { ShieldFlowBadge, ShieldFlowLegend } from '@/components/ShieldFlowBadge';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
-import { HashLink, RedactedAmount } from '@/components/ui';
+import { HashLink, RedactedAmount, IconTooltip } from '@/components/ui';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
 import { CURRENCY } from '@/lib/config';
 
 interface ShieldedTx {
@@ -29,6 +30,8 @@ interface ShieldedTx {
   valueBalanceOrchard: number;
   valueBalanceIronwood: number;
   type: 'fully-shielded' | 'partial';
+  /** Creates or spends post-quantum (Bonsai) coins. Absent from older APIs. */
+  hasBonsai?: boolean;
 }
 
 /**
@@ -193,17 +196,26 @@ export const RecentShieldedTxs = memo(function RecentShieldedTxs({
                     />
                   </td>
                   <td className="px-4 sm:px-5 h-12 border-b border-cipher-border">
-                    <ShieldFlowBadge
-                      type={resolveShieldFlowType({
-                        type: tx.type,
-                        vinCount: tx.vinCount,
-                        voutCount: tx.voutCount,
-                        valueBalanceSapling: tx.valueBalanceSapling,
-                        valueBalanceOrchard: tx.valueBalanceOrchard,
-                        valueBalanceIronwood: tx.valueBalanceIronwood,
-                      })}
-                      variant="compact"
-                    />
+                    {/* The post-quantum mark beside the shield, as on /txs: the value
+                        came from or went into Bonsai coins. */}
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldFlowBadge
+                        type={resolveShieldFlowType({
+                          type: tx.type,
+                          vinCount: tx.vinCount,
+                          voutCount: tx.voutCount,
+                          valueBalanceSapling: tx.valueBalanceSapling,
+                          valueBalanceOrchard: tx.valueBalanceOrchard,
+                          valueBalanceIronwood: tx.valueBalanceIronwood,
+                        })}
+                        variant="compact"
+                      />
+                      {tx.hasBonsai && (
+                        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
+                          <PostQuantumMarkIcon />
+                        </IconTooltip>
+                      )}
+                    </span>
                   </td>
                   <td className="px-4 sm:px-5 h-12 border-b border-cipher-border text-right">
                     {knownAmount !== null ? (

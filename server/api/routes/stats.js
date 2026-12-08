@@ -12,7 +12,6 @@ const router = express.Router();
 const { getShieldedCountSince, getShieldedCountSimple, getShieldedCountDaily } = require('../stats-queries');
 const { calculatePrivacyScore, fetchPrivacyScoreInputs } = require('../../lib/privacy-score');
 const { logSafeError } = require('../lib/safe-log');
-const { bonsaiTxidsSql } = require('../lib/bonsai-sql');
 
 // Dependencies will be injected via middleware
 let pool;
@@ -131,12 +130,13 @@ router.get('/api/privacy-stats', async (req, res) => {
       LIMIT $1
     `, [trendDays]);
 
-    // Post-quantum (Bonsai, NU8) transactions, live from migration 054's partial
-    // index (empty and free before NU8). Not part of privacy_stats' snapshot:
-    // those transactions are also counted there as transparent or mixed.
+    // Post-quantum (Bonsai, NU8) transactions, live from the indexer's
+    // has_bonsai flag (Rust migration 058's partial index; empty before NU8).
+    // Not part of privacy_stats' snapshot: those transactions are also counted
+    // there as transparent or mixed.
     const pqResult = await pool.query(`SELECT COUNT(*)::bigint AS n FROM transactions t
       JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
-      WHERE t.txid IN (${bonsaiTxidsSql()})`).catch(() => null);
+      WHERE t.has_bonsai`).catch(() => null);
     const postQuantumTx = pqResult ? Number(pqResult.rows[0].n) : null;
 
     // The headline and its breakdown must describe the same snapshot.

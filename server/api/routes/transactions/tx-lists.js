@@ -3,7 +3,7 @@
  */
 
 const express = require('express');
-const { hasBonsaiSql, bonsaiTxidsSql, bonsaiFlowSql } = require('../../lib/bonsai-sql');
+const { hasBonsaiSql, bonsaiFlowSql } = require('../../lib/bonsai-sql');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -27,7 +27,7 @@ router.get('/api/transactions/list', async (req, res) => {
       && isCanonicalIntegerQuery(req.query.cursor)
       && isCanonicalIntegerQuery(req.query.cursor_idx)
       && isKnownQueryValue(req.query.direction, ['next', 'prev'])
-      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase']);
+      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase', 'bonsai']);
 
     const outcome = await deps.listCache.getOrLoad({
       family: 'transactions',
@@ -50,13 +50,13 @@ router.get('/api/transactions/list', async (req, res) => {
           typeCondition = 'AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)';
         } else if (typeFilter === 'transparent') {
           // Legacy transparent only: post-quantum (Bonsai) transactions have their own tab.
-          typeCondition = `AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false
-            AND t.txid NOT IN (${bonsaiTxidsSql()})`;
+          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false AND t.has_bonsai = false';
         } else if (typeFilter === 'coinbase') {
           typeCondition = 'AND t.is_coinbase = true';
         } else if (typeFilter === 'bonsai') {
-          // NU8 post-quantum (Bonsai) transactions, from the partial index.
-          typeCondition = `AND t.txid IN (${bonsaiTxidsSql()})`;
+          // NU8 post-quantum (Bonsai) transactions: the indexer's has_bonsai flag
+          // (Rust migration 058, partial index idx_transactions_bonsai_list).
+          typeCondition = 'AND t.has_bonsai = true';
         }
 
         // Keep the unfiltered total as a fast planner estimate. Filtered counts use

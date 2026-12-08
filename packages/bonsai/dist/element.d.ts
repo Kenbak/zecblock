@@ -42,6 +42,8 @@ export declare class ZecBlockBonsaiTry extends HTMLElement {
     private run;
     private next;
     private reset;
+    /** A post on X, opened only when the visitor clicks. */
+    private shareUrl;
     private state;
     private dot;
     private render;

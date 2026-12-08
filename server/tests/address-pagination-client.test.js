@@ -6,6 +6,16 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
+// Real dependency-free library modules (address detection), transpiled like the component.
+function loadLib(file) {
+  const code = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+  }).outputText;
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', code)(require, module, module.exports);
+  return module.exports;
+}
+
 function loadAddressComponent(file, currency = 'ZEC', imports = {}) {
   const filename = path.resolve(__dirname, '../../app/address/[address]', file);
   const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: {
@@ -19,6 +29,7 @@ function loadAddressComponent(file, currency = 'ZEC', imports = {}) {
     if (specifier === './helpers') return { formatHumanDate: () => 'October 15, 2026' };
     if (specifier === '@/components/ui/Skeleton') return { Skeleton: () => null };
     if (specifier === '@/components/ui/EmptyState') return { SkeletonTable: () => null };
+    if (specifier === '@/lib/zcash') return loadLib('lib/zcash.ts');
     return require(specifier);
   };
   const module = { exports: {} };

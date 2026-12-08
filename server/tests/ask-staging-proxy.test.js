@@ -220,3 +220,20 @@ test('all-route noindex and no-store headers require the server preview gate, ne
     assert.equal(robots().sitemap, active ? undefined : 'https://zecblock.com/sitemap.xml');
   }
 });
+
+test('embed CORS headers apply only on Bonsai Testnet and devnet builds, on the embed paths', async t => {
+  const keys = ['NEXT_PUBLIC_NETWORK_VARIANT', 'NEXT_PUBLIC_NETWORK_LABEL', 'VERCEL_ENV', 'ASK_STAGING_ENABLED'];
+  const originals = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, i) => { if (originals[i] === undefined) delete process.env[key]; else process.env[key] = originals[i]; }));
+  for (const key of keys) delete process.env[key];
+  const config = load('next.config.ts').default;
+  const corsSources = async () => (await config.headers())
+    .filter(rule => rule.headers.some(({ key }) => key === 'Access-Control-Allow-Origin'))
+    .map(rule => { assert.deepEqual(rule.headers, [{ key: 'Access-Control-Allow-Origin', value: '*' }]); return rule.source; });
+  assert.deepEqual(await corsSources(), [], 'mainnet and public testnet builds send no CORS headers');
+  process.env.NEXT_PUBLIC_NETWORK_VARIANT = 'bonsai-testnet';
+  assert.deepEqual(await corsSources(), ['/embed/:path*', '/wasm/bonsai/:path*']);
+  delete process.env.NEXT_PUBLIC_NETWORK_VARIANT;
+  process.env.NEXT_PUBLIC_NETWORK_LABEL = 'PQ DEVNET';
+  assert.deepEqual(await corsSources(), ['/embed/:path*', '/wasm/bonsai/:path*']);
+});

@@ -74,6 +74,8 @@ const crosslinkRouter = require('./routes/crosslink');
 const reorgsRouter = require('./routes/reorgs');
 const poolsRouter = require('./routes/pools');
 const quantumRouter = require('./routes/quantum');
+const { createBonsaiRouter } = require('./routes/bonsai');
+const { readConfig: bonsaiFaucetConfig } = require('./lib/bonsai-faucet');
 const miningRouter = require('./routes/mining');
 const minerPollsRouter = require('./routes/miner-polls');
 const analyticsRouter = require('./routes/analytics');
@@ -336,6 +338,8 @@ app.use(cors(createCorsOptionsDelegate({
     'Payment-Required', 'WWW-Authenticate', 'Payment-Response', 'Payment-Receipt', 'X-Session-Balance', 'X-Session-Id',
   ],
   onBlocked: (method, origin) => console.warn(`⚠️  Blocked ${method} from unauthorized origin: ${origin}`),
+  // Post-quantum try-it widget on other sites (Testnet/Regtest faucet only).
+  openPostPaths: bonsaiFaucetConfig().enabled ? ['/api/bonsai/faucet', '/api/tx/broadcast'] : [],
 })));
 
 app.use(createRequestObservability({
@@ -486,6 +490,8 @@ app.use(crosslinkRouter);
 app.use(reorgsRouter);
 app.use(poolsRouter);
 app.use(quantumRouter);
+// Post-quantum try-it faucet: Testnet/Regtest only, when BONSAI_FAUCET_SEED_FILE is set.
+app.use(createBonsaiRouter());
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);

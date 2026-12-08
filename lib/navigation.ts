@@ -52,7 +52,6 @@ const categories: NavigationCategory[] = [
   { id: 'privacy', label: 'Privacy', items: [
     { href: '/pools', label: 'Shielded Pools', desc: 'Balances, history and flows', networks: standard },
     { href: '/ironwood', label: 'Ironwood', desc: 'Adoption and migration', networks: standard },
-    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard },
     { href: '/privacy', label: 'Privacy Score', desc: 'Index of shielded usage', networks: standard },
     { href: '/privacy-risks', label: 'Privacy Risks', desc: 'Amount and timing patterns', networks: standard },
     { href: '/turnstile', label: 'Turnstile Tracker', desc: 'Where deshielded ZEC goes', networks: standard, footerOnly: true, nested: true, parent: '/pools' },
@@ -71,6 +70,8 @@ const categories: NavigationCategory[] = [
     { href: '/network/block-speed', label: 'Block Speed', desc: 'Daily block times and confirmations', networks: standard, group: 'Mining & forks' },
     { href: '/fork-monitor', label: 'Fork Monitor', desc: 'Forks across monitored nodes', networks: crosslink, group: 'Mining & forks' },
     { href: '/network/upgrades', label: 'Upgrades', desc: 'Activation history and upcoming changes', networks: standard, group: 'Protocol' },
+    // Post-quantum work protects signatures and changes the protocol; Ironwood keeps its own Privacy entry.
+    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard, group: 'Protocol' },
     { href: '/governance', label: 'Governance', desc: 'Votes, schedules and results', networks: mainnet, group: 'Protocol' },
     { href: '/calendar', label: 'Calendar', desc: 'Upgrades, votes and key blocks', networks: mainnet, group: 'Protocol' },
   ] },
@@ -138,7 +139,7 @@ export interface NestedNavigationItem {
 }
 
 /** A footer column holds at most this many links; a longer menu shows one column per group instead. */
-export const FOOTER_COLUMN_MAX = 10;
+export const FOOTER_COLUMN_MAX = 11;
 
 /**
  * Footer sitemap columns, in menu order. A menu is one column under its own name, so the

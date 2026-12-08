@@ -15,7 +15,7 @@ import styles from './try.module.css';
 
 const WASM_BASE = '/wasm/bonsai/';
 const STORAGE_KEY = 'zecblock.bonsai-try.v1';
-const VIZOR_BONSAI_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.2';
+const VIZOR_BONSAI_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.3';
 
 type Phase =
   | 'idle' | 'loading' | 'keyed'
@@ -56,6 +56,17 @@ function Step({ n, state, title, children }: { n: number; state: StepState; titl
       </div>
     </li>
   );
+}
+
+/**
+ * A post on X about the visitor's transaction, opened only when they click
+ * (a link to X's compose page; this page makes no request to X itself).
+ */
+function shareOnXUrl(sent: SentTransaction): string {
+  const ms = Math.max(1, Math.round(sent.signMs));
+  const text = `I just sent my first post-quantum transaction on Zcash, signed in my browser with a Bonsai hash-based signature in ${ms} ms.\n\nTry it on Bonsai Testnet, via @zecblock:`;
+  const url = typeof window === 'undefined' ? 'https://bonsai-testnet.zecblock.com/try-post-quantum' : `${window.location.origin}/try-post-quantum`;
+  return `https://x.com/intent/post?${new URLSearchParams({ text, url })}`;
 }
 
 function shortAddress(address: string) {
@@ -254,6 +265,9 @@ export function TryPostQuantum({ networkName, intro }: { networkName: string; in
         <Link href={`/tx/${sent.txid}`} prefetch={false} className={primaryBtn}>View transaction</Link>
         <a href={VIZOR_BONSAI_URL} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary inline-flex items-center gap-2">
           <Image src="/brands/vizor.png" alt="" width={18} height={18} className="rounded" />Try it in Vizor ↗
+        </a>
+        <a href={shareOnXUrl(sent)} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary inline-flex items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>Share on X
         </a>
         <button type="button" onClick={reset} className="btn btn-md btn-ghost">Do it again</button>
       </>

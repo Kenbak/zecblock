@@ -21,7 +21,7 @@
 import { BONSAI_SIGNATURE_BYTES, ECDSA_SIGNATURE_BYTES, createSession, formatZat, getConfig, loadBonsai, requestCoins, signAndSend, waitForCoins, waitForConfirmation, } from './core.js';
 const DEFAULT_API = 'https://api.bonsai-testnet.zecblock.com';
 const DEFAULT_EXPLORER = 'https://bonsai-testnet.zecblock.com';
-const VIZOR_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.2';
+const VIZOR_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.3';
 const CSS = `
 :host { display: block; --zb-bg: #0B0C0E; --zb-card: #111316; --zb-border: #24272D; --zb-text: #F2F3F5; --zb-muted: #8B9099;
   --zb-accent: #34E0A1; --zb-gold: #F8BC21; --zb-danger: #F26D6D; --zb-radius: 16px;
@@ -168,6 +168,12 @@ export class ZecBlockBonsaiTry extends HTMLElement {
         this.error = null;
         this.set('idle');
     };
+    /** A post on X, opened only when the visitor clicks. */
+    shareUrl(sent) {
+        const ms = Math.max(1, Math.round(sent.signMs));
+        const text = `I just sent my first post-quantum transaction on Zcash, signed in my browser with a Bonsai hash-based signature in ${ms} ms.\n\nTry it on Bonsai Testnet, via @zecblock:`;
+        return esc(`https://x.com/intent/post?${new URLSearchParams({ text, url: `${this.explorer}/try-post-quantum` })}`);
+    }
     state(step) {
         if (this.error?.step === step)
             return 'error';
@@ -213,7 +219,7 @@ export class ZecBlockBonsaiTry extends HTMLElement {
         <div class="row">
           <a class="btn primary" href="${this.explorer}/tx/${s.txid}" target="_blank" rel="noopener">View transaction</a>
           <a class="btn secondary" href="${VIZOR_URL}" target="_blank" rel="noopener"><img class="logo" src="${this.explorer}/brands/vizor.png" alt="" width="18" height="18">Try it in Vizor ↗</a>
-          ${this.phase === 'confirmed' ? '<button class="ghost" data-act="reset">Do it again</button>' : ''}
+          ${this.phase === 'confirmed' ? `<a class="btn secondary" href="${this.shareUrl(s)}" target="_blank" rel="noopener"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>Share on X</a><button class="ghost" data-act="reset">Do it again</button>` : ''}
         </div>
       </div>` : '';
         const hint = this.configError ? `<span class="hint err">${esc(this.configError)}</span>`

@@ -201,7 +201,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
-          <Stage step="02" name="Bonsai" status="Proposed" statusColor="gold" href="#bonsai"
+          <Stage step="02" name="Bonsai" status={isBonsaiTestnet() ? 'Testnet' : 'Proposed'} statusColor={isBonsaiTestnet() ? 'green' : 'gold'} href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
@@ -300,11 +300,14 @@ export default async function QuantumPage() {
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <Image src="/brands/zakura.svg" alt="Zakura" width={32} height={32} className="rounded-md" />
-              <Badge color="gold" variant="subtle">Proposed</Badge>
+              {/* On the Bonsai Testnet the scheme is live: this network is where it is being tested. */}
+              {isBonsaiTestnet()
+                ? <Badge color="green" variant="subtle">Testnet</Badge>
+                : <Badge color="gold" variant="subtle">Proposed</Badge>}
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
             <p className="type-prose text-secondary">
-              Bonsai is Zakura’s proposed signature scheme for transparent ZEC. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
+              Bonsai is Zakura’s proposed signature scheme for transparent ZEC{isBonsaiTestnet() ? <>, live on this testnet for testing</> : null}. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
               <Fact value={`${BONSAI.signatureBytes.toLocaleString('en-US')} bytes`} label="Signature" />

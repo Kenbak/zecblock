@@ -93,16 +93,16 @@ test('drip pays the visitor, sends change home and reserves the coin', async () 
   await faucet.drip(visitor);
   assert.equal(chain.sent.length, 2);
   // Both reserved: nothing left to pay with.
-  await assert.rejects(faucet.drip(visitor), (e) => e.status === 503);
+  await assert.rejects(faucet.drip(visitor), (e) => e.code === 'FAUCET_EMPTY');
   // Once the indexer marks both spent, reservations clear.
   coins.forEach((c) => { c.spent = true; });
-  await assert.rejects(faucet.drip(visitor), (e) => e.status === 503);
+  await assert.rejects(faucet.drip(visitor), (e) => e.code === 'FAUCET_EMPTY');
   assert.equal(faucet.reserved.size, 0);
 });
 
 test('drip refuses the faucet address itself', async () => {
   const { faucet } = await makeFaucet([coin(20_000_000)]);
-  await assert.rejects(faucet.drip(faucet.address), (e) => e.status === 400);
+  await assert.rejects(faucet.drip(faucet.address), (e) => e.code === 'FAUCET_SELF');
 });
 
 test('a failed broadcast releases the coin', async () => {

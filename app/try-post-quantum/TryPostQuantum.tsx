@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApiUrl } from '@/lib/api-config';
@@ -8,7 +9,7 @@ import {
   BONSAI_SIGNATURE_BYTES, ECDSA_SIGNATURE_BYTES, formatZat, getCoins, getConfig, loadBonsai, requestCoins,
   createSession, signAndSend, waitForCoins, waitForConfirmation,
   type BonsaiWasm, type ChainConfig, type Coin, type SentTransaction, type Session,
-} from '../../../packages/bonsai/src/core';
+} from '../../packages/bonsai/src/core';
 import { BonsaiTreeLive, type TreeStage } from './BonsaiTreeLive';
 import styles from './try.module.css';
 
@@ -333,7 +334,9 @@ export function TryPostQuantum({ networkName, intro }: { networkName: string; in
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href={`/tx/${sent.txid}`} prefetch={false} className="btn btn-md btn-primary">View transaction</Link>
-              <a href={VIZOR_BONSAI_URL} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary">Try it in Vizor ↗</a>
+              <a href={VIZOR_BONSAI_URL} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary inline-flex items-center gap-2">
+                <Image src="/brands/vizor.png" alt="" width={18} height={18} className="rounded" />Try it in Vizor ↗
+              </a>
               {phase === 'confirmed' && <button type="button" onClick={reset} className="btn btn-md btn-ghost">Do it again</button>}
             </div>
           </section>

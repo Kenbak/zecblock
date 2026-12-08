@@ -55,6 +55,7 @@ button:active { transform: scale(.98); }
 button:disabled { opacity: .6; cursor: default; }
 .primary { background: var(--zb-text); color: var(--zb-bg); border: 1px solid var(--zb-text); }
 .secondary { background: transparent; color: var(--zb-text); border: 1px solid var(--zb-border); }
+.logo { width: 18px; height: 18px; border-radius: 4px; }
 .ghost { background: transparent; color: var(--zb-muted); border: 1px solid transparent; }
 .hint { font-size: 12px; color: var(--zb-muted); }
 .result { margin-top: 16px; padding: 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--zb-accent) 35%, transparent); background: color-mix(in srgb, var(--zb-accent) 5%, transparent); animation: rise .5s cubic-bezier(.2,.8,.2,1) both; }
@@ -211,7 +212,7 @@ export class ZecBlockBonsaiTry extends HTMLElement {
         </div>
         <div class="row">
           <a class="btn primary" href="${this.explorer}/tx/${s.txid}" target="_blank" rel="noopener">View transaction</a>
-          <a class="btn secondary" href="${VIZOR_URL}" target="_blank" rel="noopener">Try it in Vizor ↗</a>
+          <a class="btn secondary" href="${VIZOR_URL}" target="_blank" rel="noopener"><img class="logo" src="${this.explorer}/brands/vizor.png" alt="" width="18" height="18">Try it in Vizor ↗</a>
           ${this.phase === 'confirmed' ? '<button class="ghost" data-act="reset">Do it again</button>' : ''}
         </div>
       </div>` : '';
@@ -236,7 +237,7 @@ export class ZecBlockBonsaiTry extends HTMLElement {
           ${this.session && !busy ? '<button class="ghost" data-act="reset">Start over</button>' : ''}
         </div>` : ''}
         ${result}
-        <p class="foot">Powered by <a href="${this.explorer}/quantum/try" target="_blank" rel="noopener">ZecBlock</a>. Test coins only; Bonsai is research software.</p>
+        <p class="foot">Powered by <a href="${this.explorer}/try-post-quantum" target="_blank" rel="noopener">ZecBlock</a>. Test coins only; Bonsai is research software.</p>
       </section>`;
         this.root.querySelector('[data-act="next"]')?.addEventListener('click', this.next);
         this.root.querySelectorAll('[data-act="reset"]').forEach((b) => b.addEventListener('click', this.reset));

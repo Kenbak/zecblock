@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
@@ -16,7 +15,7 @@ const DESCRIPTION = `Create a Bonsai key in your browser, get test ${CURRENCY} f
 const available = () => isBonsaiTestnet() || isPrivateDevnet();
 
 export function generateMetadata() {
-  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum/try', index: false, networks: ['testnet'] });
+  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/try-post-quantum', index: false, networks: ['testnet'] });
 }
 
 const gold = 'rgb(var(--color-gold-rgb))';
@@ -35,14 +34,13 @@ export default function TryPostQuantumPage() {
   if (!available()) notFound();
   const networkName = isBonsaiTestnet() ? BONSAI_TESTNET_NAME : (process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim() || 'Testnet').replace(/\bDEVNET\b/, 'devnet');
   const base = getBaseUrl();
-  const url = `${base}/quantum/try`;
+  const url = `${base}/try-post-quantum`;
   const schema = {
     '@context': 'https://schema.org', '@graph': [
       { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: 'Send a post-quantum Zcash transaction', description: DESCRIPTION, isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' }, breadcrumb: { '@id': `${url}#breadcrumb` } },
       { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Dashboard', item: `${base}/` },
-        { '@type': 'ListItem', position: 2, name: 'Quantum readiness', item: `${base}/quantum` },
-        { '@type': 'ListItem', position: 3, name: 'Send a post-quantum transaction', item: url },
+        { '@type': 'ListItem', position: 2, name: 'Send a post-quantum transaction', item: url },
       ] },
     ],
   };
@@ -50,7 +48,7 @@ export default function TryPostQuantumPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
-      <PageHeader eyebrow="TRY_POST_QUANTUM" eyebrowHref="/quantum" title="Send a post-quantum transaction"
+      <PageHeader eyebrow="TRY_POST_QUANTUM" title="Send a post-quantum transaction"
         subtitle={`Signed in your browser with Bonsai, on ${networkName}.`}
         actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
 
@@ -91,7 +89,7 @@ export default function TryPostQuantumPage() {
       <EmbedSnippet />
 
       <p className="text-caption text-muted mt-8">
-        Bonsai is research software proposed for Zcash NU8 and has not been independently reviewed. {BONSAI_TESTNET_NAME} can be reset. <Link href="/quantum" className="text-secondary hover:text-primary">Quantum readiness →</Link>
+        Bonsai is research software proposed for Zcash NU8 and has not been independently reviewed. {BONSAI_TESTNET_NAME} can be reset.
       </p>
     </div>
   );

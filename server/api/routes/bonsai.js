@@ -27,6 +27,12 @@ const { logSafeError } = require('../lib/safe-log');
 const { BonsaiFaucet, loadWasm, readConfig, readCoins } = require('../lib/bonsai-faucet');
 
 const DRIP_PER_ADDRESS_MS = 10 * 60 * 1000;
+
+// Visitor-facing faucet errors, by code. Raw error messages never reach a response.
+const FAUCET_ERRORS = {
+  FAUCET_SELF: [400, 'That is the faucet address.'],
+  FAUCET_EMPTY: [503, 'The faucet is refilling. Try again in a minute.'],
+};
 const MAINTAIN_MS = 60 * 1000;
 
 function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
@@ -155,7 +161,8 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
       recentAddresses.set(address, now);
       res.json(paid);
     } catch (err) {
-      if (err.status) return res.status(err.status).json({ error: err.message });
+      const known = FAUCET_ERRORS[err.code];
+      if (known) return res.status(known[0]).json({ error: known[1] });
       logSafeError('[bonsai] faucet:', err);
       res.status(502).json({ error: 'The faucet could not send. Try again shortly.' });
     }

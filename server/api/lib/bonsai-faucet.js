@@ -187,12 +187,12 @@ class BonsaiFaucet {
   /** Pays one drip to `address` (canonical Bonsai address of this network). */
   drip(address) {
     return this.serial(async () => {
-      if (address === this.address) throw Object.assign(new Error('That is the faucet address'), { status: 400 });
+      if (address === this.address) throw Object.assign(new Error('faucet address'), { status: 400, code: 'FAUCET_SELF' });
       const { free } = await this.spendable();
       const need = this.minCoinZat();
       // Smallest coin that covers it keeps large coins for splitting.
       const coin = free.filter((c) => BigInt(c.valueZat) >= need).sort((a, b) => (BigInt(a.valueZat) < BigInt(b.valueZat) ? -1 : 1))[0];
-      if (!coin) throw Object.assign(new Error('The faucet is refilling. Try again in a minute.'), { status: 503 });
+      if (!coin) throw Object.assign(new Error('no spendable coin'), { status: 503, code: 'FAUCET_EMPTY' });
       const { nu8Height, tipHeight } = await this.chain();
       const tx = this.wasm.buildTransfer(
         this.key, this.config.network, nu8Height, tipHeight + 1,

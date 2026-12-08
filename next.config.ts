@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const rules = [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    // Private devnet deployments (FORCE_NOINDEX=true) stay out of search
+    // entirely, whatever network mode they are built in.
+    if (process.env.FORCE_NOINDEX === 'true') {
+      rules.push({ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] });
+    }
     if (process.env.VERCEL_ENV !== 'preview' || process.env.ASK_STAGING_ENABLED !== 'true') return rules;
     return [...rules, { source: '/:path*', headers: [
       { key: 'X-Robots-Tag', value: 'noindex, follow' },

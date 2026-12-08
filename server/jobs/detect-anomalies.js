@@ -93,7 +93,7 @@ const METRIC_QUERIES = {
     SELECT (TO_TIMESTAMP(block_time) AT TIME ZONE 'UTC')::date::text AS date,
            SUM(ABS(value_balance_ironwood)) AS value
     FROM transactions
-    WHERE version = 6
+    WHERE version >= 6
       AND has_ironwood = true
       AND value_balance_orchard > 0
       AND value_balance_ironwood < 0

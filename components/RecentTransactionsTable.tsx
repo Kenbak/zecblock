@@ -2,11 +2,14 @@
 
 import type { ReactNode } from 'react';
 import type { TransactionListItem as Tx } from '@/lib/transaction-list';
+import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { RelativeTime } from '@/components/RelativeTime';
 import { formatZecPrecise, zatToZec } from '@/lib/format-numbers';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { HashLink, IconTooltip, RedactedAmount } from '@/components/ui';
+import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { CURRENCY } from '@/lib/config';
 
 const TransparentIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -35,6 +38,20 @@ export function FlowCell({ tx }: { tx: Tx }) {
     return (
       <IconTooltip label="Coinbase" className="text-cipher-green">
         <CoinbaseIcon />
+      </IconTooltip>
+    );
+  }
+  if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    if (tx.bonsai_flow) {
+      return (
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
+          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
+        </IconTooltip>
+      );
+    }
+    return (
+      <IconTooltip label="Post-quantum (Bonsai)" className="text-cipher-pq">
+        <BonsaiIcon />
       </IconTooltip>
     );
   }
@@ -130,7 +147,7 @@ export function RecentTransactionsTable({ txs, footer }: { txs: Tx[]; footer?: R
                   </td>
                   <td className="px-4 sm:px-5 h-12 border-b border-cipher-border text-right">
                     {amount !== null ? (
-                      <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(amount)} <span className="text-muted">ZEC</span></span>
+                      <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(amount)} <span className="text-muted">{CURRENCY}</span></span>
                     ) : (
                       <RedactedAmount />
                     )}

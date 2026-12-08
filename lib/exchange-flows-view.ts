@@ -224,13 +224,14 @@ export function heatIntensity(netZec: number, maxAbs: number) {
 // ─── Traces: one step beyond each exchange event (migration 050) ───────────
 
 /** Withdrawals followed forward for 7 days; shielded first, the point of the view. */
-export const WITHDRAWAL_TRACE = ['shielded', 'moved', 'held'] as const;
+export const WITHDRAWAL_TRACE = ['shielded', 'post_quantum', 'moved', 'held'] as const;
 /** Deposits followed back one step: where the deposited ZEC came from. */
-export const DEPOSIT_TRACE = ['shielded', 'mining', 'transparent'] as const;
+export const DEPOSIT_TRACE = ['shielded', 'mining', 'post_quantum', 'transparent'] as const;
 export type WithdrawalTrace = (typeof WITHDRAWAL_TRACE)[number];
 export type DepositTrace = (typeof DEPOSIT_TRACE)[number];
 export const TRACE_LABEL: Record<WithdrawalTrace | DepositTrace, string> = {
   shielded: 'Shielded', moved: 'Moved on', held: 'Held', mining: 'Block rewards', transparent: 'Other transparent',
+  post_quantum: 'Post-quantum',
 };
 type Amounts = { zat: string; count: number };
 type TraceSide<K extends string> = Record<K | 'pending', Amounts>;

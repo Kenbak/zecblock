@@ -3,6 +3,7 @@
  */
 
 const express = require('express');
+const { bonsaiFlowSql } = require('../../lib/bonsai-sql');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -20,13 +21,13 @@ router.get('/api/transactions/list', async (req, res) => {
     const cursor = req.query.cursor ? parseInt(req.query.cursor) : null;
     const cursorIdx = req.query.cursor_idx !== undefined ? parseInt(req.query.cursor_idx) : null;
     const direction = req.query.direction || 'next';
-    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase
+    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase, bonsai
     const isLatest = cursor === null;
     const cacheable = isCanonicalIntegerQuery(req.query.limit)
       && isCanonicalIntegerQuery(req.query.cursor)
       && isCanonicalIntegerQuery(req.query.cursor_idx)
       && isKnownQueryValue(req.query.direction, ['next', 'prev'])
-      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase']);
+      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase', 'bonsai']);
 
     const outcome = await deps.listCache.getOrLoad({
       family: 'transactions',
@@ -48,9 +49,14 @@ router.get('/api/transactions/list', async (req, res) => {
         if (typeFilter === 'shielded') {
           typeCondition = 'AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)';
         } else if (typeFilter === 'transparent') {
-          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false';
+          // Legacy transparent only: post-quantum (Bonsai) transactions have their own tab.
+          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false AND t.has_bonsai = false';
         } else if (typeFilter === 'coinbase') {
           typeCondition = 'AND t.is_coinbase = true';
+        } else if (typeFilter === 'bonsai') {
+          // NU8 post-quantum (Bonsai) transactions: the indexer's has_bonsai flag
+          // (Rust migration 058, partial index idx_transactions_bonsai_list).
+          typeCondition = 'AND t.has_bonsai = true';
         }
 
         // Keep the unfiltered total as a fast planner estimate. Filtered counts use
@@ -77,36 +83,42 @@ router.get('/api/transactions/list', async (req, res) => {
                     t.is_coinbase, t.value_balance,
                     t.value_balance_sapling, t.value_balance_orchard, t.value_balance_ironwood,
                     t.ironwood_actions, t.flow_type,
-                    t.fee, t.total_input, t.total_output`;
+                    t.fee, t.total_input, t.total_output, t.has_bonsai`;
+        // The Bonsai direction is computed for the page's rows only, outside the
+        // LIMIT: inline, the planner can turn its EXISTS probes into hashed
+        // subplans over every Bonsai output and input (2.5 s per page at 370k).
+        const page = (inner, order) => `SELECT p.*,
+            CASE WHEN p.has_bonsai THEN ${bonsaiFlowSql('p')} END AS bonsai_flow
+          FROM (${inner}) p ORDER BY ${order}`;
         const result = await measure('db_rows', async () => {
           if (cursor === null) {
             return deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE true ${typeCondition}
                ORDER BY t.block_height DESC, t.tx_index DESC
-               LIMIT $1`,
+               LIMIT $1`, 'p.block_height DESC, p.tx_index DESC'),
               [limit]
             );
           }
           if (direction === 'prev') {
             const previous = await deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE (t.block_height > $1 OR (t.block_height = $1 AND t.tx_index > $2)) ${typeCondition}
                ORDER BY t.block_height ASC, t.tx_index ASC
-               LIMIT $3`,
+               LIMIT $3`, 'p.block_height ASC, p.tx_index ASC'),
               [cursor, cursorIdx || 0, limit]
             );
             previous.rows.reverse();
             return previous;
           }
           return deps.pool.query(
-            `SELECT ${txCols}
+            page(`SELECT ${txCols}
              FROM transactions t
              WHERE (t.block_height < $1 OR (t.block_height = $1 AND t.tx_index < $2)) ${typeCondition}
              ORDER BY t.block_height DESC, t.tx_index DESC
-             LIMIT $3`,
+             LIMIT $3`, 'p.block_height DESC, p.tx_index DESC'),
             [cursor, cursorIdx || 0, limit]
           );
         });

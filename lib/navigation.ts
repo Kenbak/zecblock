@@ -52,7 +52,7 @@ const categories: NavigationCategory[] = [
   { id: 'privacy', label: 'Privacy', items: [
     { href: '/pools', label: 'Shielded Pools', desc: 'Balances, history and flows', networks: standard },
     { href: '/ironwood', label: 'Ironwood', desc: 'Adoption and migration', networks: standard },
-    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: mainnet },
+    { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard },
     { href: '/privacy', label: 'Privacy Score', desc: 'Index of shielded usage', networks: standard },
     { href: '/privacy-risks', label: 'Privacy Risks', desc: 'Amount and timing patterns', networks: standard },
     { href: '/turnstile', label: 'Turnstile Tracker', desc: 'Where deshielded ZEC goes', networks: standard, footerOnly: true, nested: true, parent: '/pools' },

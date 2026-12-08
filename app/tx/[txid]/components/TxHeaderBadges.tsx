@@ -6,6 +6,7 @@ import { TxTypeBadge, type TxCategory } from '@/components/ui/TxTypeBadge';
 import { NetworkIcon } from '@/components/icons/common';
 import { getNetworkLabel } from '@/lib/network';
 import type { TransactionData, TxClassification, TxType } from './types';
+import { PostQuantumFlowIcon } from '@/components/icons/post-quantum-flow';
 
 interface TxHeaderBadgesProps {
   data: TransactionData;
@@ -26,12 +27,20 @@ const TX_TYPE_TO_CATEGORY: Partial<Record<TxType, TxCategory>> = {
   SHIELDING: 'shielding',
   UNSHIELDING: 'unshielding',
   MIXED: 'mixed',
+  BONSAI: 'bonsai',
   REGULAR: 'transparent',
 };
 
 export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
   const { txType, allBridges } = classification;
   const category = TX_TYPE_TO_CATEGORY[txType];
+  // The hexagon's arrow says which way value moved relative to Bonsai coins:
+  // up into them, down out of them, both ways for a post-quantum transfer.
+  const pqIcon = classification.bonsaiFlow
+    ? <PostQuantumFlowIcon flow={classification.bonsaiFlow} size={14} />
+    : undefined;
+  // Same colours as the list's Flow column: orange when value left post-quantum.
+  const pqColor = classification.bonsaiFlow === 'out' ? 'orange' as const : undefined;
   const networkLabel = getNetworkLabel();
 
   return (
@@ -69,7 +78,12 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
             {allBridges[0].direction === 'entry' ? 'BRIDGE IN' : 'BRIDGE OUT'}
           </Badge>
         )}
-        {category && <TxTypeBadge category={category} variant="subtle" />}
+        {category && <TxTypeBadge category={category} variant="subtle" icon={category === 'bonsai' ? pqIcon : undefined} color={category === 'bonsai' ? pqColor : undefined} />}
+        {/* A shielding, deshielding, mixed or coinbase tx can also touch
+            Bonsai coins; keep its type and mark the post-quantum side. */}
+        {classification.hasBonsai && txType !== 'BONSAI' && (
+          <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} color={pqColor} />
+        )}
       </div>
       <ExportButton
         data={{

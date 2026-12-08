@@ -15,6 +15,7 @@ import { formatChartDate } from '@/lib/chart-dates';
 import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { formatZecCompact } from '@/lib/format-numbers';
 import { useUrlState } from '@/lib/use-url-state';
+import { CURRENCY } from '@/lib/config';
 import {
   IN_GROUPS, OUT_GROUPS, coveredDays, groupColors, mainCounterpart, groupTotals, miningShare, seriesRows, zat,
   type GroupKey, type PoolSourcesData, type SourceDetail, type SourcePeriod, type SourcePool,
@@ -33,7 +34,7 @@ const POOL_NAME: Record<SourcePool, string> = { sapling: 'Sapling', ironwood: 'I
 
 const fmtZec = (zec: number) => {
   const abs = Math.abs(zec);
-  return `${abs >= 100 ? formatZecCompact(abs) : abs.toLocaleString('en-US', { maximumFractionDigits: 2 })} ZEC`;
+  return `${abs >= 100 ? formatZecCompact(abs) : abs.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${CURRENCY}`;
 };
 const fmtSigned = (zec: number) => `${zec > 0 ? '+' : zec < 0 ? '−' : ''}${fmtZec(zec)}`;
 const fmtPct = (share: number) => (share > 0 && share < 0.001 ? '<0.1%' : `${(share * 100).toFixed(share < 0.01 ? 1 : 0)}%`);

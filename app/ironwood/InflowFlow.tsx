@@ -22,7 +22,7 @@ export interface InflowFlowProps {
   ironwoodZat: number;
 }
 
-type PathKind = 'orchard' | 'sapling' | 'transparent' | 'coinbase';
+type PathKind = 'orchard' | 'sapling' | 'transparent' | 'coinbase' | 'postquantum';
 
 const STROKE = 1.5;
 const GROUP_GAP = 12;
@@ -30,6 +30,7 @@ const GROUP_GAP = 12;
 function pathKind(name: string): PathKind {
   if (name.includes('Orchard') || name.includes('ZIP-318')) return 'orchard';
   if (name.includes('Sapling')) return 'sapling';
+  if (name.includes('Post-quantum')) return 'postquantum';
   if (name.includes('Transparent')) return 'transparent';
   return 'coinbase';
 }
@@ -47,6 +48,8 @@ function pathNote(kind: PathKind): string {
       return 'Sapling pool cross';
     case 'transparent':
       return 'Transparent shield';
+    case 'postquantum':
+      return 'Post-quantum (Bonsai) shield';
     case 'coinbase':
       return 'Block reward';
   }

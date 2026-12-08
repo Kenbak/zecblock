@@ -43,7 +43,7 @@ function redactPathForLogging(path) {
     .map((segment) => {
       if (/^[0-9a-fA-F]{64}$/.test(segment)) return ':txhash';
       if (/^[0-9a-fA-F]{40,66}$/.test(segment)) return ':hash';
-      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn)[0-9a-zA-Z]{10,}$/.test(segment)) {
+      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn|tu1|tutest1|turegtest1)[0-9a-zA-Z]{10,}$/.test(segment)) {
         return ':address';
       }
       if (/^\d+$/.test(segment)) return ':n';
@@ -73,6 +73,7 @@ const { logSafeError } = require('./lib/safe-log');
 const crosslinkRouter = require('./routes/crosslink');
 const reorgsRouter = require('./routes/reorgs');
 const poolsRouter = require('./routes/pools');
+const quantumRouter = require('./routes/quantum');
 const miningRouter = require('./routes/mining');
 const minerPollsRouter = require('./routes/miner-polls');
 const analyticsRouter = require('./routes/analytics');
@@ -495,6 +496,7 @@ app.use(blendCheckRouter);
 app.use(crosslinkRouter);
 app.use(reorgsRouter);
 app.use(poolsRouter);
+app.use(quantumRouter);
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);
@@ -838,9 +840,14 @@ const zebraGrpc = new ZebraGrpcClient(
               valueBalanceSapling: tx.valueBalance || 0,
               valueBalanceOrchard: tx.orchard?.valueBalance || 0,
               valueBalanceIronwood: tx.ironwood?.valueBalance || 0,
-              totalOutput: (tx.vout || []).reduce((sum, o) => sum + (o.value || 0), 0),
-              inputCount: tx.vin?.length || 0,
-              outputCount: tx.vout?.length || 0,
+              // NU8 post-quantum (Bonsai) entries are reported in pqvin/pqvout,
+              // outside vin/vout, so a Bonsai-only spend has an empty vin.
+              totalOutput: [...(tx.vout || []), ...(tx.pqvout || [])].reduce((sum, o) => sum + (o.value || 0), 0),
+              inputCount: (tx.vin?.length || 0) + (tx.pqvin?.length || 0),
+              outputCount: (tx.vout?.length || 0) + (tx.pqvout?.length || 0),
+              bonsaiInputs: tx.pqvin?.length || 0,
+              bonsaiOutputs: tx.pqvout?.length || 0,
+              hasBonsai: (tx.pqvin?.length || 0) + (tx.pqvout?.length || 0) > 0,
               time: Math.floor(Date.now() / 1000),
             };
 

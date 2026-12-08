@@ -4663,6 +4663,20 @@
   },
   {
     "method": "GET",
+    "path": "/v1/quantum/stats",
+    "description": "Post-quantum (Bonsai) migration from legacy transparent addresses and Bonsai share of recent block space.",
+    "category": "shielded-pools",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/shielded-pools/overview",
     "description": "Shielded pool balances and observed changes.",
     "category": "shielded-pools",

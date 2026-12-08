@@ -13,7 +13,9 @@ import { MempoolTreemap } from '@/components/MempoolTreemap';
 interface MempoolTransaction {
   txid: string;
   size: number;
-  type: 'transparent' | 'shielded' | 'mixed';
+  type: 'transparent' | 'shielded' | 'mixed' | 'bonsai';
+  /** NU8 post-quantum (Bonsai) entries (pqvin/pqvout). */
+  hasBonsai?: boolean;
   time: number;
   vin: number;
   vout: number;
@@ -50,7 +52,9 @@ export default function MempoolLiveClient() {
       if (!response.ok) return;
       const result = await readApiData(response);
       if (result) {
-        setTransactions(result.transactions);
+        // Post-quantum (Bonsai) transactions draw apart from ordinary transparent ones.
+        setTransactions(result.transactions.map((tx: MempoolTransaction) =>
+          tx.type === 'transparent' && tx.hasBonsai ? { ...tx, type: 'bonsai' as const } : tx));
         setStats({
           total: result.count,
           shieldedPct: Math.round(result.stats?.shieldedPercentage ?? 0),
@@ -64,7 +68,7 @@ export default function MempoolLiveClient() {
       setTransactions(prev => {
         const hasShielded = msg.data.hasOrchard || msg.data.hasSapling || msg.data.hasIronwood;
         const hasTransparent = (msg.data.inputCount || 0) > 0 || (msg.data.outputCount || 0) > 0;
-        const type = hasShielded && hasTransparent ? 'mixed' : hasShielded ? 'shielded' : 'transparent';
+        const type = hasShielded && hasTransparent ? 'mixed' : hasShielded ? 'shielded' : msg.data.hasBonsai ? 'bonsai' : 'transparent';
         const newTx: MempoolTransaction = {
           txid: msg.data.txid,
           size: msg.data.size || 0,

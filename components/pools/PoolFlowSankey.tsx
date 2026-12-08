@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getEntityLogoSrc } from '@/lib/entity-logos';
 import { getPoolLogoSrc } from '@/lib/pool-logos';
 import { IN_GROUPS, OUT_GROUPS, detailName, zat, type Group, type GroupKey, type PoolSourcesData, type SourceDetail } from './pool-sources';
+import { CURRENCY } from '@/lib/config';
 
 // Width-proportional flow: named sources -> pool -> named destinations.
 // Ribbon thickness is exact ZEC on the pool side; tiny flows get a visible
@@ -257,7 +258,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
           <text x={W / 2} y={PAD + 2} textAnchor="middle" className="font-mono" fontSize={12} letterSpacing={1.2}>
             <tspan fill={ink} fontWeight={600}>{poolName.toUpperCase()}</tspan>
             <tspan fill={muted} dx={8}>·</tspan>
-            <tspan fill={net >= 0 ? positive : negative} dx={8}>{net >= 0 ? '+' : '−'}{fmt(net)} ZEC net</tspan>
+            <tspan fill={net >= 0 ? positive : negative} dx={8}>{net >= 0 ? '+' : '−'}{fmt(net)} {CURRENCY} net</tspan>
           </text>
 
           {/* Columns: headings, nodes and labels */}
@@ -305,7 +306,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
             {left.nodes.includes(activeNode) ? `into ${poolName}` : `out of ${poolName}`} · {activeNode.groupLabel}
           </p>
           <p className="tabular-nums text-primary">
-            {fmt(activeNode.zec)} ZEC · {pct(activeNode.share)}{activeNode.txs != null ? ` · ${activeNode.txs.toLocaleString('en-US')} txs` : ''}
+            {fmt(activeNode.zec)} {CURRENCY} · {pct(activeNode.share)}{activeNode.txs != null ? ` · ${activeNode.txs.toLocaleString('en-US')} txs` : ''}
           </p>
         </div>
       )}

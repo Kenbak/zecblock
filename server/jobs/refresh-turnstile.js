@@ -118,7 +118,7 @@ async function recomputeDates(client, dates) {
       SELECT pd.date, pd.pool, pd.txid, txo.vout_index, txo.value
       FROM _pure_deshields pd
       JOIN transaction_outputs txo ON txo.txid = pd.txid
-      WHERE txo.address LIKE 't%'
+      WHERE txo.address LIKE 't%' AND txo.script_type IS DISTINCT FROM 'pq_bonsai'
     `);
 
     // Step 4: Find spends (uses idx_tx_inputs_prev_tx on prev_txid, prev_vout)
@@ -250,7 +250,7 @@ async function findReclassifiedDates(client, sweep) {
       JOIN dates_with_held dwh ON dwh.date = DATE(TO_TIMESTAMP(sf.block_time))
       WHERE sf.flow_type = 'deshield'
         AND sf.block_time >= EXTRACT(EPOCH FROM CURRENT_DATE - $1::int)::bigint
-        AND txo.address LIKE 't%'
+        AND txo.address LIKE 't%' AND txo.script_type IS DISTINCT FROM 'pq_bonsai'
         AND NOT EXISTS (
           SELECT 1 FROM transaction_inputs ti_check
           WHERE ti_check.txid = sf.txid

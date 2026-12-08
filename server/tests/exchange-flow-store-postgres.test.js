@@ -290,7 +290,7 @@ test('counterparty totals on PostgreSQL: exact sums by direction and pool type, 
   const all = await store.counterpartyTotals(db, { from: '2026-11-19', to: '2026-11-22' }, { now });
   assert.equal(all.status, 'ok');
   assert.equal(all.coverage.range, 'partial', 'the range holds the through day');
-  assert.deepEqual(all.totals.deposits, { transparent: { zat: '500', count: 1 }, shielded: { zat: '2000', count: 1 }, mixed: { zat: '300', count: 1 } });
+  assert.deepEqual(all.totals.deposits, { transparent: { zat: '500', count: 1 }, shielded: { zat: '2000', count: 1 }, post_quantum: { zat: '0', count: 0 }, mixed: { zat: '300', count: 1 } });
   assert.deepEqual(all.totals.withdrawals.shielded, { zat: '9007199254741693', count: 2 });
   assert.deepEqual(all.totals.withdrawals.transparent, { zat: '0', count: 0 });
   const kraken = all.byEntity.find(e => e.id === 'kraken');

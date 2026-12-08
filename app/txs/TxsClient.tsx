@@ -14,8 +14,13 @@ import { formatZecPrecise, zatToZec } from '@/lib/format-numbers';
 import { getApiUrl } from '@/lib/api-config';
 import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
+import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
-import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { CURRENCY, isMainnet } from '@/lib/config';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -35,7 +40,7 @@ import { PanelShareControl } from '@/components/charts/PanelShareControl';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase';
+type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
 export type ViewTab = 'recent' | 'activity';
@@ -88,7 +93,21 @@ function getTxBadge(tx: Transaction) {
           ? 'orchard'
           : tx.has_sapling
             ? 'sapling'
-            : 'transparent';
+            : tx.has_bonsai
+              ? 'bonsai'
+              : 'transparent';
+  // A shielded transaction can also create or spend Bonsai coins; mark that
+  // beside the pool badge so the post-quantum filter's rows explain themselves.
+  if (tx.has_bonsai && category !== 'bonsai') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <TxTypeBadge category={category} />
+        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
+          <PostQuantumMarkIcon />
+        </IconTooltip>
+      </span>
+    );
+  }
   return <TxTypeBadge category={category} />;
 }
 
@@ -110,14 +129,28 @@ function getFlowBadge(tx: Transaction) {
     valueBalanceIronwood: Number(tx.value_balance_ironwood),
   });
 
+  if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    if (tx.bonsai_flow) {
+      return (
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
+          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
+        </IconTooltip>
+      );
+    }
+    return (
+      <IconTooltip label="Post-quantum (Bonsai)" className="text-cipher-pq">
+        <BonsaiIcon />
+      </IconTooltip>
+    );
+  }
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type) {
     return (
-      <span className="inline-flex items-center text-muted" title="Transparent">
+      <IconTooltip label="Transparent" className="text-muted">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-      </span>
+      </IconTooltip>
     );
   }
 
@@ -162,7 +195,7 @@ const txColumns: DataTableColumn<Transaction>[] = [
     cell: (tx) => {
       const amount = knownAmountZec(tx);
       if (amount === null) return <RedactedAmount className="!text-xs" />;
-      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">ZEC</span></span>;
+      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">{CURRENCY}</span></span>;
     },
   },
   {
@@ -217,7 +250,12 @@ const shieldedColumns: DataTableColumn<ShieldedFlow>[] = [
     header: 'Flow',
     className: 'hidden lg:table-cell',
     skeletonWidth: 'w-16',
-    cell: (flow) => getShieldedFlowBadge(flow.flowType),
+    cell: (flow) => (
+      <span className="inline-flex items-center gap-1.5">
+        {getShieldedFlowBadge(flow.flowType)}
+        <PostQuantumMark addresses={flow.addresses} />
+      </span>
+    ),
   },
   {
     id: 'amount',
@@ -656,6 +694,7 @@ const TYPE_FILTERS: { id: TxType; label: string }[] = [
   { id: 'transparent', label: 'Transparent' },
   { id: 'coinbase', label: 'Coinbase' },
 ];
+const BONSAI_FILTER: { id: TxType; label: string } = { id: 'bonsai', label: 'Post-quantum' };
 
 const FLOW_FILTERS: { id: FlowFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -716,6 +755,13 @@ export default function TxsClient({
   initialView = 'recent',
 }: TxsClientProps) {
   const [typeFilter, setTypeFilter] = useState<TxType>(initialType);
+  // The Post-quantum (NU8 Bonsai) filter shows on test networks, and on
+  // mainnet once any Bonsai coin exists, so it appears at activation without
+  // a deploy. The pool overview is a cached, shared request.
+  const { data: poolOverview } = useApiQuery<{ current?: { bonsai?: number | null } }>(
+    '/v1/shielded-pools/overview', undefined, { enabled: isMainnet });
+  const showBonsaiFilter = !isMainnet || (poolOverview?.current?.bonsai ?? 0) > 0 || typeFilter === 'bonsai';
+  const typeFilters = showBonsaiFilter ? [...TYPE_FILTERS, BONSAI_FILTER] : TYPE_FILTERS;
   const [flowFilter, setFlowFilter] = useState<FlowFilter>(initialFlowFilter);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(initialPoolFilter);
   const [minZec, setMinZec] = useState<number>(initialMinZec);
@@ -908,7 +954,7 @@ export default function TxsClient({
       <Tabs tabs={viewTabs} active={viewTab} onChange={setViewTab} className="mb-4">
         {viewTab === 'recent' && (
           <FilterGroup inline>
-            {TYPE_FILTERS.map(f => (
+            {typeFilters.map(f => (
               <FilterButton key={f.id} active={typeFilter === f.id} onClick={() => setTypeFilter(f.id)}>
                 {f.label}
               </FilterButton>

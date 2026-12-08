@@ -108,14 +108,16 @@ const FLOW_TAIL = `, tx AS MATERIALIZED (
     SELECT o.txid, 'out', o.address, o.value FROM tx JOIN transaction_outputs o ON o.txid = tx.txid
   )
   SELECT tx.txid, tx.block_height, tx.block_hash, tx.block_time, tx.is_coinbase, tx.has_sprout, tx.value_balance,
-    g.side, g.entity, g.zat, g.unknown
+    g.side, g.entity, g.zat, g.unknown, g.pq
   FROM tx JOIN (
     SELECT legs.txid, legs.side, lab.entity, COALESCE(sum(legs.value), 0)::text AS zat,
-      count(*) FILTER (WHERE legs.value IS NULL)::int AS unknown
+      count(*) FILTER (WHERE legs.value IS NULL)::int AS unknown,
+      -- Post-quantum (Bonsai, NU8) legs: tu1 / tutest1 / turegtest1 addresses.
+      COALESCE(legs.address ~ '^(tu1|tutest1|turegtest1)', false) AS pq
     FROM legs LEFT JOIN lab ON lab.address = legs.address
-    GROUP BY 1, 2, 3
+    GROUP BY 1, 2, 3, 6
   ) g ON g.txid = tx.txid
-  ORDER BY tx.block_height, tx.txid, g.side, g.entity NULLS FIRST`;
+  ORDER BY tx.block_height, tx.txid, g.side, g.entity NULLS FIRST, g.pq`;
 const LAB = 'WITH lab AS (SELECT * FROM unnest($1::text[], $2::text[]) AS l(address, entity))';
 
 // Time window [$3, $4): the bot's original read. The height bound uses the
@@ -152,7 +154,7 @@ function groupRows(rows) {
         legs: [], unknown: 0 };
       byTx.set(row.txid, tx);
     }
-    tx.legs.push({ side: row.side, entity: row.entity ?? null, zat: BigInt(row.zat) });
+    tx.legs.push({ side: row.side, entity: row.entity ?? null, zat: BigInt(row.zat), pq: row.pq === true });
     tx.unknown += Number(row.unknown || 0);
   }
   return [...byTx.values()];
@@ -171,6 +173,14 @@ function classify(tx) {
   const inEntities = [...new Set(tx.legs.filter(l => l.side === 'in' && l.entity && l.zat > 0n).map(l => l.entity))];
   const outEntities = [...new Set(tx.legs.filter(l => l.side === 'out' && l.entity && l.zat > 0n).map(l => l.entity))];
   const unlabelledIn = sum('in', e => !e), unlabelledOut = sum('out', e => !e);
+  // Unlabelled value on post-quantum (Bonsai) legs, a part of the unlabelled totals.
+  const pqSum = side => tx.legs.filter(l => l.side === side && !l.entity && l.pq).reduce((a, l) => a + l.zat, 0n);
+  const pqIn = pqSum('in'), pqOut = pqSum('out');
+  // One kind of counterparty names it; several are 'mixed'.
+  const counterpartyOf = (legacy, pq, shielded) => {
+    const kinds = [legacy > 0n && 'transparent', pq > 0n && 'post_quantum', shielded > 0n && 'shielded'].filter(Boolean);
+    return kinds.length > 1 ? 'mixed' : kinds[0] || 'transparent';
+  };
   // valueBalance > 0: value left a shielded pool into this transaction; < 0: value entered one.
   const fromShielded = tx.valueBalance > 0n ? tx.valueBalance : 0n;
   const toShielded = tx.valueBalance < 0n ? -tx.valueBalance : 0n;
@@ -184,12 +194,12 @@ function classify(tx) {
     if (outEntities.some(e => e !== entity)) return { events: [], skipped: 'between-entities' };
     const amount = unlabelledOut + toShielded;
     if (amount <= 0n) return { events: [], skipped: 'internal' };
-    const counterparty = unlabelledOut > 0n && toShielded > 0n ? 'mixed' : toShielded > 0n ? 'shielded' : 'transparent';
+    const counterparty = counterpartyOf(unlabelledOut - pqOut, pqOut, toShielded);
     return { events: [{ ...base, entity, direction: 'withdrawal', amountZat: amount.toString(), counterparty }], skipped: null };
   }
   if (!outEntities.length) return { events: [], skipped: 'no-entity-value' };
   // No entity input: each entity receiving value got a deposit.
-  const counterparty = unlabelledIn > 0n && fromShielded > 0n ? 'mixed' : fromShielded > 0n ? 'shielded' : 'transparent';
+  const counterparty = counterpartyOf(unlabelledIn - pqIn, pqIn, fromShielded);
   const events = outEntities.map(entity => ({ ...base, entity, direction: 'deposit',
     amountZat: sum('out', e => e === entity).toString(), counterparty }));
   return { events, skipped: null };

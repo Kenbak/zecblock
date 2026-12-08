@@ -1,3 +1,4 @@
+import { isBonsaiAddress } from '@/lib/zcash';
 import type { BridgeData, TransactionData, TxClassification } from './types';
 
 /**
@@ -90,6 +91,45 @@ export function classifyTransaction(data: TransactionData): TxClassification {
   const migrationDestPool = ironwoodSourcePool ? 'Ironwood' : isSproutMigration ? 'Sapling' : null;
   const isMigration = migrationSourcePool !== null;
 
+  // Post-quantum (Bonsai) transparent coins: rows of the transparent bundle
+  // whose address is a `tu` Bonsai address. They share the transparent pool.
+  let bonsaiInputValue = 0;
+  let hasBonsaiInputs = false;
+  for (const input of data.inputs) {
+    if (!input.coinbase && isBonsaiAddress(input.address)) {
+      hasBonsaiInputs = true;
+      bonsaiInputValue += input.value || 0;
+    }
+  }
+  let bonsaiOutputValue = 0;
+  let hasBonsaiOutputs = false;
+  for (const output of data.outputs) {
+    if (isBonsaiAddress(output.scriptPubKey?.addresses?.[0])) {
+      hasBonsaiOutputs = true;
+      bonsaiOutputValue += output.value || 0;
+    }
+  }
+  const hasBonsai = hasBonsaiInputs || hasBonsaiOutputs;
+  const hasLegacyInputs = data.inputs.some((i) => !i.coinbase && i.address && !isBonsaiAddress(i.address));
+  const hasLegacyOutputs = data.outputs.some((o) => {
+    const a = o.scriptPubKey?.addresses?.[0];
+    return a && !isBonsaiAddress(a);
+  });
+  // Change decides nothing: a Bonsai spend paying a t1 address with Bonsai
+  // change still leaves Bonsai, and a t1 spend into Bonsai with t1 change
+  // still enters it. Only Bonsai on both sides and no legacy side is 'within'.
+  const bonsaiFlow = !hasBonsai
+    ? null
+    : !hasBonsaiInputs
+      ? 'into'
+      : !hasBonsaiOutputs
+        ? 'out'
+        : hasLegacyOutputs && !hasLegacyInputs
+          ? 'out'
+          : hasLegacyInputs && !hasLegacyOutputs
+            ? 'into'
+            : 'within';
+
   const txType = isCoinbase
     ? 'COINBASE'
     : isMigration
@@ -108,7 +148,9 @@ export function classifyTransaction(data: TransactionData): TxClassification {
                 ? 'MIXED'
                 : hasSapling
                   ? 'SHIELDED'
-                  : 'REGULAR';
+                  : hasBonsai
+                    ? 'BONSAI'
+                    : 'REGULAR';
 
   const allBridges =
     data.bridges && data.bridges.length > 0 ? data.bridges : data.bridge ? [data.bridge] : [];
@@ -137,6 +179,10 @@ export function classifyTransaction(data: TransactionData): TxClassification {
     migrationDestPool,
     isMigration,
     txType,
+    hasBonsai,
+    bonsaiInputValue,
+    bonsaiOutputValue,
+    bonsaiFlow,
     allBridges,
     bridgeOutputAddresses,
   };

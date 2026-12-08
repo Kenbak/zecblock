@@ -135,7 +135,7 @@ const clarifyChoices = 'measures: transaction counts, shielded transaction count
 const clarifyMeasure = /\b(?:transactions?|shielded|transparent|fees?|blocks?|balances?|pools?|orchard|ironwood|sapling|sprout|shielding|deshielding|flows?|swaps?|volumes?|address(?:es)?)\b/gi;
 const clarifyWindow = /\b(?:days?|weeks?|months?|years?|periods?|windows?|baselines?|comparisons?|dates?|ranges?)\b/gi;
 const clarifyAdvice = /\b(?:buy|sell|invest(?:s|ed|ing|ment|ors?)?|prices?|bullish|bearish|moon|pump|dump|guarantee[sd]?|predict(?:s|ed|ion)?|forecasts?)\b/i;
-const clarifyIdentifier = /\b(?:t1|t3|u1|zs1)[A-Za-z0-9]{20,}\b|\b[0-9a-fA-F]{64}\b/g;
+const clarifyIdentifier = /\b(?:t1|t3|tu1|u1|zs1)[A-Za-z0-9]{20,}\b|\b[0-9a-fA-F]{64}\b/g;
 const clarifyNames = new Set('zcash zec zecblock zift orchard ironwood sapling sprout usd utc nu'.split(' '));
 const clarifyOpeners = new Set('which what should would do did is are how for in on over by compare do or and the a i you shall'.split(' '));
 // A model-written clarifying question is shown only when it is a short,

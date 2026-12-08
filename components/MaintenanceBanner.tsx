@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { getApiUrl } from '@/lib/api-config';
 import { isCrosslink } from '@/lib/config';
 import { isCurrentCrosslinkBlockList } from '@/lib/crosslink-freshness';
+import { isPrivateDevnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
 const STALE_THRESHOLD_SECONDS = 30 * 60; // 30 minutes
@@ -57,6 +58,12 @@ export function MaintenanceBanner() {
         } catch {
           // Fall through to the age-based state.
         }
+      }
+      // A private devnet's block times can be synthetic (pqnet's are in 2011),
+      // so a reachable tip counts as fresh there.
+      if (isPrivateDevnet()) {
+        if (!cancelled) setStatus('fresh');
+        return;
       }
       if (!cancelled) setStatus(ageSec > STALE_THRESHOLD_SECONDS ? 'stale' : 'fresh');
     };

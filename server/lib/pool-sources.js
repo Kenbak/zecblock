@@ -19,9 +19,11 @@
 //     "mining" when paid to that block's miner address, "funding" when paid to
 //     a registered funding-stream address, else "other_coinbase" (for example
 //     the historical Founders' Reward); an input from a labelled exchange is
-//     "exchange"; anything else is "transparent".
+//     "exchange"; a post-quantum (Bonsai, NU8) input is "post_quantum";
+//     anything else is "transparent".
 //   - L - M left to the transparent side: the fee first ("fee"), the rest split
-//     across transparent outputs by value ("exchange" or "transparent").
+//     across transparent outputs by value ("exchange", "post_quantum" for
+//     Bonsai outputs, or "transparent").
 //   - Value that cannot be attributed (unresolved input/output values, a
 //     missing fee) is "unknown", never dropped, so per pool and day
 //     sum(in) - sum(out) is the pool's exact net change.
@@ -41,10 +43,15 @@ const { POOL_BY_ADDRESS, getPoolName } = require('../api/mining-pools');
 
 // Bump when classification or the SQL changes meaning: stored rows become
 // stale and need `refresh-pool-sources --rebuild`.
-const CLASSIFIER_VERSION = 1;
+// 2: post-quantum (Bonsai) legs are "post_quantum" instead of "transparent".
+const CLASSIFIER_VERSION = 2;
 const POOLS = Object.freeze(['sprout', 'sapling', 'orchard', 'ironwood']);
-const IN_CATEGORIES = Object.freeze(['migration', 'coinbase', 'mining', 'funding', 'other_coinbase', 'exchange', 'transparent', 'unknown']);
-const OUT_CATEGORIES = Object.freeze(['migration', 'fee', 'exchange', 'transparent', 'unknown']);
+const IN_CATEGORIES = Object.freeze(['migration', 'coinbase', 'mining', 'funding', 'other_coinbase', 'exchange', 'post_quantum', 'transparent', 'unknown']);
+const OUT_CATEGORIES = Object.freeze(['migration', 'fee', 'exchange', 'post_quantum', 'transparent', 'unknown']);
+
+// Post-quantum (Bonsai, NU8) addresses: tu1 (mainnet), tutest1, turegtest1.
+// Legacy transparent addresses start t1/t3/tm/t2, never "tu".
+const isPostQuantumAddress = a => /^(tu1|tutest1|turegtest1)/.test(a || '');
 const DAY_S = 86_400;
 const REORG_WINDOW = 1000;
 const BATCH_DAYS = 7;
@@ -120,12 +127,14 @@ function inputSource(input, ctx) {
     if (address && address === input.minerAddress) return ['mining', address];
     return ['other_coinbase', address];
   }
+  if (isPostQuantumAddress(address)) return ['post_quantum', ''];
   const entity = ctx.labels.get(address);
   if (entity) return ['exchange', x.postable(entity) ? entity : 'other'];
   return ['transparent', ''];
 }
 
 function outputDestination(output, ctx) {
+  if (isPostQuantumAddress(output.address)) return ['post_quantum', ''];
   const entity = ctx.labels.get(output.address || '');
   if (entity) return ['exchange', x.postable(entity) ? entity : 'other'];
   return ['transparent', ''];
@@ -720,7 +729,7 @@ async function poolSources(db, query, { now = Date.now() } = {}) {
 }
 
 module.exports = {
-  CLASSIFIER_VERSION, POOLS, IN_CATEGORIES, OUT_CATEGORIES, DAY_S, REORG_WINDOW, BATCH_DAYS, STALE_LAG_BLOCKS, PERIODS, GRANULARITIES,
+  CLASSIFIER_VERSION, POOLS, isPostQuantumAddress, IN_CATEGORIES, OUT_CATEGORIES, DAY_S, REORG_WINDOW, BATCH_DAYS, STALE_LAG_BLOCKS, PERIODS, GRANULARITIES,
   FUNDING_ADDRESSES, apportion, fillMatrix, versionOf, labelMap, classify, readWindow, readState, chainTip, loadContext,
   replaceDays, rebuild, refresh, status, labelsOnlyChange, changedAddresses, labelDeltas, applyDeltas, repairLabels, readLabelSnapshot, PoolSourceQueryError, parseQuery, bucketOf, detailLabel, poolSources, dayOf, addDays,
 };

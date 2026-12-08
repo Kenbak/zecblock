@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { IconTooltip } from './IconTooltip';
+import { CURRENCY } from '@/lib/config';
 
 // Block textures convey redaction without suggesting a numerical value.
 const GLYPHS = '█▓▒';
@@ -25,7 +26,7 @@ function initialGlyphs(): string[] {
 export function RedactedAmount({
   className = '',
   label = 'Amount hidden — fully shielded transaction',
-  unit = 'ZEC',
+  unit = CURRENCY,
 }: { className?: string; label?: string; unit?: string | null }) {
   const [glyphs, setGlyphs] = useState<string[]>(initialGlyphs);
 

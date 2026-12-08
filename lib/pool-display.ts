@@ -9,17 +9,18 @@ export function poolAmount(zec: number, currency: PoolCurrency, price: number | 
   return price != null && Number.isFinite(price) && price > 0 ? zec * price : null;
 }
 
-export function formatPoolAmount(zec: number, currency: PoolCurrency, price: number | null, unit = true): string {
+/** `unit`: true appends "ZEC", a string appends that label (e.g. TAZ), false omits it. */
+export function formatPoolAmount(zec: number, currency: PoolCurrency, price: number | null, unit: boolean | string = true): string {
   const value = poolAmount(zec, currency, price);
   if (value == null) return '—';
-  if (currency === 'zec') return `${value < 0 ? '-' : ''}${value === 0 ? '0' : formatZecCompact(Math.abs(value))}${unit ? ' ZEC' : ''}`;
+  if (currency === 'zec') return `${value < 0 ? '-' : ''}${value === 0 ? '0' : formatZecCompact(Math.abs(value))}${unit ? ` ${typeof unit === 'string' ? unit : 'ZEC'}` : ''}`;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 }
 
 /** Remaining issuance has no market value; only issued balances are converted to USD. */
-export function formatSupplySegmentAmount(segment: { key: string; zat: number }, currency: PoolCurrency, price: number | null): string {
+export function formatSupplySegmentAmount(segment: { key: string; zat: number }, currency: PoolCurrency, price: number | null, unitLabel = 'ZEC'): string {
   if (segment.key === 'unmined' && currency === 'usd') return 'Not issued';
-  return formatPoolAmount(segment.zat / 1e8, currency, price);
+  return formatPoolAmount(segment.zat / 1e8, currency, price, unitLabel);
 }
 
 /** Calendar ticks on a real time axis. Missing daily samples do not compress elapsed time. */

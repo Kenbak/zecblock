@@ -8,6 +8,9 @@ function createAttestationRouter({ read = readSnapshot, network = process.env.ZC
   // The deployed feature-net service uses NETWORK=crosslink. Attestation
   // documents use the explicit crosslink-testnet identity for that network.
   const configuredNetwork = network.toLowerCase() === 'crosslink' ? 'crosslink-testnet' : network.toLowerCase();
+  // A private Regtest network (such as a post-quantum devnet) has no attestation targets;
+  // its routes are simply absent.
+  if (configuredNetwork === 'regtest') return router;
   if (!['mainnet', 'testnet', 'crosslink-testnet'].includes(configuredNetwork)) throw new Error('Invalid attestation network');
   // Canary's CLI requires an origin, so its protocol artifacts live at fixed
   // root paths. Preserve exact canonical bytes (especially keys.json).

@@ -3,6 +3,7 @@ const { networkSchedule, targetSeconds, targetSpacing, halvingIndex, halvingHeig
 const { cachedHashrateHistory } = require('../lib/hashrate');
 const { loadDifficultyStability } = require('../lib/difficulty-stability');
 const { logSafeError } = require('../lib/safe-log');
+const { readPostQuantumHistory } = require('../lib/post-quantum-history');
 const { subsidyZat, supplyZat, supplyHistory, mergedSupplyHistory, dailyNetSupplyChanges, observedBlockCadence } = require('../lib/network-issuance');
 /**
  * Network analytics routes — halving, mining history, pool trends, emission, chain size.
@@ -411,6 +412,19 @@ function registerNetworkAnalyticsRoutes(router) {
 
       const verifiedPerPool = hasPoolCols ? await hasVerifiedPerPoolBreakdown(pool) : false;
 
+      // Post-quantum (Bonsai, NU8) supply: a subset of transparent, derived
+      // exactly from indexed Bonsai outputs rather than from snapshots. Empty
+      // before the first Bonsai coin; null if it could not be read.
+      let postQuantum = null;
+      try {
+        const days = period === 'all' ? null : parseInt(interval, 10);
+        const startDate = days === null ? null : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+        postQuantum = (await readPostQuantumHistory(pool, { startDate }))
+          .map(point => ({ date: point.date, zat: point.zat, zec: Number(point.zat) / 1e8 }));
+      } catch (err) {
+        logSafeError('[POOL-HISTORY] post-quantum series error:', err);
+      }
+
       const coverageStart = points.length > 0 ? String(points[0].date).slice(0, 10) : null;
       const coverageEnd = points.length > 0 ? String(points[points.length - 1].date).slice(0, 10) : null;
 
@@ -424,6 +438,7 @@ function registerNetworkAnalyticsRoutes(router) {
         coverageEnd,
         hasPoolBreakdown: hasPoolCols,
         hasVerifiedPerPoolBreakdown: verifiedPerPool,
+        postQuantum,
       });
     } catch (error) {
       logSafeError('❌ [POOL-HISTORY] Error:', error);

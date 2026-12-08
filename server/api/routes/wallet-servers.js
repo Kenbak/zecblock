@@ -4,6 +4,9 @@ const { createWalletServerMonitor, probeEndpoint, readChain, publicSnapshot } = 
 function createWalletServersRouter({ monitor = null, network = process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet' } = {}) {
   const router = express.Router();
   const configuredNetwork = network.toLowerCase() === 'crosslink' ? 'crosslink-testnet' : network.toLowerCase();
+  // A private Regtest network (such as a post-quantum devnet) has no wallet server registry;
+  // its routes are simply absent.
+  if (configuredNetwork === 'regtest') return router;
   if (!['mainnet', 'testnet', 'crosslink-testnet'].includes(configuredNetwork)) throw new Error('Invalid wallet server network');
   let instance = monitor;
   router.get('/api/network/wallet-servers', async (req, res) => {

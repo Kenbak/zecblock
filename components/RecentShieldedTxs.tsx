@@ -10,6 +10,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { ShieldFlowBadge, ShieldFlowLegend } from '@/components/ShieldFlowBadge';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { HashLink, RedactedAmount } from '@/components/ui';
+import { CURRENCY } from '@/lib/config';
 
 interface ShieldedTx {
   txid: string;
@@ -206,7 +207,7 @@ export const RecentShieldedTxs = memo(function RecentShieldedTxs({
                   </td>
                   <td className="px-4 sm:px-5 h-12 border-b border-cipher-border text-right">
                     {knownAmount !== null ? (
-                      <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">ZEC</span></span>
+                      <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">{CURRENCY}</span></span>
                     ) : (
                       <RedactedAmount />
                     )}

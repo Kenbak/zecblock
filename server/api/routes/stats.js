@@ -130,6 +130,15 @@ router.get('/api/privacy-stats', async (req, res) => {
       LIMIT $1
     `, [trendDays]);
 
+    // Post-quantum (Bonsai, NU8) transactions, live from the indexer's
+    // has_bonsai flag (Rust migration 058's partial index; empty before NU8).
+    // Not part of privacy_stats' snapshot: those transactions are also counted
+    // there as transparent or mixed.
+    const pqResult = await pool.query(`SELECT COUNT(*)::bigint AS n FROM transactions t
+      JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+      WHERE t.has_bonsai`).catch(() => null);
+    const postQuantumTx = pqResult ? Number(pqResult.rows[0].n) : null;
+
     // The headline and its breakdown must describe the same snapshot.
     // Daily scores belong only to the historical series.
 
@@ -142,6 +151,8 @@ router.get('/api/privacy-stats', async (req, res) => {
         totalTx: parseInt(stats.total_transactions),
         mixedTx: parseInt(stats.mixed_tx),
         fullyShieldedTx: parseInt(stats.fully_shielded_tx),
+        // Live count; a subset of transparentTx + mixedTx, not an extra category.
+        postQuantumTx,
       },
       shieldedPool: {
         currentSize: parseInt(stats.shielded_pool_size) / 100000000,

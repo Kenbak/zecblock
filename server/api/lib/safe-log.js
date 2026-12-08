@@ -75,7 +75,7 @@ const VIEWING_KEY_RE = /\b(zxviews|zxview|secret-extended-key-main|secret-extend
 // alphanumeric, so a 10+ char continuation after the prefix is required to
 // avoid matching short unrelated tokens that merely start with these
 // letters.
-const ZCASH_ADDRESS_RE = /\b(t1|t3|tm|tn|zc|zs|u1|utest1|ztestsapling1)[0-9a-zA-Z]{10,}\b/g;
+const ZCASH_ADDRESS_RE = /\b(t1|t3|tm|tn|zc|zs|u1|utest1|ztestsapling1|tu1|tutest1|turegtest1)[0-9a-zA-Z]{10,}\b/g;
 
 // Exactly-64-hex identifiers: txids, block hashes, commitments, nullifiers,
 // anchors.

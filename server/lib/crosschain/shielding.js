@@ -62,7 +62,7 @@ async function classifySwaps(client, targets, { v2 }) {
        JOIN _cs_tx x USING (deposit_address, deposit_memo)
        JOIN transaction_outputs o ON o.txid = s.zec_txid AND o.address = s.recipient
        LEFT JOIN transaction_inputs ti ON ti.prev_txid = o.txid AND ti.prev_vout = o.vout_index
-       WHERE s.recipient LIKE 't%'`,
+       WHERE s.recipient LIKE 't%' AND s.recipient !~ '^(tu1|tutest1|turegtest1)'`,
     );
     await client.query(
       `CREATE TEMP TABLE _cs_spend ON COMMIT DROP AS
@@ -103,23 +103,30 @@ async function classifySwaps(client, targets, { v2 }) {
        ), classified AS (
          SELECT s.*, x.block_time, x.has_shield, p.delivered, p.held, p.shielded, p.exchange,
                 p.bridge, p.transferred, p.first_shield,
+                pq.delivered AS pq_delivered,
                 CASE WHEN s.zec_txid IS NULL THEN 'no_zec_tx'
                      WHEN x.block_time IS NULL THEN 'tx_not_indexed'
                      WHEN p.delivered IS NOT NULL THEN 'transparent'
+                     -- Delivered to a post-quantum (Bonsai, NU8) address: public, not tracked onward.
+                     WHEN pq.delivered IS NOT NULL THEN 'post_quantum'
                      WHEN (s.recipient IS NULL OR s.recipient NOT LIKE 't%') AND x.has_shield
                           AND s.reported_zat IS NOT NULL THEN 'shielded'
                      ELSE 'unmatched' END AS arrival
          FROM _cs_swaps s
          LEFT JOIN _cs_tx x USING (deposit_address, deposit_memo)
          LEFT JOIN per_swap p USING (deposit_address, deposit_memo)
+         LEFT JOIN LATERAL (
+           SELECT sum(o.value)::bigint AS delivered FROM transaction_outputs o
+           WHERE o.txid = s.zec_txid AND o.address = s.recipient AND s.recipient ~ '^(tu1|tutest1|turegtest1)'
+         ) pq ON true
        )
        INSERT INTO crosschain_shielding (deposit_address, deposit_memo, swap_created_at, source_chain,
          recipient, zec_txid, arrival, arrival_block_time, delivered_zat, amount_source,
          held_zat, shielded_zat, exchange_zat, bridge_zat, transferred_zat, first_shield_block_time, classified_at)
        SELECT deposit_address, deposit_memo, swap_created_at, source_chain, recipient, zec_txid, arrival,
-         CASE WHEN arrival IN ('shielded','transparent') THEN block_time END,
-         CASE arrival WHEN 'transparent' THEN delivered WHEN 'shielded' THEN reported_zat END,
-         CASE arrival WHEN 'transparent' THEN 'chain_output' WHEN 'shielded' THEN 'provider_reported' END,
+         CASE WHEN arrival IN ('shielded','transparent','post_quantum') THEN block_time END,
+         CASE arrival WHEN 'transparent' THEN delivered WHEN 'shielded' THEN reported_zat WHEN 'post_quantum' THEN pq_delivered END,
+         CASE arrival WHEN 'transparent' THEN 'chain_output' WHEN 'shielded' THEN 'provider_reported' WHEN 'post_quantum' THEN 'chain_output' END,
          CASE WHEN arrival='transparent' THEN held ELSE 0 END,
          CASE WHEN arrival='transparent' THEN shielded ELSE 0 END,
          CASE WHEN arrival='transparent' THEN exchange ELSE 0 END,
@@ -223,12 +230,14 @@ async function readShielding(db, q, { v2 }) {
   const sourceWindow = days == null ? "TRUE" : "s.swap_created_at >= date_trunc('day', now()) - make_interval(days => $1)";
 
   const sums = `count(*)::int AS swaps,
-    count(*) FILTER (WHERE arrival IN ('shielded','transparent'))::int AS covered_swaps,
+    count(*) FILTER (WHERE arrival IN ('shielded','transparent','post_quantum'))::int AS covered_swaps,
     count(*) FILTER (WHERE arrival='no_zec_tx')::int AS no_zec_tx,
     count(*) FILTER (WHERE arrival='tx_not_indexed')::int AS tx_not_indexed,
     count(*) FILTER (WHERE arrival='unmatched')::int AS unmatched,
     count(*) FILTER (WHERE arrival='shielded')::int AS shielded_arrivals,
-    COALESCE(sum(delivered_zat) FILTER (WHERE arrival IN ('shielded','transparent')),0)::text AS covered_zat,
+    count(*) FILTER (WHERE arrival='post_quantum')::int AS post_quantum_arrivals,
+    COALESCE(sum(delivered_zat) FILTER (WHERE arrival IN ('shielded','transparent','post_quantum')),0)::text AS covered_zat,
+    COALESCE(sum(delivered_zat) FILTER (WHERE arrival='post_quantum'),0)::text AS post_quantum_zat,
     COALESCE(sum(delivered_zat) FILTER (WHERE arrival='shielded'),0)::text AS shielded_on_arrival_zat,
     COALESCE(sum(shielded_zat),0)::text AS shielded_after_zat,
     COALESCE(sum(held_zat),0)::text AS held_zat,
@@ -286,8 +295,10 @@ async function readShielding(db, q, { v2 }) {
         exchange: zat(r.exchange_zat),
         bridge: zat(r.bridge_zat),
         transferred: zat(r.transferred_zat),
+        postQuantum: zat(r.post_quantum_zat),
       },
       shieldedArrivals: r.shielded_arrivals,
+      postQuantumArrivals: r.post_quantum_arrivals,
     };
   };
   const iso = (v) => (v ? new Date(v).toISOString() : null);
@@ -302,6 +313,7 @@ async function readShielding(db, q, { v2 }) {
       units: "zatoshis (decimal strings); rates are fractions 0..1 of covered ZEC.",
       amounts: "Transparent deliveries use exact chain output values. Direct shielded deliveries use the provider-reported amount because shielded values are not public.",
       limits: "Later shielding after more than one hop, or by a different address, is counted as transferred. Held outputs may still be shielded later.",
+      postQuantum: "Deliveries to a post-quantum (Bonsai, NU8) address are covered public deliveries (breakdownZat.postQuantum), not shielded and not traced onward.",
     },
     summary: shape(totalRow),
     daily: dailyRows.map((r) => ({ date: r.date, ...shape(r) })),

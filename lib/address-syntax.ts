@@ -24,6 +24,12 @@ export function isValidAddressSyntax(address: string): boolean {
       && /^(?:u|utest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/.test(address);
   }
 
+  if (type === 'pq') {
+    // Zakura refuses PQ address strings longer than 256 characters.
+    return address.length <= 256
+      && /^(?:tu|tutest|turegtest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,}$/.test(address);
+  }
+
   if (type === 'tex') {
     // ZIP 320: a 20-byte key hash in Bech32m is always 38 data characters.
     return /^(?:tex|textest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38}$/.test(address);

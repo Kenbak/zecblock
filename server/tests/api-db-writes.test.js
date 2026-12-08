@@ -21,6 +21,7 @@ const READ_ONLY_IMPORTS = {
   'server/lib/exchange-flow-traces.js': ['flowTraces'],
   'server/lib/node-topology-store.js': ['readTopologySnapshot'],
   'server/lib/pool-sources.js': ['poolSources', 'PoolSourceQueryError'],
+  'server/lib/post-quantum-flow-summary.js': ['readQuantumSummary'],
   'server/lib/census-vantages.js': ['PRIMARY_SOURCES', 'isCollectorSource', 'isPrimarySource'],
   'server/lib/crosschain/ingest.js': ['STATUSES', 'INGEST_STATUSES', 'INGEST_SCOPE'],
   'server/api/privacy-linkage.js': ['findLinkedTransactions', 'formatTimeDelta', 'getTransparentAddresses',

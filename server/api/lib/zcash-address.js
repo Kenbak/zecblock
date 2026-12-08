@@ -28,6 +28,21 @@ function isValidUnifiedAddress(address) {
     && hasValidEncoding(address, bech32m, expectedPrefix);
 }
 
+// Post-quantum (PQ) transparent addresses: ZIP 316 Revision 2 `tu` Unified
+// Addresses carrying one PQ receiver (draft NU8 PQ transparent ZIP). The HRP
+// names the network.
+const PQ_ADDRESS_RE = /^(tu|tutest|turegtest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/;
+const MAX_PQ_ADDRESS_LENGTH = 256;
+
+function isPqAddress(address) {
+  return typeof address === 'string' && PQ_ADDRESS_RE.test(address);
+}
+
+function isValidPqAddress(address) {
+  if (!isPqAddress(address) || address.length > MAX_PQ_ADDRESS_LENGTH) return false;
+  return hasValidEncoding(address, bech32m, address.slice(0, address.indexOf('1')));
+}
+
 function isValidSaplingAddress(address) {
   if (typeof address !== 'string') return false;
   const expectedPrefix = address.startsWith('ztestsapling1') ? 'ztestsapling'
@@ -116,4 +131,11 @@ function texToTransparentAddress(address) {
   }
 }
 
-module.exports = { isValidUnifiedAddress, isValidSaplingAddress, isValidBase58CheckAddress, texToTransparentAddress };
+module.exports = {
+  isPqAddress,
+  isValidPqAddress,
+  isValidUnifiedAddress,
+  isValidSaplingAddress,
+  isValidBase58CheckAddress,
+  texToTransparentAddress,
+};

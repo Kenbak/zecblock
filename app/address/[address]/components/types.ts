@@ -15,6 +15,8 @@ export interface Transaction {
   from?: string | null;
   to?: string | null;
   hasIronwood?: boolean;
+  /** NU8 post-quantum (Bonsai) entries. */
+  hasBonsai?: boolean;
   hasOrchard?: boolean;
   hasSapling?: boolean;
   isCoinbase?: boolean;
@@ -33,6 +35,15 @@ export interface AddressData {
   firstSeen?: number | null;
   lastSeen?: number | null;
   firstFunding?: FirstFunding | null;
+  /** Post-quantum (Bonsai) addresses only. */
+  bonsai?: BonsaiUsage;
+}
+
+export interface BonsaiUsage {
+  signaturesUsed: number;
+  outputs: number;
+  regularKeyLimit: number;
+  custodyKeyLimit: number;
 }
 
 export interface FirstFunding {

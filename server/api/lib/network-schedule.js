@@ -3,7 +3,9 @@
 const MAX_HEIGHT = 499_999_999;
 const HALVING_SECONDS = 840_000 * 150;
 const SLOW_START_SECONDS = 10_000 * 150;
-const KNOWN_UPGRADES = new Set(['Overwinter', 'Sapling', 'Blossom', 'Heartwood', 'Canopy', 'NU5', 'NU6', 'NU6.1', 'NU6.2', 'NU6.3', 'NU7']);
+const KNOWN_UPGRADES = new Set(['Overwinter', 'Sapling', 'Blossom', 'Heartwood', 'Canopy', 'NU5', 'NU6', 'NU6.1', 'NU6.2', 'NU6.3', 'NU7', 'NU8']);
+// NU8 (Bonsai post-quantum signatures) keeps NU7's 25-second spacing, so it
+// adds no era. Any later upgrade still fails closed until its spacing is known.
 
 function networkSchedule(info) {
   if (!['main', 'test'].includes(info?.chain) || !info.upgrades) return null;

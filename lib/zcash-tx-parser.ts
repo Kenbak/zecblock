@@ -18,7 +18,25 @@ const VERSION_GROUP_IDS: Record<number, string> = {
   0x892f2085: 'Sapling',
   0x26a7270a: 'NU5',
   0xd884b698: 'Ironwood',
+  // ZIP 248 v7. 0x8787A320 is the value proposed in zcash/zips#1519; 0xFFFFFFF7 is the
+  // placeholder used by draft implementations and their test vectors until it is fixed.
+  0x8787a320: 'v7 (ZIP 248)',
+  0xfffffff7: 'v7 (draft placeholder)',
 };
+
+/** ZIP 248 bundle types, keyed by `bundleType`. Only variant 0 of each is defined. */
+const V7_BUNDLE_NAMES: Record<number, string> = {
+  0: 'Transparent',
+  1: 'Coinbase',
+  2: 'Sapling',
+  3: 'Orchard',
+  4: 'Ironwood',
+  5: 'Fee',
+  6: 'NSM',
+};
+
+/** PQ output `(format, scheme)` headers. Format 0 scheme 1 is Bonsai (ZPQ-SHA2-160). */
+const PQ_SCHEMES: Record<string, string> = { '0:1': 'Bonsai' };
 
 // Known consensus branch IDs
 const CONSENSUS_BRANCH_IDS: Record<number, string> = {
@@ -58,6 +76,50 @@ export interface ParsedVout {
   scriptPubKey: ParsedScriptPubKey;
 }
 
+/** A post-quantum transparent input of a v7 transaction (Zakura RPC `pqvin`). */
+export interface ParsedPqVin {
+  txid: string;
+  vout: number;
+  scriptSig: { hex: string };
+  sequence: number;
+}
+
+/**
+ * A post-quantum transparent output of a v7 transaction (Zakura RPC `pqvout`). It has
+ * no scriptPubKey. `n` continues after the legacy outputs: legacy count + PQ index.
+ */
+export interface ParsedPqVout {
+  value: number;
+  valueZat: string;
+  n: number;
+  format: number;
+  scheme: number;
+  parameterSet: string;
+  commitment: string;
+  /** format ‖ scheme ‖ commitment, the 34-byte key nodes and indexers look coins up by. */
+  lockKey: string;
+}
+
+/** One entry of a v7 transaction's bundle maps. */
+export interface ParsedV7Bundle {
+  type: number;
+  variant: number;
+  name: string;
+  /** Value pool delta in zatoshis, as a decimal string; absent when zero. */
+  deltaZat?: string;
+  effectBytes?: number;
+  authBytes?: number;
+}
+
+export interface ParsedV7Coinbase {
+  height: number;
+  blockSubsidyZat: string;
+  lockboxDeposits: { lockboxId: number; valueZat: string }[];
+  coinbaseData: string;
+  minerSignals: { signalCode: number; levelOfSupport: number }[];
+  pollDigest?: string;
+}
+
 export interface ParsedTransaction {
   txid?: string;
   version: number;
@@ -79,6 +141,18 @@ export interface ParsedTransaction {
   ironwoodFlags?: number;
   valueBalanceOrchard?: number;
   orchardFlags?: number;
+  /** v7 only: post-quantum transparent inputs and outputs, kept apart like Zakura RPC. */
+  pqVin?: ParsedPqVin[];
+  pqVout?: ParsedPqVout[];
+  /** v7 only: every bundle-map entry, including types this decoder does not know. */
+  v7Bundles?: ParsedV7Bundle[];
+  v7Coinbase?: ParsedV7Coinbase;
+  /** v7 only: the ZIP 2002 explicit fee (negated Fee delta), in zatoshis. */
+  feeZat?: string;
+  /** v7 coinbase only: the block's fees collected through the Fee delta, in zatoshis. */
+  feesCollectedZat?: string;
+  /** v7 only: ZIP 233 NSM amount removed from circulation, in zatoshis. */
+  nsmZat?: string;
   size: number;
 }
 
@@ -144,6 +218,15 @@ class HexReader {
       bytes.push(hex.slice(i, i + 2));
     }
     return Number(BigInt('0x' + bytes.join('')));
+  }
+
+  /** Little-endian 64-bit integer as an exact BigInt (signed when `signed`). */
+  readBigInt64LE(signed: boolean): bigint {
+    const hex = this.readBytes(8);
+    let le = '';
+    for (let i = 14; i >= 0; i -= 2) le += hex.slice(i, i + 2);
+    const val = BigInt('0x' + le);
+    return signed && val > BigInt('0x7fffffffffffffff') ? val - BigInt('0x10000000000000000') : val;
   }
 
   readCompactSize(): number {
@@ -348,7 +431,7 @@ export function parseZcashTransaction(hex: string): ParsedTransaction {
   const fOverwintered = (header & 0x80000000) !== 0;
   const version = header & 0x7fffffff;
 
-  if (version < 1 || version > 6) {
+  if (version < 1 || version > 7) {
     throw new Error(`Unsupported transaction version: ${version}`);
   }
 
@@ -364,6 +447,12 @@ export function parseZcashTransaction(hex: string): ParsedTransaction {
     ironwoodActions: 0,
     size: totalSize,
   };
+
+  // V7 transactions (NU8+) are the ZIP 248 bundle-map format.
+  if (version === 7) {
+    if (!fOverwintered) throw new Error('v7 transaction must set fOverwintered');
+    return parseV7Transaction(reader, tx);
+  }
 
   // V5 transactions (NU5+) have a different field ordering per ZIP-225
   if (version >= 5 && fOverwintered) {
@@ -475,6 +564,191 @@ function parseV5Transaction(reader: HexReader, tx: ParsedTransaction): ParsedTra
     reader.skip(actions * 64 + 64);
   }
   if (reader.remaining() !== 0) throw new Error('Unexpected trailing transaction data');
+
+  return tx;
+}
+
+const zatToZec = (zat: bigint) => Number(zat) / 1e8;
+
+/** Fails when a bundle payload was not consumed exactly. */
+function expectConsumed(reader: HexReader, what: string): void {
+  if (reader.remaining() !== 0) throw new Error(`Trailing bytes in the v7 ${what} payload`);
+}
+
+/** Reads a v7 `sighashInfo`, then the signature or script it precedes. */
+function readSignedScript(reader: HexReader): string {
+  reader.skip(reader.readCompactSize());
+  return reader.readBytes(reader.readCompactSize());
+}
+
+/**
+ * Parse a v7 (NU8) transaction per ZIP 248: header fields, then three maps keyed by
+ * `(bundleType, bundleVariant)` — mValuePoolDeltas, mEffectBundles and mAuthBundles.
+ * Each bundle payload is length-prefixed, so a bundle type this decoder does not know is
+ * listed in `v7Bundles` instead of failing the whole decode.
+ */
+function parseV7Transaction(reader: HexReader, tx: ParsedTransaction): ParsedTransaction {
+  const vgid = reader.readUInt32LE();
+  tx.versionGroupId = '0x' + vgid.toString(16).padStart(8, '0');
+  tx.versionGroupName = VERSION_GROUP_IDS[vgid] || 'Unknown';
+  const cbid = reader.readUInt32LE();
+  tx.consensusBranchId = '0x' + cbid.toString(16).padStart(8, '0');
+  tx.consensusBranchName = CONSENSUS_BRANCH_IDS[cbid] || 'Unknown';
+  tx.expiryHeight = reader.readUInt32LE();
+
+  const bundles = new Map<number, ParsedV7Bundle>();
+  const entry = (type: number, variant: number): ParsedV7Bundle => {
+    let b = bundles.get(type);
+    if (!b) {
+      b = { type, variant, name: V7_BUNDLE_NAMES[type] ?? `Unknown type ${type}` };
+      if (variant !== 0) b.name += ` (variant ${variant})`;
+      bundles.set(type, b);
+    } else if (b.variant !== variant) {
+      throw new Error(`v7 bundle type ${type} uses two variants`);
+    }
+    return b;
+  };
+  const readMap = (label: string, read: (b: ParsedV7Bundle) => void) => {
+    let last = -1;
+    for (let n = reader.readCompactSize(); n > 0; n--) {
+      const type = reader.readCompactSize();
+      const variant = reader.readCompactSize();
+      if (type <= last) throw new Error(`v7 ${label} entries must be in increasing bundle type order`);
+      last = type;
+      read(entry(type, variant));
+    }
+  };
+
+  const deltas = new Map<number, bigint>();
+  readMap('value pool delta', (b) => {
+    const value = reader.readBigInt64LE(true);
+    if (value === BigInt(0)) throw new Error('A zero v7 value pool delta must be omitted');
+    deltas.set(b.type, value);
+    b.deltaZat = value.toString();
+  });
+  const effects = new Map<number, string>();
+  readMap('effecting bundle', (b) => {
+    const data = reader.readBytes(reader.readCompactSize());
+    effects.set(b.type, data);
+    b.effectBytes = data.length / 2;
+  });
+  const auths = new Map<number, string>();
+  readMap('authorizing bundle', (b) => {
+    if (!effects.has(b.type)) throw new Error('v7 authorizing data needs effecting data');
+    const data = reader.readBytes(reader.readCompactSize());
+    auths.set(b.type, data);
+    b.authBytes = data.length / 2;
+  });
+  if (reader.remaining() !== 0) throw new Error('Unexpected trailing transaction data');
+  tx.v7Bundles = [...bundles.values()];
+
+  // Transparent (type 0): legacy inputs and outputs, then PQ inputs and outputs.
+  const transparent = effects.get(0);
+  if (transparent !== undefined) {
+    const r = new HexReader(transparent);
+    const inputs: { txid: string; vout: number; sequence: number }[] = [];
+    const readInputs = (n: number) => {
+      const list = [];
+      for (let i = 0; i < n; i++) list.push({ txid: r.readHash(), vout: r.readUInt32LE(), sequence: r.readUInt32LE() });
+      return list;
+    };
+    inputs.push(...readInputs(r.readCompactSize()));
+    const nVout = r.readCompactSize();
+    for (let i = 0; i < nVout; i++) {
+      const value = r.readUInt64LE();
+      const scriptHex = r.readBytes(r.readCompactSize());
+      const { type, address } = deriveAddressFromScript(scriptHex, networkIsTestnet);
+      tx.vout.push({ value: value / 1e8, n: i, scriptPubKey: { hex: scriptHex, type, address } });
+    }
+    const pqInputs = readInputs(r.readCompactSize());
+    const nPqOut = r.readCompactSize();
+    tx.pqVout = [];
+    for (let j = 0; j < nPqOut; j++) {
+      const value = r.readBigInt64LE(false);
+      const format = r.readUInt8();
+      const scheme = r.readUInt8();
+      const commitment = r.readBytes(32);
+      tx.pqVout.push({
+        value: zatToZec(value),
+        valueZat: value.toString(),
+        n: nVout + j,
+        format,
+        scheme,
+        parameterSet: PQ_SCHEMES[`${format}:${scheme}`] ?? `unknown (format ${format}, scheme ${scheme})`,
+        commitment,
+        lockKey: format.toString(16).padStart(2, '0') + scheme.toString(16).padStart(2, '0') + commitment,
+      });
+    }
+    const hasInputs = inputs.length + pqInputs.length > 0;
+    if (hasInputs) tx.locktime = r.readUInt32LE();
+    expectConsumed(r, 'transparent effecting');
+
+    const auth = auths.get(0);
+    if (hasInputs !== (auth !== undefined)) {
+      throw new Error(hasInputs
+        ? 'A v7 transparent bundle with inputs needs authorizing data'
+        : 'A v7 transparent bundle without inputs has no authorizing data');
+    }
+    const a = new HexReader(auth ?? '');
+    for (const input of inputs) tx.vin.push({ ...input, scriptSig: { hex: readSignedScript(a) } });
+    tx.pqVin = pqInputs.map((input) => ({ ...input, scriptSig: { hex: readSignedScript(a) } }));
+    expectConsumed(a, 'transparent authorizing');
+  }
+
+  // Coinbase (type 1, ZIP 248 coinbase bundle). Shown as a coinbase input so the miner
+  // data stays visible where it is for v1–v6 coinbase transactions.
+  const coinbase = effects.get(1);
+  if (coinbase !== undefined) {
+    const r = new HexReader(coinbase);
+    const height = r.readUInt32LE();
+    const blockSubsidyZat = r.readBigInt64LE(true).toString();
+    const lockboxDeposits = [];
+    for (let n = r.readCompactSize(); n > 0; n--) {
+      lockboxDeposits.push({ lockboxId: r.readCompactSize(), valueZat: r.readBigInt64LE(true).toString() });
+    }
+    const coinbaseData = r.readBytes(r.readCompactSize());
+    const minerSignals = [];
+    for (let n = r.readCompactSize(); n > 0; n--) minerSignals.push({ signalCode: r.readUInt8(), levelOfSupport: r.readUInt8() });
+    const pollDigest = minerSignals.length > 0 ? r.readBytes(16) : undefined;
+    expectConsumed(r, 'coinbase');
+    tx.v7Coinbase = { height, blockSubsidyZat, lockboxDeposits, coinbaseData, minerSignals, pollDigest };
+    tx.vin.unshift({ txid: '0'.repeat(64), vout: 0xffffffff, scriptSig: { hex: coinbaseData }, sequence: 0xffffffff, coinbase: coinbaseData });
+  }
+
+  // Sapling (type 2): v5 spend and output prefixes.
+  const sapling = effects.get(2);
+  if (sapling !== undefined) {
+    const r = new HexReader(sapling);
+    tx.nSpendsSapling = r.readCompactSize();
+    r.skip(tx.nSpendsSapling * 96);
+    tx.nOutputsSapling = r.readCompactSize();
+    r.skip(tx.nOutputsSapling * 756);
+    expectConsumed(r, 'Sapling effecting');
+  }
+  if (deltas.has(2)) tx.valueBalanceSapling = zatToZec(deltas.get(2)!);
+
+  // Orchard (type 3) and Ironwood (type 4): actions, then the flags byte.
+  for (const [type, pool] of [[3, 'orchard'], [4, 'ironwood']] as const) {
+    const data = effects.get(type);
+    if (data === undefined) continue;
+    const r = new HexReader(data);
+    const actions = r.readCompactSize();
+    r.skip(actions * 820);
+    const flags = r.readUInt8();
+    expectConsumed(r, `${pool} effecting`);
+    const balance = deltas.has(type) ? zatToZec(deltas.get(type)!) : 0;
+    if (pool === 'orchard') { tx.orchardActions = actions; tx.orchardFlags = flags; tx.valueBalanceOrchard = balance; }
+    else { tx.ironwoodActions = actions; tx.ironwoodFlags = flags; tx.valueBalanceIronwood = balance; }
+  }
+
+  // ZIP 2002 fee (type 5): a transaction pays its fee out, so the fee is the negated
+  // delta; a coinbase collects the block's fees, so its delta is positive. ZIP 233 NSM
+  // (type 6) removes value, so the amount is the negated delta too.
+  if (deltas.has(5)) {
+    if (coinbase !== undefined) tx.feesCollectedZat = deltas.get(5)!.toString();
+    else tx.feeZat = (-deltas.get(5)!).toString();
+  }
+  if (deltas.has(6)) tx.nsmZat = (-deltas.get(6)!).toString();
 
   return tx;
 }

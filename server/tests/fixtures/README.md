@@ -26,3 +26,22 @@ captured from `https://api.testnet.zecblock.com` on 2026-10-05 JST
 It retains the real v1 shape: no legacy `success` property inside `data`,
 and exact zatoshi amounts encoded as decimal strings. The visibility test
 passes it through the shared envelope parser before rendering accounting.
+
+## ZIP 248 v7 (NU8) vectors
+
+`zip248-v7-vectors.json` holds the five typed v7 known-answer vectors from
+zakura-core/zakura `9dc9578`, `crates/zakura-chain/src/transaction/v7/tests/vectors.rs`,
+which copies them unchanged from the `zcash_primitives` v7 tests. Their encodings,
+bundle maps and value pool deltas are real; their signatures and proofs do not
+verify. They use the draft version group ID `0xFFFFFFF7` and branch `0x42E13092`
+(NU8). The final group ID is proposed as `0x8787A320` (zcash/zips#1519); when it
+is fixed, replace these vectors with regenerated ones.
+
+## pqnet NU8 transactions
+
+`pqnet-nu8-transactions.json` holds two real v7 transactions from block 2,276 of
+Valar's pqnet, a private NU8 Regtest (Zakura `v1.9.0+81.g9dc9578e0`, testnet
+address prefixes): the coinbase, and a Bonsai spend with one post-quantum input
+(7,859-byte spend script) and one post-quantum output. Raw hex and expected values
+come from the node's `getrawtransaction` (verbosity 0 and 1), captured 2026-12-07
+UTC. pqnet resets; these are not public-network transactions.

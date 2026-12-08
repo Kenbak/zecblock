@@ -8,7 +8,9 @@
  * GET  /api/bonsai/coins/:address  Confirmed, canonical, unspent Bonsai coins of
  *                                  one address (at most 50).
  * POST /api/bonsai/faucet          { address } -> pays the faucet drip to a Bonsai
- *                                  address: { txid, vout, valueZat }.
+ *                                  address: { txid, vout, valueZat }. Limits: per IP
+ *                                  (BONSAI_FAUCET_PER_IP_HOUR, 6), per address (one per
+ *                                  10 min) and overall (BONSAI_FAUCET_PER_HOUR, 60).
  * GET  /api/bonsai/tx/:txid        { confirmed, height }: 200 while pending too, so
  *                                  a widget polling it logs no errors on its host page.
  *
@@ -146,7 +148,18 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
     }
   });
 
-  router.post('/api/bonsai/faucet', faucetLimiter, async (req, res) => {
+  // A ceiling for everyone together, so many addresses or IPs cannot drain the
+  // faucet faster than it refills (default 60 drips an hour, 0.6 TAZ at 0.01).
+  const globalLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: Number.parseInt(process.env.BONSAI_FAUCET_PER_HOUR, 10) || 60,
+    keyGenerator: () => 'all',
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).json({ error: 'The faucet is busy this hour. Try again later.' }),
+  });
+
+  router.post('/api/bonsai/faucet', faucetLimiter, globalLimiter, async (req, res) => {
     const f = await start(req.app);
     if (!f) return res.status(503).json({ error: 'The post-quantum faucet is unavailable.' });
     const address = await canonical(req.body?.address);

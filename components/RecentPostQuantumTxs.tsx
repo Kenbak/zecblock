@@ -166,6 +166,13 @@ export const RecentPostQuantumTxs = memo(function RecentPostQuantumTxs({
                   </tr>
                 );
               })}
+              {/* A young network can have fewer than `limit` Bonsai transactions: blank rows keep
+                  the card as tall as the table beside it (rows take their height from globals.css). */}
+              {Array.from({ length: Math.max(0, limit - txs.length) }, (_, i) => (
+                <tr key={`filler-${i}`} aria-hidden="true">
+                  <td colSpan={4} className="px-4 sm:px-5 h-12" />
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

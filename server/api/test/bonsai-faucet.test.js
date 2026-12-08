@@ -201,3 +201,26 @@ test('router is empty on mainnet', async () => {
     await close();
   }
 });
+
+test('routes: the overall faucet ceiling applies across addresses', async () => {
+  const coins = Array.from({ length: 6 }, () => coin(20_000_000));
+  const { faucet } = await makeFaucet(coins);
+  const previous = process.env.BONSAI_FAUCET_PER_HOUR;
+  process.env.BONSAI_FAUCET_PER_HOUR = '2';
+  const router = createBonsaiRouter({ config: { ...faucet.config }, faucetFactory: () => ({ init: async () => faucet }) });
+  if (previous === undefined) delete process.env.BONSAI_FAUCET_PER_HOUR; else process.env.BONSAI_FAUCET_PER_HOUR = previous;
+  const { base, close } = await serve(router, fakePool(coins));
+  try {
+    const wasm = await loadWasm();
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      lastValues = ['20000000'];
+      const address = new wasm.BonsaiKey(crypto.randomBytes(60), false).address('test');
+      const r = await fetch(`${base}/api/bonsai/faucet`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) });
+      statuses.push(r.status);
+    }
+    assert.deepEqual(statuses, [200, 200, 429]);
+  } finally {
+    await close();
+  }
+});

@@ -45,6 +45,21 @@ export function BonsaiTreeLive({ stage, leaf }: { stage: TreeStage; leaf: number
   const pathLit = stage === 'signing' || stage === 'signed' || stage === 'confirmed';
   const coin = stage === 'funded' || stage === 'signing';
   const done = stage === 'confirmed';
+  // While the transaction is signed and travelling, a pulse runs from the
+  // signing leaf down its path to the root and into the trunk, on a loop.
+  const sending = stage === 'signing' || stage === 'signed';
+  const at = (level: number, index: number) => nodes.find((n) => n.level === level && n.index === index)!;
+  let packet = '';
+  if (sending) {
+    let child = at(LEVELS - 1, signLeaf);
+    packet = `M ${child.x} ${child.y}`;
+    for (let level = LEVELS - 2; level >= 0; level--) {
+      const parent = at(level, signLeaf >> (LEVELS - 1 - level));
+      packet += ` C ${child.x} ${child.y + RISE * 0.45}, ${parent.x} ${parent.y - RISE * 0.55}, ${parent.x} ${parent.y}`;
+      child = parent;
+    }
+    packet += ` L ${WIDTH / 2} ${BASE + 28}`;
+  }
 
   return (
     <svg viewBox={`0 0 ${WIDTH} 400`} className={`w-full h-auto ${styles.tree} ${done ? styles.treeDone : ''}`} role="img"
@@ -108,6 +123,13 @@ export function BonsaiTreeLive({ stage, leaf }: { stage: TreeStage; leaf: number
       })}
 
       {/* The coin waiting at the root: a post-quantum hexagon. */}
+      {sending && (
+        <>
+          <path d={packet} pathLength={1} stroke={pq} strokeWidth={3.2} fill="none" strokeLinecap="round" className={styles.packet} />
+          <circle cx={WIDTH / 2} cy={BASE} r="9" fill="none" stroke={pq} strokeWidth="1.5" className={styles.ripple} />
+        </>
+      )}
+
       {/* The SVG translate sits on an outer group: the CSS drop animation's transform would replace it. */}
       <g transform={`translate(${WIDTH / 2} ${BASE - 2})`}>
         <g className={`${styles.coin} ${coin ? styles.coinIn : ''}`}>

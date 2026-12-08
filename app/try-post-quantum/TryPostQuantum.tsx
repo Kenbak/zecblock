@@ -226,13 +226,38 @@ export function TryPostQuantum({ networkName, intro }: { networkName: string; in
   const busy = phase === 'loading' || phase === 'funding' || phase === 'confirming' || phase === 'signing' || phase === 'sent';
   const unavailable = configError || (config && !config.active);
 
+  // One thing at a time in the action row: a button when the visitor acts, a quiet
+  // status while the network works, and the outcome links once it is confirmed.
+  const primaryBtn = 'inline-flex items-center gap-2 rounded-lg border border-cipher-pq/40 bg-cipher-pq/10 px-4 py-2 text-sm font-medium text-cipher-pq transition-colors hover:border-cipher-pq/60 hover:bg-cipher-pq/15 disabled:opacity-50';
+  const waitingText = phase === 'loading' ? 'Growing your key…'
+    : phase === 'funding' ? 'Asking the faucet…'
+    : phase === 'confirming' ? 'Waiting for a block, about 25 s…'
+    : phase === 'signing' ? 'Signing in your browser…'
+    : phase === 'sent' ? 'Sent. Waiting for a block, about 25 s…' : null;
   let action: React.ReactNode = null;
-  if (phase === 'idle' || phase === 'loading') {
-    action = <button type="button" className="btn btn-md btn-primary" onClick={createKey} disabled={!config || busy}>{phase === 'loading' ? 'Growing key…' : 'Create a quantum-safe key'}</button>;
-  } else if (phase === 'keyed' || phase === 'funding' || phase === 'confirming') {
-    action = <button type="button" className="btn btn-md btn-primary" onClick={fund} disabled={busy}>{phase === 'keyed' ? `Get ${drip} ${CURRENCY}` : phase === 'funding' ? 'Asking the faucet…' : 'Waiting for a block…'}</button>;
-  } else if (phase === 'funded' || phase === 'signing' || phase === 'sent') {
-    action = <button type="button" className="btn btn-md btn-primary" onClick={send} disabled={busy}>{phase === 'funded' ? 'Sign and send' : phase === 'signing' ? 'Signing…' : 'Waiting for a block…'}</button>;
+  if (waitingText) {
+    action = (
+      <span className="inline-flex items-center gap-2 py-2 text-sm text-secondary" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" className={`${styles.spin} text-cipher-pq`} aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
+        {waitingText}
+      </span>
+    );
+  } else if (phase === 'idle') {
+    action = <button type="button" className={primaryBtn} onClick={createKey} disabled={!config || Boolean(unavailable)}>Create a quantum-safe key</button>;
+  } else if (phase === 'keyed') {
+    action = <button type="button" className={primaryBtn} onClick={fund}>Get {drip} {CURRENCY}</button>;
+  } else if (phase === 'funded') {
+    action = <button type="button" className={primaryBtn} onClick={send}>Sign and send</button>;
+  } else if (phase === 'confirmed' && sent) {
+    action = (
+      <>
+        <Link href={`/tx/${sent.txid}`} prefetch={false} className={primaryBtn}>View transaction</Link>
+        <a href={VIZOR_BONSAI_URL} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary inline-flex items-center gap-2">
+          <Image src="/brands/vizor.png" alt="" width={18} height={18} className="rounded" />Try it in Vizor ↗
+        </a>
+        <button type="button" onClick={reset} className="btn btn-md btn-ghost">Do it again</button>
+      </>
+    );
   }
 
   const coinTotal = coins.reduce((s, c) => s + BigInt(c.valueZat), BigInt(0));
@@ -259,8 +284,41 @@ export function TryPostQuantum({ networkName, intro }: { networkName: string; in
           </Step>
           <Step n={3} state={stateOf(3)} title="Sign and send">
             {error?.step === 3 ? <span className="text-danger">{error.message}</span>
-              : sent ? <>Signed in {Math.max(1, Math.round(sent.signMs))} ms · {sent.size.toLocaleString('en-US')}-byte transaction{phase === 'sent' ? ' · waiting for a block' : ''}</>
+              : sent ? <>Signed in {Math.max(1, Math.round(sent.signMs))} ms · {sent.size.toLocaleString('en-US')}-byte transaction · {phase === 'confirmed' && blockHeight
+                ? <>confirmed in block <Link href={`/block/${blockHeight}`} prefetch={false} className="text-primary hover:underline">#{blockHeight.toLocaleString('en-US')}</Link></>
+                : 'in the mempool'}</>
               : `One Bonsai signature, ${BONSAI_SIGNATURE_BYTES.toLocaleString('en-US')} bytes, made in your browser.`}
+            {/* The result opens inside this step (grid-rows 0fr -> 1fr), so the page grows smoothly. */}
+            <div className={`${styles.expand} ${sent ? styles.expandOpen : ''}`} aria-hidden={!sent}>
+              <div className="min-h-0 overflow-hidden">
+                {sent && (
+                  <div className="pt-4 font-sans">
+                    <Link href={`/tx/${sent.txid}`} prefetch={false} className="block font-mono text-xs text-secondary hover:text-primary [overflow-wrap:anywhere]">{sent.txid}</Link>
+                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <Readout label="Sent" value={`${formatZat(sent.amountZat)} ${CURRENCY}`} />
+                      <Readout label="Fee" value={`${formatZat(sent.feeZat)} ${CURRENCY}`} />
+                      <Readout label="Size" value={`${(sent.size / 1000).toFixed(1)} KB`} />
+                      <Readout label="Signed in" value={`${Math.max(1, Math.round(sent.signMs))} ms`} accent />
+                    </div>
+                    <div className="mt-4 space-y-1.5">
+                      {[
+                        { name: 'ECDSA today', bytes: ECDSA_SIGNATURE_BYTES, cls: 'bg-cipher-border' },
+                        { name: 'Bonsai', bytes: BONSAI_SIGNATURE_BYTES, cls: 'bg-cipher-pq' },
+                      ].map((row) => (
+                        <div key={row.name} className="grid grid-cols-[84px_minmax(0,1fr)_64px] items-center gap-3">
+                          <span className="text-xs text-secondary">{row.name}</span>
+                          <span className="h-1.5 rounded-full bg-cipher-border/40 overflow-hidden">
+                            <span className={`${styles.bar} block h-full rounded-full ${row.cls}`} style={{ width: `${Math.max(1, (row.bytes / BONSAI_SIGNATURE_BYTES) * 100)}%` }} />
+                          </span>
+                          <span className="font-mono text-xs text-primary text-right tabular-nums">{row.bytes.toLocaleString('en-US')} B</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-caption text-muted">About 108 times larger, built only from hash functions, which Shor’s algorithm does not break.</p>
+                  </div>
+                )}
+              </div>
+            </div>
             {(phase === 'funded') && (
               <fieldset className="mt-3 space-y-2 font-sans text-sm">
                 <legend className="sr-only">Where to send</legend>
@@ -290,57 +348,14 @@ export function TryPostQuantum({ networkName, intro }: { networkName: string; in
           {action}
           {unavailable ? (
             <span className="text-sm text-danger">{configError || `Post-quantum payments are not active on ${networkName} yet.`}</span>
-          ) : phase !== 'confirmed' && (
-            <span className="text-caption text-muted">{config ? `Step ${phase === 'idle' || phase === 'loading' ? 1 : at < 5 ? 2 : 3} of 3 · ${networkName}` : 'Connecting…'}</span>
+          ) : !waitingText && phase !== 'confirmed' && (
+            <span className="text-caption text-muted">{config ? `Step ${phase === 'idle' ? 1 : at < 5 ? 2 : 3} of 3 · ${networkName}` : 'Connecting…'}</span>
           )}
           {session && phase !== 'confirmed' && !busy && (
             <button type="button" onClick={reset} className="btn btn-md btn-ghost">Start over</button>
           )}
         </div>
 
-        {sent && (
-          <section className={`${styles.reveal} mt-8 rounded-xl border border-cipher-pq/30 bg-cipher-card p-5 sm:p-6`} aria-label="Your post-quantum transaction">
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <p className="type-label uppercase text-cipher-pq">{phase === 'confirmed' ? 'Confirmed on-chain' : 'In the mempool'}</p>
-              {blockHeight && (
-                <Link href={`/block/${blockHeight}`} prefetch={false} className="font-mono text-2xl text-primary tabular-nums hover:underline">#{blockHeight.toLocaleString('en-US')}</Link>
-              )}
-            </div>
-            <Link href={`/tx/${sent.txid}`} prefetch={false} className="mt-2 block font-mono text-sm text-secondary break-all hover:text-primary">{sent.txid}</Link>
-
-            <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Readout label="Sent" value={`${formatZat(sent.amountZat)} ${CURRENCY}`} />
-              <Readout label="Fee" value={`${formatZat(sent.feeZat)} ${CURRENCY}`} />
-              <Readout label="Size" value={`${(sent.size / 1000).toFixed(1)} KB`} />
-              <Readout label="Signed in" value={`${Math.max(1, Math.round(sent.signMs))} ms`} accent />
-            </div>
-
-            <p className="type-label uppercase text-muted mt-6 mb-2">Signature size</p>
-            <div className="space-y-2">
-              {[
-                { name: 'ECDSA today', bytes: ECDSA_SIGNATURE_BYTES, cls: 'bg-cipher-border' },
-                { name: 'Bonsai', bytes: BONSAI_SIGNATURE_BYTES, cls: 'bg-cipher-pq' },
-              ].map((row) => (
-                <div key={row.name} className="grid grid-cols-[92px_minmax(0,1fr)_72px] items-center gap-3">
-                  <span className="text-xs text-secondary">{row.name}</span>
-                  <span className="h-2 rounded-full bg-cipher-border/40 overflow-hidden">
-                    <span className={`${styles.bar} block h-full rounded-full ${row.cls}`} style={{ width: `${Math.max(1, (row.bytes / BONSAI_SIGNATURE_BYTES) * 100)}%` }} />
-                  </span>
-                  <span className="font-mono text-xs text-primary text-right tabular-nums">{row.bytes.toLocaleString('en-US')} B</span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 text-caption text-muted">About 108 times larger. It is built only from hash functions, which Shor’s algorithm, the quantum attack on elliptic curves, does not break.</p>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href={`/tx/${sent.txid}`} prefetch={false} className="btn btn-md btn-primary">View transaction</Link>
-              <a href={VIZOR_BONSAI_URL} target="_blank" rel="noopener noreferrer" className="btn btn-md btn-secondary inline-flex items-center gap-2">
-                <Image src="/brands/vizor.png" alt="" width={18} height={18} className="rounded" />Try it in Vizor ↗
-              </a>
-              {phase === 'confirmed' && <button type="button" onClick={reset} className="btn btn-md btn-ghost">Do it again</button>}
-            </div>
-          </section>
-        )}
       </div>
 
       <div className="relative row-start-2 lg:col-start-2 lg:row-start-1 lg:row-span-2">

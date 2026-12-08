@@ -14,6 +14,13 @@ export const POST_QUANTUM_FLOW_LABELS: Record<PostQuantumFlow, string> = {
   within: 'Between post-quantum (Bonsai) coins',
 };
 
+/** Type-badge text by direction, like SHIELDING / DESHIELDING for shielded pools. */
+export const POST_QUANTUM_FLOW_BADGE_LABELS: Record<PostQuantumFlow, string> = {
+  into: 'INTO POST-QUANTUM',
+  out: 'OUT OF POST-QUANTUM',
+  within: 'POST-QUANTUM',
+};
+
 // Same rule as the shield: towards the stronger protection is green-family
 // (the post-quantum colour), away from it is orange.
 export const POST_QUANTUM_FLOW_COLORS: Record<PostQuantumFlow, string> = {

@@ -21,6 +21,8 @@ import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
 import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { CURRENCY } from '@/lib/config';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { formatCompactZec } from '@/lib/quantum-readiness';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -43,6 +45,7 @@ import { PanelShareControl } from '@/components/charts/PanelShareControl';
 type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
+type PqFlowFilter = 'all' | 'into' | 'out' | 'within' | 'shielded';
 export type ViewTab = 'recent' | 'activity';
 
 
@@ -308,6 +311,7 @@ const PAGE_SIZE = 25;
 
 function useTransactionsList({
   typeFilter,
+  pqFlow,
   initialTxs,
   initialPagination,
   initialPage,
@@ -317,6 +321,7 @@ function useTransactionsList({
   initialUnavailable,
 }: {
   typeFilter: TxType;
+  pqFlow: PqFlowFilter;
   initialTxs: Transaction[];
   initialPagination: Partial<TxPaginationState> | null;
   initialPage: number;
@@ -325,7 +330,7 @@ function useTransactionsList({
   initialDirection: 'next' | 'prev';
   initialUnavailable: boolean;
 }) {
-  const previousTypeFilter = useRef<TxType>(typeFilter);
+  const previousTypeFilter = useRef({ type: typeFilter, pqFlow });
 
   const {
     items: txs,
@@ -342,12 +347,13 @@ function useTransactionsList({
     endpoint: '/v1/transactions',
     pageSize: PAGE_SIZE,
     archiveBasePath: '/txs',
-    buildParams: () => ({ type: typeFilter }),
+    buildParams: () => ({ type: typeFilter, ...(typeFilter === 'bonsai' && pqFlow !== 'all' ? { pq_flow: pqFlow } : {}) }),
     parseItems: parseTransactionListItems,
     getLatestKey: (tx) => tx.txid,
     buildArchiveHref: (cursor, cursorIdx, direction, targetPage) => {
       const params = new URLSearchParams();
       if (typeFilter !== 'all') params.set('type', typeFilter);
+      if (typeFilter === 'bonsai' && pqFlow !== 'all') params.set('pq_flow', pqFlow);
       if (targetPage > 1 && cursor !== null) {
         params.set('cursor', String(cursor));
         params.set('direction', direction);
@@ -365,11 +371,12 @@ function useTransactionsList({
   });
 
   useEffect(() => {
-    if (previousTypeFilter.current === typeFilter) return;
-    previousTypeFilter.current = typeFilter;
+    const prev = previousTypeFilter.current;
+    if (prev.type === typeFilter && prev.pqFlow === pqFlow) return;
+    previousTypeFilter.current = { type: typeFilter, pqFlow };
     setPage(1);
     fetchPage({ cursor: null, secondaryCursor: null, targetPage: 1 });
-  }, [typeFilter, fetchPage, setPage]);
+  }, [typeFilter, pqFlow, fetchPage, setPage]);
 
   return {
     txs, page, pagination, loading, dataAvailable,
@@ -381,6 +388,7 @@ function useShieldedFlowsList({
   flowFilter,
   poolFilter,
   minZec,
+  pqSide,
   initialFlows,
   initialPagination,
   initialPage,
@@ -392,6 +400,7 @@ function useShieldedFlowsList({
   flowFilter: FlowFilter;
   poolFilter: PoolFilter;
   minZec: number;
+  pqSide: boolean;
   initialFlows: ShieldedFlow[];
   initialPagination: Partial<ShieldedPaginationState> | null;
   initialPage: number;
@@ -400,7 +409,7 @@ function useShieldedFlowsList({
   initialDirection: 'next' | 'prev';
   initialUnavailable: boolean;
 }) {
-  const previousFilters = useRef({ flow: flowFilter, pool: poolFilter, minZec });
+  const previousFilters = useRef({ flow: flowFilter, pool: poolFilter, minZec, pqSide });
 
   const {
     items: flows,
@@ -417,7 +426,7 @@ function useShieldedFlowsList({
     endpoint: '/v1/transactions/shielded',
     pageSize: PAGE_SIZE,
     archiveBasePath: '/txs',
-    buildParams: () => shieldedListParams(flowFilter, poolFilter, minZec),
+    buildParams: () => shieldedListParams(flowFilter, poolFilter, minZec, pqSide),
     getLatestKey: (flow) => `${flow.txid}:${flow.flowType}`,
     buildArchiveHref: (cursor, cursorId, direction, targetPage) => {
       const params = new URLSearchParams();
@@ -425,6 +434,7 @@ function useShieldedFlowsList({
       if (flowFilter !== 'all') params.set('flow_type', flowFilter);
       if (poolFilter !== 'all') params.set('pool', poolFilter);
       if (minZec > 0) params.set('min_zec', String(minZec));
+      if (pqSide) params.set('pq', '1');
       if (targetPage > 1 && cursor !== null) {
         params.set('cursor', String(cursor));
         params.set('direction', direction);
@@ -443,11 +453,11 @@ function useShieldedFlowsList({
 
   useEffect(() => {
     const prev = previousFilters.current;
-    if (prev.flow === flowFilter && prev.pool === poolFilter && prev.minZec === minZec) return;
-    previousFilters.current = { flow: flowFilter, pool: poolFilter, minZec };
+    if (prev.flow === flowFilter && prev.pool === poolFilter && prev.minZec === minZec && prev.pqSide === pqSide) return;
+    previousFilters.current = { flow: flowFilter, pool: poolFilter, minZec, pqSide };
     setPage(1);
     fetchPage({ cursor: null, secondaryCursor: null, targetPage: 1 });
-  }, [flowFilter, poolFilter, minZec, fetchPage, setPage]);
+  }, [flowFilter, poolFilter, minZec, pqSide, fetchPage, setPage]);
 
   return {
     flows, page, pagination, loading, dataAvailable,
@@ -711,6 +721,15 @@ const POOL_FILTERS: { id: PoolFilter; label: string }[] = [
   { id: 'mixed', label: 'Mixed' },
 ];
 
+// Post-quantum sub-filters: the hexagon directions, or also touching a shielded pool.
+const PQ_FLOW_FILTERS: { id: PqFlowFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'into', label: 'Into post-quantum' },
+  { id: 'out', label: 'Out of post-quantum' },
+  { id: 'within', label: 'Between Bonsai coins' },
+  { id: 'shielded', label: 'With shielded pools' },
+];
+
 const AMOUNT_PRESETS = [
   { value: 0, label: 'Any' },
   { value: 10, label: '> 10 ZEC' },
@@ -729,6 +748,8 @@ export interface TxsClientProps {
   initialFlowFilter?: FlowFilter;
   initialPoolFilter?: PoolFilter;
   initialMinZec?: number;
+  initialPqFlow?: PqFlowFilter;
+  initialPqSide?: boolean;
   initialCursor?: string | null;
   initialCursorIdx?: number | null;
   initialCursorId?: number | null;
@@ -747,6 +768,8 @@ export default function TxsClient({
   initialFlowFilter = 'all',
   initialPoolFilter = 'all',
   initialMinZec = 0,
+  initialPqFlow = 'all',
+  initialPqSide = false,
   initialCursor = null,
   initialCursorIdx = null,
   initialCursorId = null,
@@ -763,6 +786,8 @@ export default function TxsClient({
   const [flowFilter, setFlowFilter] = useState<FlowFilter>(initialFlowFilter);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(initialPoolFilter);
   const [minZec, setMinZec] = useState<number>(initialMinZec);
+  const [pqFlow, setPqFlow] = useState<PqFlowFilter>(initialPqFlow);
+  const [pqSide, setPqSide] = useState<boolean>(initialPqSide);
   const [viewTab, setViewTabState] = useState<ViewTab>(initialView);
   // The plain /txs address is served from a cached page that never sees the query,
   // so the tab named in the address is also read here once the page is in the browser.
@@ -836,6 +861,7 @@ export default function TxsClient({
   // Pagination hooks — both always mounted (React rules)
   const txList = useTransactionsList({
     typeFilter: isShielded ? 'all' : typeFilter,
+    pqFlow,
     initialTxs: isShielded ? [] : initialTxs,
     initialPagination: isShielded ? null : initialPagination,
     initialPage: isShielded ? 1 : initialPage,
@@ -849,6 +875,7 @@ export default function TxsClient({
     flowFilter,
     poolFilter,
     minZec,
+    pqSide: pqSide && postQuantumVisible,
     initialFlows: isShielded ? initialFlows : [],
     initialPagination: isShielded ? initialPagination : null,
     initialPage: isShielded ? initialPage : 1,
@@ -859,6 +886,16 @@ export default function TxsClient({
   });
 
   const activeList = isShielded ? shieldedList : txList;
+
+  // Post-quantum tab cards: network figures (lib/post-quantum-network) and the
+  // Bonsai supply (pool overview, zatoshis). Fetched only on that tab.
+  const isBonsai = typeFilter === 'bonsai';
+  const { data: quantumStats } = useApiQuery<{ network?: { activity?: { today?: { transactions: number; share: number | null }; avgPerDay30d?: number; daysCovered?: number } | null } | null }>(
+    '/v1/quantum/stats', undefined, { enabled: isBonsai });
+  const { data: poolOverview } = useApiQuery<{ current?: { bonsai?: number | null } }>(
+    '/v1/shielded-pools/overview', undefined, { enabled: isBonsai });
+  const pqActivity = quantumStats?.network?.activity ?? null;
+  const pqSupplyZat = poolOverview?.current?.bonsai;
   const activePage = activeList.page;
 
   // Reset sub-filters when leaving shielded mode
@@ -901,7 +938,28 @@ export default function TxsClient({
 
       {/* Metric Cards — switch based on mode */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        {isShielded ? (
+        {isBonsai ? (
+          <>
+            <MetricCard size="compact"
+              label="Matching transactions"
+              value={activeList.dataAvailable ? activeList.pagination.total.toLocaleString() : '—'}
+              hint="Current post-quantum filters"
+            />
+            <MetricCard size="compact"
+              label="Post-quantum · today (UTC)"
+              value={pqActivity?.today?.share != null ? `${(pqActivity.today.share * 100).toFixed(1)}%` : '—'}
+              hint={pqActivity?.today ? `${pqActivity.today.transactions.toLocaleString()} txs · of non-coinbase txs` : 'Of non-coinbase txs'}
+            />
+            <MetricCard size="compact"
+              label="Avg post-quantum / day"
+              value={pqActivity?.avgPerDay30d != null ? Math.round(pqActivity.avgPerDay30d).toLocaleString() : '—'}
+              hint={pqActivity?.daysCovered && pqActivity.daysCovered < 30 ? `Last ${pqActivity.daysCovered} day${pqActivity.daysCovered === 1 ? '' : 's'}` : 'Last 30 days'}
+            />
+            <MetricLink href="/quantum" label="Post-quantum supply"
+              value={pqSupplyZat != null ? `${formatCompactZec(BigInt(Math.round(pqSupplyZat)))} ${CURRENCY}` : '—'}
+              hint="In Bonsai coins · Details" />
+          </>
+        ) : isShielded ? (
           <>
             <MetricCard size="compact"
               label="Matching transactions"
@@ -985,6 +1043,26 @@ export default function TxsClient({
               </FilterButton>
             ))}
           </FilterGroup>
+          {/* Who is on the transparent side: anyone, or post-quantum (Bonsai) coins. */}
+          {(postQuantumVisible || pqSide) && (
+            <FilterGroup inline>
+              <FilterButton active={!pqSide} onClick={() => setPqSide(false)}>Any side</FilterButton>
+              <FilterButton active={pqSide} onClick={() => setPqSide(true)}>Post-quantum</FilterButton>
+            </FilterGroup>
+          )}
+        </div>
+      )}
+
+      {/* Post-quantum Sub-filters */}
+      {viewTab === 'recent' && isBonsai && (
+        <div className="flex flex-wrap gap-3 mb-4 animate-fade-in-up">
+          <FilterGroup inline>
+            {PQ_FLOW_FILTERS.map(f => (
+              <FilterButton key={f.id} active={pqFlow === f.id} onClick={() => setPqFlow(f.id)}>
+                {f.label}
+              </FilterButton>
+            ))}
+          </FilterGroup>
         </div>
       )}
 
@@ -1013,6 +1091,8 @@ export default function TxsClient({
               loading={txList.loading}
               empty={!txList.dataAvailable
                 ? <EmptyState title="Transaction data is temporarily unavailable" />
+                : typeFilter === 'bonsai' && pqFlow !== 'all'
+                  ? <EmptyState title="No post-quantum transactions match this filter" />
                 : typeFilter === 'bonsai'
                   ? (
                     <EmptyState

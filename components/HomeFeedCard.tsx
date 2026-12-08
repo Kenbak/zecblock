@@ -10,15 +10,19 @@ import { RecentTransactions } from '@/components/RecentTransactions';
 import { RecentReorgs } from '@/components/RecentReorgs';
 import { TopMiners } from '@/components/TopMiners';
 import { IronwoodProgressCard } from '@/components/IronwoodProgressCard';
+import { RecentPostQuantumTxs } from '@/components/RecentPostQuantumTxs';
 
 // Chart cards are opt-in feed choices; load recharts only when one is shown.
 const MiningSoftwareMiniChart = dynamic(() => import('@/components/MiningSoftwareMiniChart').then(m => m.MiningSoftwareMiniChart));
 const ShieldedPoolMiniChart = dynamic(() => import('@/components/ShieldedPoolMiniChart').then(m => m.ShieldedPoolMiniChart));
+const PostQuantumMiniChart = dynamic(() => import('@/components/PostQuantumMiniChart').then(m => m.PostQuantumMiniChart));
 import { SlidersIcon } from '@/components/icons/common';
 import { BlockSectionIcon, TransactionSectionIcon, ReorgSectionIcon, MiningSectionIcon, SoftwareSectionIcon } from '@/components/icons/home-section';
 import { ShieldedIcon, MigrationIcon } from '@/components/icons/shield-flow';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
+import { usePostQuantumVisibility } from '@/hooks/usePostQuantumVisible';
 import { HomeFeedTableSkeleton } from '@/components/HomeFeedTableSkeleton';
-import { HOME_FEED_TYPES, homeFeedPendingAttribute, type HomeFeedType } from '@/lib/home-feed-preferences';
+import { HOME_FEED_TYPES, homeFeedPendingAttribute, isPostQuantumHomeFeed, type HomeFeedType } from '@/lib/home-feed-preferences';
 
 // Mempool deliberately excluded: it renders an extra pending-count summary
 // row above its table (see RecentMempool), so it's taller than every other
@@ -29,6 +33,11 @@ export type { HomeFeedType } from '@/lib/home-feed-preferences';
 
 const FEED_ORDER = HOME_FEED_TYPES;
 
+// The hexagon mark takes a pixel size, not a class; fit it to the menu/header icon slot.
+function PostQuantumFeedIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return <span className={`inline-flex items-center justify-center ${className}`}><PostQuantumMarkIcon /></span>;
+}
+
 const FEED_META: Record<HomeFeedType, { sectionLabel: string; menuLabel: string; viewAllHref: string; icon: ComponentType<{ className?: string }> }> = {
   blocks: { sectionLabel: 'RECENT_BLOCKS', menuLabel: 'Recent Blocks', viewAllHref: '/blocks', icon: BlockSectionIcon },
   shielded: { sectionLabel: 'SHIELDED_ACTIVITY', menuLabel: 'Shielded Activity', viewAllHref: '/txs?type=shielded', icon: ShieldedIcon },
@@ -38,6 +47,8 @@ const FEED_META: Record<HomeFeedType, { sectionLabel: string; menuLabel: string;
   software: { sectionLabel: 'MINING_SOFTWARE', menuLabel: 'Mining Software (30d)', viewAllHref: '/mining#software', icon: SoftwareSectionIcon },
   ironwood: { sectionLabel: 'IRONWOOD_PROGRESS', menuLabel: 'Ironwood Migration', viewAllHref: '/ironwood', icon: MigrationIcon },
   poolsChart: { sectionLabel: 'SHIELDED_POOLS', menuLabel: 'Shielded Pool Trend', viewAllHref: '/pools', icon: ShieldedIcon },
+  pqStats: { sectionLabel: 'POST_QUANTUM', menuLabel: 'Post-quantum Stats', viewAllHref: '/quantum', icon: PostQuantumFeedIcon },
+  pqTransactions: { sectionLabel: 'POST_QUANTUM_ACTIVITY', menuLabel: 'Post-quantum Transactions', viewAllHref: '/txs?type=bonsai', icon: PostQuantumFeedIcon },
 };
 
 const CheckIcon = () => (
@@ -64,7 +75,7 @@ export function HomeFeedCard({
   defaultType: HomeFeedType;
   initialShieldedTxs?: any[];
 }) {
-  const [type, setType] = useState<HomeFeedType>(defaultType);
+  const [savedType, setType] = useState<HomeFeedType>(defaultType);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -95,6 +106,14 @@ export function HomeFeedCard({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Post-quantum feeds exist only while post-quantum views are visible
+  // (test networks always; mainnet once a Bonsai coin exists). While mainnet's
+  // answer is pending, a saved post-quantum feed keeps its place; once it is
+  // known to be hidden, the slot shows its default instead.
+  const pq = usePostQuantumVisibility();
+  const type = isPostQuantumHomeFeed(savedType) && pq.resolved && !pq.visible ? defaultType : savedType;
+  const menuFeeds = FEED_ORDER.filter(feed => !isPostQuantumHomeFeed(feed) || pq.visible);
 
   const select = (next: HomeFeedType) => {
     setType(next);
@@ -154,7 +173,7 @@ export function HomeFeedCard({
 
               {open && (
                 <div className="absolute right-0 mt-1 w-60 dropdown-menu rounded-lg shadow-xl border p-1 z-30 animate-scale-in origin-top-right max-h-80 overflow-y-auto">
-                  {FEED_ORDER.map((feed) => {
+                  {menuFeeds.map((feed) => {
                     const MenuIcon = FEED_META[feed].icon;
                     return (
                       <button
@@ -192,6 +211,8 @@ export function HomeFeedCard({
         {type === 'software' && <MiningSoftwareMiniChart footer={viewAllLink} />}
         {type === 'ironwood' && <IronwoodProgressCard footer={viewAllLink} />}
         {type === 'poolsChart' && <ShieldedPoolMiniChart footer={viewAllLink} />}
+        {type === 'pqStats' && <PostQuantumMiniChart footer={viewAllLink} />}
+        {type === 'pqTransactions' && <RecentPostQuantumTxs footer={viewAllLink} />}
       </div>
     </div>
   );

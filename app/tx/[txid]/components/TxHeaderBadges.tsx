@@ -6,7 +6,7 @@ import { TxTypeBadge, type TxCategory } from '@/components/ui/TxTypeBadge';
 import { NetworkIcon } from '@/components/icons/common';
 import { getNetworkLabel } from '@/lib/network';
 import type { TransactionData, TxClassification, TxType } from './types';
-import { PostQuantumFlowIcon } from '@/components/icons/post-quantum-flow';
+import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_BADGE_LABELS } from '@/components/icons/post-quantum-flow';
 
 interface TxHeaderBadgesProps {
   data: TransactionData;
@@ -41,6 +41,8 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
     : undefined;
   // Same colours as the list's Flow column: orange when value left post-quantum.
   const pqColor = classification.bonsaiFlow === 'out' ? 'orange' as const : undefined;
+  // And the words say it too: INTO / OUT OF POST-QUANTUM, like SHIELDING / DESHIELDING.
+  const pqLabel = classification.bonsaiFlow ? POST_QUANTUM_FLOW_BADGE_LABELS[classification.bonsaiFlow] : undefined;
   const networkLabel = getNetworkLabel();
 
   return (
@@ -78,11 +80,11 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
             {allBridges[0].direction === 'entry' ? 'BRIDGE IN' : 'BRIDGE OUT'}
           </Badge>
         )}
-        {category && <TxTypeBadge category={category} variant="subtle" icon={category === 'bonsai' ? pqIcon : undefined} color={category === 'bonsai' ? pqColor : undefined} />}
+        {category && <TxTypeBadge category={category} variant="subtle" icon={category === 'bonsai' ? pqIcon : undefined} color={category === 'bonsai' ? pqColor : undefined} label={category === 'bonsai' ? pqLabel : undefined} />}
         {/* A shielding, deshielding, mixed or coinbase tx can also touch
             Bonsai coins; keep its type and mark the post-quantum side. */}
         {classification.hasBonsai && txType !== 'BONSAI' && (
-          <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} color={pqColor} />
+          <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} color={pqColor} label={pqLabel} />
         )}
       </div>
       <ExportButton

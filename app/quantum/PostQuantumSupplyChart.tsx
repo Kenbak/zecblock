@@ -7,6 +7,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { poolDateAxis } from '@/lib/pool-display';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { CURRENCY } from '@/lib/config';
@@ -42,7 +43,7 @@ function Scrub({ active, payload, onScrub }: { active?: boolean; payload?: Array
  * outputs (created minus spent), served with the pool history. Before the
  * first Bonsai coin there is no series and the card says so.
  */
-export function PostQuantumSupplyChart() {
+function PostQuantumSupplyChartContent() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const [range, setRange] = useState<Range>('90d');
@@ -106,4 +107,9 @@ export function PostQuantumSupplyChart() {
       </p>
     </section>
   );
+}
+
+/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
+export function PostQuantumSupplyChart() {
+  return usePostQuantumVisible() ? <PostQuantumSupplyChartContent /> : null;
 }

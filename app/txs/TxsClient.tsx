@@ -19,8 +19,8 @@ import { resolveShieldFlowType } from '@/components/icons/shield-flow';
 import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
 import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
 import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
-import { useApiQuery } from '@/hooks/useApiQuery';
-import { CURRENCY, isMainnet } from '@/lib/config';
+import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
+import { CURRENCY } from '@/lib/config';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -755,12 +755,10 @@ export default function TxsClient({
   initialView = 'recent',
 }: TxsClientProps) {
   const [typeFilter, setTypeFilter] = useState<TxType>(initialType);
-  // The Post-quantum (NU8 Bonsai) filter shows on test networks, and on
-  // mainnet once any Bonsai coin exists, so it appears at activation without
-  // a deploy. The pool overview is a cached, shared request.
-  const { data: poolOverview } = useApiQuery<{ current?: { bonsai?: number | null } }>(
-    '/v1/shielded-pools/overview', undefined, { enabled: isMainnet });
-  const showBonsaiFilter = !isMainnet || (poolOverview?.current?.bonsai ?? 0) > 0 || typeFilter === 'bonsai';
+  // The Post-quantum (NU8 Bonsai) filter: see usePostQuantumVisible. A link
+  // that already selects it keeps it.
+  const postQuantumVisible = usePostQuantumVisible();
+  const showBonsaiFilter = postQuantumVisible || typeFilter === 'bonsai';
   const typeFilters = showBonsaiFilter ? [...TYPE_FILTERS, BONSAI_FILTER] : TYPE_FILTERS;
   const [flowFilter, setFlowFilter] = useState<FlowFilter>(initialFlowFilter);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(initialPoolFilter);

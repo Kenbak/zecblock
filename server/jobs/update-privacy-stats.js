@@ -9,8 +9,8 @@
  * Since cipherscan-rust handles block indexing, this job runs on cron
  * to keep privacy_stats and privacy_trends_daily up to date.
  *
- * Cron (every hour):
- *   0 * * * * cd /root/cipherscan/server/jobs && node update-privacy-stats.js >> /var/log/privacy-stats.log 2>&1
+ * Cron (every 5 minutes; pool balances on /pools follow this snapshot):
+ *   2-59/5 * * * * flock -n /run/cipherscan-privacy-stats.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-privacy-stats.js' >> /var/log/cipherscan/privacy-stats.log 2>&1
  */
 
 const { log, loadEnv } = require('../lib/job-utils');

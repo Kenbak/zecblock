@@ -6344,6 +6344,7 @@
     "query": [
       "cursor",
       "limit",
+      "pq_flow",
       "type"
     ],
     "listKey": "transactions",
@@ -6360,6 +6361,15 @@
     "ownershipToken": false,
     "pagination": "cursor",
     "parameters": [
+      {
+        "name": "pq_flow",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      },
       {
         "name": "type",
         "in": "query",
@@ -6402,7 +6412,8 @@
       "flow_type",
       "limit",
       "min_zec",
-      "pool"
+      "pool",
+      "pq"
     ],
     "listKey": "flows",
     "zatoshiFields": [],
@@ -6430,6 +6441,15 @@
       },
       {
         "name": "pool",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      },
+      {
+        "name": "pq",
         "in": "query",
         "required": false,
         "schema": {

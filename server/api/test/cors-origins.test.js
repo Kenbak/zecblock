@@ -30,10 +30,10 @@ test('partner origins get HTTP CORS only, not WebSocket access', () => {
 });
 
 test('CORS_ORIGINS extras (own devnet frontends) may open WebSockets', () => {
-  const ws = allowedWebSocketOrigins({ CORS_ORIGINS: 'https://bonsai-testnet.zecblock.com, https://pqnet.zecblock.com' });
-  assert.ok(ws.includes('https://bonsai-testnet.zecblock.com'));
-  assert.ok(ws.includes('https://pqnet.zecblock.com'));
-  assert.ok(ws.includes('https://zecblock.com'));
+  const ws = new Set(allowedWebSocketOrigins({ CORS_ORIGINS: 'https://bonsai-testnet.zecblock.com, https://pqnet.zecblock.com' }));
+  for (const origin of ['https://bonsai-testnet.zecblock.com', 'https://pqnet.zecblock.com', 'https://zecblock.com']) {
+    assert.equal(ws.has(origin), true, origin);
+  }
+  assert.equal(ws.has('https://evil.example'), false);
   assert.equal(allowedWebSocketOrigins({}).length, OWN_WS_ORIGINS.length);
-  assert.equal(ws.includes('https://evil.example'), false);
 });

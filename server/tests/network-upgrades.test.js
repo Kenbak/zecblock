@@ -30,7 +30,7 @@ function load(file, overrides = {}) {
   new Function('module', 'exports', 'require', output)(module, module.exports, localRequire);
   return module.exports;
 }
-const config = load('lib/config.ts', { '@/lib/network': { getConfiguredNetwork: () => 'testnet' } });
+const config = load('lib/config.ts', { '@/lib/network': { getConfiguredNetwork: () => 'testnet', isBonsaiTestnet: () => false } });
 const overrides = { './config': config, '@/lib/config': config };
 const helpers = load('lib/network-upgrades.ts', overrides);
 const { readUpgradeSnapshot, getBlockUpgrade, estimateBlockArrival, getFutureBlockUpgrade,
@@ -46,7 +46,7 @@ function stats(height = activation - 100, chain = 'test', nu7Height = activation
   } } };
 }
 function renderComponent(file, name, props, data, error = null, network = 'testnet') {
-  const networkConfig = load('lib/config.ts', { '@/lib/network': { getConfiguredNetwork: () => network } });
+  const networkConfig = load('lib/config.ts', { '@/lib/network': { getConfiguredNetwork: () => network, isBonsaiTestnet: () => false } });
   const component = load(file, { ...overrides, '@/lib/config': networkConfig, './config': networkConfig,
     '@/lib/network-upgrades': helpers,
     '@/hooks/useApiQuery': { useApiQuery: () => ({ data, error }) },

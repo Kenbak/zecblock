@@ -148,7 +148,7 @@ export default async function Home() {
                   ? `The Zcash ${devnetLabel} Explorer (TAZ)`
                 : isTestnet
                   ? 'The Zcash Testnet Explorer (TAZ)'
-                  : 'The Zcash Blockchain Explorer'}
+                  : 'The Zcash Explorer'}
             </h1>
             <p className="home-hero-intro text-secondary">
               {crosslinkMode
@@ -157,7 +157,7 @@ export default async function Home() {
                   ? 'Search blocks, transactions and post-quantum (Bonsai) coins on a private Zcash test network. Its data resets whenever the network does.'
                 : isTestnet
                   ? 'Search TAZ blocks, transactions, and addresses on the Zcash testnet. Monitor pending transactions and network activity before using mainnet.'
-                  : 'Explore Zcash with ZecBlock. Search blocks, transactions and addresses, and understand shielded pools.'}
+                  : 'Explore Zcash with ZecBlock, an open-source Zcash explorer. Search blocks, transactions and addresses, and understand shielded pools.'}
             </p>
           </div>
 

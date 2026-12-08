@@ -8,6 +8,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { allowedHttpOrigins } = require('./cors-origins');
+const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
@@ -22,13 +23,16 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
+const { installAbuseGuards, applyServerTimeouts, RATE_LIMIT_CONTACT } = require('./abuse-guards');
 const {
   createInstanceId,
   wrapEnvelope,
   createSeenMessageTracker,
   receiveEnvelope,
+  connectAndSubscribeRelay,
 } = require('./broadcast-relay');
 const { createChainTipBroadcaster } = require('./chain-tip-broadcast');
+const { createChainTipState, createRawMempoolTracker } = require('./lib/ws-state');
 const { createIndexNowNotifier, resolveIndexNowConfig } = require('./indexnow');
 
 // Redacts dynamic path segments (addresses, tx/block hashes, heights) before
@@ -50,7 +54,7 @@ function redactPathForLogging(path) {
 
 // Initialize Express
 const app = express();
-const server = http.createServer(app);
+const server = applyServerTimeouts(http.createServer(app));
 
 // Import routes
 const blocksRouter = require('./routes/blocks');
@@ -136,6 +140,25 @@ app.locals.writePool = pool;
 app.locals.poolRouting = poolRouting;
 app.locals.queryWithFallback = poolRouting.queryWithReplicaFallback;
 
+// In-memory canonical chain tip, seeded once at boot and updated on every
+// new block (gRPC, poll, or cross-instance Redis relay). Routes include this
+// in list-cache keys for chain-derived families, and WebSocket connections
+// serve their initial `chain_tip` snapshot directly from memory instead of
+// running a per-socket DB query during reconnect storms.
+let lastKnownHeight = 0;
+const chainTipState = createChainTipState({
+  queryLatestBlock: async () => {
+    const result = await app.locals.pool.query(
+      'SELECT height, hash, timestamp FROM blocks ORDER BY height DESC LIMIT 1'
+    );
+    return result.rows[0] || null;
+  },
+  onChange: (tip) => {
+    app.locals.chainTip = tip;
+  },
+});
+app.locals.chainTip = chainTipState.get();
+
 // Test the authoritative database before accepting traffic. Only after the
 // primary is confirmed do we probe an optional replica's PostgreSQL role;
 // reads stay on the primary until that probe confirms recovery mode.
@@ -146,6 +169,15 @@ pool.query('SELECT NOW()', (err, res) => {
   }
   console.log('✅ Database connected:', res.rows[0].now);
   if (poolRouting.hasReplica()) void poolRouting.verifyReplicaRole();
+  void chainTipState.seed()
+    .then((seeded) => {
+      if (seeded && seeded.height > lastKnownHeight) {
+        lastKnownHeight = seeded.height;
+      }
+    })
+    .catch((seedErr) => {
+      logSafeError('⚠️  Initial chain tip seed failed:', seedErr);
+    });
 });
 
 // ============================================================================
@@ -166,19 +198,6 @@ const listCache = createListCache({ redisClient });
 const redisPub = redisClient.duplicate();
 const redisSub = redisClient.duplicate();
 
-// Connect to Redis
-(async () => {
-  try {
-    await redisClient.connect();
-    await redisPub.connect();
-    await redisSub.connect();
-    console.log('✅ Redis connected');
-  } catch (err) {
-    logSafeError('❌ Redis connection failed:', err);
-    console.warn('⚠️  Continuing without Redis (fallback to in-memory cache)');
-  }
-})();
-
 // Handle Redis errors
 redisClient.on('error', (err) => logSafeError('Redis Client Error:', err));
 redisPub.on('error', (err) => logSafeError('Redis Pub Error:', err));
@@ -193,35 +212,51 @@ redisSub.on('error', (err) => logSafeError('Redis Sub Error:', err));
 const SERVER_INSTANCE_ID = createInstanceId();
 const seenBroadcastMessages = createSeenMessageTracker();
 
-// Subscribe to Redis broadcast channel (for multi-server support)
-(async () => {
-  try {
-    if (redisSub.isOpen) {
-      await redisSub.subscribe('zcash:broadcast', (message) => {
-        // Drops self-echoes (already delivered locally by broadcastToAll)
-        // and already-seen message IDs; forwards everything else — i.e.
-        // events genuinely originating from another instance.
-        const body = receiveEnvelope({
-          raw: message,
-          ownInstanceId: SERVER_INSTANCE_ID,
-          tracker: seenBroadcastMessages,
-        });
-        if (body === null) return;
+// Connect to Redis and subscribe to the broadcast channel only AFTER
+// redisSub.connect() completes (avoids startup race where redisSub.isOpen
+// was still false and cross-instance relay silently stayed disabled).
+void connectAndSubscribeRelay({
+  redisClient,
+  redisPub,
+  redisSub,
+  channel: 'zcash:broadcast',
+  onConnected: () => {
+    console.log('✅ Redis connected');
+  },
+  onConnectError: (err) => {
+    logSafeError('❌ Redis connection failed:', err);
+    console.warn('⚠️  Continuing without Redis (fallback to in-memory cache)');
+  },
+  onMessage: (message) => {
+    // Drops self-echoes (already delivered locally by broadcastToAll)
+    // and already-seen message IDs; forwards everything else — i.e.
+    // events genuinely originating from another instance.
+    const body = receiveEnvelope({
+      raw: message,
+      ownInstanceId: SERVER_INSTANCE_ID,
+      tracker: seenBroadcastMessages,
+    });
+    if (body === null) return;
 
-        console.log('📡 [Redis] Received broadcast from another server');
-        const bodyStr = JSON.stringify(body);
-        clients.forEach((client) => {
-          if (client.readyState === WebSocket.OPEN) {
-            client.send(bodyStr);
-          }
-        });
-      });
-      console.log('✅ Subscribed to Redis broadcast channel');
+    if (body.type === 'new_block' && body.data) {
+      chainTipState.updateFromBlock(body.data);
     }
-  } catch (err) {
+
+    console.log('📡 [Redis] Received broadcast from another server');
+    const bodyStr = JSON.stringify(body);
+    clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(bodyStr);
+      }
+    });
+  },
+  onSubscribed: () => {
+    console.log('✅ Subscribed to Redis broadcast channel');
+  },
+  onSubscribeError: (err) => {
     logSafeError('❌ Redis subscribe error:', err);
-  }
-})();
+  },
+});
 
 // ============================================================================
 // ZEBRA RPC HELPER
@@ -280,34 +315,11 @@ app.set('trust proxy', 1);
 // Security middleware
 app.use(helmet());
 
-// CORS configuration: our domains, listed partner pages and CORS_ORIGINS
+// CORS: public reads from any website, everything else only from our origins.
+// See cors-policy.js.
 const allowedOrigins = allowedHttpOrigins();
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (e.g., curl, server-to-server, mobile apps)
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    // Allow Chrome extensions (chrome-extension://...)
-    if (origin.startsWith('chrome-extension://')) {
-      return callback(null, true);
-    }
-
-    // Allow browser extensions (moz-extension:// for Firefox, safari-web-extension:// for Safari)
-    if (origin.startsWith('moz-extension://') || origin.startsWith('safari-web-extension://')) {
-      return callback(null, true);
-    }
-
-    // Check if origin is in whitelist
-    if (allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      console.warn(`⚠️  Blocked request from unauthorized origin: ${origin}`);
-      callback(Object.assign(new Error('Not allowed by CORS'), { status: 403 }));
-    }
-  },
-  credentials: true,
+app.use(cors(createCorsOptionsDelegate({
+  allowedOrigins,
   exposedHeaders: [
     'X-Request-Id',
     ...dataHeaderNames('Cache'),
@@ -323,7 +335,8 @@ app.use(cors({
     'Link',
     'Payment-Required', 'WWW-Authenticate', 'Payment-Response', 'Payment-Receipt', 'X-Session-Balance', 'X-Session-Id',
   ],
-}));
+  onBlocked: (method, origin) => console.warn(`⚠️  Blocked ${method} from unauthorized origin: ${origin}`),
+})));
 
 app.use(createRequestObservability({
   getIndexedHeight: () => app.locals.chainTip?.height,
@@ -393,12 +406,26 @@ const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 600,
   handler: (req, res) => {
-    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail: 'Too many requests, please try again later.' });
-    res.status(429).send('Too many requests, please try again later.');
+    const detail = `Too many requests, please try again later. ${RATE_LIMIT_CONTACT}`;
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail });
+    res.status(429).send(detail);
   },
   standardHeaders: true,
   legacyHeaders: false,
   skip: createServiceKeyOnlySkip(SERVICE_API_KEYS),
+});
+
+// Abuse guards (simultaneous-request cap, address and service-key limits,
+// traffic counters): see abuse-guards.js. Installed before the per-IP
+// limiter so its 429s are counted too.
+installAbuseGuards(app, {
+  serviceKeys: SERVICE_API_KEYS,
+  reject: (req, res, status, detail) => {
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) {
+      return sendV1Problem(res, status === 503 ? 'service-busy' : 'rate-limited', { detail });
+    }
+    return res.status(status).json({ error: detail });
+  },
 });
 
 app.use(limiter);
@@ -519,7 +546,7 @@ console.log(`📊 Registered ${app.locals.apiRouteCount} API routes`);
 // ============================================================================
 
 let clients = new Set();
-let rawMempoolSubscribers = 0;
+const rawMempoolTracker = createRawMempoolTracker();
 
 /**
  * In-process fallback limiter used only when Redis is unavailable, so the
@@ -614,18 +641,27 @@ wss.on('connection', async (ws, req) => {
 
   clients.add(ws);
 
-  // Push current chain tip immediately so the client can detect staleness
+  const cleanup = () => {
+    if (rawMempoolTracker.cleanup(ws)) {
+      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolTracker.getCount()} remaining)`);
+    }
+    clients.delete(ws);
+  };
+
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+
+  // Push current chain tip immediately from memory (single-flight DB fallback
+  // only if a client arrives before startup seeding completes).
   try {
-    const tipResult = await pool.query(
-      'SELECT height, hash, timestamp FROM blocks ORDER BY height DESC LIMIT 1'
-    );
-    if (tipResult.rows[0] && ws.readyState === WebSocket.OPEN) {
+    const tip = await chainTipState.getInitialTip();
+    if (tip && tip.height > 0 && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: 'chain_tip',
         data: {
-          height: parseInt(tipResult.rows[0].height),
-          hash: tipResult.rows[0].hash,
-          timestamp: parseInt(tipResult.rows[0].timestamp),
+          height: tip.height,
+          hash: tip.hash,
+          timestamp: tip.timestamp,
         },
       }));
     }
@@ -637,30 +673,15 @@ wss.on('connection', async (ws, req) => {
     if (!ws.isService) return;
     try {
       const msg = JSON.parse(raw);
-      if (msg.subscribe === 'raw_mempool' && !ws.subscriptions.has('raw_mempool')) {
-        ws.subscriptions.add('raw_mempool');
-        rawMempoolSubscribers++;
-        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolSubscribers} total)`);
+      if (msg.subscribe === 'raw_mempool' && rawMempoolTracker.subscribe(ws)) {
+        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolTracker.getCount()} total)`);
         ws.send(JSON.stringify({ type: 'subscribed', channel: 'raw_mempool' }));
-      } else if (msg.unsubscribe === 'raw_mempool' && ws.subscriptions.has('raw_mempool')) {
-        ws.subscriptions.delete('raw_mempool');
-        rawMempoolSubscribers = Math.max(0, rawMempoolSubscribers - 1);
-        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolSubscribers} total)`);
+      } else if (msg.unsubscribe === 'raw_mempool' && rawMempoolTracker.unsubscribe(ws)) {
+        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolTracker.getCount()} total)`);
         ws.send(JSON.stringify({ type: 'unsubscribed', channel: 'raw_mempool' }));
       }
     } catch {}
   });
-
-  const cleanup = () => {
-    if (ws.subscriptions.has('raw_mempool')) {
-      rawMempoolSubscribers = Math.max(0, rawMempoolSubscribers - 1);
-      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolSubscribers} remaining)`);
-    }
-    clients.delete(ws);
-  };
-
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
 });
 
 // Keep WebSocket connections alive for long-running clients (screensaver mode).
@@ -690,7 +711,7 @@ async function broadcastToAll(message, serviceExtra = null) {
   const regularStr = JSON.stringify(message);
 
   let serviceStr = null;
-  if (serviceExtra && rawMempoolSubscribers > 0) {
+  if (serviceExtra && rawMempoolTracker.getCount() > 0) {
     serviceStr = JSON.stringify({
       ...message,
       data: { ...message.data, ...serviceExtra },
@@ -722,12 +743,6 @@ async function broadcastToAll(message, serviceExtra = null) {
   }
 }
 
-// In-memory canonical chain tip, updated on every new block (gRPC or poll).
-// Routes include this in list-cache keys for chain-derived families so a
-// reorg (same height, different hash) automatically invalidates stale data.
-let chainTip = { height: 0, hash: '' };
-app.locals.chainTip = chainTip;
-
 // IndexNow discovery hints for durable mainnet URL state changes only (see
 // indexnow.js). Disabled unless INDEXNOW_KEY, INDEXNOW_HOST and an explicit
 // mainnet ZCASH_NETWORK/NETWORK are all configured; enable it on exactly one
@@ -743,21 +758,22 @@ console.log(indexNowConfig.enabled
 
 // Broadcast new block to all connected clients
 function broadcastNewBlock(block) {
-  const h = parseInt(block.height, 10);
-  if (h >= chainTip.height) {
-    chainTip = { height: h, hash: block.hash || '' };
-    app.locals.chainTip = chainTip;
-  }
+  chainTipState.updateFromBlock(block);
   broadcastToAll({
     type: 'new_block',
     data: block,
   });
-  purgeChainTipCache();
+  purgeChainTipCache(block);
   indexNow.blockConnected(block);
 }
 
-// Purge the Next.js CDN cache for chain-tip tagged pages (on-demand ISR)
-async function purgeChainTipCache() {
+// Purge the Next.js CDN cache for chain-tip tagged pages (on-demand ISR).
+// Skip partial `{ height, hash }` placeholder broadcasts before the indexer
+// commits the full block row (otherwise Vercel re-fetches the previous tip
+// only to be purged again milliseconds later when the DB row lands).
+async function purgeChainTipCache(block) {
+  if (block && block.timestamp == null) return;
+
   const url = process.env.REVALIDATION_URL;
   const secret = process.env.REVALIDATE_SECRET;
   if (!url || !secret) return;
@@ -770,6 +786,7 @@ async function purgeChainTipCache() {
         'x-revalidate-secret': secret,
       },
       body: JSON.stringify({ tag: 'chain-tip' }),
+      signal: AbortSignal.timeout(5000),
     });
   } catch (err) {
     // Non-fatal — ISR time-based fallback handles freshness
@@ -779,8 +796,6 @@ async function purgeChainTipCache() {
 // ============================================================================
 // ZEBRA GRPC STREAMING (real-time mempool + blocks)
 // ============================================================================
-
-let lastKnownHeight = 0;
 
 // Bounds the PRIMARY (write pool) commit-polling window for a just-announced
 // chain tip and self-corrects with the full row once the indexer catches up.
@@ -794,7 +809,7 @@ const chainTipBroadcaster = createChainTipBroadcaster({
     return result.rows[0] || null;
   },
   broadcast: broadcastNewBlock,
-  getChainTip: () => chainTip,
+  getChainTip: () => chainTipState.get(),
   onError: (context, err) => {
     logSafeError(`[chain-tip:${context}] primary query failed:`, err);
   },
@@ -838,7 +853,7 @@ const zebraGrpc = new ZebraGrpcClient(
 
             // tx.hex is included in the verbose response — pass it to
             // service subscribers without an extra RPC call.
-            const serviceExtra = (rawMempoolSubscribers > 0 && tx.hex)
+            const serviceExtra = (rawMempoolTracker.getCount() > 0 && tx.hex)
               ? { raw_hex: tx.hex }
               : null;
 
@@ -926,7 +941,7 @@ app.get('/api/grpc-status', (req, res) => {
     websocket: {
       clients: [...clients].filter(c => c.readyState === WebSocket.OPEN).length,
       serviceClients,
-      rawMempoolSubscribers,
+      rawMempoolSubscribers: rawMempoolTracker.getCount(),
     },
   });
 });
@@ -946,6 +961,7 @@ app.use((err, req, res, next) => {
   if (req.path === '/v1' || req.path.startsWith('/v1/')) {
     return sendV1Problem(res, err.status === 403 ? 'access-denied' : 'internal-error', { detail: err.status === 403 ? 'Origin is not allowed.' : 'Internal server error.' });
   }
+  if (err.status === 403) return res.status(403).json({ error: 'Origin is not allowed' });
   res.status(500).json({ error: 'Internal server error' });
 });
 

@@ -206,46 +206,48 @@ export function NavBar() {
                     </svg>
                   </button>
 
-                  {openDropdown === cat.id && (
-                    <div
-                      id={`nav-panel-${cat.id}`}
-                      className="absolute left-0 mt-2 flex max-h-[calc(100dvh-5rem)] gap-1 overflow-y-auto overscroll-contain dropdown-menu rounded-lg shadow-xl border p-2 z-50 animate-scale-in origin-top-left"
-                    >
-                      {cat.groups.map(group => (
-                        <div key={group.label ?? cat.id} role={group.label ? 'group' : undefined} aria-label={group.label}
-                          className={`shrink-0 ${cat.groups.length > 1 ? 'w-56' : 'w-60'}`}>
-                          {group.label && <p aria-hidden="true" className="type-label text-muted uppercase px-3 pt-1.5 pb-1">{group.label}</p>}
-                          {group.items.map(item => {
-                            const children = nestedLinks[item.href] ?? [];
-                            const childCurrent = children.some(child => child.href === exactHref);
-                            return (
-                              <div key={item.href}>
-                                <Link href={item.href} onClick={closeAll}
-                                  aria-current={activeHref === item.href && !childCurrent ? 'page' : undefined}
-                                  className={`flex flex-col min-w-0 px-3 py-2 dropdown-item rounded-md transition-colors duration-150 ${activeHref === item.href ? 'bg-cipher-hover !text-primary' : ''}`}>
-                                  <span className="text-sm font-mono">{item.label}</span>
-                                  <span className="text-caption text-muted leading-snug mt-0.5">{item.desc}</span>
-                                </Link>
-                                {children.length > 0 && (
-                                  <ul className="ml-3 mt-0.5 mb-1 border-l border-cipher-border pl-1">
-                                    {children.map(child => (
-                                      <li key={child.href}>
-                                        <Link href={child.href} onClick={closeAll} title={child.desc}
-                                          aria-current={exactHref === child.href ? 'page' : undefined}
-                                          className={`block px-2 py-1 text-caption font-mono dropdown-item rounded-md transition-colors duration-150 ${exactHref === child.href ? '!text-primary' : ''}`}>
-                                          {child.label}
-                                        </Link>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {/* Keep primary nav links mounted in SSR HTML (hidden when closed) so
+                      crawlers discover the full site hierarchy inside <nav>, not only <footer>.
+                      Closed panels are display:none, so their links are not viewport-prefetched. */}
+                  <div
+                    id={`nav-panel-${cat.id}`}
+                    hidden={openDropdown !== cat.id}
+                    className={`absolute left-0 mt-2 max-h-[calc(100dvh-5rem)] gap-1 overflow-y-auto overscroll-contain dropdown-menu rounded-lg shadow-xl border p-2 z-50 origin-top-left ${openDropdown === cat.id ? 'flex animate-scale-in' : 'hidden'}`}
+                  >
+                    {cat.groups.map(group => (
+                      <div key={group.label ?? cat.id} role={group.label ? 'group' : undefined} aria-label={group.label}
+                        className={`shrink-0 ${cat.groups.length > 1 ? 'w-56' : 'w-60'}`}>
+                        {group.label && <p aria-hidden="true" className="type-label text-muted uppercase px-3 pt-1.5 pb-1">{group.label}</p>}
+                        {group.items.map(item => {
+                          const children = nestedLinks[item.href] ?? [];
+                          const childCurrent = children.some(child => child.href === exactHref);
+                          return (
+                            <div key={item.href}>
+                              <Link href={item.href} onClick={closeAll}
+                                aria-current={activeHref === item.href && !childCurrent ? 'page' : undefined}
+                                className={`flex flex-col min-w-0 px-3 py-2 dropdown-item rounded-md transition-colors duration-150 ${activeHref === item.href ? 'bg-cipher-hover !text-primary' : ''}`}>
+                                <span className="text-sm font-mono">{item.label}</span>
+                                <span className="text-caption text-muted leading-snug mt-0.5">{item.desc}</span>
+                              </Link>
+                              {children.length > 0 && (
+                                <ul className="ml-3 mt-0.5 mb-1 border-l border-cipher-border pl-1">
+                                  {children.map(child => (
+                                    <li key={child.href}>
+                                      <Link href={child.href} onClick={closeAll} title={child.desc}
+                                        aria-current={exactHref === child.href ? 'page' : undefined}
+                                        className={`block px-2 py-1 text-caption font-mono dropdown-item rounded-md transition-colors duration-150 ${exactHref === child.href ? '!text-primary' : ''}`}>
+                                        {child.label}
+                                      </Link>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
 
@@ -393,7 +395,7 @@ export function NavBar() {
         className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-transparent p-4 text-primary backdrop:bg-black/50 backdrop:backdrop-blur-sm">
         <div className="mx-auto mt-[15vh] w-full max-w-2xl rounded-xl border border-cipher-border bg-cipher-bg p-5 shadow-xl sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 id="navigation-search-title" className="text-base font-medium">Search Zcash</h2>
+            <p id="navigation-search-title" className="text-base font-medium">Search Zcash</p>
             <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-cipher-hover hover:text-primary">
               <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" d="m6 6 12 12M6 18 18 6" /></svg>
             </button>

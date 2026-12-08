@@ -8,7 +8,7 @@ import styles from './page.module.css';
 const DESCRIPTION = 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.';
 
 export const metadata = buildPageMetadata({
-  title: 'About the Zcash Explorer | ZecBlock',
+  title: 'About ZecBlock',
   description: DESCRIPTION,
   path: '/about',
   networks: ['mainnet'],

@@ -371,6 +371,7 @@ test('block metadata uses resolved canonical identity through the shared builder
     '@/lib/network-upgrades': { readUpgradeSnapshot: () => null, getFutureBlockUpgrade: () => null },
     '@/lib/isr-fallback': {
       retainLastGoodOrBuildFallback: (fallback) => fallback,
+      clientShellWhenUnavailable: (fallback) => fallback,
     },
     '@/lib/server-fetch': {
       fetchWithDeadline: (...args) => fetchTip(...args),
@@ -810,6 +811,7 @@ test('transaction archive metadata indexes only unfiltered first pages', async (
     '@/lib/api-config': { getApiUrl: () => 'https://api.mainnet.cipherscan.app' },
     '@/lib/isr-fallback': {
       retainLastGoodOrBuildFallback: (fallback) => fallback,
+      clientShellWhenUnavailable: (fallback) => fallback,
     },
     '@/lib/seo': {
       buildPageMetadata: (options) => options,
@@ -966,6 +968,24 @@ test('only mainnet permits its exact public announcement and calendar render dep
       assert.equal(allow.includes('/api/calendar$'), network === 'mainnet');
       assert.deepEqual(Array.from(rule.disallow), ['/api/']);
       assert.ok(allow.every(path => path === '/' || path === '/api/governance/announcement$' || path === '/api/calendar$'));
+      if (network === 'mainnet') {
+        assert.equal(rule.crawlDelay, undefined, 'mainnet robots should not throttle search crawlers');
+      }
     }
   }
+});
+
+test('mainnet sitemap index advertises static core/content/tools cohorts by default', () => {
+  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const defaultEntries = sitemap.getMainnetSitemapIndexEntries('https://zecblock.com', [], false);
+  assert.deepEqual(
+    defaultEntries.map((entry) => entry.url),
+    [
+      'https://zecblock.com/sitemap-core.xml',
+      'https://zecblock.com/sitemap-content.xml',
+      'https://zecblock.com/sitemap-tools.xml',
+    ],
+  );
+  const optInEntries = sitemap.getMainnetSitemapIndexEntries('https://zecblock.com', [], true);
+  assert.ok(optInEntries.some((entry) => entry.url === 'https://zecblock.com/sitemap-names.xml'));
 });

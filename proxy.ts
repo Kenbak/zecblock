@@ -79,20 +79,14 @@ function handleApiRateLimit(request: NextRequest, includeQuotaHeaders = true): N
 
 const CANONICAL_HOST = 'zecblock.com';
 const REDIRECT_HOSTS = [
-  'zecexplorer.com',
-  'www.zecexplorer.com',
   'cipherscan.app',
   'www.cipherscan.app',
   'www.zecblock.com',
-  'zecblocks.com',
-  'www.zecblocks.com',
-  'zblockexplorer.com',
-  'www.zblockexplorer.com',
-  'zcashblock.com',
-  'www.zcashblock.com',
-  'zcashblocks.com',
-  'www.zcashblocks.com',
 ];
+
+// Legacy WordPress paths leaked into crawl queues from a previously redirected
+// expired domain. Return 410 Gone so search engines purge them faster than 404.
+const GONE_LEGACY_PATH = /^\/(?:wp-content(?:\/|$)|(?:comments\/)?feed\/?$)/;
 
 /**
  * Minimal branded page for responses the proxy must answer before the app's
@@ -148,6 +142,12 @@ function indexNowKeyResponse(request: NextRequest): NextResponse | null {
 export async function proxy(request: NextRequest) {
   const indexNowKey = indexNowKeyResponse(request);
   if (indexNowKey) return indexNowKey;
+  if (GONE_LEGACY_PATH.test(request.nextUrl.pathname)) {
+    return new NextResponse(proxyErrorPage('Page removed', 'This URL does not exist on ZecBlock.', { href: '/', label: 'Return to ZecBlock' }), {
+      status: 410,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'X-Robots-Tag': 'noindex, follow' },
+    });
+  }
   const networkDetailPath = request.nextUrl.pathname;
   if (['/network/block-speed', '/network/upgrades'].some(path => networkDetailPath === path || networkDetailPath.startsWith(`${path}/`))
     && getConfiguredNetwork() === 'crosslink-testnet') {
@@ -290,5 +290,5 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Canonical lowercase tx URLs and well-formed addresses bypass Proxy; only
   // uppercase aliases and malformed identifiers need it.
-  matcher: ['/:indexNowKey([a-zA-Z0-9-]{8,128}\\.txt)', '/name/:path*', '/api/:path*', '/tx/:txid((?=[a-fA-F0-9]{0,63}[A-F])[a-fA-F0-9]{64})', '/tx/:txid((?![a-fA-F0-9]{64}(?:/|$))[^/]+)', '/address/:address((?!(?:t[123m][1-9A-HJ-NP-Za-km-z]{33}|zs1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|ztestsapling1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|(?:u|utest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{13,507}|(?:tex|textest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38})(?:/|$))[^/]+)', '/block/:path*', '/blocks', '/governance/:path*', '/calendar', '/charts/:slug', '/network/block-speed/:path*', '/network/upgrades/:path*', '/network/wallet-servers/:path*'],
+  matcher: ['/:indexNowKey([a-zA-Z0-9-]{8,128}\\.txt)', '/wp-content/:path*', '/feed', '/comments/feed', '/name/:path*', '/api/:path*', '/tx/:txid((?=[a-fA-F0-9]{0,63}[A-F])[a-fA-F0-9]{64})', '/tx/:txid((?![a-fA-F0-9]{64}(?:/|$))[^/]+)', '/address/:address((?!(?:t[123m][1-9A-HJ-NP-Za-km-z]{33}|zs1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|ztestsapling1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|(?:u|utest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{13,507}|(?:tex|textest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38})(?:/|$))[^/]+)', '/block/:path*', '/blocks', '/governance/:path*', '/calendar', '/charts/:slug', '/network/block-speed/:path*', '/network/upgrades/:path*', '/network/wallet-servers/:path*'],
 };

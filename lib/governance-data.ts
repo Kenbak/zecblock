@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { after } from 'next/server';
 import { createHash } from 'node:crypto';
-import { TRUSTED_ENDORSER, selectTrustedRounds, parseRoundVote, roundHex, type Catalog, type Round } from './governance';
+import { TRUSTED_ENDORSER, selectTrustedRounds, parseRoundVote, parseLiveShares, roundHex, type Catalog, type Proposal, type Round } from './governance';
 import { fetchGovernanceJson, governanceFailureDetails, GovernanceDataError } from './governance-upstream';
 
 const getDirectory = unstable_cache(async function refreshGovernanceDirectory() {
@@ -94,3 +94,20 @@ export const getGovernanceAnnouncementCatalog = cache(async (): Promise<Catalog>
   after(async () => { await work; });
   return lastCatalog ?? unavailable();
 });
+
+/**
+ * Revealed-share counts while a round is open or tallying. One-minute cache
+ * per round and registered ballot; a failed or mismatched refresh throws so
+ * Next keeps the last validated counts, and a cold failure shows none.
+ */
+export function getLiveShares(round: Round): Promise<{ proposals: Proposal[]; checkedAt: number } | null> {
+  const id = roundHex(round.vote_round_id);
+  return unstable_cache(async function refreshLiveShares() {
+    const proposals = parseLiveShares(round, await fetchGovernanceJson(`vote-summary/${id}`));
+    if (!proposals) throw new GovernanceDataError(`vote-summary/${id}`, 'inconsistent-tally');
+    return { proposals, checkedAt: Date.now() };
+  }, ['governance-live-shares-v1', id, ballotIdentity(round)], { revalidate: 60 })().catch(error => {
+    console.warn('[governance] Live shares unavailable', { roundId: id, ...governanceFailureDetails(error) });
+    return null;
+  });
+}

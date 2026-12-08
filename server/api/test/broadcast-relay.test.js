@@ -7,6 +7,7 @@ const {
   parseEnvelope,
   createSeenMessageTracker,
   receiveEnvelope,
+  connectAndSubscribeRelay,
 } = require('../broadcast-relay');
 
 test('createInstanceId returns distinct, non-empty IDs', () => {
@@ -107,4 +108,79 @@ test('service-only fields (e.g. raw_hex) are never part of the wrapped envelope'
   const parsed = parseEnvelope(raw);
   assert.deepEqual(Object.keys(parsed.body.data).sort(), ['size', 'txid']);
   assert.equal('raw_hex' in parsed.body.data, false);
+});
+
+test('connectAndSubscribeRelay awaits redisSub.connect() before calling subscribe()', async () => {
+  const events = [];
+  const makeClient = (name, delayMs = 0) => ({
+    isOpen: false,
+    async connect() {
+      events.push(`${name}:connect:start`);
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      this.isOpen = true;
+      events.push(`${name}:connect:done`);
+    },
+    async subscribe(channel, handler) {
+      assert.equal(this.isOpen, true, 'subscribe must only run after connect completes');
+      events.push(`${name}:subscribe:${channel}`);
+      this._handler = handler;
+    },
+  });
+
+  const redisClient = makeClient('client', 5);
+  const redisPub = makeClient('pub', 5);
+  const redisSub = makeClient('sub', 10);
+  const delivered = [];
+
+  const result = await connectAndSubscribeRelay({
+    redisClient,
+    redisPub,
+    redisSub,
+    channel: 'zcash:broadcast',
+    onMessage: (msg) => delivered.push(msg),
+    onConnected: () => events.push('connected'),
+    onSubscribed: () => events.push('subscribed'),
+  });
+
+  assert.deepEqual(result, { connected: true, subscribed: true });
+  assert.deepEqual(events, [
+    'client:connect:start',
+    'client:connect:done',
+    'pub:connect:start',
+    'pub:connect:done',
+    'sub:connect:start',
+    'sub:connect:done',
+    'connected',
+    'sub:subscribe:zcash:broadcast',
+    'subscribed',
+  ]);
+  redisSub._handler('hello');
+  assert.deepEqual(delivered, ['hello']);
+});
+
+test('connectAndSubscribeRelay reports connect errors and skips subscribe()', async () => {
+  let subscribeCalled = false;
+  let connectErr = null;
+  const redisClient = {
+    isOpen: false,
+    async connect() { throw new Error('ECONNREFUSED'); },
+  };
+  const redisPub = { isOpen: false, async connect() {} };
+  const redisSub = {
+    isOpen: false,
+    async connect() {},
+    async subscribe() { subscribeCalled = true; },
+  };
+
+  const result = await connectAndSubscribeRelay({
+    redisClient,
+    redisPub,
+    redisSub,
+    onMessage: () => {},
+    onConnectError: (err) => { connectErr = err; },
+  });
+
+  assert.deepEqual(result, { connected: false, subscribed: false });
+  assert.equal(subscribeCalled, false);
+  assert.match(connectErr?.message || '', /ECONNREFUSED/);
 });

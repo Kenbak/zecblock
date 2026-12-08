@@ -177,8 +177,9 @@ function createInternalClient(config, { fetchImpl = fetch } = {}) {
     if (config.internalServiceKey && opts.useServiceKey !== false) headers['X-Service-Key'] = config.internalServiceKey;
     if (opts.nodeToken) headers['X-Node-Token'] = opts.nodeToken;
     if (opts.paymentAuth) Object.assign(headers, opts.paymentAuth);
-    // Marks the request as v1-originated for legacy-side logging only; the
-    // legacy API does not currently branch on this header.
+    // Marks the request as v1-originated. With the internal service key and
+    // no X-Forwarded-For (loopback, not through Caddy), abuse-guards.js
+    // neither limits nor counts it, so one outside request counts once.
     headers['X-CipherScan-Internal'] = 'v1-adapter';
 
     let init = { method, headers, signal: controller.signal };

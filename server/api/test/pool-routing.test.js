@@ -221,3 +221,142 @@ test('an environment replica is ineligible for reads until PostgreSQL confirms i
   assert.deepEqual(result.rows, [{ source: 'primary' }]);
   assert.deepEqual(primaryCalls, ['SELECT data FROM blocks']);
 });
+
+test('HALF_OPEN admits a single probe, routes concurrent reads to primary, and re-opens to OPEN on failed probe', async () => {
+  const routing = freshPoolRouting();
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+
+  try {
+    let primaryCount = 0;
+    let replicaCount = 0;
+    let releaseProbe = null;
+    let probeMode = 'fail';
+
+    const primary = fakePool({
+      query: async () => {
+        primaryCount += 1;
+        return { rows: [{ source: 'primary' }] };
+      },
+    });
+    const replica = fakePool({
+      query: async () => {
+        replicaCount += 1;
+        if (probeMode === 'pending-fail') {
+          await new Promise((resolve) => { releaseProbe = resolve; });
+          throw new Error('replica still broken');
+        }
+        if (probeMode === 'succeed') {
+          return { rows: [{ source: 'replica' }] };
+        }
+        throw new Error('replica down');
+      },
+    });
+
+    routing.configure({ primary, replica });
+
+    // Trip CLOSED -> OPEN
+    for (let i = 0; i < routing.FAILURE_THRESHOLD; i += 1) {
+      await routing.queryWithReplicaFallback('SELECT 1');
+    }
+    assert.equal(routing.getCircuitState().state, 'OPEN');
+    assert.equal(replicaCount, routing.FAILURE_THRESHOLD);
+
+    // Advance past OPEN_DURATION_MS so the next query probes in HALF_OPEN.
+    now += routing.OPEN_DURATION_MS + 1;
+
+    // Metric getters must be pure read-only and never flip OPEN -> HALF_OPEN.
+    const smart = routing.createSmartReadPool();
+    void smart.totalCount;
+    void smart.idleCount;
+    void smart.waitingCount;
+    assert.equal(routing.getCircuitState().state, 'OPEN');
+
+    probeMode = 'pending-fail';
+    const probePromise = routing.queryWithReplicaFallback('SELECT probe');
+    assert.equal(routing.getCircuitState().state, 'HALF_OPEN');
+
+    // Concurrent query while probe is in flight must go straight to primary.
+    const concurrentResult = await routing.queryWithReplicaFallback('SELECT concurrent');
+    assert.deepEqual(concurrentResult.rows, [{ source: 'primary' }]);
+    assert.equal(replicaCount, routing.FAILURE_THRESHOLD + 1, 'only one probe may hit replica during HALF_OPEN');
+
+    // Failing the probe must re-OPEN the circuit and reset the backoff window.
+    releaseProbe();
+    const probeFallback = await probePromise;
+    assert.deepEqual(probeFallback.rows, [{ source: 'primary' }]);
+    assert.equal(routing.getCircuitState().state, 'OPEN');
+    assert.equal(routing.getCircuitState().openedAt, now);
+
+    // Immediately after re-opening, queries must stay on primary (no HALF_OPEN loop).
+    const afterReopen = await routing.queryWithReplicaFallback('SELECT after_reopen');
+    assert.deepEqual(afterReopen.rows, [{ source: 'primary' }]);
+    assert.equal(replicaCount, routing.FAILURE_THRESHOLD + 1);
+
+    // Advance past the new backoff window and verify a succeeding probe closes the circuit.
+    now += routing.OPEN_DURATION_MS + 1;
+    probeMode = 'succeed';
+    const recovered = await routing.queryWithReplicaFallback('SELECT recover');
+    assert.deepEqual(recovered.rows, [{ source: 'replica' }]);
+    assert.equal(routing.getCircuitState().state, 'CLOSED');
+    assert.equal(routing.getCircuitState().consecutiveFailures, 0);
+    assert.ok(primaryCount >= routing.FAILURE_THRESHOLD + 3);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('statement_timeout (57014) and deterministic SQL errors are not retried on primary and do not trip the breaker', async () => {
+  const routing = freshPoolRouting();
+  let primaryCalls = 0;
+  const primary = fakePool({
+    query: async () => {
+      primaryCalls += 1;
+      return { rows: [{ source: 'primary' }] };
+    },
+  });
+
+  for (const code of ['57014', '42P01', '22P02']) {
+    const replica = fakePool({
+      query: async () => {
+        const err = new Error(`pg error ${code}`);
+        err.code = code;
+        throw err;
+      },
+    });
+    routing.configure({ primary, replica });
+
+    await assert.rejects(
+      routing.queryWithReplicaFallback('SELECT slow_or_invalid()'),
+      (err) => err.code === code,
+    );
+    assert.equal(primaryCalls, 0, `SQLSTATE ${code} must not retry onto the primary`);
+    assert.equal(routing.getCircuitState().consecutiveFailures, 0);
+    assert.equal(routing.getCircuitState().state, 'CLOSED');
+  }
+});
+
+test('replica recovery conflict (40001) still falls back to primary and counts as a replica failure', async () => {
+  const routing = freshPoolRouting();
+  let primaryCalls = 0;
+  const primary = fakePool({
+    query: async () => {
+      primaryCalls += 1;
+      return { rows: [{ source: 'primary' }] };
+    },
+  });
+  const replica = fakePool({
+    query: async () => {
+      const err = new Error('canceling statement due to conflict with recovery');
+      err.code = '40001';
+      throw err;
+    },
+  });
+  routing.configure({ primary, replica });
+
+  const result = await routing.queryWithReplicaFallback('SELECT 1');
+  assert.deepEqual(result.rows, [{ source: 'primary' }]);
+  assert.equal(primaryCalls, 1);
+  assert.equal(routing.getCircuitState().consecutiveFailures, 1);
+});

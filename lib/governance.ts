@@ -135,6 +135,33 @@ export function parseRoundVote(round: Round, summary: unknown, tally: unknown, n
   return { ...vote, state: 'results', proposals: parsed.data.proposals };
 }
 
+/**
+ * Live revealed-share counts for an open or tallying round. `ballot_count` in
+ * the vote summary is revealed shares per option, not ballots, voters or ZEC;
+ * ZEC weights stay encrypted until the tally. Returns the registered proposals
+ * with `total_value` replaced by the share count, or null unless every
+ * proposal and option matches the registered ballot exactly (fail closed).
+ */
+export function parseLiveShares(round: Round, summary: unknown): Proposal[] | null {
+  const liveOption = z.object({ index: integer.default(0), label: z.string(), ballot_count: integer.default(0) });
+  const parsed = z.object({ vote_round_id: z.literal(round.vote_round_id), status: z.union([z.literal(1), z.literal(2)]),
+    proposals: z.array(z.object({ id: integer, title: z.string(), options: z.array(liveOption).max(GOVERNANCE_LIMITS.options) })).max(GOVERNANCE_LIMITS.proposals) }).safeParse(summary);
+  if (!parsed.success || parsed.data.proposals.length !== round.proposals.length) return null;
+  const out: Proposal[] = [];
+  for (const registered of round.proposals) {
+    const live = parsed.data.proposals.filter(p => p.id === registered.id);
+    if (live.length !== 1 || live[0].title !== registered.title || live[0].options.length !== registered.options.length) return null;
+    const options = registered.options.map(o => {
+      const match = live[0].options.filter(l => l.index === o.index);
+      return match.length === 1 && match[0].label === o.label ? { ...o, total_value: match[0].ballot_count } : null;
+    });
+    if (options.some(o => o === null)) return null;
+    if (!Number.isSafeInteger(options.reduce((n, o) => n + o!.total_value, 0))) return null;
+    out.push({ ...registered, options: options as Proposal['options'] });
+  }
+  return out;
+}
+
 export function catalogIsStale(catalog: Catalog, now: number): boolean {
   return catalog.unavailable || now - catalog.checkedAt > 10 * 60_000;
 }

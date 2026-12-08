@@ -156,3 +156,24 @@ test('well-formed TEX addresses bypass Proxy like the other address forms', () =
   assert.equal(reachesProxy.test('/address/t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC'), false);
   assert.equal(reachesProxy.test('/address/tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgt'), true);
 });
+
+test('legacy WordPress paths return 410 Gone and retired alias hosts no longer redirect via Proxy', async () => {
+  const { proxy, config } = loadNetworkProxy('mainnet');
+  for (const required of ['/wp-content/:path*', '/feed', '/comments/feed']) {
+    assert.ok(config.matcher.includes(required), `${required} must reach Proxy`);
+  }
+  for (const route of [
+    '/wp-content/uploads/2024/04/xrp-toncoin-shine-kangamoon-presale-eyes-massive-growth.webp',
+    '/wp-content/themes/example/style.css',
+    '/feed',
+    '/comments/feed',
+  ]) {
+    const response = await proxy(new NextRequest(`https://zecblock.com${route}`));
+    assert.equal(response.status, 410, route);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, follow', route);
+  }
+  const proxySource = source('proxy.ts');
+  for (const retiredHost of ['zcashblock.com', 'zcashblocks.com', 'zecblocks.com', 'zblockexplorer.com', 'zecexplorer.com']) {
+    assert.equal(proxySource.includes(retiredHost), false, `${retiredHost} must not remain in REDIRECT_HOSTS`);
+  }
+});

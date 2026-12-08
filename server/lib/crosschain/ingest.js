@@ -150,8 +150,15 @@ function explorerClient({
         );
         continue;
       }
-      if (!res.ok)
-        throw new Error(`Explorer HTTP ${res.status}; checkpoint preserved`);
+      if (!res.ok) {
+        const code = await Promise.resolve()
+          .then(() => res.json())
+          .then((b) => b?.error?.code, () => null);
+        const tag = /^[A-Z_]{1,40}$/.test(code || "") ? ` ${code}` : "";
+        throw new Error(
+          `Explorer HTTP ${res.status}${tag}; checkpoint preserved`,
+        );
+      }
       let rows;
       try {
         rows = await res.json();

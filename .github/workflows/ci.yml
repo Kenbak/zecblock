@@ -327,4 +327,4 @@ jobs:
           find . -name '*.sh' -not -path '*/node_modules/*' -not -path './.netlify/*' -not -path './.next/*' \
             -print0 | xargs -0 -r shellcheck --severity=warning
       - name: Verify indexer heartbeat and alert regressions
-        run: node --test server/tests/ops-heartbeat.test.js server/tests/indexer-freshness.test.js
+        run: node --test server/tests/ops-heartbeat.test.js server/tests/indexer-freshness.test.js server/tests/near-key-health.test.js

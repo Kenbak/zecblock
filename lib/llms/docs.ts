@@ -64,7 +64,7 @@ interface PageEntry {
 // Titles and descriptions are the pages' own metadata (checked in CI). Grant
 // round pages build theirs from live proposal counts; their entries omit counts.
 const PAGES: PageEntry[] = [
-  { path: '/', section: 'Explorer', title: 'Zcash Explorer & Privacy Analytics | ZecBlock', description: 'ZecBlock is an open-source Zcash block explorer. Search blocks, transactions and addresses, and explore shielded pools, network activity and privacy analytics.', tools: ['chain_info', 'blocks', 'transactions'] },
+  { path: '/', section: 'Explorer', title: 'Zcash Explorer & Privacy Analytics | ZecBlock', description: 'ZecBlock is an open-source Zcash explorer. Search blocks, transactions and addresses, and explore shielded pools, network activity and privacy analytics.', tools: ['chain_info', 'blocks', 'transactions'] },
   { path: '/blocks', section: 'Explorer', title: 'Latest Zcash Blocks - Block Explorer | ZecBlock', description: 'Browse the latest Zcash blocks with transaction counts, sizes, mining rewards, and timestamps. Real-time block explorer data.', tools: ['blocks', 'block'] },
   { path: '/txs', section: 'Explorer', title: 'Latest Zcash Transactions | ZecBlock', description: 'Browse the latest Zcash transactions including shielded, transparent, and coinbase transactions. Real-time transaction explorer.', tools: ['transactions', 'transaction'],
     body: 'The shielded view, [/txs?type=shielded](https://zecblock.com/txs?type=shielded), lists shielded Zcash transactions and tracks shielding and deshielding flows across the Ironwood, Orchard and Sapling pools.' },
@@ -118,7 +118,7 @@ const PAGES: PageEntry[] = [
   { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Explore the ZecBlock v1 public API reference: Zcash endpoints, request bodies, pagination, exact amounts, error handling and OpenAPI downloads.' },
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
-  { path: '/about', section: 'About', title: 'About the Zcash Explorer | ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },
+  { path: '/about', section: 'About', title: 'About ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },
   { path: '/learn', section: 'About', title: 'Learn Zcash: Wallets, Privacy & Resources | ZecBlock', description: 'Learn how Zcash privacy works, explore wallets and ways to get ZEC, and find resources for running a node or building on the network.' },
   { path: '/press', section: 'About', title: 'Press Kit & Brand Assets | ZecBlock', description: 'Download ZecBlock logos, brand colors and media copy. Press resources for the Zcash explorer formerly known as CipherScan.' },
   { path: '/privacy-policy', section: 'About', title: 'Privacy Policy | ZecBlock', description: 'Read how ZecBlock handles analytics, logs, local browser data, and public Zcash blockchain information while protecting visitor privacy.' },

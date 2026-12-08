@@ -3,6 +3,8 @@ set -euo pipefail
 
 # shellcheck source=server/deploy/lib/indexer-progress-health.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/indexer-progress-health.sh"
+# shellcheck source=server/deploy/lib/near-key-health.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/near-key-health.sh"
 
 # General ops health check: disk, backups, pgBackRest, WAL, Redis,
 # PostgreSQL pool, indexer lag, replication lag, replica connectivity,
@@ -38,6 +40,11 @@ NODE_RPC_URL="${NODE_RPC_URL:-http://127.0.0.1:8232}"
 NODE_COOKIE_FILE="${NODE_COOKIE_FILE:-/root/.cache/zebra/.cookie}"
 NODE_MAX_LAG_BLOCKS="${OPS_HEALTH_NODE_MAX_LAG_BLOCKS:-5}"
 API_GRPC_STATUS_URL="${API_GRPC_STATUS_URL:-http://127.0.0.1:3001/api/grpc-status}"
+
+# NEAR Intents explorer key (cross-chain swap sync). Read from the API .env the
+# unit already loads; the check is skipped on hosts without a key.
+NEAR_KEY_WARN_DAYS="${OPS_HEALTH_NEAR_KEY_WARN_DAYS:-21}"
+SWAP_SYNC_LOG="${OPS_HEALTH_SWAP_SYNC_LOG:-/var/log/cipherscan/sync-swaps.log}"
 
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
 TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}"
@@ -323,6 +330,38 @@ mark_check "API realtime" "${realtime_ok}"
 timestamp="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 now="$(date +%s)"
 
+# --- NEAR Intents key (cross-chain swap sync) ---
+# Expired, unreadable or rejected key -> failure (urgent, repeats).
+# Valid key expiring within NEAR_KEY_WARN_DAYS -> one reminder a day, not a failure.
+near_key_exp=""
+if [[ -n "${NEAR_INTENTS_API_KEY:-}" ]]; then
+  near_key_ok=1
+  while IFS='|' read -r kind a b; do
+    case "${kind}" in
+      exp) near_key_exp="${a}"; near_key_exp_utc="${b}" ;;
+      fail) failures+=("${a}"); near_key_ok=0 ;;
+      remind)
+        reminder_file="${STATE_DIR}/near-key-reminder"
+        today="$(date -u +%F)"
+        if [[ "$(cat "${reminder_file}" 2>/dev/null || true)" != "${today}" ]]; then
+          if (( a == 0 )); then when="today"; elif (( a == 1 )); then when="in 1 day"; else when="in ${a} days"; fi
+          if send_telegram "$(cat <<EOF
+⚠️ <b>NEAR Intents key expires ${when}</b>
+📍 ${HOST_LABEL}
+Cross-chain swap sync stops when it expires (${near_key_exp_utc}).
+Make a new key at partners.near-intents.org, put it in <code>NEAR_INTENTS_API_KEY</code> in <code>/root/cipherscan/server/api/.env</code>, then <code>systemctl restart zcash-api-mainnet</code>.
+<i>Reminder once a day until replaced.</i>
+EOF
+)"; then
+            printf '%s\n' "${today}" > "${reminder_file}"
+          fi
+        fi
+        ;;
+    esac
+  done <<< "$(assess_near_key "${NEAR_INTENTS_API_KEY}" "${now}" "${NEAR_KEY_WARN_DAYS}" "${SWAP_SYNC_LOG}")"
+  mark_check "NEAR key" "${near_key_ok}"
+fi
+
 total_checks="${#check_results[@]}"
 passing=0
 for k in "${!check_results[@]}"; do
@@ -347,6 +386,7 @@ check_slug() {
     "Replica") echo "replica|Replica" ;;
     "Node sync") echo "node_sync|Node sync" ;;
     "API realtime") echo "api_realtime|API real-time bridge" ;;
+    "NEAR key") echo "near_key|NEAR Intents key" ;;
     *) return 1 ;;
   esac
 }
@@ -364,6 +404,11 @@ write_metrics() {
     echo "# HELP zecblock_ops_health_last_run_timestamp_seconds Unix time of the last ops health run."
     echo "# TYPE zecblock_ops_health_last_run_timestamp_seconds gauge"
     echo "zecblock_ops_health_last_run_timestamp_seconds ${now}"
+    if [[ "${near_key_exp}" =~ ^[0-9]+$ ]]; then
+      echo "# HELP zecblock_near_key_expiry_timestamp_seconds Unix time the NEAR Intents explorer key expires."
+      echo "# TYPE zecblock_near_key_expiry_timestamp_seconds gauge"
+      echo "zecblock_near_key_expiry_timestamp_seconds ${near_key_exp}"
+    fi
   } > "${tmp}" 2>/dev/null && mv -f "${tmp}" "${METRICS_DIR}/zecblock_ops_health.prom" || rm -f "${tmp}"
 }
 write_metrics
@@ -380,6 +425,7 @@ explain_check() {
     "Replication") echo "The standby copy of the database is lagging or disconnected. The site works, but the backup copy is out of date." ;;
     "Replica") echo "The standby database server cannot be reached. The site works, but we could not switch over if the main one failed." ;;
     "Node sync") echo "The Zcash node is unreachable or far from our database's latest block, so new blocks may be late on the site. Check the node with <code>systemctl status zakurad</code>." ;;
+    "NEAR key") echo "The NEAR Intents key used for cross-chain swaps is expired or rejected, so the cross-chain page gets no new swaps. Make a new key at partners.near-intents.org, set <code>NEAR_INTENTS_API_KEY</code> in <code>/root/cipherscan/server/api/.env</code> and restart <code>zcash-api-mainnet</code>." ;;
     "API realtime") echo "The live block feed to the website is disconnected, so pages may not update in real time. Restarting the API usually reconnects it." ;;
     *) echo "See the details below." ;;
   esac
@@ -387,7 +433,7 @@ explain_check() {
 
 html_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
-CHECK_NAMES=("Disk" "Backup" "WAL" "Redis" "PG pool" "Indexer" "Replication" "Replica" "Node sync" "API realtime")
+CHECK_NAMES=("Disk" "Backup" "WAL" "Redis" "PG pool" "Indexer" "Replication" "Replica" "Node sync" "API realtime" "NEAR key")
 
 if (( ${#failures[@]} == 0 )); then
   if [[ "${previous_status}" == "unhealthy" ]]; then

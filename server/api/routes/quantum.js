@@ -11,6 +11,8 @@
  *               addresses, daily series).
  *   blockSpace  For the most recent blocks: bytes, fees and transaction
  *               counts, split into Bonsai transactions and the rest.
+ *   network     Activity, addresses, exposed ZEC moved into Bonsai, signing
+ *               budget use and size/fee cost; see lib/post-quantum-network.
  *
  * Both sections read the per-block summary that
  * server/jobs/refresh-post-quantum-flows.js maintains (migration 057; see
@@ -26,11 +28,13 @@ const { logSafeError } = require('../lib/safe-log');
 const { hasBonsaiSql } = require('../lib/bonsai-sql');
 const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
 const { readQuantumSummary } = require('../../lib/post-quantum-flow-summary');
+const { readPostQuantumNetwork } = require('../lib/post-quantum-network');
 
 const router = express.Router();
 
 const BLOCK_SPACE_BLOCKS = 200;
 const CACHE_SECONDS = 60;
+const NETWORK_CACHE_SECONDS = 300;
 
 let pool, redisClient;
 router.use((req, res, next) => {
@@ -125,7 +129,16 @@ async function quantumStats() {
 
 router.get('/api/quantum/stats', async (req, res) => {
   try {
-    const data = await cached('zcash:quantum:stats', CACHE_SECONDS, quantumStats);
+    // Network figures (addresses, exposed ZEC moved, signing budget, cost)
+    // change slowly and scan more rows, so they keep their own longer cache.
+    const [data, network] = await Promise.all([
+      cached('zcash:quantum:stats', CACHE_SECONDS, quantumStats),
+      cached('zcash:quantum:network', NETWORK_CACHE_SECONDS, () => readPostQuantumNetwork(pool)).catch((err) => {
+        logSafeError('quantum/network error:', err);
+        return null;
+      }),
+    ]);
+    data.network = network;
     res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
     res.json({ success: true, ...data });
   } catch (err) {

@@ -23,7 +23,15 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    const rules = [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    const rules = [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      // The embeddable post-quantum card (packages/bonsai) is loaded by other
+      // websites as a module script, with its WebAssembly: both need CORS.
+      ...['/embed/:path*', '/wasm/bonsai/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+      })),
+    ];
     // Private devnet deployments (FORCE_NOINDEX=true) stay out of search
     // entirely, whatever network mode they are built in.
     if (process.env.FORCE_NOINDEX === 'true') {

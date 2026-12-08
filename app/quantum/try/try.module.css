@@ -1,0 +1,49 @@
+.tree { overflow: visible; }
+
+.branch { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke 0.5s ease, stroke-width 0.4s ease; }
+.branchGrow { animation: grow 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.branchLit { stroke-dasharray: 1; animation: trace 0.55s cubic-bezier(0.4, 0, 0.2, 1) both; filter: drop-shadow(0 0 4px rgb(var(--color-pq-rgb) / 0.6)); }
+.trunk { transition: stroke 0.6s ease; }
+
+.node { transition: stroke 0.5s ease; }
+.nodeGrow { animation: pop 0.45s ease-out both; }
+
+.leaf { opacity: 0.6; transform-box: fill-box; transform-origin: center; }
+.leafGrow { animation: leaf 0.5s ease-out both; }
+.leafHalo { animation: breathe 3.4s ease-in-out infinite; }
+
+.coin { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity 0.5s ease; }
+.coinIn { opacity: 1; animation: drop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.coinPulse { animation: breathe 1.8s ease-in-out infinite; }
+
+.treeDone { animation: done 1.6s ease-out 1; }
+
+@keyframes grow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes trace { from { stroke-dashoffset: -1; } to { stroke-dashoffset: 0; } }
+@keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes leaf { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.85; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-36px) scale(0.6); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes done { 0% { filter: none; } 35% { filter: drop-shadow(0 0 18px rgb(var(--color-pq-rgb) / 0.55)); } 100% { filter: none; } }
+
+/* Steps */
+.step { transition: opacity 0.4s ease; }
+.stepIdle { opacity: 0.45; }
+.dot { transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.reveal { animation: reveal 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.bar { transform-origin: left; animation: bar 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+@keyframes bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.hexStream { mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .branchGrow, .branchLit, .nodeGrow, .leafGrow, .leafHalo, .coinIn, .coinPulse, .treeDone, .reveal, .bar, .spin {
+    animation: none !important;
+  }
+  .leaf.leafGrow { opacity: 1; }
+}

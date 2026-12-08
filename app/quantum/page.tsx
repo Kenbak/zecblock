@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
 import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
-import { BONSAI_TESTNET_NAME, isBonsaiTestnet } from '@/lib/network';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, isPrivateDevnet } from '@/lib/network';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
@@ -311,6 +311,13 @@ export default async function QuantumPage() {
               {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
                 <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkNameInline}`} /></div>
               )}
+            </div>
+            {/* Post-quantum payments run on Bonsai Testnet: try one there (in-site there, linked from elsewhere). */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cipher-pq/30 bg-cipher-pq/5 px-4 py-3">
+              <p className="text-sm text-secondary">Sign a real Bonsai transaction in your browser on {BONSAI_TESTNET_NAME}.</p>
+              {isBonsaiTestnet() || isPrivateDevnet()
+                ? <Link href="/quantum/try" className="text-sm font-medium text-cipher-pq hover:underline">Try it →</Link>
+                : <a href="https://bonsai-testnet.zecblock.com/quantum/try" className="text-sm font-medium text-cipher-pq hover:underline">Try it ↗</a>}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>

@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getBaseUrl, getNetwork } from '@/lib/seo';
+import { isBonsaiTestnet } from '@/lib/network';
 
 const COPY = {
   mainnet: { headline: ['A clearer view', 'of Zcash.'], descriptor: 'Zcash blockchain explorer', label: null },
@@ -9,8 +10,10 @@ const COPY = {
   'crosslink-testnet': { headline: ['The Crosslink', 'testnet explorer.'], descriptor: 'Finality and staking', label: 'CROSSLINK' },
 } as const;
 
+const BONSAI_TESTNET_COPY = { headline: ['The Zcash Bonsai', 'Testnet explorer.'], descriptor: 'Post-quantum blocks, transactions, TAZ', label: 'BONSAI TESTNET' } as const;
+
 const network = getNetwork();
-const copy = COPY[network];
+const copy = isBonsaiTestnet() ? BONSAI_TESTNET_COPY : COPY[network];
 const host = new URL(getBaseUrl()).host;
 
 export const alt = `ZecBlock — ${copy.headline.join(' ')} ${copy.descriptor}.`;

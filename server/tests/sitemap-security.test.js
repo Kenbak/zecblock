@@ -280,7 +280,7 @@ test('block resolution is shared, cached, and preserves unavailable states', asy
     };
   };
   const { getBlockResolution } = loadTypeScriptModule('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, react: { cache: fakeCache },
-    '@/lib/network': {
+    '@/lib/network': { isBonsaiTestnet: () => false,
       getConfiguredNetwork: () => 'mainnet',
       normalizeApiBaseUrl: (url) => url,
     },
@@ -453,7 +453,7 @@ test('shared metadata policy indexes blocks only on mainnet', () => {
 
   for (const testCase of cases) {
     const seoModule = loadTypeScriptModule('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, react: { cache: (callback) => callback },
-      '@/lib/network': {
+      '@/lib/network': { isBonsaiTestnet: () => false,
         getConfiguredNetwork: () => testCase.network,
         normalizeApiBaseUrl: (url) => url,
       },

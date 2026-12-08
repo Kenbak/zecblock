@@ -6,6 +6,7 @@ import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
@@ -192,7 +193,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
  * and how much recent block space and fees Bonsai transactions take. Both are
  * empty before NU8.
  */
-export function QuantumStats() {
+function QuantumStatsContent() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const { data, loading, error } = useApiQuery<QuantumStats>('/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
@@ -249,4 +250,9 @@ export function QuantumStats() {
       </section>
     </div>
   );
+}
+
+/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
+export function QuantumStats() {
+  return usePostQuantumVisible() ? <QuantumStatsContent /> : null;
 }

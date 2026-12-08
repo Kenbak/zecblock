@@ -253,6 +253,10 @@ per block) and `post_quantum_flow_state`. Classifier:
 `(height, block_hash)` and read joined to `blocks`, so a reorged block stops
 counting at once and its replacement is classified live until summarised.
 
+Requires the indexer's Bonsai indexes (Rust migration 054,
+`idx_transaction_outputs_bonsai_history`); the job exits with an error until
+they exist, since without them finding Bonsai rows scans every output.
+
 Install order:
 
 1. Apply migration 057 on the primary: `node server/deploy/release/migrations.js apply --network mainnet --version 57`

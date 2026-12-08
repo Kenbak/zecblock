@@ -169,6 +169,10 @@ async function writeBlocks(client, classified) {
 async function refresh(client, { log = () => {}, maxBlocks = 20_000, batchBlocks = BATCH_BLOCKS } = {}) {
   let state = await readState(client);
   if (!state) throw new Error('post_quantum_flow_state has no row; apply migration 057');
+  // Finding the first Bonsai coin and probing new blocks read the indexer's
+  // partial Bonsai indexes (Rust migration 054); without them it scans every output.
+  const { rows: idx } = await client.query("SELECT to_regclass('public.idx_transaction_outputs_bonsai_history') AS i");
+  if (!idx[0].i) throw new Error('Bonsai indexes missing; apply indexer migration 054 first');
   if (state.version !== VERSION || state.coverage_from == null) {
     const first = await firstBonsaiHeight(client);
     const tip = await tipHeight(client);

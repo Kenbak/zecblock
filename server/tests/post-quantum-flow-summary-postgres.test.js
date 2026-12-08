@@ -36,7 +36,8 @@ const SCHEMA = `CREATE TABLE blocks(height bigint PRIMARY KEY, hash text NOT NUL
     value_balance_sapling bigint DEFAULT 0, value_balance_orchard bigint DEFAULT 0, value_balance_ironwood bigint DEFAULT 0,
     PRIMARY KEY (txid, block_hash));
   CREATE TABLE transaction_inputs(txid text, vout_index int, prev_txid text, prev_vout int, address text, value bigint, PRIMARY KEY(txid, vout_index));
-  CREATE TABLE transaction_outputs(txid text, vout_index int, address text, value bigint, script_type text, spent_txid text, PRIMARY KEY(txid, vout_index));`;
+  CREATE TABLE transaction_outputs(txid text, vout_index int, address text, value bigint, script_type text, spent_txid text, PRIMARY KEY(txid, vout_index));
+  CREATE INDEX idx_transaction_outputs_bonsai_history ON transaction_outputs (txid) INCLUDE (value, spent_txid) WHERE script_type = 'pq_bonsai';`;
 
 let txSeq = 0;
 async function block(db, height, hash, txs = []) {
@@ -135,5 +136,14 @@ test('too many unsummarised blocks reports building, with block space still exac
     assert.equal(s.blockSpace.reduce((a, b) => a + b.bonsaiTransactions, 0), 4, 'window blocks classified live');
     await store.refresh(db);
     await assertMatchesLive(db, 'caught up');
+  });
+});
+
+test('refuses to run without the indexer\'s Bonsai indexes (migration 054)', async () => {
+  await withDatabase(async (db) => {
+    await db.query(SCHEMA);
+    await db.query(MIGRATION);
+    await db.query('DROP INDEX idx_transaction_outputs_bonsai_history');
+    await assert.rejects(store.refresh(db), /apply indexer migration 054/);
   });
 });

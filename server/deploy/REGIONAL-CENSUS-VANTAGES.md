@@ -104,6 +104,19 @@ dials, not a local listener. Whether its synthetic node opens any local listener
 has not been verified here: check `ss -ltnp` after start, and keep UFW's public
 allow-list unchanged (8233 belongs to Zakura).
 
+### Bootstrap seeds
+
+A restarted crawler starts from DNS seeds only, and it counts a peer only
+after that peer answers the chain-proof `getheaders`. Some seeders do not
+resolve from every region. Busy nodes, including our own Zakura nodes at their
+300-inbound limit, accept the connection but do not answer in time. A restart
+can therefore sit at 25 seeds and 0 good peers for 25–50 minutes.
+
+Set `CRAWLER_EXTRA_SEEDS` in `observer.env` to a few `ip:port` nodes that
+another vantage verified recently. The unit passes them after the DNS seeds.
+Seeds are never pruned, and a dead extra seed only costs one failed dial.
+Seeding from our own nodes does not help while they are at their inbound limit.
+
 ### Resource budget: unmeasured
 
 Crawler memory, CPU and bandwidth on a 4 vCPU / 8 GB DigitalOcean droplet have

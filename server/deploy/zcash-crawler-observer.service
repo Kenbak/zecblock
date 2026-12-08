@@ -6,6 +6,10 @@
 # bind address, e.g. CRAWLER_RPC_ADDR=10.77.0.2:54321. The RPC has no
 # authentication: never bind 0.0.0.0 or a public address, and allow 54321/tcp
 # only from the primary (10.77.0.1) on wg0.
+#
+# Optional CRAWLER_EXTRA_SEEDS in the same file: space-separated ip:port
+# addresses added to the DNS seeds, e.g. nodes another vantage has recently
+# chain-verified. Unset means DNS seeds only.
 [Unit]
 Description=Ziggurat Zcash Network Crawler (regional census vantage)
 After=network-online.target wg-quick@wg0.service
@@ -20,7 +24,7 @@ Type=simple
 EnvironmentFile=/etc/zcash-crawler/observer.env
 WorkingDirectory=/opt/zcash-crawler
 ExecStart=/opt/zcash-crawler/target/release/crawler \
-  --seed-addrs "mainnet.seeder.zfnd.org" "mainnet.is.yolo.money" "dnsseed.str4d.xyz" \
+  --seed-addrs "mainnet.seeder.zfnd.org" "mainnet.is.yolo.money" "dnsseed.str4d.xyz" $CRAWLER_EXTRA_SEEDS \
   --node-listening-port 8233 \
   --rpc-addr ${CRAWLER_RPC_ADDR}
 Restart=always

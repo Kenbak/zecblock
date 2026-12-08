@@ -1,0 +1,33 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_bonsaikey_free: (a: number, b: number) => void;
+export const __wbg_builttransaction_free: (a: number, b: number) => void;
+export const __wbg_get_builttransaction_change: (a: number) => [number, number];
+export const __wbg_get_builttransaction_changeIndex: (a: number) => number;
+export const __wbg_get_builttransaction_fee: (a: number) => [number, number];
+export const __wbg_get_builttransaction_hex: (a: number) => [number, number];
+export const __wbg_get_builttransaction_size: (a: number) => number;
+export const __wbg_get_builttransaction_txid: (a: number) => [number, number];
+export const __wbg_set_builttransaction_change: (a: number, b: number, c: number) => void;
+export const __wbg_set_builttransaction_changeIndex: (a: number, b: number) => void;
+export const __wbg_set_builttransaction_fee: (a: number, b: number, c: number) => void;
+export const __wbg_set_builttransaction_hex: (a: number, b: number, c: number) => void;
+export const __wbg_set_builttransaction_size: (a: number, b: number) => void;
+export const __wbg_set_builttransaction_txid: (a: number, b: number, c: number) => void;
+export const bonsaikey_address: (a: number, b: number, c: number) => [number, number, number, number];
+export const bonsaikey_commitment: (a: number) => [number, number];
+export const bonsaikey_new: (a: number, b: number, c: number) => [number, number, number];
+export const bonsaikey_publicKey: (a: number) => [number, number];
+export const buildTransfer: (a: number, b: number, c: number, d: number, e: number, f: any, g: any, h: number, i: number) => [number, number, number];
+export const canonicalAddress: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const transferFee: (a: number, b: number, c: number, d: number, e: number) => [bigint, number, number];
+export const verifyTransfer: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => [number, number, number, number];
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_start: () => void;

@@ -20,7 +20,12 @@ function corsRequestMethod(req) {
   return String(req.headers['access-control-request-method'] || '').toUpperCase();
 }
 
-function createCorsOptionsDelegate({ allowedOrigins, exposedHeaders = [], onBlocked = () => {} }) {
+// `openPostPaths` lists exact paths that any origin may POST to, without
+// credentials: the post-quantum try-it widget (packages/bonsai) runs on other
+// websites and needs the Testnet faucet and transaction broadcast. Both take
+// only public data (an address, a signed transaction) and are rate limited.
+function createCorsOptionsDelegate({ allowedOrigins, exposedHeaders = [], onBlocked = () => {}, openPostPaths = [] }) {
+  const openPost = new Set(openPostPaths);
   const trusted = new Set(allowedOrigins);
   const isTrusted = (origin) => trusted.has(origin) || EXTENSION_SCHEMES.some((scheme) => origin.startsWith(scheme));
 
@@ -31,6 +36,9 @@ function createCorsOptionsDelegate({ allowedOrigins, exposedHeaders = [], onBloc
     }
     if (READ_METHODS.has(corsRequestMethod(req))) {
       return callback(null, { origin: '*', credentials: false, methods: ['GET', 'HEAD'], exposedHeaders });
+    }
+    if (openPost.has(req.path) && corsRequestMethod(req) === 'POST') {
+      return callback(null, { origin: '*', credentials: false, methods: ['POST'], allowedHeaders: ['Content-Type'], exposedHeaders });
     }
     onBlocked(req.method, origin);
     return callback(Object.assign(new Error('Not allowed by CORS'), { status: 403 }));

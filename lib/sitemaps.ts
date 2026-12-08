@@ -294,10 +294,15 @@ export function getStaticSitemapEntries(
 export function getMainnetSitemapIndexEntries(
   baseUrl: string,
   ranges = getConfiguredBlockSitemapRanges(),
+  includeDynamic = process.env.SITEMAP_INCLUDE_DYNAMIC === 'true',
 ): SitemapIndexEntry[] {
+  // Advertise high-signal static cohorts by default so crawl budget focuses on
+  // core explorer, analytics, chart, tool and content pages rather than hundreds
+  // of rolling or low-demand dynamic records. Detail pages remain crawlable via
+  // normal HTML links; dynamic cohorts stay opt-in via SITEMAP_INCLUDE_DYNAMIC.
   const slugs = [
     ...STATIC_SITEMAP_SLUGS,
-    ...DYNAMIC_SITEMAP_SLUGS,
+    ...(includeDynamic ? DYNAMIC_SITEMAP_SLUGS : []),
     ...ranges.map((range) => range.slug),
   ];
   return slugs.map((slug) => ({ url: `${baseUrl}/sitemap-${slug}.xml` }));

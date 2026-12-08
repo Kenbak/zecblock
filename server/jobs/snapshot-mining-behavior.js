@@ -139,8 +139,9 @@ async function processDates(client, readers, dates, { network = 'mainnet', pause
     testnet: '05a60a92d99d85997cce3b87616c089f6124d7342af37106edc76126334a2c38',
   }[network];
   if (!expectedGenesis) throw new Error('Unsupported mining snapshot network');
+  // A Testnet-history devnet (its own DB name) names that DB explicitly.
   const guard = (await client.query('SELECT current_database() AS database, pg_is_in_recovery() AS recovery, (SELECT hash FROM blocks WHERE height=0) AS genesis')).rows[0];
-  if (guard?.recovery !== false || guard.genesis !== expectedGenesis || (network === 'testnet' && guard.database !== 'zcash_explorer_testnet')) throw new Error('Mining snapshot database/network mismatch');
+  if (guard?.recovery !== false || guard.genesis !== expectedGenesis || (network === 'testnet' && guard.database !== (process.env.MINING_SNAPSHOT_TESTNET_DATABASE || 'zcash_explorer_testnet'))) throw new Error('Mining snapshot database/network mismatch');
   let processed = 0;
   const failedDates = [];
   for (const date of dates) {

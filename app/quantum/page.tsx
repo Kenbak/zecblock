@@ -4,12 +4,16 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
-import { isMainnet } from '@/lib/config';
+import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet } from '@/lib/network';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { Lattice } from './Lattice';
+import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
+import { QuantumStats } from './QuantumStats';
+import { PostQuantumNetwork } from './PostQuantumNetwork';
 import { BONSAI, TACHYON, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 
 export const revalidate = 300;
@@ -18,7 +22,7 @@ const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
 const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Tachyon’s path to post-quantum privacy.';
 
 export function generateMetadata() {
-  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet'] });
+  return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet', 'testnet'] });
 }
 
 /**
@@ -43,9 +47,17 @@ async function fetchData(path: string, attempts = 1, minTimeoutMs = 0): Promise<
   return null;
 }
 
+// A private devnet (pqnet) names itself, e.g. "PQ DEVNET" → "PQ devnet".
+const devnetLabel = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim();
+const networkName = isMainnet ? 'Mainnet'
+  : isBonsaiTestnet() ? BONSAI_TESTNET_NAME
+  : devnetLabel ? devnetLabel.replace(/\bDEVNET\b/, 'devnet') : 'Testnet';
+/** Mid-sentence form: "mainnet", "testnet", or the devnet's own name. */
+const networkNameInline = devnetLabel && !isMainnet ? networkName : networkName.toLowerCase();
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
 const green = 'rgb(var(--color-green-rgb))';
+const pq = 'rgb(var(--color-pq-rgb))';
 
 function formatUtc(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -83,7 +95,7 @@ function Stage({ step, name, status, statusColor, title, value, caption, href }:
 function PoolTotal({ value, caption }: { value: string; caption: string }) {
   return (
     <div className="mb-5">
-      <p className="type-metric tabular-nums text-primary">{value} <span className="text-muted text-base">ZEC</span></p>
+      <p className="type-metric tabular-nums text-primary">{value} <span className="text-muted text-base">{CURRENCY}</span></p>
       <p className="text-caption text-muted mt-1">{caption}</p>
     </div>
   );
@@ -179,7 +191,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are proposed, and Tachyon is building toward post-quantum privacy.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {isBonsaiTestnet() ? 'live on this testnet' : 'proposed'}, and Tachyon is building toward post-quantum privacy.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
@@ -188,10 +200,10 @@ function Hero({ data }: { data: QuantumReadiness }) {
           <Stage step="01" name="Ironwood" status="Live" statusColor="green" href="/ironwood"
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
-            caption={ironwoodKnown ? 'ZEC in Ironwood' : 'Balance temporarily unavailable'} />
-          <Stage step="02" name="Bonsai" status="Proposed" statusColor="gold" href="#bonsai"
+            caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
+          <Stage step="02" name="Bonsai" status={isBonsaiTestnet() ? 'Testnet' : 'Proposed'} statusColor={isBonsaiTestnet() ? 'green' : 'gold'} href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
-            value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on SHA-2" />
+            value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
             title="A new shielded pool, moving to hash-based cryptography"
             value="PQ sound" caption="Post-quantum privacy by design" />
@@ -202,12 +214,15 @@ function Hero({ data }: { data: QuantumReadiness }) {
 }
 
 export default async function QuantumPage() {
-  if (!isMainnet) {
+  // Mainnet and testnet both render live data; NU8 post-quantum coins arrive
+  // on testnet first. Testnet stays noindex (see generateMetadata) and is
+  // left out of the sitemap, per the testnet SEO policy.
+  if (!isMainnet && !isTestnet) {
     return (
       <div className="min-h-screen py-8 sm:py-12 px-4">
         <div className="max-w-3xl mx-auto card text-center py-12">
-          <h1 className="type-page font-sans text-primary mb-4">Quantum Readiness Available on Mainnet Only</h1>
-          <p className="text-muted mb-6">Post-quantum progress is tracked for Zcash mainnet funds.</p>
+          <h1 className="type-page font-sans text-primary mb-4">Quantum Readiness Available on Mainnet and Testnet</h1>
+          <p className="text-muted mb-6">Post-quantum progress is tracked for Zcash mainnet and testnet funds.</p>
           <a href="https://zecblock.com/quantum" className="btn btn-md btn-primary">View on Mainnet</a>
         </div>
       </div>
@@ -225,7 +240,7 @@ export default async function QuantumPage() {
   const schema = {
     '@context': 'https://schema.org', '@graph': [
       { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: 'Zcash quantum readiness', description: DESCRIPTION, isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' }, mainEntity: { '@id': `${url}#dataset` }, breadcrumb: { '@id': `${url}#breadcrumb` } },
-      { '@type': 'Dataset', '@id': `${url}#dataset`, url, name: 'Zcash post-quantum readiness data', description: 'Mainnet ZEC in the Ironwood pool, and transparent ZEC on addresses whose public key has or has not appeared on-chain.', creator: { '@id': 'https://zecblock.com/#organization' }, isPartOf: { '@id': `${base}/#website` }, ...(data.exposed?.updatedAt ? { dateModified: data.exposed.updatedAt } : {}) },
+      { '@type': 'Dataset', '@id': `${url}#dataset`, url, name: 'Zcash post-quantum readiness data', description: `${networkName} ${CURRENCY} in the Ironwood pool, and transparent ${CURRENCY} on addresses whose public key has or has not appeared on-chain, or in post-quantum coins.`, creator: { '@id': 'https://zecblock.com/#organization' }, isPartOf: { '@id': `${base}/#website` }, ...(data.exposed?.updatedAt ? { dateModified: data.exposed.updatedAt } : {}) },
       { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Dashboard', item: `${base}/` }, { '@type': 'ListItem', position: 2, name: 'Quantum readiness', item: url }] },
     ],
   };
@@ -235,8 +250,8 @@ export default async function QuantumPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
         <PageHeader eyebrow="POST_QUANTUM" title="Quantum readiness"
-          subtitle="The steps Zcash is taking toward post-quantum security, with live mainnet balances."
-          actions={<Badge color="muted" variant="subtle">Mainnet</Badge>} />
+          subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkNameInline} balances.`}
+          actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
 
         <Hero data={data} />
 
@@ -250,7 +265,10 @@ export default async function QuantumPage() {
                   label={`${formatShare(data.exposedShare)} of transparent ZEC has a public key on-chain`}
                   segments={[
                     { label: 'Public key on-chain', value: formatCompactZec(data.exposed.zat), share: data.exposedShare, shareText: formatShare(data.exposedShare) },
-                    { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.exposedShare === null ? null : 1 - data.exposedShare, shareText: formatShare(data.exposedShare === null ? null : 1 - data.exposedShare), hollow: true },
+                    ...(data.bonsaiZat !== null && data.bonsaiZat > BigInt(0)
+                      ? [{ label: 'Post-quantum', value: formatCompactZec(data.bonsaiZat), share: data.bonsaiShare, shareText: formatShare(data.bonsaiShare), color: pq }]
+                      : []),
+                    { label: 'Key still hidden', value: data.hiddenTransparentZat === null ? '—' : `≈ ${formatCompactZec(data.hiddenTransparentZat)}`, share: data.hiddenShare, shareText: formatShare(data.hiddenShare), hollow: true },
                   ]} />
               </>
             ) : <Unavailable>Transparent key data is temporarily unavailable.</Unavailable>}
@@ -272,21 +290,33 @@ export default async function QuantumPage() {
           </Panel>
         </div>
 
+        <PostQuantumSupplyChart />
+
+        <QuantumStats />
+
+        <PostQuantumNetwork />
+
         <div className="grid gap-6 lg:grid-cols-2 mb-8">
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <Image src="/brands/zakura.svg" alt="Zakura" width={32} height={32} className="rounded-md" />
-              <Badge color="gold" variant="subtle">Proposed</Badge>
+              {/* On the Bonsai Testnet the scheme is live: this network is where it is being tested. */}
+              {isBonsaiTestnet()
+                ? <Badge color="green" variant="subtle">Testnet</Badge>
+                : <Badge color="gold" variant="subtle">Proposed</Badge>}
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
             <p className="type-prose text-secondary">
-              Bonsai is Zakura’s proposed signature scheme for transparent ZEC. It relies on SHA-2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
+              Bonsai is Zakura’s proposed signature scheme for transparent ZEC{isBonsaiTestnet() ? <>, live on this testnet for testing</> : null}. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
               <Fact value={`${BONSAI.signatureBytes.toLocaleString('en-US')} bytes`} label="Signature" />
               <Fact value={`${BONSAI.publicKeyBytes} bytes`} label="Public key" />
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
+              {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
+                <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkNameInline}`} /></div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>
@@ -345,7 +375,7 @@ export default async function QuantumPage() {
         </section>
 
         <p className="text-caption text-muted">
-          Balances in ZEC from ZecBlock’s mainnet index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain balance. Zcash is not quantum-secure yet; this page tracks the steps toward it.
+          Balances in {CURRENCY} from ZecBlock’s {networkNameInline} index{keyDataAsOf ? `, key data as of ${keyDataAsOf}` : ''}. “Key still hidden” is the transparent pool minus the key-on-chain and post-quantum balances. Zcash is not quantum-secure yet; this page tracks the steps toward it.
         </p>
       </div>
       <PageAbout path="/quantum" />

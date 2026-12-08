@@ -86,10 +86,17 @@ test('trace sums: exact over the chosen entities, shares of traced value only, p
   assert.equal(view.sumTraces(byEntity, ['kraken', 'hyperunit']).withdrawals.shielded.zat, 9007199254741293n, 'sums stay exact beyond 2^53');
   const w = view.traceShares(sums.withdrawals, view.WITHDRAWAL_TRACE);
   assert.equal(w.total, 1000n, 'pending is not part of the traced total');
-  assert.deepEqual(w.parts.map(p => [p.key, p.share]), [['shielded', 0.3], ['moved', 0.5], ['held', 0.2]]);
+  // Responses from before post_quantum existed read it as zero, never undefined.
+  assert.deepEqual(w.parts.map(p => [p.key, p.share]), [['shielded', 0.3], ['post_quantum', 0], ['moved', 0.5], ['held', 0.2]]);
   assert.equal(w.pending.zat, 1000n);
-  assert.deepEqual(view.traceShares(sums.deposits, view.DEPOSIT_TRACE).parts.map(p => p.share), [0, 0.25, 0.75]);
-  assert.deepEqual(view.traceShares(view.sumTraces([], ['kraken']).withdrawals, view.WITHDRAWAL_TRACE).parts.map(p => p.share), [0, 0, 0]);
+  assert.deepEqual(view.traceShares(sums.deposits, view.DEPOSIT_TRACE).parts.map(p => p.share), [0, 0.25, 0, 0.75]);
+  assert.deepEqual(view.traceShares(view.sumTraces([], ['kraken']).withdrawals, view.WITHDRAWAL_TRACE).parts.map(p => p.share), [0, 0, 0, 0]);
+  const pq = view.sumTraces([{ id: 'kraken', withdrawals: side([...W, 'post_quantum'], ['0', '0', '0', '0', '400']),
+    deposits: side([...D, 'post_quantum'], ['0', '0', '100', '0', '300']) }], ['kraken']);
+  assert.deepEqual(view.traceShares(pq.withdrawals, view.WITHDRAWAL_TRACE).parts.map(p => [p.key, p.share]),
+    [['shielded', 0], ['post_quantum', 1], ['moved', 0], ['held', 0]], 'withdrawals into Bonsai coins');
+  assert.deepEqual(view.traceShares(pq.deposits, view.DEPOSIT_TRACE).parts.map(p => [p.key, p.share]),
+    [['shielded', 0], ['mining', 0], ['post_quantum', 0.75], ['transparent', 0.25]], 'deposits funded by Bonsai coins');
   assert.equal(view.sumTraces(null, view.HEADLINE_IDS), null);
   assert.deepEqual([view.formatShare(0.75), view.formatShare(0.054), view.formatShare(0.0004), view.formatShare(0)], ['75%', '5.4%', '<0.1%', '0%']);
   assert.deepEqual([view.formatShare(0.9986), view.formatShare(0.9996), view.formatShare(1), view.formatShare(0.93)], ['99.9%', '>99.9%', '100%', '93%'], 'near 100% keeps a decimal');

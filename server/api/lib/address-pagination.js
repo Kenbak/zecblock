@@ -1,4 +1,5 @@
 const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
+const { hasBonsaiSql } = require('./bonsai-sql');
 const { measureRequestTiming } = require('../request-timing-context');
 
 // Cursors are short-lived browsing state, never an authority supplied by a client.
@@ -78,7 +79,7 @@ function addressPageSql(plan) {
       LIMIT $2 OFFSET $3
     )
     SELECT p.txid, p.block_height, a.block_time, t.size, p.tx_index,
-      t.has_sapling, t.has_orchard, t.has_ironwood,
+      t.has_sapling, t.has_orchard, t.has_ironwood, ${hasBonsaiSql('t')} AS has_bonsai,
       COALESCE(a.value_in, 0) AS input_value, COALESCE(a.value_out, 0) AS output_value,
       other_in.addresses AS sender_addresses, other_out.addresses AS recipient_addresses
     FROM paged p

@@ -14,8 +14,15 @@ import { formatZecPrecise, zatToZec } from '@/lib/format-numbers';
 import { getApiUrl } from '@/lib/api-config';
 import { Pagination } from '@/components/Pagination';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
+import { PostQuantumMark } from '@/components/PostQuantumMark';
 import { resolveShieldFlowType } from '@/components/icons/shield-flow';
-import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, FilterGroup, FilterButton, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { PageHeader, MetricCard, Tabs, DataTable, HashLink, RedactedAmount, TxTypeBadge, IconTooltip, FilterGroup, FilterButton, EmptyState, type DataTableColumn, type TxCategory } from '@/components/ui';
+import { BonsaiIcon } from '@/components/ui/TxTypeBadge';
+import { PostQuantumFlowIcon, PostQuantumMarkIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
+import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
+import { CURRENCY } from '@/lib/config';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { formatCompactZec } from '@/lib/quantum-readiness';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
@@ -35,9 +42,10 @@ import { PanelShareControl } from '@/components/charts/PanelShareControl';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase';
+type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
+type PqFlowFilter = 'all' | 'into' | 'out' | 'within' | 'shielded';
 export type ViewTab = 'recent' | 'activity';
 
 
@@ -88,7 +96,21 @@ function getTxBadge(tx: Transaction) {
           ? 'orchard'
           : tx.has_sapling
             ? 'sapling'
-            : 'transparent';
+            : tx.has_bonsai
+              ? 'bonsai'
+              : 'transparent';
+  // A shielded transaction can also create or spend Bonsai coins; mark that
+  // beside the pool badge so the post-quantum filter's rows explain themselves.
+  if (tx.has_bonsai && category !== 'bonsai') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <TxTypeBadge category={category} />
+        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
+          <PostQuantumMarkIcon />
+        </IconTooltip>
+      </span>
+    );
+  }
   return <TxTypeBadge category={category} />;
 }
 
@@ -110,14 +132,28 @@ function getFlowBadge(tx: Transaction) {
     valueBalanceIronwood: Number(tx.value_balance_ironwood),
   });
 
+  if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type && tx.has_bonsai) {
+    if (tx.bonsai_flow) {
+      return (
+        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
+          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
+        </IconTooltip>
+      );
+    }
+    return (
+      <IconTooltip label="Post-quantum (Bonsai)" className="text-cipher-pq">
+        <BonsaiIcon />
+      </IconTooltip>
+    );
+  }
   if (!tx.has_orchard && !tx.has_sapling && !tx.has_ironwood && !tx.flow_type) {
     return (
-      <span className="inline-flex items-center text-muted" title="Transparent">
+      <IconTooltip label="Transparent" className="text-muted">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-      </span>
+      </IconTooltip>
     );
   }
 
@@ -162,7 +198,7 @@ const txColumns: DataTableColumn<Transaction>[] = [
     cell: (tx) => {
       const amount = knownAmountZec(tx);
       if (amount === null) return <RedactedAmount className="!text-xs" />;
-      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">ZEC</span></span>;
+      return <span className="font-mono text-xs text-primary font-semibold tabular-nums whitespace-nowrap">{formatZecPrecise(amount)} <span className="text-muted font-normal">{CURRENCY}</span></span>;
     },
   },
   {
@@ -217,7 +253,12 @@ const shieldedColumns: DataTableColumn<ShieldedFlow>[] = [
     header: 'Flow',
     className: 'hidden lg:table-cell',
     skeletonWidth: 'w-16',
-    cell: (flow) => getShieldedFlowBadge(flow.flowType),
+    cell: (flow) => (
+      <span className="inline-flex items-center gap-1.5">
+        {getShieldedFlowBadge(flow.flowType)}
+        <PostQuantumMark addresses={flow.addresses} />
+      </span>
+    ),
   },
   {
     id: 'amount',
@@ -226,7 +267,7 @@ const shieldedColumns: DataTableColumn<ShieldedFlow>[] = [
     cell: (flow) => (
       <span className="font-mono text-xs text-primary">
         {flow.amountZec != null
-          ? <span className="font-semibold tabular-nums whitespace-nowrap">{flow.amountZec.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-muted font-normal">ZEC</span></span>
+          ? <span className="font-semibold tabular-nums whitespace-nowrap">{flow.amountZec.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-muted font-normal">{CURRENCY}</span></span>
           : <RedactedAmount className="!text-xs" />
         }
       </span>
@@ -270,6 +311,7 @@ const PAGE_SIZE = 25;
 
 function useTransactionsList({
   typeFilter,
+  pqFlow,
   initialTxs,
   initialPagination,
   initialPage,
@@ -279,6 +321,7 @@ function useTransactionsList({
   initialUnavailable,
 }: {
   typeFilter: TxType;
+  pqFlow: PqFlowFilter;
   initialTxs: Transaction[];
   initialPagination: Partial<TxPaginationState> | null;
   initialPage: number;
@@ -287,7 +330,7 @@ function useTransactionsList({
   initialDirection: 'next' | 'prev';
   initialUnavailable: boolean;
 }) {
-  const previousTypeFilter = useRef<TxType>(typeFilter);
+  const previousTypeFilter = useRef({ type: typeFilter, pqFlow });
 
   const {
     items: txs,
@@ -304,12 +347,13 @@ function useTransactionsList({
     endpoint: '/v1/transactions',
     pageSize: PAGE_SIZE,
     archiveBasePath: '/txs',
-    buildParams: () => ({ type: typeFilter }),
+    buildParams: () => ({ type: typeFilter, ...(typeFilter === 'bonsai' && pqFlow !== 'all' ? { pq_flow: pqFlow } : {}) }),
     parseItems: parseTransactionListItems,
     getLatestKey: (tx) => tx.txid,
     buildArchiveHref: (cursor, cursorIdx, direction, targetPage) => {
       const params = new URLSearchParams();
       if (typeFilter !== 'all') params.set('type', typeFilter);
+      if (typeFilter === 'bonsai' && pqFlow !== 'all') params.set('pq_flow', pqFlow);
       if (targetPage > 1 && cursor !== null) {
         params.set('cursor', String(cursor));
         params.set('direction', direction);
@@ -327,11 +371,12 @@ function useTransactionsList({
   });
 
   useEffect(() => {
-    if (previousTypeFilter.current === typeFilter) return;
-    previousTypeFilter.current = typeFilter;
+    const prev = previousTypeFilter.current;
+    if (prev.type === typeFilter && prev.pqFlow === pqFlow) return;
+    previousTypeFilter.current = { type: typeFilter, pqFlow };
     setPage(1);
     fetchPage({ cursor: null, secondaryCursor: null, targetPage: 1 });
-  }, [typeFilter, fetchPage, setPage]);
+  }, [typeFilter, pqFlow, fetchPage, setPage]);
 
   return {
     txs, page, pagination, loading, dataAvailable,
@@ -343,6 +388,7 @@ function useShieldedFlowsList({
   flowFilter,
   poolFilter,
   minZec,
+  pqSide,
   initialFlows,
   initialPagination,
   initialPage,
@@ -354,6 +400,7 @@ function useShieldedFlowsList({
   flowFilter: FlowFilter;
   poolFilter: PoolFilter;
   minZec: number;
+  pqSide: boolean;
   initialFlows: ShieldedFlow[];
   initialPagination: Partial<ShieldedPaginationState> | null;
   initialPage: number;
@@ -362,7 +409,7 @@ function useShieldedFlowsList({
   initialDirection: 'next' | 'prev';
   initialUnavailable: boolean;
 }) {
-  const previousFilters = useRef({ flow: flowFilter, pool: poolFilter, minZec });
+  const previousFilters = useRef({ flow: flowFilter, pool: poolFilter, minZec, pqSide });
 
   const {
     items: flows,
@@ -379,7 +426,7 @@ function useShieldedFlowsList({
     endpoint: '/v1/transactions/shielded',
     pageSize: PAGE_SIZE,
     archiveBasePath: '/txs',
-    buildParams: () => shieldedListParams(flowFilter, poolFilter, minZec),
+    buildParams: () => shieldedListParams(flowFilter, poolFilter, minZec, pqSide),
     getLatestKey: (flow) => `${flow.txid}:${flow.flowType}`,
     buildArchiveHref: (cursor, cursorId, direction, targetPage) => {
       const params = new URLSearchParams();
@@ -387,6 +434,7 @@ function useShieldedFlowsList({
       if (flowFilter !== 'all') params.set('flow_type', flowFilter);
       if (poolFilter !== 'all') params.set('pool', poolFilter);
       if (minZec > 0) params.set('min_zec', String(minZec));
+      if (pqSide) params.set('pq', '1');
       if (targetPage > 1 && cursor !== null) {
         params.set('cursor', String(cursor));
         params.set('direction', direction);
@@ -405,11 +453,11 @@ function useShieldedFlowsList({
 
   useEffect(() => {
     const prev = previousFilters.current;
-    if (prev.flow === flowFilter && prev.pool === poolFilter && prev.minZec === minZec) return;
-    previousFilters.current = { flow: flowFilter, pool: poolFilter, minZec };
+    if (prev.flow === flowFilter && prev.pool === poolFilter && prev.minZec === minZec && prev.pqSide === pqSide) return;
+    previousFilters.current = { flow: flowFilter, pool: poolFilter, minZec, pqSide };
     setPage(1);
     fetchPage({ cursor: null, secondaryCursor: null, targetPage: 1 });
-  }, [flowFilter, poolFilter, minZec, fetchPage, setPage]);
+  }, [flowFilter, poolFilter, minZec, pqSide, fetchPage, setPage]);
 
   return {
     flows, page, pagination, loading, dataAvailable,
@@ -656,6 +704,7 @@ const TYPE_FILTERS: { id: TxType; label: string }[] = [
   { id: 'transparent', label: 'Transparent' },
   { id: 'coinbase', label: 'Coinbase' },
 ];
+const BONSAI_FILTER: { id: TxType; label: string } = { id: 'bonsai', label: 'Post-quantum' };
 
 const FLOW_FILTERS: { id: FlowFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -672,11 +721,20 @@ const POOL_FILTERS: { id: PoolFilter; label: string }[] = [
   { id: 'mixed', label: 'Mixed' },
 ];
 
+// Post-quantum sub-filters: the hexagon directions, or also touching a shielded pool.
+const PQ_FLOW_FILTERS: { id: PqFlowFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'into', label: 'Into post-quantum' },
+  { id: 'out', label: 'Out of post-quantum' },
+  { id: 'within', label: 'Between Bonsai coins' },
+  { id: 'shielded', label: 'With shielded pools' },
+];
+
 const AMOUNT_PRESETS = [
   { value: 0, label: 'Any' },
-  { value: 10, label: '> 10 ZEC' },
-  { value: 100, label: '> 100 ZEC' },
-  { value: 1000, label: '> 1K ZEC' },
+  { value: 10, label: `> 10 ${CURRENCY}` },
+  { value: 100, label: `> 100 ${CURRENCY}` },
+  { value: 1000, label: `> 1K ${CURRENCY}` },
 ];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -690,6 +748,8 @@ export interface TxsClientProps {
   initialFlowFilter?: FlowFilter;
   initialPoolFilter?: PoolFilter;
   initialMinZec?: number;
+  initialPqFlow?: PqFlowFilter;
+  initialPqSide?: boolean;
   initialCursor?: string | null;
   initialCursorIdx?: number | null;
   initialCursorId?: number | null;
@@ -708,6 +768,8 @@ export default function TxsClient({
   initialFlowFilter = 'all',
   initialPoolFilter = 'all',
   initialMinZec = 0,
+  initialPqFlow = 'all',
+  initialPqSide = false,
   initialCursor = null,
   initialCursorIdx = null,
   initialCursorId = null,
@@ -716,9 +778,16 @@ export default function TxsClient({
   initialView = 'recent',
 }: TxsClientProps) {
   const [typeFilter, setTypeFilter] = useState<TxType>(initialType);
+  // The Post-quantum (NU8 Bonsai) filter: see usePostQuantumVisible. A link
+  // that already selects it keeps it.
+  const postQuantumVisible = usePostQuantumVisible();
+  const showBonsaiFilter = postQuantumVisible || typeFilter === 'bonsai';
+  const typeFilters = showBonsaiFilter ? [...TYPE_FILTERS, BONSAI_FILTER] : TYPE_FILTERS;
   const [flowFilter, setFlowFilter] = useState<FlowFilter>(initialFlowFilter);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(initialPoolFilter);
   const [minZec, setMinZec] = useState<number>(initialMinZec);
+  const [pqFlow, setPqFlow] = useState<PqFlowFilter>(initialPqFlow);
+  const [pqSide, setPqSide] = useState<boolean>(initialPqSide);
   const [viewTab, setViewTabState] = useState<ViewTab>(initialView);
   // The plain /txs address is served from a cached page that never sees the query,
   // so the tab named in the address is also read here once the page is in the browser.
@@ -780,8 +849,8 @@ export default function TxsClient({
         const poolVal = data.shieldedPool?.currentSize;
         const poolSize = poolVal != null
           ? Number(poolVal) >= 1_000_000
-            ? `${(Number(poolVal) / 1_000_000).toFixed(2)}M ZEC`
-            : `${Math.round(Number(poolVal)).toLocaleString()} ZEC`
+            ? `${(Number(poolVal) / 1_000_000).toFixed(2)}M ${CURRENCY}`
+            : `${Math.round(Number(poolVal)).toLocaleString()} ${CURRENCY}`
           : null;
         setShieldedSummary({ shieldedPct: pct, shieldedPct30d: recentShieldedShare(data.trends?.daily), avgPerDay, poolSize });
       }
@@ -792,6 +861,7 @@ export default function TxsClient({
   // Pagination hooks — both always mounted (React rules)
   const txList = useTransactionsList({
     typeFilter: isShielded ? 'all' : typeFilter,
+    pqFlow,
     initialTxs: isShielded ? [] : initialTxs,
     initialPagination: isShielded ? null : initialPagination,
     initialPage: isShielded ? 1 : initialPage,
@@ -805,6 +875,7 @@ export default function TxsClient({
     flowFilter,
     poolFilter,
     minZec,
+    pqSide: pqSide && postQuantumVisible,
     initialFlows: isShielded ? initialFlows : [],
     initialPagination: isShielded ? initialPagination : null,
     initialPage: isShielded ? initialPage : 1,
@@ -815,6 +886,16 @@ export default function TxsClient({
   });
 
   const activeList = isShielded ? shieldedList : txList;
+
+  // Post-quantum tab cards: network figures (lib/post-quantum-network) and the
+  // Bonsai supply (pool overview, zatoshis). Fetched only on that tab.
+  const isBonsai = typeFilter === 'bonsai';
+  const { data: quantumStats } = useApiQuery<{ network?: { activity?: { today?: { transactions: number; share: number | null }; avgPerDay30d?: number; daysCovered?: number } | null } | null }>(
+    '/v1/quantum/stats', undefined, { enabled: isBonsai });
+  const { data: poolOverview } = useApiQuery<{ current?: { bonsai?: number | null } }>(
+    '/v1/shielded-pools/overview', undefined, { enabled: isBonsai });
+  const pqActivity = quantumStats?.network?.activity ?? null;
+  const pqSupplyZat = poolOverview?.current?.bonsai;
   const activePage = activeList.page;
 
   // Reset sub-filters when leaving shielded mode
@@ -857,7 +938,28 @@ export default function TxsClient({
 
       {/* Metric Cards — switch based on mode */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        {isShielded ? (
+        {isBonsai ? (
+          <>
+            <MetricCard size="compact"
+              label="Matching transactions"
+              value={activeList.dataAvailable ? activeList.pagination.total.toLocaleString() : '—'}
+              hint="Current post-quantum filters"
+            />
+            <MetricCard size="compact"
+              label="Post-quantum · today (UTC)"
+              value={pqActivity?.today?.share != null ? `${(pqActivity.today.share * 100).toFixed(1)}%` : '—'}
+              hint={pqActivity?.today ? `${pqActivity.today.transactions.toLocaleString()} txs · of non-coinbase txs` : 'Of non-coinbase txs'}
+            />
+            <MetricCard size="compact"
+              label="Avg post-quantum / day"
+              value={pqActivity?.avgPerDay30d != null ? Math.round(pqActivity.avgPerDay30d).toLocaleString() : '—'}
+              hint={pqActivity?.daysCovered && pqActivity.daysCovered < 30 ? `Last ${pqActivity.daysCovered} day${pqActivity.daysCovered === 1 ? '' : 's'}` : 'Last 30 days'}
+            />
+            <MetricLink href="/quantum" label="Post-quantum supply"
+              value={pqSupplyZat != null ? `${formatCompactZec(BigInt(Math.round(pqSupplyZat)))} ${CURRENCY}` : '—'}
+              hint="In Bonsai coins · Details" />
+          </>
+        ) : isShielded ? (
           <>
             <MetricCard size="compact"
               label="Matching transactions"
@@ -908,7 +1010,7 @@ export default function TxsClient({
       <Tabs tabs={viewTabs} active={viewTab} onChange={setViewTab} className="mb-4">
         {viewTab === 'recent' && (
           <FilterGroup inline>
-            {TYPE_FILTERS.map(f => (
+            {typeFilters.map(f => (
               <FilterButton key={f.id} active={typeFilter === f.id} onClick={() => setTypeFilter(f.id)}>
                 {f.label}
               </FilterButton>
@@ -941,6 +1043,26 @@ export default function TxsClient({
               </FilterButton>
             ))}
           </FilterGroup>
+          {/* Who is on the transparent side: anyone, or post-quantum (Bonsai) coins. */}
+          {(postQuantumVisible || pqSide) && (
+            <FilterGroup inline>
+              <FilterButton active={!pqSide} onClick={() => setPqSide(false)}>Any side</FilterButton>
+              <FilterButton active={pqSide} onClick={() => setPqSide(true)}>Post-quantum</FilterButton>
+            </FilterGroup>
+          )}
+        </div>
+      )}
+
+      {/* Post-quantum Sub-filters */}
+      {viewTab === 'recent' && isBonsai && (
+        <div className="flex flex-wrap gap-3 mb-4 animate-fade-in-up">
+          <FilterGroup inline>
+            {PQ_FLOW_FILTERS.map(f => (
+              <FilterButton key={f.id} active={pqFlow === f.id} onClick={() => setPqFlow(f.id)}>
+                {f.label}
+              </FilterButton>
+            ))}
+          </FilterGroup>
         </div>
       )}
 
@@ -959,6 +1081,7 @@ export default function TxsClient({
               rows={shieldedList.flows}
               rowKey={(flow) => `${flow.txid}-${flow.flowType}-${flow.id}`}
               loading={shieldedList.loading}
+              empty={<EmptyState title={shieldedList.dataAvailable ? 'No shielded flows match these filters' : 'Transaction data is temporarily unavailable'} />}
             />
           ) : (
             <DataTable
@@ -966,6 +1089,19 @@ export default function TxsClient({
               rows={txList.txs}
               rowKey={(tx) => tx.txid}
               loading={txList.loading}
+              empty={!txList.dataAvailable
+                ? <EmptyState title="Transaction data is temporarily unavailable" />
+                : typeFilter === 'bonsai' && pqFlow !== 'all'
+                  ? <EmptyState title="No post-quantum transactions match this filter" />
+                : typeFilter === 'bonsai'
+                  ? (
+                    <EmptyState
+                      title="No post-quantum transactions yet"
+                      description="Transactions that create or spend post-quantum (Bonsai) coins appear here, newest first, once NU8 is active and the first Bonsai coin is sent."
+                      action={<Link href="/quantum#bonsai" className="text-xs font-mono text-primary hover:underline">What is Bonsai? →</Link>}
+                    />
+                  )
+                  : <EmptyState title="No transactions match this filter" />}
             />
           )}
 

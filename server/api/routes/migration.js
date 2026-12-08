@@ -153,7 +153,7 @@ function resetReferenceHeightCache() {
 
 // Shared WHERE clause identifying a compliant Orchard → Ironwood migration tx.
 const MIGRATION_PREDICATE = `
-  version = 6
+  version >= 6
   AND has_ironwood = true
   AND value_balance_orchard > 0
   AND value_balance_ironwood < 0
@@ -348,13 +348,26 @@ router.get('/api/migration/overview', async (req, res) => {
         WHERE has_ironwood = true
       `);
       const ledger = ledgerResult.rows[0];
+      // The part of the transparent inflow that spent post-quantum (Bonsai)
+      // coins. Same filter as transparent_in, limited to Bonsai-spending
+      // transactions through migration 054's index (empty before NU8).
+      const pqResult = await pool.query(`
+        SELECT COALESCE(SUM(-value_balance_ironwood), 0) AS zat, COUNT(*) AS txs
+        FROM transactions
+        WHERE txid IN (SELECT spent_txid FROM transaction_outputs
+                       WHERE script_type = 'pq_bonsai' AND spent_txid IS NOT NULL)
+          AND value_balance_ironwood < 0 AND vin_count > 0 AND NOT is_coinbase
+          AND value_balance_orchard <= 0 AND value_balance_sapling <= 0
+      `).catch(() => ({ rows: [{ zat: 0, txs: 0 }] }));
+      const postQuantumInZat = Number(pqResult.rows[0].zat) || 0;
+      const postQuantumInTxs = Number(pqResult.rows[0].txs) || 0;
       const ironwoodInZat = Number(ledger.ironwood_in) || 0;
       const ironwoodOutZat = Number(ledger.ironwood_out) || 0;
       const orchardOutZat = Number(ledger.orchard_out) || 0;
       const coinbaseInZat = Number(ledger.coinbase_in) || 0;
       const saplingInZat = Number(ledger.sapling_in) || 0;
-      const transparentInZat = Number(ledger.transparent_in) || 0;
-      const orchardInZat = ironwoodInZat - coinbaseInZat - saplingInZat - transparentInZat;
+      const transparentInZat = (Number(ledger.transparent_in) || 0) - postQuantumInZat;
+      const orchardInZat = ironwoodInZat - coinbaseInZat - saplingInZat - transparentInZat - postQuantumInZat;
       const migrationTxCount = Number(ledger.inflow_tx_count) || 0;
       const firstMigrationHeight = ledger.first_inflow_height != null
         ? Number(ledger.first_inflow_height)
@@ -448,7 +461,9 @@ router.get('/api/migration/overview', async (req, res) => {
           fromSaplingZat: saplingInZat,
           fromSaplingTxs: Number(ledger.sapling_tx_count) || 0,
           fromTransparentZat: transparentInZat,
-          fromTransparentTxs: Number(ledger.transparent_tx_count) || 0,
+          fromTransparentTxs: (Number(ledger.transparent_tx_count) || 0) - postQuantumInTxs,
+          fromPostQuantumZat: postQuantumInZat,
+          fromPostQuantumTxs: postQuantumInTxs,
           fromCoinbaseZat: coinbaseInZat,
           fromCoinbaseTxs: Number(ledger.coinbase_tx_count) || 0,
           totalInZat: ironwoodInZat,
@@ -884,7 +899,7 @@ async function loadCompactScatter({ sinceEpoch, fromHeight, toHeight, afterHeigh
           AND b.height % 144 = 0
       ) THEN true ELSE false END AS anchor_compliant
     FROM transactions t
-    WHERE t.version = 6
+    WHERE t.version >= 6
       AND t.has_ironwood = true
       AND t.value_balance_orchard > 0
       AND t.value_balance_ironwood < 0
@@ -1167,7 +1182,7 @@ router.get('/api/migration/scatter', async (req, res) => {
               AND b.height % 144 = 0
           ) THEN true ELSE false END AS anchor_compliant
         FROM transactions t
-        WHERE t.version = 6
+        WHERE t.version >= 6
           AND t.has_ironwood = true
           AND t.value_balance_orchard > 0
           AND t.value_balance_ironwood < 0

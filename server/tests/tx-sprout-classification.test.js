@@ -15,11 +15,13 @@ function load(file, stubs = {}) {
   return module_.exports;
 }
 
-const classification = load('tx-classification.ts');
+const zcash = { isBonsaiAddress: (address) => /^(tu|tutest|turegtest)1/.test(address || '') };
+const classification = load('tx-classification.ts', { '@/lib/zcash': zcash });
 const { classifyTransaction } = classification;
 const { generateTxSummary } = load('tx-summary.tsx', {
   'next/link': (props) => React.createElement('a', { href: props.href }, props.children),
   '@/lib/config': { CURRENCY: 'ZEC' },
+  '@/lib/zcash': zcash,
   '@/components/AddressWithLabel': { AddressWithLabel: ({ address }) => address, AddressDisplay: ({ address }) => address },
   './tx-classification': classification,
 });

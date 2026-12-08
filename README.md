@@ -12,8 +12,8 @@
 </p>
 
 <p align="center">
-  <a href="https://zecblock.com">Mainnet</a> •
-  <a href="https://testnet.cipherscan.app">Testnet</a> •
+  <a href="https://zecblock.com">Zcash Explorer (Mainnet)</a> •
+  <a href="https://testnet.zecblock.com">Testnet</a> •
   <a href="https://zecblock.com/docs">API Docs</a> •
   <a href="https://zecblock.com/learn">Learn Zcash</a>
 </p>

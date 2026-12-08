@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getEntityLogoSrc } from '@/lib/entity-logos';
 import { getPoolLogoSrc } from '@/lib/pool-logos';
 import { IN_GROUPS, OUT_GROUPS, detailName, zat, type Group, type GroupKey, type PoolSourcesData, type SourceDetail } from './pool-sources';
+import { CURRENCY } from '@/lib/config';
 
 // Width-proportional flow: named sources -> pool -> named destinations.
 // Ribbon thickness is exact ZEC on the pool side; tiny flows get a visible
@@ -138,8 +139,11 @@ const fmt = (zec: number) => {
 };
 const pct = (s: number) => (s > 0 && s < 0.001 ? '<0.1%' : `${(s * 100).toFixed(s < 0.1 ? 1 : 0)}%`);
 
-export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColors, positive, negative, ink, muted }: {
-  data: PoolSourcesData; poolName: string; poolColor: string; groupColor: Record<GroupKey, string>; poolColors: Record<string, string>;
+export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColors, positive, negative, ink, muted, inGroups = IN_GROUPS, outGroups = OUT_GROUPS }: {
+  data: Pick<PoolSourcesData, 'sources' | 'destinations' | 'sourceDetails' | 'destinationDetails'>;
+  poolName: string; poolColor: string; groupColor: Record<GroupKey, string>; poolColors: Record<string, string>;
+  /** Display groups for each side; the shielded pools' own groups by default. */
+  inGroups?: Group[]; outGroups?: Group[];
   positive: string; negative: string;
   /** Explicit text colors: exports do not resolve currentColor inside SVG. */
   ink: string; muted: string;
@@ -161,8 +165,8 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
   const colorOf = (n: { group: GroupKey; pool: string | null }) => (n.pool && poolColors[n.pool]) || groupColor[n.group];
 
   const layout = useMemo(() => {
-    const inRaw = buildNodes('in', IN_GROUPS, data.sources, data.sourceDetails);
-    const outRaw = buildNodes('out', OUT_GROUPS, data.destinations, data.destinationDetails);
+    const inRaw = buildNodes('in', inGroups, data.sources, data.sourceDetails);
+    const outRaw = buildNodes('out', outGroups, data.destinations, data.destinationDetails);
     const inTotal = inRaw.reduce((a, n) => a + n.zec, 0);
     const outTotal = outRaw.reduce((a, n) => a + n.zec, 0);
     const big = Math.max(inTotal, outTotal, 1e-9);
@@ -190,7 +194,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
     };
     shift(left); shift(right);
     return { left, right, height, poolTop, poolH, inTotal, outTotal };
-  }, [data]);
+  }, [data, inGroups, outGroups]);
 
   const { left, right, height, poolTop, poolH, inTotal, outTotal } = layout;
   const activeNode = [...left.nodes, ...right.nodes].find(n => n.id === active) ?? null;
@@ -203,7 +207,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
     <div className="relative">
       <div ref={boxRef} className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${height}`} width={W} height={height} className="block" role="img"
-          aria-label={`Flow into and out of the ${poolName} pool: ${left.nodes.map(n => `${n.label} ${fmt(n.zec)} ZEC in`).join(', ')}; ${right.nodes.map(n => `${n.label} ${fmt(n.zec)} ZEC out`).join(', ')}`}
+          aria-label={`Flow into and out of the ${poolName} pool: ${left.nodes.map(n => `${n.label} ${fmt(n.zec)} ${CURRENCY} in`).join(', ')}; ${right.nodes.map(n => `${n.label} ${fmt(n.zec)} ${CURRENCY} out`).join(', ')}`}
           onMouseLeave={() => setActive(null)}>
           <defs>
             {[...left.nodes, ...right.nodes].map(n => {
@@ -257,7 +261,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
           <text x={W / 2} y={PAD + 2} textAnchor="middle" className="font-mono" fontSize={12} letterSpacing={1.2}>
             <tspan fill={ink} fontWeight={600}>{poolName.toUpperCase()}</tspan>
             <tspan fill={muted} dx={8}>·</tspan>
-            <tspan fill={net >= 0 ? positive : negative} dx={8}>{net >= 0 ? '+' : '−'}{fmt(net)} ZEC net</tspan>
+            <tspan fill={net >= 0 ? positive : negative} dx={8}>{net >= 0 ? '+' : '−'}{fmt(net)} {CURRENCY} net</tspan>
           </text>
 
           {/* Columns: headings, nodes and labels */}
@@ -305,7 +309,7 @@ export function PoolFlowSankey({ data, poolName, poolColor, groupColor, poolColo
             {left.nodes.includes(activeNode) ? `into ${poolName}` : `out of ${poolName}`} · {activeNode.groupLabel}
           </p>
           <p className="tabular-nums text-primary">
-            {fmt(activeNode.zec)} ZEC · {pct(activeNode.share)}{activeNode.txs != null ? ` · ${activeNode.txs.toLocaleString('en-US')} txs` : ''}
+            {fmt(activeNode.zec)} {CURRENCY} · {pct(activeNode.share)}{activeNode.txs != null ? ` · ${activeNode.txs.toLocaleString('en-US')} txs` : ''}
           </p>
         </div>
       )}

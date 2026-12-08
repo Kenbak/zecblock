@@ -3,6 +3,8 @@
  */
 
 const express = require('express');
+const { bonsaiFlowSql } = require('../../lib/bonsai-sql');
+const { unsummarisedHeights } = require('../../../lib/post-quantum-flow-summary');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
@@ -20,13 +22,17 @@ router.get('/api/transactions/list', async (req, res) => {
     const cursor = req.query.cursor ? parseInt(req.query.cursor) : null;
     const cursorIdx = req.query.cursor_idx !== undefined ? parseInt(req.query.cursor_idx) : null;
     const direction = req.query.direction || 'next';
-    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase
+    const typeFilter = req.query.type || 'all'; // all, shielded, transparent, coinbase, bonsai
+    // Post-quantum sub-filter (type=bonsai): into, out, within, or shielded
+    // (also moves value into or out of a shielded pool).
+    const PQ_FLOWS = ['into', 'out', 'within', 'shielded'];
+    const pqFlow = typeFilter === 'bonsai' && PQ_FLOWS.includes(req.query.pq_flow) ? req.query.pq_flow : null;
     const isLatest = cursor === null;
-    const cacheable = isCanonicalIntegerQuery(req.query.limit)
+    const cacheable = isKnownQueryValue(req.query.pq_flow, PQ_FLOWS) && isCanonicalIntegerQuery(req.query.limit)
       && isCanonicalIntegerQuery(req.query.cursor)
       && isCanonicalIntegerQuery(req.query.cursor_idx)
       && isKnownQueryValue(req.query.direction, ['next', 'prev'])
-      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase']);
+      && isKnownQueryValue(req.query.type, ['all', 'shielded', 'transparent', 'coinbase', 'bonsai']);
 
     const outcome = await deps.listCache.getOrLoad({
       family: 'transactions',
@@ -36,6 +42,7 @@ router.get('/api/transactions/list', async (req, res) => {
         cursorIdx: isLatest ? null : finiteOrNull(cursorIdx || 0),
         direction: isLatest ? 'next' : (direction === 'prev' ? 'prev' : 'next'),
         type: typeof typeFilter === 'string' ? typeFilter : null,
+        pqFlow,
         tipHeight: deps.chainTip.height,
       },
       freshTtlSeconds: isLatest ? 15 : 300,
@@ -48,14 +55,48 @@ router.get('/api/transactions/list', async (req, res) => {
         if (typeFilter === 'shielded') {
           typeCondition = 'AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)';
         } else if (typeFilter === 'transparent') {
-          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false';
+          // Legacy transparent only: post-quantum (Bonsai) transactions have their own tab.
+          typeCondition = 'AND t.has_sapling = false AND t.has_orchard = false AND t.has_ironwood = false AND t.is_coinbase = false AND t.has_bonsai = false';
         } else if (typeFilter === 'coinbase') {
           typeCondition = 'AND t.is_coinbase = true';
+        } else if (typeFilter === 'bonsai') {
+          // NU8 post-quantum (Bonsai) transactions: the indexer's has_bonsai flag
+          // (Rust migration 058, partial index idx_transactions_bonsai_list).
+          typeCondition = 'AND t.has_bonsai = true';
+        }
+
+        // Post-quantum direction: the flow summary's per-transaction rows
+        // (migration 059), plus a live check of the few blocks it has not
+        // reached. pqFlow and the heights are whitelisted/integers, so they
+        // are written into the SQL rather than shifting every placeholder.
+        let pqCount = null;
+        if (pqFlow) {
+          const flowMatch = pqFlow === 'shielded' ? 'f.with_shielded' : `f.flow = '${pqFlow}'`;
+          const liveMatch = pqFlow === 'shielded'
+            ? '(COALESCE(t.value_balance_sapling, 0) <> 0 OR COALESCE(t.value_balance_orchard, 0) <> 0 OR COALESCE(t.value_balance_ironwood, 0) <> 0)'
+            : `${bonsaiFlowSql('t')} = '${pqFlow}'`;
+          const pending = await measure('db_pq_summary', () => unsummarisedHeights(deps.pool));
+          if (pending) {
+            const tail = pending.length ? `ARRAY[${pending.map((h) => Number(h) | 0).join(',')}]::int[]` : null;
+            typeCondition = `AND t.has_bonsai = true AND (EXISTS (SELECT 1 FROM post_quantum_tx_flows f
+                WHERE f.txid = t.txid AND f.block_hash = t.block_hash AND ${flowMatch})
+              ${tail ? `OR (t.block_height = ANY(${tail}) AND ${liveMatch})` : ''})`;
+            const { rows } = await measure('db_count', () => deps.pool.query(`
+              SELECT (SELECT COUNT(*) FROM post_quantum_tx_flows f
+                      JOIN blocks b ON b.height = f.height AND b.hash = f.block_hash
+                      WHERE ${flowMatch})
+                   + ${tail ? `(SELECT COUNT(*) FROM transactions t
+                      JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+                      WHERE t.block_height = ANY(${tail}) AND t.has_bonsai = true AND ${liveMatch})` : '0'} AS count`));
+            pqCount = Number(rows[0]?.count || 0);
+          } else {
+            typeCondition = `AND t.has_bonsai = true AND ${liveMatch}`;
+          }
         }
 
         // Keep the unfiltered total as a fast planner estimate. Filtered counts use
         // the same canonical identity join as the returned rows.
-        const total = await measure('db_count', async () => {
+        const total = pqCount ?? await measure('db_count', async () => {
           if (typeFilter === 'all') {
             const countResult = await deps.pool.query(
               `SELECT reltuples::bigint AS count FROM pg_class WHERE relname = 'transactions'`
@@ -77,36 +118,42 @@ router.get('/api/transactions/list', async (req, res) => {
                     t.is_coinbase, t.value_balance,
                     t.value_balance_sapling, t.value_balance_orchard, t.value_balance_ironwood,
                     t.ironwood_actions, t.flow_type,
-                    t.fee, t.total_input, t.total_output`;
+                    t.fee, t.total_input, t.total_output, t.has_bonsai`;
+        // The Bonsai direction is computed for the page's rows only, outside the
+        // LIMIT: inline, the planner can turn its EXISTS probes into hashed
+        // subplans over every Bonsai output and input (2.5 s per page at 370k).
+        const page = (inner, order) => `SELECT p.*,
+            CASE WHEN p.has_bonsai THEN ${bonsaiFlowSql('p')} END AS bonsai_flow
+          FROM (${inner}) p ORDER BY ${order}`;
         const result = await measure('db_rows', async () => {
           if (cursor === null) {
             return deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE true ${typeCondition}
                ORDER BY t.block_height DESC, t.tx_index DESC
-               LIMIT $1`,
+               LIMIT $1`, 'p.block_height DESC, p.tx_index DESC'),
               [limit]
             );
           }
           if (direction === 'prev') {
             const previous = await deps.pool.query(
-              `SELECT ${txCols}
+              page(`SELECT ${txCols}
                FROM transactions t
                WHERE (t.block_height > $1 OR (t.block_height = $1 AND t.tx_index > $2)) ${typeCondition}
                ORDER BY t.block_height ASC, t.tx_index ASC
-               LIMIT $3`,
+               LIMIT $3`, 'p.block_height ASC, p.tx_index ASC'),
               [cursor, cursorIdx || 0, limit]
             );
             previous.rows.reverse();
             return previous;
           }
           return deps.pool.query(
-            `SELECT ${txCols}
+            page(`SELECT ${txCols}
              FROM transactions t
              WHERE (t.block_height < $1 OR (t.block_height = $1 AND t.tx_index < $2)) ${typeCondition}
              ORDER BY t.block_height DESC, t.tx_index DESC
-             LIMIT $3`,
+             LIMIT $3`, 'p.block_height DESC, p.tx_index DESC'),
             [cursor, cursorIdx || 0, limit]
           );
         });
@@ -158,8 +205,11 @@ router.get('/api/shielded/list', async (req, res) => {
     const flowType = req.query.flow_type || 'all'; // all, shield, deshield, fully_shielded
     const poolFilter = req.query.pool || 'all'; // all, sapling, orchard, ironwood, mixed
     const minZec = parseFloat(req.query.min_zec) || 0;
+    // pq=1: only flows whose transparent side is post-quantum (Bonsai) coins.
+    const pqSide = req.query.pq === '1';
     const isLatest = cursor === null;
     const cacheable = isCanonicalIntegerQuery(req.query.limit)
+      && isKnownQueryValue(req.query.pq, ['1'])
       && isCanonicalIntegerQuery(req.query.cursor)
       && (fullyShielded || isCanonicalIntegerQuery(req.query.cursor_id))
       && (req.query.cursor_txid === undefined || cursorTxid !== '')
@@ -179,6 +229,7 @@ router.get('/api/shielded/list', async (req, res) => {
         flowType: typeof flowType === 'string' ? flowType : null,
         pool: typeof poolFilter === 'string' ? poolFilter : null,
         minZec: finiteOrNull(minZec),
+        pq: pqSide,
         tipHeight: deps.chainTip.height,
       },
       freshTtlSeconds: isLatest ? 15 : 300,
@@ -186,6 +237,11 @@ router.get('/api/shielded/list', async (req, res) => {
       cacheable,
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => measure('db', async () => {
+
+        // A fully shielded transaction has no transparent side, so no Bonsai one.
+        if (flowType === 'fully_shielded' && pqSide) {
+          return { success: true, flows: [], pagination: { total: 0, totalPages: 0, limit, hasNext: false, hasPrev: cursor !== null, nextCursor: null, nextCursorId: null, prevCursor: null, prevCursorId: null } };
+        }
 
         // Fully shielded txs live in `transactions`, not `shielded_flows`
         if (flowType === 'fully_shielded') {
@@ -315,6 +371,7 @@ router.get('/api/shielded/list', async (req, res) => {
       conditions.push(`sf.amount_zat >= $${paramIdx++}`);
       params.push(Math.round(minZec * 1e8));
     }
+    if (pqSide) conditions.push('t.has_bonsai = true');
 
     const whereBase = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '';
 
@@ -344,7 +401,7 @@ router.get('/api/shielded/list', async (req, res) => {
 
     let result;
 
-    if (isAllView && poolFilter === 'all' && minZec === 0) {
+    if (isAllView && poolFilter === 'all' && minZec === 0 && !pqSide) {
       // UNION: shielded_flows + fully shielded txs, ordered by time
       const unionQuery = `
         (SELECT sf.id, sf.txid, sf.block_height, sf.block_time,

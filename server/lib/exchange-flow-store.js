@@ -498,7 +498,7 @@ async function flowEvents(db, query, { now = Date.now() } = {}) {
 
 // ─── Counterparty totals ────────────────────────────────────────────────────
 
-const COUNTERPARTIES = ['transparent', 'shielded', 'mixed'];
+const COUNTERPARTIES = ['transparent', 'shielded', 'post_quantum', 'mixed'];
 const entityIds = entity => (entity === 'all' ? x.ENTITY_IDS : entity === 'exchanges' ? x.EXCHANGE_SET_IDS : [entity]);
 
 function parseCounterpartyQuery(query = {}, now = Date.now()) {

@@ -8,7 +8,7 @@ import styles from './page.module.css';
 const DESCRIPTION = 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.';
 
 export const metadata = buildPageMetadata({
-  title: 'About the Zcash Explorer | ZecBlock',
+  title: 'About ZecBlock',
   description: DESCRIPTION,
   path: '/about',
   networks: ['mainnet'],
@@ -29,6 +29,9 @@ async function getLiveStats() {
     { label: 'Block height', value: formatNumber(network?.blockchain?.height) },
     { label: 'Transactions indexed', value: formatNumber(privacy?.totals?.totalTx) },
     { label: 'Shielded transactions', value: formatNumber(privacy?.totals?.shieldedTx) },
+    // Post-quantum (Bonsai) transactions appear once NU8 has any.
+    ...(typeof privacy?.totals?.postQuantumTx === 'number' && privacy.totals.postQuantumTx > 0
+      ? [{ label: 'Post-quantum transactions', value: formatNumber(privacy.totals.postQuantumTx) }] : []),
     { label: 'Chain data', value: formatNumber(network?.blockchain?.sizeGB, 2), unit: 'GiB' },
   ];
 }

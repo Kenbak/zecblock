@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Badge, type BadgeColor } from './Badge';
 import { ShieldedIcon, ShieldingIcon, UnshieldingIcon, MigrationIcon, MixedIcon } from '@/components/icons/shield-flow';
+import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
 
 const ICON_SIZE = 14;
 
@@ -10,6 +11,11 @@ const CoinbaseIcon = () => (
     <path d="M12 7v10M9.5 9.5c0-1.1 1.12-2 2.5-2s2.5.7 2.5 1.75-1.12 1.75-2.5 1.75-2.5.7-2.5 1.75S10.62 15 12 15s2.5-.9 2.5-2" />
   </svg>
 );
+
+// A small bonsai tree: the post-quantum (Bonsai) transparent coins of NU8.
+// Post-quantum (Bonsai, NU8) is drawn as a hexagon everywhere, the way a
+// shield stands for shielded pools; see components/icons/post-quantum-flow.
+const BonsaiIcon = () => <PostQuantumMarkIcon size={ICON_SIZE} />;
 
 const TransparentIcon = () => (
   <svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
@@ -48,6 +54,7 @@ export type TxCategory =
   | 'shielding'
   | 'unshielding'
   | 'mixed'
+  | 'bonsai'
   | 'transparent';
 
 export const TX_CATEGORY_CONFIG: Record<TxCategory, { label: string; color: BadgeColor; icon: ReactNode }> = {
@@ -70,6 +77,9 @@ export const TX_CATEGORY_CONFIG: Record<TxCategory, { label: string; color: Badg
   // transparent has no shielded activity to signal. Reserving muted for
   // both keeps every other color meaningful when it does appear.
   mixed: { label: 'MIXED', color: 'muted', icon: <MixedIcon size={ICON_SIZE} /> },
+  // Post-quantum (Bonsai) transparent coins: public like transparent, but
+  // locked to a hash-based signature key. Mint green marks them out from legacy t.
+  bonsai: { label: 'POST-QUANTUM', color: 'pq', icon: <BonsaiIcon /> },
   transparent: { label: 'TRANSPARENT', color: 'muted', icon: <TransparentIcon /> },
 };
 
@@ -86,10 +96,12 @@ export function resolveTxCategory(input: {
   hasOrchard?: boolean;
   hasSapling?: boolean;
   hasTransparent?: boolean;
+  /** NU8 post-quantum (Bonsai) inputs or outputs. */
+  hasBonsai?: boolean;
 }): TxCategory {
   if (input.isCoinbase) return 'coinbase';
   const hasShielded = input.hasIronwood || input.hasOrchard || input.hasSapling;
-  if (!hasShielded) return 'transparent';
+  if (!hasShielded) return input.hasBonsai ? 'bonsai' : 'transparent';
   if (input.hasTransparent) return 'mixed';
   if (input.hasIronwood) return 'ironwood';
   if (input.hasOrchard && input.hasSapling) return 'orchard_sapling';
@@ -98,10 +110,13 @@ export function resolveTxCategory(input: {
   return 'shielded';
 }
 
+export { BonsaiIcon };
+
 export function TxTypeBadge({
   category,
   icon,
   label,
+  color,
   className = '',
   variant = 'subtle',
 }: {
@@ -110,6 +125,8 @@ export function TxTypeBadge({
   icon?: ReactNode;
   /** Override the default label (e.g. a caller-specific plural/singular form) while keeping the category's color. */
   label?: string;
+  /** Override the category's color (e.g. orange for value leaving post-quantum coins, as a deshield is orange). */
+  color?: BadgeColor;
   className?: string;
   /**
    * Every category now carries its own icon, so 'subtle' (icon-colored,
@@ -121,7 +138,7 @@ export function TxTypeBadge({
 }) {
   const config = TX_CATEGORY_CONFIG[category];
   return (
-    <Badge color={config.color} icon={icon ?? config.icon} className={className} variant={variant}>
+    <Badge color={color ?? config.color} icon={icon ?? config.icon} className={className} variant={variant}>
       {label || config.label}
     </Badge>
   );

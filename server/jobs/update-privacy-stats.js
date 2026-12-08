@@ -321,7 +321,15 @@ async function main() {
     await validatePoolSizesAgainstPriorDay(pools);
     const txStats = await updateTransactionCounts();
     await updatePrivacyStats(pools, txStats);
-    await updatePrivacyTrendsDaily(pools);
+    // Daily trends are keyed by the block's UTC calendar day and require a
+    // tip less than 30 minutes old. Regtest devnets (pqnet) carry genesis-era
+    // timestamps, so that check can never pass there; skip the step instead
+    // of failing the whole job. Mainnet and testnet keep the strict check.
+    if (process.env.NETWORK === 'regtest') {
+      log('Skipping privacy_trends_daily: regtest block timestamps are not calendar dates');
+    } else {
+      await updatePrivacyTrendsDaily(pools);
+    }
 
     // Refresh pool analytics materialized views (if they exist)
     try {

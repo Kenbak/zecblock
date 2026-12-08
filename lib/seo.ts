@@ -3,6 +3,7 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import {
   getConfiguredNetwork,
+  isBonsaiTestnet,
   type AppNetwork,
 } from '@/lib/network';
 import { getApiUrlForNetwork } from '@/lib/api-config';
@@ -26,7 +27,11 @@ export function getNetwork(): SeoNetwork {
   return 'testnet';
 }
 
+// The Bonsai Testnet is a testnet-mode build with its own host.
+const BONSAI_TESTNET_BASE_URL = 'https://bonsai-testnet.zecblock.com';
+
 export function getBaseUrl(): string {
+  if (isBonsaiTestnet()) return BONSAI_TESTNET_BASE_URL;
   const network = getNetwork();
   const urls: Record<SeoNetwork, string> = {
     mainnet: 'https://zecblock.com',
@@ -50,9 +55,17 @@ export function getSiteCopy(): { title: string; description: string; keywords: s
   if (network === 'mainnet') {
     return {
       title: 'Zcash Explorer & Privacy Analytics | ZecBlock',
-      description: 'ZecBlock is an open-source Zcash block explorer. Search blocks, transactions and addresses, and explore shielded pools, network activity and privacy analytics.',
+      description: 'ZecBlock is an open-source Zcash explorer. Search blocks, transactions and addresses, and explore shielded pools, network activity and privacy analytics.',
       keywords: ['zcash block explorer', 'zcash explorer', 'ZEC explorer', 'zcash blockchain explorer', 'zcash transactions', 'zcash shielded pool', 'privacy', 'ZEC', 'ZecBlock', 'zcash rich list', 'zcash network'],
       imageAlt: 'ZecBlock - Zcash Block Explorer',
+    };
+  }
+  if (network === 'testnet' && isBonsaiTestnet()) {
+    return {
+      title: 'Zcash Bonsai Testnet Explorer | ZecBlock',
+      description: 'Explore the Zcash Bonsai Testnet: Zcash Testnet history with NU8 post-quantum (Bonsai) payments active. Search blocks, transactions and Bonsai coins.',
+      keywords: ['zcash bonsai testnet', 'bonsai', 'post-quantum zcash', 'NU8 testnet', 'ZecBlock'],
+      imageAlt: 'ZecBlock - Zcash Bonsai Testnet Explorer',
     };
   }
   if (network === 'testnet') {
@@ -72,7 +85,7 @@ export function getSiteCopy(): { title: string; description: string; keywords: s
 }
 
 // Social platforms cache card images by URL. Bump this when app/opengraph-image.tsx changes.
-const SHARE_IMAGE_VERSION = '2026-09-29';
+const SHARE_IMAGE_VERSION = '2026-12-08';
 
 function absoluteUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;

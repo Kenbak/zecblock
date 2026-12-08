@@ -13,7 +13,7 @@ export interface MempoolTreemapHandle {
 export interface MempoolTreemapTx {
   txid: string;
   size: number;
-  type: 'transparent' | 'shielded' | 'mixed';
+  type: 'transparent' | 'shielded' | 'mixed' | 'bonsai';
   time: number;
 }
 
@@ -21,6 +21,7 @@ const TYPE_LABEL: Record<MempoolTreemapTx['type'], string> = {
   transparent: 'Transparent',
   mixed: 'Mixed',
   shielded: 'Shielded',
+  bonsai: 'Post-quantum',
 };
 
 /** Cells below this stay drawn at their true area but are not interactive. */
@@ -105,7 +106,7 @@ export const MempoolTreemap = forwardRef<MempoolTreemapHandle, {
 
   // Share of pending *bytes*, which is the denominator the legend names.
   const byteShare = useMemo(() => {
-    const totals = { transparent: 0, mixed: 0, shielded: 0 };
+    const totals = { transparent: 0, mixed: 0, shielded: 0, bonsai: 0 };
     let total = 0;
     for (const tx of transactions) {
       if (!Number.isFinite(tx.size) || tx.size <= 0) continue;
@@ -191,7 +192,7 @@ export const MempoolTreemap = forwardRef<MempoolTreemapHandle, {
       {/* Names the denominator explicitly: area is bytes, not value. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-caption font-mono text-muted">
         <span>Area = share of shown bytes</span>
-        {(['transparent', 'mixed', 'shielded'] as const).map((type) => (
+        {(['transparent', 'mixed', 'shielded', 'bonsai'] as const).filter((type) => type !== 'bonsai' || byteShare.totals.bonsai > 0).map((type) => (
           <span key={type} className="inline-flex items-center gap-1.5">
             <span className="tx-category-swatch" data-type={type} aria-hidden="true" />
             {TYPE_LABEL[type]} {pct(byteShare.totals[type]).toFixed(0)}%

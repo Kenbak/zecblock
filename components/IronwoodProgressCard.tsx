@@ -1,16 +1,10 @@
 'use client';
 
+import { HOME_FEED_CARD_HEIGHT } from '@/lib/home-feed-preferences';
+import { CURRENCY } from '@/lib/config';
 import { memo, type ReactNode } from 'react';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatZecCompact } from '@/lib/format-numbers';
-
-// Pixel-matched to the table-based Customize options' measured rendered
-// height (getBoundingClientRect, not eyeballed) — header (SectionHeader,
-// outside this component) + 5 rows + footer works out to this exact height.
-// This is a stat block, not a table, so nothing here derives that number
-// organically; it's pinned explicitly so every homepage card in the grid
-// lines up exactly instead of "close enough."
-const CARD_HEIGHT_PX = 336.5;
 
 interface MigrationOverview {
   success: boolean;
@@ -52,7 +46,7 @@ export const IronwoodProgressCard = memo(function IronwoodProgressCard({ footer 
 
   if (loading) {
     return (
-      <div className="card p-5 animate-pulse" style={{ height: CARD_HEIGHT_PX }}>
+      <div className="card p-5 animate-pulse" style={{ height: HOME_FEED_CARD_HEIGHT }}>
         <div className="h-3 w-32 skeleton-bg rounded mb-4" />
         <div className="h-8 w-40 skeleton-bg rounded mb-5" />
         <div className="h-2 w-full skeleton-bg rounded mb-5" />
@@ -64,7 +58,7 @@ export const IronwoodProgressCard = memo(function IronwoodProgressCard({ footer 
 
   if (unavailable || !data) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
         <div className="flex-1 flex items-center justify-center px-4 text-center text-sm text-muted font-mono">
           Ironwood migration data unavailable
         </div>
@@ -75,7 +69,7 @@ export const IronwoodProgressCard = memo(function IronwoodProgressCard({ footer 
 
   if (!data.activated) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
         <div className="flex-1 flex flex-col items-center justify-center px-5 text-center">
           <p className="text-sm text-secondary font-mono mb-1">Ironwood activates in</p>
           <p className="text-2xl font-semibold font-mono text-cipher-ironwood tabular-nums">
@@ -95,14 +89,14 @@ export const IronwoodProgressCard = memo(function IronwoodProgressCard({ footer 
   const migratedTodayZec = data.migration.migratedTodayZat / 1e8;
 
   return (
-    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
       <div className="px-5 py-4 flex-1 min-h-0">
-        <span className="text-caption font-mono text-muted uppercase tracking-widest">ZEC Migrated to Ironwood</span>
+        <span className="text-caption font-mono text-muted uppercase tracking-widest">{CURRENCY} Migrated to Ironwood</span>
         <div className="mt-1 flex items-baseline gap-1.5">
           <span className="text-2xl sm:text-3xl font-semibold font-mono text-cipher-ironwood tabular-nums">
             {formatZecCompact(ironwoodZec)}
           </span>
-          <span className="text-sm text-muted font-mono">ZEC</span>
+          <span className="text-sm text-muted font-mono">{CURRENCY}</span>
         </div>
 
         {verifiedPct !== null && (
@@ -127,15 +121,15 @@ export const IronwoodProgressCard = memo(function IronwoodProgressCard({ footer 
           </div>
           <div>
             <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-1">Velocity</span>
-            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(velocityZecPerHour)} ZEC/hr</span>
+            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(velocityZecPerHour)} {CURRENCY}/hr</span>
           </div>
           <div>
             <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-1">Migrated Today</span>
-            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(migratedTodayZec)} ZEC</span>
+            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(migratedTodayZec)} {CURRENCY}</span>
           </div>
           <div>
             <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-1">Orchard Remaining</span>
-            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(orchardZec)} ZEC</span>
+            <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(orchardZec)} {CURRENCY}</span>
           </div>
         </div>
       </div>

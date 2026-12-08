@@ -5,6 +5,7 @@ import { HomeBlocksProvider } from '@/components/HomeBlocksProvider';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { MempoolSectionIcon } from '@/components/icons/home-section';
 import { HomeFeedCard } from '@/components/HomeFeedCard';
+import { HOME_FEED_DEFAULTS, HOME_FEED_STORAGE_KEYS } from '@/lib/home-feed-preferences';
 import { RelativeTimeProvider } from '@/components/RelativeTime';
 import { RecentMempool } from '@/components/RecentMempool';
 import { CrosslinkStats } from '@/components/CrosslinkStats';
@@ -18,11 +19,26 @@ import { isCrosslink, isTestnet } from '@/lib/config';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { buildPageMetadata, getBaseUrl, getNetwork, getSiteCopy } from '@/lib/seo';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, isPrivateDevnet } from '@/lib/network';
 import type { Metadata } from 'next';
 
 export const revalidate = 30;
 
-const homeMetadata = buildPageMetadata({ ...getSiteCopy(), path: '/', indexOnTestnet: true });
+// A private devnet (such as pqnet) names itself instead of the public testnet.
+const devnetLabel = isPrivateDevnet() ? process.env.NEXT_PUBLIC_NETWORK_LABEL!.trim().replace(/\bDEVNET\b/, 'Devnet') : null;
+const bonsaiTestnet = isBonsaiTestnet();
+const homeMetadata = buildPageMetadata({
+  ...getSiteCopy(),
+  ...(devnetLabel ? {
+    title: `Zcash ${devnetLabel} Explorer`,
+    description: `Blocks, transactions and post-quantum (Bonsai) coins on the Zcash ${devnetLabel}, a private test network.`,
+  } : bonsaiTestnet ? {
+    title: `Zcash ${BONSAI_TESTNET_NAME} Explorer`,
+    description: `Blocks, transactions and post-quantum (Bonsai) coins on the Zcash ${BONSAI_TESTNET_NAME}, a fork of Zcash Testnet with NU8 active. Its coins have no value.`,
+  } : {}),
+  path: '/',
+  indexOnTestnet: true,
+});
 
 export const metadata: Metadata = {
   ...homeMetadata,
@@ -110,11 +126,17 @@ async function getRecentShieldedTxs(): Promise<ShieldedTx[]> {
 
 const crosslinkMode = isCrosslink;
 const homeAbout = getHomeAbout(getNetwork());
+// The testnet FAQ describes public Testnet, not a devnet or the Bonsai Testnet.
+const shownAbout = isPrivateDevnet() || bonsaiTestnet ? null : homeAbout;
+
+// Server snapshots only feed the slot whose default uses them; the
+// post-quantum defaults (Bonsai Testnet) load client-side.
+const shieldedDefault = HOME_FEED_DEFAULTS.left === 'shielded' || HOME_FEED_DEFAULTS.right === 'shielded';
 
 export default async function Home() {
   const [initialBlocks, initialShieldedTxs] = await Promise.all([
     getRecentBlocks(),
-    getRecentShieldedTxs(),
+    shieldedDefault ? getRecentShieldedTxs() : Promise.resolve(undefined),
   ]);
 
   return (
@@ -131,16 +153,24 @@ export default async function Home() {
             <h1 className="text-primary">
               {crosslinkMode
                 ? 'The Zcash Crosslink Explorer'
+                : devnetLabel
+                  ? `The Zcash ${devnetLabel} Explorer (TAZ)`
+                : bonsaiTestnet
+                  ? `The Zcash ${BONSAI_TESTNET_NAME} Explorer`
                 : isTestnet
                   ? 'The Zcash Testnet Explorer (TAZ)'
-                  : 'The Zcash Blockchain Explorer'}
+                  : 'The Zcash Explorer'}
             </h1>
             <p className="home-hero-intro text-secondary">
               {crosslinkMode
                 ? 'Explore the Zcash Crosslink hybrid PoW/PoS feature net. Track finality, staking windows, validators, and blocks in real time.'
+                : devnetLabel
+                  ? 'Search blocks, transactions and post-quantum (Bonsai) coins on a private Zcash test network. Its data resets whenever the network does.'
+                : bonsaiTestnet
+                  ? 'Search blocks, transactions and post-quantum (Bonsai) coins on the Zcash Bonsai Testnet: Zcash Testnet’s history, with NU8 post-quantum payments active. Its TAZ have no value.'
                 : isTestnet
                   ? 'Search TAZ blocks, transactions, and addresses on the Zcash testnet. Monitor pending transactions and network activity before using mainnet.'
-                  : 'Explore Zcash with ZecBlock. Search blocks, transactions and addresses, and understand shielded pools.'}
+                  : 'Explore Zcash with ZecBlock, an open-source Zcash explorer. Search blocks, transactions and addresses, and understand shielded pools.'}
             </p>
           </div>
 
@@ -203,13 +233,14 @@ export default async function Home() {
         <RelativeTimeProvider initialNow={Date.now()}>
           <div className="home-feeds home-table-section grid grid-cols-1 lg:grid-cols-2 gap-8">
             <HomeFeedCard
-              storageKey="cipherscan-home-card-left"
-              defaultType="blocks"
+              storageKey={HOME_FEED_STORAGE_KEYS.left}
+              defaultType={HOME_FEED_DEFAULTS.left}
+              initialShieldedTxs={HOME_FEED_DEFAULTS.left === 'shielded' ? initialShieldedTxs : undefined}
             />
             <HomeFeedCard
-              storageKey="cipherscan-home-card-right"
-              defaultType="shielded"
-              initialShieldedTxs={initialShieldedTxs}
+              storageKey={HOME_FEED_STORAGE_KEYS.right}
+              defaultType={HOME_FEED_DEFAULTS.right}
+              initialShieldedTxs={HOME_FEED_DEFAULTS.right === 'shielded' ? initialShieldedTxs : undefined}
             />
           </div>
         </RelativeTimeProvider>
@@ -231,7 +262,7 @@ export default async function Home() {
           }
         />
       </div>
-      {homeAbout && <HomeAbout about={homeAbout} />}
+      {homeAbout && shownAbout && <HomeAbout about={homeAbout} />}
       </div>
     </div>
     </HomeBlocksProvider>

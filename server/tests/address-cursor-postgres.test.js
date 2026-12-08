@@ -20,7 +20,7 @@ test('PostgreSQL address cursors traverse exact pages, last/previous, growth, re
     CREATE TEMP TABLE address_transactions(address text, txid text, block_height int, tx_index int, block_time bigint, value_in bigint, value_out bigint, PRIMARY KEY(address,block_height,tx_index,txid));
     CREATE TEMP TABLE transactions(txid text PRIMARY KEY, size int, has_sapling boolean, has_orchard boolean, has_ironwood boolean);
     CREATE TEMP TABLE transaction_inputs(txid text, address text);
-    CREATE TEMP TABLE transaction_outputs(txid text, address text);
+    CREATE TEMP TABLE transaction_outputs(txid text, address text, script_type text);
     CREATE INDEX ON transaction_inputs(txid); CREATE INDEX ON transaction_outputs(txid);
     INSERT INTO blocks VALUES (100,'tip');
     INSERT INTO address_transactions SELECT 'a',lpad(i::text,64,'0'),i/3,i%3,1000-i,0,i FROM generate_series(1,78) i;

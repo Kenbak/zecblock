@@ -16,6 +16,7 @@ import { ShieldedSupplyHero, ShieldedSupplySkeleton } from '@/components/pools/S
 import { Card, CardBody } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui';
 import { ShieldFlowBadge } from '@/components/ShieldFlowBadge';
+import { PostQuantumMark } from '@/components/PostQuantumMark';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
@@ -32,6 +33,7 @@ interface RecentFlow {
   amountZec: number | null;
   pool: string;
   blockTime: number;
+  addresses?: string[];
 }
 
 function formatTimeAgo(unixSec: number): string {
@@ -89,7 +91,12 @@ function RecentLargeFlows() {
               id: 'type',
               header: 'Type',
               cell: (f: RecentFlow) => (
-                f.flowType === 'shield' || f.flowType === 'deshield' ? <ShieldFlowBadge type={f.flowType === 'shield' ? 'shielding' : 'unshielding'} variant="full" /> : <span className="text-muted">{f.flowType || 'Unknown'}</span>
+                f.flowType === 'shield' || f.flowType === 'deshield' ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldFlowBadge type={f.flowType === 'shield' ? 'shielding' : 'unshielding'} variant="full" />
+                    <PostQuantumMark addresses={f.addresses} />
+                  </span>
+                ) : <span className="text-muted">{f.flowType || 'Unknown'}</span>
               ),
             },
             {

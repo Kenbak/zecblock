@@ -4,11 +4,19 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-const exportsForTest = {};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/home-feed-preferences.ts', 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText, { exports: exportsForTest });
-const { HOME_FEED_PREFERENCE_BOOTSTRAP, homeFeedPendingAttribute } = exportsForTest;
+function loadPreferences(variant) {
+  const exportsForTest = {};
+  const network = { isBonsaiTestnet: () => variant === 'bonsai-testnet' };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/home-feed-preferences.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports: exportsForTest, require: id => {
+    if (id === '@/lib/network') return network;
+    throw new Error(`Unexpected import ${id}`);
+  } });
+  return exportsForTest;
+}
+const { HOME_FEED_PREFERENCE_BOOTSTRAP, homeFeedPendingAttribute } = loadPreferences();
+const bonsai = loadPreferences('bonsai-testnet');
 
 function boot(preferences = {}, options = {}) {
   const attributes = new Map();
@@ -24,7 +32,7 @@ function boot(preferences = {}, options = {}) {
     removeEventListener: type => listeners[name].delete(type),
   });
   let storageReads = 0;
-  vm.runInNewContext(HOME_FEED_PREFERENCE_BOOTSTRAP, {
+  vm.runInNewContext(options.bootstrap || HOME_FEED_PREFERENCE_BOOTSTRAP, {
     location: { pathname: options.path || '/' },
     document: { ...eventTarget('document'), documentElement: root },
     window: eventTarget('window'),
@@ -100,4 +108,16 @@ test('stalled hydration cannot conceal the existing server snapshot indefinitely
   assert.equal(result.attributes.size, 0);
   assert.equal(result.timers.size, 0);
   assert.equal(result.listeners.window.size, 0);
+});
+
+test('the Bonsai Testnet defaults to blocks and post-quantum activity; every other build keeps blocks and shielded', () => {
+  assert.deepEqual({ ...loadPreferences().HOME_FEED_DEFAULTS }, { left: 'blocks', right: 'shielded' });
+  assert.deepEqual({ ...bonsai.HOME_FEED_DEFAULTS }, { left: 'blocks', right: 'pqTransactions' });
+  const options = { bootstrap: bonsai.HOME_FEED_PREFERENCE_BOOTSTRAP };
+  // Saved defaults on the Bonsai Testnet never conceal its server snapshot.
+  assert.equal(boot({ 'cipherscan-home-card-left': 'blocks', 'cipherscan-home-card-right': 'pqTransactions' }, options).attributes.size, 0);
+  // A saved other feed there is a real alternative.
+  assert.deepEqual([...boot({ 'cipherscan-home-card-left': 'pqStats' }, options).attributes.keys()], ['data-home-left-pending']);
+  // A saved post-quantum feed elsewhere is a valid alternative, not rejected.
+  assert.deepEqual([...boot({ 'cipherscan-home-card-right': 'pqTransactions' }).attributes.keys()], ['data-home-right-pending']);
 });

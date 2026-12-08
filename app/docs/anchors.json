@@ -164,5 +164,6 @@
   "GET /v1/crosschain/analytics": "crosschain-analytics",
   "GET /v1/crosschain/swaps": "crosschain-swaps",
   "POST /v1/ask/research/plan": "ask-research-plan",
-  "POST /v1/ask/research/query": "ask-research-query"
+  "POST /v1/ask/research/query": "ask-research-query",
+  "GET /v1/quantum/stats": "quantum-stats"
 }

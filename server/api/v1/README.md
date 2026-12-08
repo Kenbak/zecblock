@@ -86,6 +86,11 @@ No schema changes are applied by these helpers.
 
 `server/api/server.js` mounts the router under `/v1`, behind the existing CORS,
 security and request limiter. V1 owns its 1 MB JSON parser and problem errors.
+Browsers on any website may make GET/HEAD requests (`Access-Control-Allow-Origin: *`,
+no credentials); other methods need one of our origins (`server/api/cors-policy.js`).
+Abuse guards (`server/api/abuse-guards.js`) also apply: 120 address lookups per
+minute per IP, finite per-key limits for service keys, and a cap of 400
+simultaneous requests that answers `503 service-busy` with `Retry-After`.
 The feature gate defaults closed. `API_V1_ENABLED=true` requires
 `X-API-Preview-Key` until `API_V1_LAUNCHED=true`; an absent preview key fails closed.
 A publicly reachable preview gate can reveal its existence through a 401, so

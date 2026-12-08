@@ -1,5 +1,6 @@
 'use client';
 
+import { CURRENCY } from '@/lib/config';
 import { useState, useEffect, useCallback, memo, type ReactNode } from 'react';
 import { formatRelativeTime } from '@/lib/utils';
 import { formatZecPrecise, formatBytesCompact } from '@/lib/format-numbers';
@@ -16,6 +17,8 @@ interface MempoolTx {
   hasIronwood?: boolean;
   hasOrchard?: boolean;
   hasSapling?: boolean;
+  /** NU8 post-quantum (Bonsai) entries (pqvin/pqvout). */
+  hasBonsai?: boolean;
   valueBalanceSapling?: number;
   valueBalanceOrchard?: number;
   valueBalanceIronwood?: number;
@@ -32,7 +35,7 @@ interface MempoolStats {
 // aren't available on this row.
 function getTypeBadge(tx: MempoolTx) {
   if (tx.type === 'mixed') return <TxTypeBadge category="mixed" />;
-  if (tx.type !== 'shielded') return <TxTypeBadge category="transparent" />;
+  if (tx.type !== 'shielded') return <TxTypeBadge category={tx.hasBonsai ? 'bonsai' : 'transparent'} />;
   return (
     <TxTypeBadge
       category={resolveTxCategory({
@@ -92,6 +95,7 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
         hasIronwood: !!msg.data.hasIronwood,
         hasOrchard: !!msg.data.hasOrchard,
         hasSapling: !!msg.data.hasSapling,
+        hasBonsai: !!msg.data.hasBonsai,
         valueBalanceSapling: msg.data.valueBalanceSapling || 0,
         valueBalanceOrchard: msg.data.valueBalanceOrchard || 0,
         valueBalanceIronwood: msg.data.valueBalanceIronwood || 0,
@@ -206,7 +210,7 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
                 </td>
                 <td className="px-4 sm:px-5 h-12 border-b border-cipher-border text-right">
                   {knownAmount !== null ? (
-                    <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">ZEC</span></span>
+                    <span className="font-mono text-sm text-secondary whitespace-nowrap tabular-nums">{formatZecPrecise(knownAmount)} <span className="text-muted">{CURRENCY}</span></span>
                   ) : (
                     <RedactedAmount />
                   )}

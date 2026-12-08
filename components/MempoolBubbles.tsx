@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 interface MempoolTransaction {
   txid: string;
   size: number;
-  type: 'transparent' | 'shielded' | 'mixed';
+  type: 'transparent' | 'shielded' | 'mixed' | 'bonsai';
   time: number;
   vin: number;
   vout: number;
@@ -26,7 +26,7 @@ interface Bubble {
   vy: number;
   radius: number;
   targetRadius: number;
-  type: 'transparent' | 'shielded' | 'mixed';
+  type: 'transparent' | 'shielded' | 'mixed' | 'bonsai';
   opacity: number;
   age: number;
   phase: number;
@@ -62,6 +62,7 @@ function readThemeColors(element?: HTMLElement | null, immersive = false) {
       transparent: '161 169 173',
       shielded: '248 188 33',
       mixed: '100 110 125',
+      bonsai: '52 224 161',
       isLight: false,
       labelText: 'rgba(255, 255, 255, 0.95)',
       labelShadow: 'rgba(0, 0, 0, 0.45)',
@@ -74,6 +75,8 @@ function readThemeColors(element?: HTMLElement | null, immersive = false) {
     transparent: root.getPropertyValue('--tx-transparent-rgb').trim() || '161 169 173',
     shielded: root.getPropertyValue('--tx-shielded-rgb').trim() || '248 188 33',
     mixed: root.getPropertyValue('--tx-mixed-rgb').trim() || '100 110 125',
+    // NU8 post-quantum (Bonsai) transactions use the post-quantum accent.
+    bonsai: root.getPropertyValue('--color-pq-rgb').trim() || '52 224 161',
     isLight,
     labelText: isLight ? 'rgb(23, 26, 32)' : 'rgba(255, 255, 255, 0.92)',
     labelShadow: isLight ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.45)',
@@ -88,7 +91,7 @@ type TypeColors = {
   label: string;
 };
 
-function buildColors(theme: ReturnType<typeof readThemeColors>): Record<'transparent' | 'mixed' | 'shielded', TypeColors> {
+function buildColors(theme: ReturnType<typeof readThemeColors>): Record<'transparent' | 'mixed' | 'shielded' | 'bonsai', TypeColors> {
   // In light mode bubbles need stronger fill/stroke alphas because the brand
   // colors are darker and the canvas sits on a near-white surface.
   const fillA = theme.isLight ? 0.42 : 0.32;
@@ -110,6 +113,13 @@ function buildColors(theme: ReturnType<typeof readThemeColors>): Record<'transpa
       pop: `rgba(${theme.mixed.replace(/ /g, ', ')}, ${popA - 0.1})`,
       label: theme.labelText,
     },
+    bonsai: {
+      fill: `rgba(${theme.bonsai.replace(/ /g, ', ')}, ${fillA - 0.08})`,
+      stroke: `rgba(${theme.bonsai.replace(/ /g, ', ')}, ${strokeA - 0.1})`,
+      glow: `rgba(${theme.bonsai.replace(/ /g, ', ')}, ${glowA - 0.04})`,
+      pop: `rgba(${theme.bonsai.replace(/ /g, ', ')}, ${popA - 0.1})`,
+      label: theme.labelText,
+    },
     transparent: {
       fill: `rgba(${theme.transparent.replace(/ /g, ', ')}, ${fillA - 0.12})`,
       stroke: `rgba(${theme.transparent.replace(/ /g, ', ')}, ${strokeA - 0.15})`,
@@ -124,6 +134,7 @@ const TYPE_LABEL = {
   transparent: 'T',
   mixed: 'M',
   shielded: 'S',
+  bonsai: 'PQ',
 } as const;
 
 function sizeToRadius(size: number): number {
@@ -864,7 +875,7 @@ export const MempoolBubbles = forwardRef<MempoolBubblesHandle, MempoolBubblesPro
               <div className="flex items-center justify-between gap-4">
                 <span className="text-muted">Type</span>
                 <span className="tx-category-label font-mono" data-type={hoveredTx.type}>
-                  {hoveredTx.type.toUpperCase()}
+                  {hoveredTx.type === 'bonsai' ? 'POST-QUANTUM' : hoveredTx.type.toUpperCase()}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
@@ -914,6 +925,12 @@ export const MempoolBubbles = forwardRef<MempoolBubblesHandle, MempoolBubblesPro
             <div className="tx-category-swatch rounded-full" data-type="shielded" aria-hidden="true" />
             <span>S · Shielded</span>
           </div>
+          {transactions.some(tx => tx.type === 'bonsai') && (
+            <div className="flex items-center gap-1.5">
+              <div className="tx-category-swatch rounded-full" data-type="bonsai" aria-hidden="true" />
+              <span>PQ · Post-quantum</span>
+            </div>
+          )}
         </div>
       )}
 

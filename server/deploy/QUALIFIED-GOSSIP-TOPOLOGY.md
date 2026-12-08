@@ -93,6 +93,26 @@ versions after activation at block 3,543,405. The result is source
 `f1f17699afb71075d61dcc66c911be0ba246c2f1`. The locked Linux build has SHA-256
 `1e8bd482754ebac53605ab3f20bb0e4bc94566ac19a256ac465b525b8c1f00a4`.
 
+## Known-address pruning
+
+`crawler-prune-known-nodes.patch` applies on top of `crawler-nu7-protocol.patch`
+(tree `f1f17699afb71075d61dcc66c911be0ba246c2f1`). The crawler kept every
+address a qualified peer ever gossiped, and never removed any. After about nine
+days a regional crawler held 45,093 addresses, used more memory than its
+`MemoryHigh` limit and was throttled, and its random connection attempts hit
+almost only dead addresses, so it verified no peers.
+
+Each address now records when a chain-verified peer last advertised it. Once a
+minute the crawler forgets addresses with no advertisement, attempt, connection
+or verification for 6 hours. Seeds and anything connected, mid-attempt or
+recently verified are kept. A hard cap of 25,000 addresses evicts the oldest
+evidence first. The result is tree `6b689bd60f163698ae1abb21ec4ee2dbe9775516`;
+the locked Linux build has SHA-256
+`b249c54c8ce376aa1136e4bb3417d8803132c459fba9b08ce2b057745c74c2de`.
+
+The crawler units no longer set `MemoryHigh`. A crawler past its cap is killed at
+`MemoryMax` and restarted, rather than kept running while throttled.
+
 ## Release gates and rollback
 
 1. Reconcile exact main/explorer commit, serving API and source configuration,

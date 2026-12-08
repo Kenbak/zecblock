@@ -10,6 +10,7 @@ import { MempoolPendingView } from './MempoolPendingView';
 import { TxHeaderBadges } from './TxHeaderBadges';
 import { TxHeroCard } from './TxHeroCard';
 import { TxOverview } from './TxOverview';
+import { TxPostQuantumPanel } from './TxPostQuantumPanel';
 import { InputsOutputsSection } from './InputsOutputsSection';
 import { RawDataSection } from './RawDataSection';
 
@@ -89,7 +90,10 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
       </div>
 
       {activeTab === 'summary' && (
-        <TxOverview data={data} classification={classification} />
+        <>
+          <TxPostQuantumPanel data={data} classification={classification} />
+          <TxOverview data={data} classification={classification} />
+        </>
       )}
 
       {activeTab === 'io' && (

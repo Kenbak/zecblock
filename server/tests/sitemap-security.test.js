@@ -280,7 +280,7 @@ test('block resolution is shared, cached, and preserves unavailable states', asy
     };
   };
   const { getBlockResolution } = loadTypeScriptModule('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, react: { cache: fakeCache },
-    '@/lib/network': {
+    '@/lib/network': { isBonsaiTestnet: () => false,
       getConfiguredNetwork: () => 'mainnet',
       normalizeApiBaseUrl: (url) => url,
     },
@@ -453,7 +453,7 @@ test('shared metadata policy indexes blocks only on mainnet', () => {
 
   for (const testCase of cases) {
     const seoModule = loadTypeScriptModule('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, react: { cache: (callback) => callback },
-      '@/lib/network': {
+      '@/lib/network': { isBonsaiTestnet: () => false,
         getConfiguredNetwork: () => testCase.network,
         normalizeApiBaseUrl: (url) => url,
       },
@@ -968,6 +968,24 @@ test('only mainnet permits its exact public announcement and calendar render dep
       assert.equal(allow.includes('/api/calendar$'), network === 'mainnet');
       assert.deepEqual(Array.from(rule.disallow), ['/api/']);
       assert.ok(allow.every(path => path === '/' || path === '/api/governance/announcement$' || path === '/api/calendar$'));
+      if (network === 'mainnet') {
+        assert.equal(rule.crawlDelay, undefined, 'mainnet robots should not throttle search crawlers');
+      }
     }
   }
+});
+
+test('mainnet sitemap index advertises static core/content/tools cohorts by default', () => {
+  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const defaultEntries = sitemap.getMainnetSitemapIndexEntries('https://zecblock.com', [], false);
+  assert.deepEqual(
+    defaultEntries.map((entry) => entry.url),
+    [
+      'https://zecblock.com/sitemap-core.xml',
+      'https://zecblock.com/sitemap-content.xml',
+      'https://zecblock.com/sitemap-tools.xml',
+    ],
+  );
+  const optInEntries = sitemap.getMainnetSitemapIndexEntries('https://zecblock.com', [], true);
+  assert.ok(optInEntries.some((entry) => entry.url === 'https://zecblock.com/sitemap-names.xml'));
 });

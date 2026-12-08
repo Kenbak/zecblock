@@ -9,6 +9,28 @@ const { validate } = require('../../validation');
 const { decodeCoinbaseText } = require('../../coinbase-data');
 const { deps, checkStakingColumns } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
+const { isPqAddress } = require('../../lib/zcash-address');
+const { decodeBonsaiInputScript } = require('../../lib/bonsai-script');
+
+// Bonsai input scripts (~7.9 KB each) are not stored in the index; read them
+// from the node's pqvin and attach a decoded summary to each Bonsai input.
+// Failure only omits the summary.
+async function attachBonsaiScripts(txid, inputs) {
+  if (!inputs.some(i => isPqAddress(i.address)) || !deps.callZebraRPC) return inputs;
+  try {
+    const raw = await deps.callZebraRPC('getrawtransaction', [txid, 1]);
+    const byOutpoint = new Map((raw?.pqvin || []).map(v => [`${v.txid}:${v.vout}`, v]));
+    return inputs.map((input) => {
+      if (!isPqAddress(input.address)) return input;
+      const pq = byOutpoint.get(`${input.prev_txid}:${input.prev_vout}`);
+      const bonsaiScript = pq ? decodeBonsaiInputScript(pq.scriptSig?.hex) : null;
+      return bonsaiScript ? { ...input, bonsaiScript } : input;
+    });
+  } catch (err) {
+    logSafeError('[TX] Bonsai script lookup failed:', err);
+    return inputs;
+  }
+}
 
 // Lightweight transaction metadata for server-rendered titles and JSON-LD.
 // Keep this separate from the detail endpoint, which loads inputs, outputs,
@@ -451,7 +473,7 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
       ironwoodActions: tx.ironwood_actions || 0,
       saplingSpendCount: tx.sapling_spend_count || 0,
       saplingOutputCount: tx.sapling_output_count || 0,
-      inputs: inputsResult.rows,
+      inputs: await attachBonsaiScripts(txid, inputsResult.rows),
       outputs: outputsResult.rows,
       inputCount: inputsResult.rows.length,
       outputCount: outputsResult.rows.length,

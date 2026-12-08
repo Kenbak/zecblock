@@ -46,17 +46,25 @@ test('unit: exact apportioning and the one-step rules', () => {
     { value: '600', spentTime: T0 + DAY, spendValueBalance: '-400', spendTransparentIn: '800' },
     { value: '300', spentTime: null },
   ] });
-  assert.deepEqual(w, { shielded: 300n, moved: 300n, held: 300n });
+  assert.deepEqual(w, { shielded: 300n, post_quantum: 0n, moved: 300n, held: 300n });
   assert.deepEqual(tr.traceWithdrawal({ amountZat: '50', blockTime: T0, valueBalance: '0',
-    outputs: [{ value: '50', spentTime: T0 + 7 * DAY + 1, spendValueBalance: '-50', spendTransparentIn: '50' }] }), { shielded: 0n, moved: 0n, held: 50n },
+    outputs: [{ value: '50', spentTime: T0 + 7 * DAY + 1, spendValueBalance: '-50', spendTransparentIn: '50' }] }), { shielded: 0n, post_quantum: 0n, moved: 0n, held: 50n },
   'a spend after the window is held');
-  assert.deepEqual(tr.traceWithdrawal({ amountZat: '100', blockTime: T0, valueBalance: '-100', outputs: [] }), { shielded: 100n, moved: 0n, held: 0n },
+  assert.deepEqual(tr.traceWithdrawal({ amountZat: '100', blockTime: T0, valueBalance: '-100', outputs: [] }), { shielded: 100n, post_quantum: 0n, moved: 0n, held: 0n },
     'value the withdrawal itself sent into a pool');
-  assert.deepEqual(tr.traceWithdrawal({ amountZat: '100', blockTime: T0, valueBalance: '0', outputs: [] }), { shielded: 0n, moved: 0n, held: 100n },
+  assert.deepEqual(tr.traceWithdrawal({ amountZat: '100', blockTime: T0, valueBalance: '0', outputs: [] }), { shielded: 0n, post_quantum: 0n, moved: 0n, held: 100n },
     'missing data is never shielded');
-  assert.deepEqual(tr.traceDeposit({ amountZat: '450', valueBalance: '100', miningIn: '300', otherIn: '100' }), { shielded: 90n, mining: 270n, transparent: 90n });
+  assert.deepEqual(tr.traceDeposit({ amountZat: '450', valueBalance: '100', miningIn: '300', otherIn: '100' }), { shielded: 90n, mining: 270n, post_quantum: 0n, transparent: 90n });
   const big = tr.traceDeposit({ amountZat: '9007199254740993', valueBalance: '1', miningIn: '1', otherIn: '1' });
   assert.equal(big.shielded + big.mining + big.transparent, 9007199254740993n, 'splits stay exact beyond 2^53');
+  // Post-quantum (Bonsai, NU8): an output paid to a Bonsai address counts as post_quantum
+  // whatever its spend; Bonsai inputs fund deposits as post_quantum.
+  assert.deepEqual(tr.traceWithdrawal({ amountZat: '500', blockTime: T0, valueBalance: '0', outputs: [
+    { value: '200', postQuantum: true, spentTime: T0 + DAY, spendValueBalance: '-200', spendTransparentIn: '200' },
+    { value: '300', spentTime: null },
+  ] }), { shielded: 0n, post_quantum: 200n, moved: 0n, held: 300n });
+  assert.deepEqual(tr.traceDeposit({ amountZat: '400', valueBalance: '0', miningIn: '0', otherIn: '100', postQuantumIn: '300' }),
+    { shielded: 0n, mining: 0n, post_quantum: 300n, transparent: 100n });
 });
 
 test('traces on PostgreSQL: one step forward and back, pending, idempotent, cascade, before migration', {
@@ -133,9 +141,9 @@ test('traces on PostgreSQL: one step forward and back, pending, idempotent, casc
   const r = await tr.flowTraces(db, { entity: 'exchanges', from: '2026-11-22', to: '2026-12-02' }, { now: (T0 + 10 * DAY) * 1000 });
   assert.equal(r.status, 'ok');
   assert.deepEqual(r.totals.withdrawals, {
-    shielded: { zat: '300', count: 1 }, moved: { zat: '300', count: 1 }, held: { zat: '870', count: 3 }, pending: { zat: '40', count: 1 } });
+    shielded: { zat: '300', count: 1 }, post_quantum: { zat: '0', count: 0 }, moved: { zat: '300', count: 1 }, held: { zat: '870', count: 3 }, pending: { zat: '40', count: 1 } });
   assert.deepEqual(r.totals.deposits, {
-    shielded: { zat: '90', count: 1 }, mining: { zat: '270', count: 1 }, transparent: { zat: '90', count: 1 }, pending: { zat: '30', count: 1 } });
+    shielded: { zat: '90', count: 1 }, mining: { zat: '270', count: 1 }, post_quantum: { zat: '0', count: 0 }, transparent: { zat: '90', count: 1 }, pending: { zat: '30', count: 1 } });
   assert.equal(r.byEntity.some(e => e.id === 'hyperunit'), false);
   const all = await tr.flowTraces(db, { from: '2026-11-22', to: '2026-12-02' }, { now: (T0 + 10 * DAY) * 1000 });
   assert.equal(all.totals.withdrawals.held.zat, '950', 'entity=all adds Hyperunit');

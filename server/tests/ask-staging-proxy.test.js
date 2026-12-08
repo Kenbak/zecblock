@@ -197,7 +197,7 @@ test('all-route noindex and no-store headers require the server preview gate, ne
   const originals = [process.env.VERCEL_ENV, process.env.ASK_STAGING_ENABLED];
   t.after(() => { for (const [i, key] of ['VERCEL_ENV', 'ASK_STAGING_ENABLED'].entries()) if (originals[i] === undefined) delete process.env[key]; else process.env[key] = originals[i]; });
   const config = load('next.config.ts').default;
-  const seo = load('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, '@/lib/network': { getConfiguredNetwork: () => 'mainnet' }, '@/lib/api-config': {}, '@/lib/api-client': {}, '@/lib/server-fetch': {} });
+  const seo = load('lib/seo.ts', { '@/lib/llms/paths': { hasMarkdownVersion: () => false, markdownPathFor: (path) => path }, '@/lib/network': { isBonsaiTestnet: () => false, getConfiguredNetwork: () => 'mainnet' }, '@/lib/api-config': {}, '@/lib/api-client': {}, '@/lib/server-fetch': {} });
   const robots = load('app/robots.ts', { '@/lib/seo': seo }).default;
   for (const [environment, flag, active] of [['production', 'true', false], ['preview', 'false', false], ['preview', 'true', true]]) {
     process.env.VERCEL_ENV = environment; process.env.ASK_STAGING_ENABLED = flag;
@@ -219,4 +219,21 @@ test('all-route noindex and no-store headers require the server preview gate, ne
     assert.equal(metadata.alternates.canonical, 'https://zecblock.com/ask');
     assert.equal(robots().sitemap, active ? undefined : 'https://zecblock.com/sitemap.xml');
   }
+});
+
+test('embed CORS headers apply only on Bonsai Testnet and devnet builds, on the embed paths', async t => {
+  const keys = ['NEXT_PUBLIC_NETWORK_VARIANT', 'NEXT_PUBLIC_NETWORK_LABEL', 'VERCEL_ENV', 'ASK_STAGING_ENABLED'];
+  const originals = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, i) => { if (originals[i] === undefined) delete process.env[key]; else process.env[key] = originals[i]; }));
+  for (const key of keys) delete process.env[key];
+  const config = load('next.config.ts').default;
+  const corsSources = async () => (await config.headers())
+    .filter(rule => rule.headers.some(({ key }) => key === 'Access-Control-Allow-Origin'))
+    .map(rule => { assert.deepEqual(rule.headers, [{ key: 'Access-Control-Allow-Origin', value: '*' }]); return rule.source; });
+  assert.deepEqual(await corsSources(), [], 'mainnet and public testnet builds send no CORS headers');
+  process.env.NEXT_PUBLIC_NETWORK_VARIANT = 'bonsai-testnet';
+  assert.deepEqual(await corsSources(), ['/embed/:path*', '/wasm/bonsai/:path*']);
+  delete process.env.NEXT_PUBLIC_NETWORK_VARIANT;
+  process.env.NEXT_PUBLIC_NETWORK_LABEL = 'PQ DEVNET';
+  assert.deepEqual(await corsSources(), ['/embed/:path*', '/wasm/bonsai/:path*']);
 });

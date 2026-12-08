@@ -10,6 +10,7 @@ import type { AddressMeta } from '@/lib/seo';
 import { zatToZec } from '@/lib/format-numbers';
 import { AddressHeader } from './AddressHeader';
 import { AddressHeroCard } from './AddressHeroCard';
+import { BonsaiSigningBudget } from './BonsaiSigningBudget';
 import { AddressTabBar } from './AddressTabBar';
 import { AddressLoadingSkeleton, AddressGraphSkeleton } from './AddressLoadingSkeleton';
 import { EmptyAddressView, IndexingIssueView } from './AddressStateViews';
@@ -109,6 +110,7 @@ export function AddressDetailClient({ address, initialMeta = null }: AddressDeta
         firstSeen: apiData.firstSeen,
         lastSeen: apiData.lastSeen,
         firstFunding: apiData.firstFunding ?? null,
+        bonsai: apiData.bonsai,
       });
     } catch (error) {
       if (signal.aborted) return;
@@ -232,7 +234,7 @@ export function AddressDetailClient({ address, initialMeta = null }: AddressDeta
     );
   }
 
-  const typeInfo = getTypeInfo(data.type);
+  const typeInfo = getTypeInfo(data.type, address);
   const totalTxCount = data.transactionCount || data.transactions.length;
 
   return (
@@ -249,6 +251,8 @@ export function AddressDetailClient({ address, initialMeta = null }: AddressDeta
         crossChain={crossChain}
         totalTxCount={totalTxCount}
       />
+
+      {data.bonsai && <BonsaiSigningBudget usage={data.bonsai} />}
 
       {historyError}
 

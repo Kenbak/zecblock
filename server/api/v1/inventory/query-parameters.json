@@ -300,6 +300,7 @@
   "GET /v1/privacy/blend-check/split": [
     "amount"
   ],
+  "GET /v1/quantum/stats": [],
   "GET /v1/shielded-pools/overview": [],
   "GET /v1/shielded-pools/flows": [
     "format",
@@ -441,6 +442,7 @@
   "GET /v1/transactions": [
     "cursor",
     "limit",
+    "pq_flow",
     "type"
   ],
   "GET /v1/transactions/shielded": [
@@ -448,7 +450,8 @@
     "flow_type",
     "limit",
     "min_zec",
-    "pool"
+    "pool",
+    "pq"
   ],
   "GET /v1/transactions/shielded-summary": [
     "limit",

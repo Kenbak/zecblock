@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { OWN_HTTP_ORIGINS, PARTNER_HTTP_ORIGINS, allowedHttpOrigins } = require('../cors-origins');
+const { OWN_HTTP_ORIGINS, OWN_WS_ORIGINS, PARTNER_HTTP_ORIGINS, allowedHttpOrigins, allowedWebSocketOrigins } = require('../cors-origins');
 
 test('HTTP CORS allows our domains and the Shielded Labs NSM page', () => {
   const origins = new Set(allowedHttpOrigins({}));
@@ -22,9 +22,18 @@ test('CORS_ORIGINS adds trimmed extra origins and ignores empty entries', () => 
 });
 
 test('partner origins get HTTP CORS only, not WebSocket access', () => {
+  const ws = new Set(allowedWebSocketOrigins({ CORS_ORIGINS: 'https://devnet.example' }));
+  for (const origin of PARTNER_HTTP_ORIGINS) assert.equal(ws.has(origin), false, origin);
   const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const own = source.slice(source.indexOf('const OWN_ORIGINS = ['), source.indexOf('];', source.indexOf('const OWN_ORIGINS = [')));
-  assert.ok(own.length > 0);
-  for (const origin of PARTNER_HTTP_ORIGINS) assert.ok(!own.includes(origin), origin);
   assert.match(source, /const allowedOrigins = allowedHttpOrigins\(\);/);
+  assert.match(source, /const OWN_ORIGINS = allowedWebSocketOrigins\(\);/);
+});
+
+test('CORS_ORIGINS extras (own devnet frontends) may open WebSockets', () => {
+  const ws = new Set(allowedWebSocketOrigins({ CORS_ORIGINS: 'https://bonsai-testnet.zecblock.com, https://pqnet.zecblock.com' }));
+  for (const origin of ['https://bonsai-testnet.zecblock.com', 'https://pqnet.zecblock.com', 'https://zecblock.com']) {
+    assert.equal(ws.has(origin), true, origin);
+  }
+  assert.equal(ws.has('https://evil.example'), false);
+  assert.equal(allowedWebSocketOrigins({}).length, OWN_WS_ORIGINS.length);
 });

@@ -10,9 +10,11 @@ import TxsClient from './TxsClient';
 const API_URL = getApiUrl();
 const PAGE_SIZE = 25;
 
-export type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase';
+export type TxType = 'all' | 'shielded' | 'transparent' | 'coinbase' | 'bonsai';
 export type FlowFilter = 'all' | 'shield' | 'deshield' | 'fully_shielded';
 export type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard' | 'mixed';
+/** Post-quantum sub-filter of type=bonsai: direction, or also touching a shielded pool. */
+export type PqFlowFilter = 'all' | 'into' | 'out' | 'within' | 'shielded';
 export type SearchParams = Record<string, string | string[] | undefined>;
 export type UnavailablePolicy = 'shell' | 'throw';
 
@@ -26,6 +28,10 @@ export interface TransactionsRequest {
   flow: FlowFilter;
   pool: PoolFilter;
   minZec: number;
+  /** type=bonsai only. */
+  pqFlow: PqFlowFilter;
+  /** type=shielded only: the transparent side is post-quantum (Bonsai) coins. */
+  pqSide: boolean;
   pageParamConsistent: boolean;
 }
 
@@ -45,7 +51,7 @@ function parsePositiveInteger(value: string | undefined): number | null {
 }
 
 function parseTxType(value: string | undefined): TxType {
-  return value === 'shielded' || value === 'transparent' || value === 'coinbase'
+  return value === 'shielded' || value === 'transparent' || value === 'coinbase' || value === 'bonsai'
     ? value
     : 'all';
 }
@@ -57,6 +63,10 @@ function parseFlow(value: string | undefined): FlowFilter {
 function parsePool(value: string | undefined): PoolFilter {
   return value === 'ironwood' || value === 'sapling' || value === 'orchard' || value === 'mixed'
     ? value : 'all';
+}
+
+function parsePqFlow(value: string | undefined): PqFlowFilter {
+  return value === 'into' || value === 'out' || value === 'within' || value === 'shielded' ? value : 'all';
 }
 
 function parseMinZec(value: string | undefined): number {
@@ -84,6 +94,8 @@ export function parseTransactionsRequest(searchParams: SearchParams): Transactio
     flow: type === 'shielded' ? parseFlow(firstValue(searchParams.flow_type)) : 'all',
     pool: type === 'shielded' ? parsePool(firstValue(searchParams.pool)) : 'all',
     minZec: type === 'shielded' ? parseMinZec(firstValue(searchParams.min_zec)) : 0,
+    pqFlow: type === 'bonsai' ? parsePqFlow(firstValue(searchParams.pq_flow)) : 'all',
+    pqSide: type === 'shielded' && firstValue(searchParams.pq) === '1',
     pageParamConsistent: (firstValue(searchParams.cursor) === undefined || cursor !== null)
       && (rawPage === undefined || (cursor !== null ? requestedPage !== null && requestedPage >= 2 : requestedPage === 1)),
   };
@@ -96,7 +108,9 @@ export function getArchiveCanonicalPath(request: TransactionsRequest): string {
     if (request.flow !== 'all') params.set('flow_type', request.flow);
     if (request.pool !== 'all') params.set('pool', request.pool);
     if (request.minZec > 0) params.set('min_zec', String(request.minZec));
+    if (request.pqSide) params.set('pq', '1');
   }
+  if (request.type === 'bonsai' && request.pqFlow !== 'all') params.set('pq_flow', request.pqFlow);
   if (request.cursor !== null) {
     params.set('cursor', String(request.cursor));
     params.set('direction', request.direction);
@@ -106,7 +120,7 @@ export function getArchiveCanonicalPath(request: TransactionsRequest): string {
 }
 
 export function hasShieldedSubFilters(request: TransactionsRequest): boolean {
-  return request.flow !== 'all' || request.pool !== 'all' || request.minZec > 0;
+  return request.flow !== 'all' || request.pool !== 'all' || request.minZec > 0 || request.pqSide;
 }
 
 function unavailableData(policy: UnavailablePolicy, error: unknown, label: string) {
@@ -120,8 +134,11 @@ async function getInitialCollection<T>(request: TransactionsRequest, unavailable
   try {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (shielded) {
-      for (const [key, value] of Object.entries(shieldedListParams(request.flow, request.pool, request.minZec))) params.set(key, value);
-    } else params.set('type', request.type);
+      for (const [key, value] of Object.entries(shieldedListParams(request.flow, request.pool, request.minZec, request.pqSide))) params.set(key, value);
+    } else {
+      params.set('type', request.type);
+      if (request.type === 'bonsai' && request.pqFlow !== 'all') params.set('pq_flow', request.pqFlow);
+    }
     if (request.cursor) params.set('cursor', request.cursor);
     const response = await fetchWithDeadline(`${API_URL}/v1/transactions${shielded ? '/shielded' : ''}?${params}`, {
       next: { revalidate: 30, tags: ['chain-tip'] },
@@ -163,7 +180,7 @@ export async function renderTransactionsPage(
     available = result.available;
   }
 
-  const archiveKey = `${request.type}:${request.flow}:${request.pool}:${request.minZec}:${request.cursor ?? 'first'}:${request.cursorIdx ?? 0}:${request.cursorId ?? 0}:${request.direction}:${request.page}`;
+  const archiveKey = `${request.type}:${request.flow}:${request.pool}:${request.minZec}:${request.pqFlow}:${request.pqSide ? 'pq' : ''}:${request.cursor ?? 'first'}:${request.cursorIdx ?? 0}:${request.cursorId ?? 0}:${request.direction}:${request.page}`;
   const collectionUrl = new URL(getArchiveCanonicalPath(request), `${getBaseUrl()}/`).toString();
   const items = isShielded ? initialFlows : initialTxs;
   const uniqueItems = isShielded
@@ -214,6 +231,8 @@ export async function renderTransactionsPage(
         initialFlowFilter={request.flow}
         initialPoolFilter={request.pool}
         initialMinZec={request.minZec}
+        initialPqFlow={request.pqFlow}
+        initialPqSide={request.pqSide}
         initialCursor={request.cursor}
         initialCursorIdx={request.cursorIdx}
         initialCursorId={request.cursorId}

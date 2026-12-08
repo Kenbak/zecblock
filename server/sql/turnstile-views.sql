@@ -33,7 +33,7 @@ WITH pure_deshields AS (
   FROM shielded_flows sf
   JOIN transaction_outputs txo ON txo.txid = sf.txid
   WHERE sf.flow_type = 'deshield'
-    AND txo.address LIKE 't%'
+    AND txo.address LIKE 't%' AND txo.script_type IS DISTINCT FROM 'pq_bonsai'
     AND NOT EXISTS (
       SELECT 1 FROM transaction_inputs ti_check
       WHERE ti_check.txid = sf.txid

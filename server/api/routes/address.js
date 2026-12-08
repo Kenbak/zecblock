@@ -17,7 +17,9 @@ const { applyListCacheHeaders, createListCache } = require('../list-cache');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
 const {
+  isPqAddress,
   isValidBase58CheckAddress,
+  isValidPqAddress,
   isValidSaplingAddress,
   isValidUnifiedAddress,
   texToTransparentAddress,
@@ -307,6 +309,10 @@ router.get('/api/rich-list', async (req, res) => {
  * - cursor: Opaque signed snapshot cursor from pagination (Next/Previous/Last)
  * Numeric page URLs near either end remain supported; deep traversal uses cursors.
  */
+// Bonsai (ZPQ-SHA2-160) signing budgets per key, from the Bonsai spec §5.
+const BONSAI_REGULAR_KEY_LIMIT = 2 ** 21;
+const BONSAI_CUSTODY_KEY_LIMIT = 2 ** 28;
+
 router.get('/api/address/:address', validate('addressById'), async (req, res) => {
   try {
     const texAddress = isTexAddress(req.params.address) ? req.params.address : null;
@@ -358,8 +364,14 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
       });
     }
 
-    const isTransparent = /^(t1|t3|tm|t2)/.test(address);
-    if (!isTransparent || !isValidBase58CheckAddress(address)) {
+    // PQ addresses name transparent PQ coins: the indexer stores them as
+    // transparent outputs with this address, so they share the lookup below.
+    const isPq = isPqAddress(address);
+    if (isPq && !isValidPqAddress(address)) {
+      return res.status(404).json({ error: 'Invalid post-quantum address' });
+    }
+    const isTransparent = isPq || /^(t1|t3|tm|t2)/.test(address);
+    if (!isTransparent || (!isPq && !isValidBase58CheckAddress(address))) {
       return res.status(404).json({ error: 'Invalid transparent address' });
     }
 
@@ -381,7 +393,8 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
 
       if (summaryResult.rows.length === 0) {
         // Check if this is a valid Zcash address format
-        const isValidTransparent = /^t[13][a-zA-Z0-9]{32,34}$/.test(address) || // mainnet t1/t3
+        const isValidTransparent = isPq ||
+                                    /^t[13][a-zA-Z0-9]{32,34}$/.test(address) || // mainnet t1/t3
                                     /^tm[a-zA-Z0-9]{32,34}$/.test(address);      // testnet
 
         if (!isValidTransparent) {
@@ -467,6 +480,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
           hasSapling: tx.has_sapling,
           hasOrchard: tx.has_orchard,
           hasIronwood: tx.has_ironwood,
+          hasBonsai: tx.has_bonsai === true,
           inputValue: parseFloat(tx.input_value),
           outputValue: parseFloat(tx.output_value),
           netChange,
@@ -476,8 +490,29 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
         };
       });
 
+      // Bonsai keys have a hard signing budget (spec §5: at most 2^21
+      // signatures for a regular key, 2^28 for a custody key; the reference
+      // signer does not enforce it). Every spend of this lock's outputs uses
+      // one signature from each signing key, so spends bound per-key usage.
+      let bonsai;
+      if (isPq) {
+        const { rows: [usage] } = await query(
+          `SELECT COUNT(*) FILTER (WHERE spent) AS spends, COUNT(*) AS outputs
+           FROM transaction_outputs
+           WHERE address = $1 AND script_type = 'pq_bonsai'`,
+          [address]
+        );
+        bonsai = {
+          signaturesUsed: Number(usage.spends),
+          outputs: Number(usage.outputs),
+          regularKeyLimit: BONSAI_REGULAR_KEY_LIMIT,
+          custodyKeyLimit: BONSAI_CUSTODY_KEY_LIMIT,
+        };
+      }
+
       return {
         address: summary.address,
+        ...(bonsai ? { bonsai } : {}),
         balance: parseFloat(summary.balance),
         balanceZat: String(summary.balance),
         totalReceived: parseFloat(summary.total_received),
@@ -519,8 +554,9 @@ router.get('/api/address/:address/graph', validate('addressGraph'), async (req, 
       return res.status(404).json({ success: false, error: 'Invalid TEX address' });
     }
 
-    // Graph analysis only applies to transparent addresses
-    if (!/^t[13m]/.test(address)) {
+    // Graph analysis only applies to transparent addresses, including P2SH
+    // (t2/t3) and post-quantum Bonsai (tu/tutest/turegtest) ones.
+    if (!/^(?:t[123m]|tu1|tutest1|turegtest1)/.test(address)) {
       return res.json({
         success: true,
         address,

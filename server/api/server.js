@@ -7,7 +7,8 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { allowedHttpOrigins } = require('./cors-origins');
+const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
+const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
@@ -22,6 +23,7 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
+const { installAbuseGuards, applyServerTimeouts, RATE_LIMIT_CONTACT } = require('./abuse-guards');
 const {
   createInstanceId,
   wrapEnvelope,
@@ -41,7 +43,7 @@ function redactPathForLogging(path) {
     .map((segment) => {
       if (/^[0-9a-fA-F]{64}$/.test(segment)) return ':txhash';
       if (/^[0-9a-fA-F]{40,66}$/.test(segment)) return ':hash';
-      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn)[0-9a-zA-Z]{10,}$/.test(segment)) {
+      if (/^(t1|t3|zc|zs|u1|utest1|ztestsapling1|tm|tn|tu1|tutest1|turegtest1)[0-9a-zA-Z]{10,}$/.test(segment)) {
         return ':address';
       }
       if (/^\d+$/.test(segment)) return ':n';
@@ -52,7 +54,7 @@ function redactPathForLogging(path) {
 
 // Initialize Express
 const app = express();
-const server = http.createServer(app);
+const server = applyServerTimeouts(http.createServer(app));
 
 // Import routes
 const blocksRouter = require('./routes/blocks');
@@ -71,6 +73,9 @@ const { logSafeError } = require('./lib/safe-log');
 const crosslinkRouter = require('./routes/crosslink');
 const reorgsRouter = require('./routes/reorgs');
 const poolsRouter = require('./routes/pools');
+const quantumRouter = require('./routes/quantum');
+const { createBonsaiRouter } = require('./routes/bonsai');
+const { readConfig: bonsaiFaucetConfig } = require('./lib/bonsai-faucet');
 const miningRouter = require('./routes/mining');
 const minerPollsRouter = require('./routes/miner-polls');
 const analyticsRouter = require('./routes/analytics');
@@ -312,34 +317,11 @@ app.set('trust proxy', 1);
 // Security middleware
 app.use(helmet());
 
-// CORS configuration: our domains, listed partner pages and CORS_ORIGINS
+// CORS: public reads from any website, everything else only from our origins.
+// See cors-policy.js.
 const allowedOrigins = allowedHttpOrigins();
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (e.g., curl, server-to-server, mobile apps)
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    // Allow Chrome extensions (chrome-extension://...)
-    if (origin.startsWith('chrome-extension://')) {
-      return callback(null, true);
-    }
-
-    // Allow browser extensions (moz-extension:// for Firefox, safari-web-extension:// for Safari)
-    if (origin.startsWith('moz-extension://') || origin.startsWith('safari-web-extension://')) {
-      return callback(null, true);
-    }
-
-    // Check if origin is in whitelist
-    if (allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      console.warn(`⚠️  Blocked request from unauthorized origin: ${origin}`);
-      callback(Object.assign(new Error('Not allowed by CORS'), { status: 403 }));
-    }
-  },
-  credentials: true,
+app.use(cors(createCorsOptionsDelegate({
+  allowedOrigins,
   exposedHeaders: [
     'X-Request-Id',
     ...dataHeaderNames('Cache'),
@@ -355,7 +337,10 @@ app.use(cors({
     'Link',
     'Payment-Required', 'WWW-Authenticate', 'Payment-Response', 'Payment-Receipt', 'X-Session-Balance', 'X-Session-Id',
   ],
-}));
+  onBlocked: (method, origin) => console.warn(`⚠️  Blocked ${method} from unauthorized origin: ${origin}`),
+  // Post-quantum try-it widget on other sites (Testnet/Regtest faucet only).
+  openPostPaths: bonsaiFaucetConfig().enabled ? ['/api/bonsai/faucet', '/api/tx/broadcast'] : [],
+})));
 
 app.use(createRequestObservability({
   getIndexedHeight: () => app.locals.chainTip?.height,
@@ -365,19 +350,8 @@ app.use(createRequestObservability({
 // Internal service API keys bypass rate limiting (comma-separated in env)
 const SERVICE_API_KEYS = (process.env.SERVICE_API_KEYS || '').split(',').filter(Boolean);
 
-// Our own frontend domains — never rate-limit browsers visiting CipherScan
-const OWN_ORIGINS = [
-  'https://cipherscan.app',
-  'https://zecblock.com',
-  'https://www.zecblock.com',
-  'https://www.cipherscan.app',
-  'https://testnet.cipherscan.app',
-  'https://testnet.zecblock.com',
-  'https://crosslink.cipherscan.app',
-  'https://crosslink.zecblock.com',
-  'http://localhost:3000',
-  'http://localhost:3001',
-];
+// Own frontends allowed to open WebSockets, including CORS_ORIGINS extras.
+const OWN_ORIGINS = allowedWebSocketOrigins();
 
 // Client messages are tiny JSON subscribe/unsubscribe frames from service
 // clients; ws's default 100 MiB per-message ceiling is far above any of them.
@@ -425,12 +399,26 @@ const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 600,
   handler: (req, res) => {
-    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail: 'Too many requests, please try again later.' });
-    res.status(429).send('Too many requests, please try again later.');
+    const detail = `Too many requests, please try again later. ${RATE_LIMIT_CONTACT}`;
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) return sendV1Problem(res, 'rate-limited', { detail });
+    res.status(429).send(detail);
   },
   standardHeaders: true,
   legacyHeaders: false,
   skip: createServiceKeyOnlySkip(SERVICE_API_KEYS),
+});
+
+// Abuse guards (simultaneous-request cap, address and service-key limits,
+// traffic counters): see abuse-guards.js. Installed before the per-IP
+// limiter so its 429s are counted too.
+installAbuseGuards(app, {
+  serviceKeys: SERVICE_API_KEYS,
+  reject: (req, res, status, detail) => {
+    if (req.path === '/v1' || req.path.startsWith('/v1/')) {
+      return sendV1Problem(res, status === 503 ? 'service-busy' : 'rate-limited', { detail });
+    }
+    return res.status(status).json({ error: detail });
+  },
 });
 
 app.use(limiter);
@@ -501,6 +489,9 @@ app.use(blendCheckRouter);
 app.use(crosslinkRouter);
 app.use(reorgsRouter);
 app.use(poolsRouter);
+app.use(quantumRouter);
+// Post-quantum try-it faucet: Testnet/Regtest only, when BONSAI_FAUCET_SEED_FILE is set.
+app.use(createBonsaiRouter());
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);
@@ -844,9 +835,14 @@ const zebraGrpc = new ZebraGrpcClient(
               valueBalanceSapling: tx.valueBalance || 0,
               valueBalanceOrchard: tx.orchard?.valueBalance || 0,
               valueBalanceIronwood: tx.ironwood?.valueBalance || 0,
-              totalOutput: (tx.vout || []).reduce((sum, o) => sum + (o.value || 0), 0),
-              inputCount: tx.vin?.length || 0,
-              outputCount: tx.vout?.length || 0,
+              // NU8 post-quantum (Bonsai) entries are reported in pqvin/pqvout,
+              // outside vin/vout, so a Bonsai-only spend has an empty vin.
+              totalOutput: [...(tx.vout || []), ...(tx.pqvout || [])].reduce((sum, o) => sum + (o.value || 0), 0),
+              inputCount: (tx.vin?.length || 0) + (tx.pqvin?.length || 0),
+              outputCount: (tx.vout?.length || 0) + (tx.pqvout?.length || 0),
+              bonsaiInputs: tx.pqvin?.length || 0,
+              bonsaiOutputs: tx.pqvout?.length || 0,
+              hasBonsai: (tx.pqvin?.length || 0) + (tx.pqvout?.length || 0) > 0,
               time: Math.floor(Date.now() / 1000),
             };
 
@@ -960,6 +956,7 @@ app.use((err, req, res, next) => {
   if (req.path === '/v1' || req.path.startsWith('/v1/')) {
     return sendV1Problem(res, err.status === 403 ? 'access-denied' : 'internal-error', { detail: err.status === 403 ? 'Origin is not allowed.' : 'Internal server error.' });
   }
+  if (err.status === 403) return res.status(403).json({ error: 'Origin is not allowed' });
   res.status(500).json({ error: 'Internal server error' });
 });
 

@@ -5,6 +5,7 @@ import { PageLoadingBody } from '@/components/ui/PageLoading';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { summarizeMempool } from '@/lib/mempool-summary';
+import { CURRENCY } from '@/lib/config';
 import { formatRelativeTime } from '@/lib/utils';
 import { getApiUrl } from '@/lib/api-config';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -36,6 +37,10 @@ interface MempoolTransaction {
   valueBalanceOrchard?: number;
   valueBalanceIronwood?: number;
   version?: number;
+  /** NU8 post-quantum (Bonsai) entries, from the node's pqvin/pqvout. */
+  hasBonsai?: boolean;
+  bonsaiInputs?: number;
+  bonsaiOutputs?: number;
 }
 
 interface MempoolStats {
@@ -104,6 +109,9 @@ export default function MempoolClient() {
           vShieldedOutput: 0,
           orchardActions: msg.data.orchardActions || 0,
           ironwoodActions: msg.data.ironwoodActions || 0,
+          hasBonsai: !!msg.data.hasBonsai,
+          bonsaiInputs: msg.data.bonsaiInputs || 0,
+          bonsaiOutputs: msg.data.bonsaiOutputs || 0,
           valueBalanceIronwood: msg.data.valueBalanceIronwood || 0,
           totalOutput: msg.data.totalOutput,
         };
@@ -138,6 +146,8 @@ export default function MempoolClient() {
   // generic 'shielded' only when per-pool detail is missing.
   const getTypeCategory = (tx: MempoolTransaction): TxCategory => {
     if (tx.type === 'mixed') return 'mixed';
+    // Public like transparent, but locked to hash-based (Bonsai) keys.
+    if (tx.type === 'transparent' && tx.hasBonsai) return 'bonsai';
     if (tx.type !== 'shielded') return 'transparent';
     return resolveTxCategory({
       hasIronwood: (tx.ironwoodActions || 0) > 0,
@@ -178,6 +188,11 @@ export default function MempoolClient() {
   }
 
   const summary = summarizeMempool(data?.transactions ?? []);
+  const bonsaiCount = (data?.transactions ?? []).filter((tx) => tx.hasBonsai).length;
+  // The bubbles and treemap draw post-quantum (Bonsai) transactions apart from
+  // ordinary transparent ones.
+  const vizTransactions = (data?.transactions ?? []).map((tx) =>
+    tx.type === 'transparent' && tx.hasBonsai ? { ...tx, type: 'bonsai' as const } : tx);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -188,10 +203,13 @@ export default function MempoolClient() {
       />
 
       {/* Stats Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-8 animate-fade-in-up stagger-2">
+      <div className={`grid grid-cols-2 ${bonsaiCount > 0 ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-3 sm:gap-4 mb-8 animate-fade-in-up stagger-2`}>
         <MetricCard label="Total TXs" value={data?.count ?? 0} hint="Pending in the node’s mempool" />
         <MetricCard label="Fully shielded" value={summary.shielded} accent="shielded" hint="Excludes mixed transactions" />
         <MetricCard label="Transparent" value={summary.transparent} hint="Public inputs and outputs" />
+        {bonsaiCount > 0 && (
+          <MetricCard label="Post-quantum" value={bonsaiCount} hint="Shown TXs with Bonsai coins" />
+        )}
         <MetricCard label="Shielded + partial share" value={summary.shieldedShare === null ? '—' : `${summary.shieldedShare}%`} accent="shielded" hint="Shown TXs · includes mixed" />
       </div>
 
@@ -257,7 +275,7 @@ export default function MempoolClient() {
             {view === 'bubbles' ? (
               <MempoolBubbles
                 ref={bubblesRef}
-                transactions={data?.transactions ?? []}
+                transactions={vizTransactions}
                 className="h-[350px] sm:h-[420px]"
                 stats={data && summary.shieldedShare !== null ? { total: data.count, shieldedPct: summary.shieldedShare } : null}
                 blockPulse={blockPulse}
@@ -265,7 +283,7 @@ export default function MempoolClient() {
             ) : (
               <MempoolTreemap
                 ref={treemapRef}
-                transactions={data?.transactions ?? []}
+                transactions={vizTransactions}
                 className="h-[350px] sm:h-[420px]"
               />
             )}
@@ -368,7 +386,7 @@ export default function MempoolClient() {
                               </span>
                             ) : totalOut > 0 ? (
                               <span className="font-mono text-xs text-primary">
-                                {totalOut.toFixed(4)}<span className="text-muted ml-1">ZEC</span>
+                                {totalOut.toFixed(4)}<span className="text-muted ml-1">{CURRENCY}</span>
                               </span>
                             ) : (
                               <span className="text-muted">—</span>

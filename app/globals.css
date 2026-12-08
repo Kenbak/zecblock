@@ -51,6 +51,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-cipher-purple: rgb(var(--color-purple-rgb));
   --color-cipher-shielded: rgb(var(--color-shielded-rgb));
   --color-cipher-ironwood: rgb(var(--color-ironwood-rgb));
+  --color-cipher-pq: rgb(var(--color-pq-rgb));
   --color-cipher-yellow: rgb(var(--color-yellow-rgb));
   --color-cipher-orange: rgb(var(--color-orange-rgb));
 
@@ -222,6 +223,9 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-shielded-ink: #F8BC21;
   --color-ironwood-rgb: 232 207 120;
   --color-ironwood-ink: #E8CF78;
+  /* Post-quantum (Bonsai, NU8) transparent coins: public but quantum-safe. */
+  --color-pq-rgb: 52 224 161;
+  --color-pq-ink: #34E0A1;
   --color-green-rgb: 101 199 154;
   --color-yellow-rgb: 248 188 33;
   --color-purple-rgb: 182 160 224;
@@ -448,6 +452,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --color-shielded-ink: #876000;
   --color-ironwood-rgb: 186 138 26;
   --color-ironwood-ink: #805D10;
+  --color-pq-rgb: 16 150 104;
+  --color-pq-ink: #0A6B4A;
   --color-green-rgb: 20 115 75;
   --color-yellow-rgb: 219 158 0;
   --color-purple-rgb: 112 64 181;
@@ -743,6 +749,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-text {
     display: inline-block;
+    white-space: nowrap;
   }
 
   .badge-count {
@@ -757,6 +764,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-shielded { background: rgb(var(--color-shielded-rgb) / 0.12); color: var(--color-shielded-ink); }
   .badge-ironwood { background: rgb(var(--color-ironwood-rgb) / 0.12); color: var(--color-ironwood-ink); }
+  .badge-pq { background: rgb(var(--color-pq-rgb) / 0.12); color: var(--color-pq-ink); }
 
   .badge-purple {
     background: var(--badge-purple-bg);
@@ -824,6 +832,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 
   .badge-subtle.badge-shielded .badge-icon { color: var(--color-shielded-ink); }
   .badge-subtle.badge-ironwood .badge-icon { color: var(--color-ironwood-ink); }
+  .badge-subtle.badge-pq .badge-icon { color: var(--color-pq-ink); }
 
   .badge-subtle.badge-purple .badge-icon {
     color: var(--color-purple);
@@ -1199,9 +1208,14 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   [data-type='shielded'] {
     --tx-category-rgb: var(--tx-shielded-rgb);
   }
+  /* NU8 post-quantum (Bonsai) transactions. */
+  [data-type='bonsai'] {
+    --tx-category-rgb: var(--color-pq-rgb);
+  }
 
   .tx-category-label { color: var(--color-text-muted); }
   .tx-category-label[data-type='shielded'] { color: var(--color-shielded-ink); }
+  .tx-category-label[data-type='bonsai'] { color: var(--color-pq-ink); }
 
   .tx-category-swatch {
     display: inline-block;
@@ -1219,6 +1233,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
     --color-shielded-ink: #F8BC21;
     --color-ironwood-rgb: 232 207 120;
     --color-ironwood-ink: #E8CF78;
+    --color-pq-rgb: 52 224 161;
+    --color-pq-ink: #34E0A1;
     --tx-transparent-rgb: 161 169 173;
     --tx-mixed-rgb: 100 110 125;
     --color-purple-rgb: 182 160 224;
@@ -1845,6 +1861,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
 @layer utilities {
   .text-cipher-shielded { color: var(--color-shielded-ink); }
   .text-cipher-ironwood { color: var(--color-ironwood-ink); }
+  .text-cipher-pq { color: var(--color-pq-ink); }
   /* Cypherpunk scan line animation */
   @keyframes scan {
     0% {
@@ -2052,6 +2069,9 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   .home-page .home-table-section div.section-header-label { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.875rem; font-weight: 600; color: var(--color-text-primary); }
   /* A row height, not cell padding, so feeds with icons keep the same rhythm. */
   .home-page .home-table-section tbody tr { height: 54px; }
+  /* Chart and stat feeds (HOME_FEED_CARD_HEIGHT) match a five-row table card:
+     header 46.5 + 5 rows x 54 + footer 46 + borders 2. Update both together. */
+  .home-page { --home-feed-card-height: 364.5px; }
   .home-page table th { font-family: var(--font-geist-mono); font-weight: 500; font-size: 0.75rem; letter-spacing: 0.04em; }
   .home-page table td { border-color: var(--color-border-subtle); }
   .home-page table tbody tr:last-child td { border-bottom: 0; }
@@ -2072,6 +2092,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
     .home-command { margin-top: 20px; }
     .home-body { padding-top: 28px; }
     .home-page .home-table-section tbody tr { height: 46px; }
+    .home-page { --home-feed-card-height: 324.5px; }
     .home-hero .search-input-hero { font-size: 12px; }
     .home-hero .search-input-hero { min-height: 46px; }
   }

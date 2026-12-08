@@ -6,7 +6,7 @@ export type SourcePool = 'sapling' | 'ironwood' | 'orchard';
 export type SourcePeriod = 'today' | '7d' | '30d' | '90d' | '1y' | 'all';
 
 export interface SourceCategory { category: string; amountZat: string; txCount: number }
-export interface SourceDetail { category: string; detail: string; label: string | null; amountZat: string; txCount: number }
+export interface SourceDetail { category: string; detail: string; label: string | null; amountZat: string; txCount: number | null }
 export interface SourceBucket {
   date: string;
   coverage: 'complete' | 'partial' | 'none';
@@ -39,7 +39,7 @@ export interface PoolSourcesData {
   series: SourceBucket[];
 }
 
-export type GroupKey = 'pools' | 'mining' | 'rewards' | 'fees' | 'exchanges' | 'transparent' | 'unknown';
+export type GroupKey = 'pools' | 'mining' | 'rewards' | 'fees' | 'exchanges' | 'postQuantum' | 'transparent' | 'unknown';
 export interface Group { key: GroupKey; label: string; categories: string[] }
 
 // Fixed order: color follows the group, never its rank.
@@ -48,6 +48,7 @@ export const IN_GROUPS: Group[] = [
   { key: 'mining', label: 'Mining rewards', categories: ['mining', 'coinbase'] },
   { key: 'rewards', label: 'Dev fund & other rewards', categories: ['funding', 'other_coinbase'] },
   { key: 'exchanges', label: 'Exchanges', categories: ['exchange'] },
+  { key: 'postQuantum', label: 'Post-quantum (Bonsai)', categories: ['post_quantum'] },
   { key: 'transparent', label: 'Other public addresses', categories: ['transparent'] },
   { key: 'unknown', label: 'Unattributed', categories: ['unknown'] },
 ];
@@ -55,6 +56,7 @@ export const OUT_GROUPS: Group[] = [
   { key: 'pools', label: 'Other shielded pools', categories: ['migration'] },
   { key: 'fees', label: 'Fees', categories: ['fee'] },
   { key: 'exchanges', label: 'Exchanges', categories: ['exchange'] },
+  { key: 'postQuantum', label: 'Post-quantum (Bonsai)', categories: ['post_quantum'] },
   { key: 'transparent', label: 'Other public addresses', categories: ['transparent'] },
   { key: 'unknown', label: 'Unattributed', categories: ['unknown'] },
 ];
@@ -62,7 +64,7 @@ export const OUT_GROUPS: Group[] = [
 /**
  * Colors follow the site's identities (lib/chart-theme.ts, lib/privacy-palette.ts):
  * block rewards use the stone (coinbase) family, public addresses steel, exchanges
- * the exchange orange. Migration nodes take their own pool's color, so `pools` here
+ * the exchange orange, post-quantum (Bonsai) the site's PQ mint. Migration nodes take their own pool's color, so `pools` here
  * is only a fallback. Checked with the dataviz palette validator: adjacent pairs
  * pass CVD separation; same-family pairs (mining / dev fund) rely on their labels.
  */
@@ -74,6 +76,7 @@ export function groupColors(theme: 'dark' | 'light', pools: string): Record<Grou
     rewards: dark ? '#5C6458' : '#8E9AA8',
     fees: dark ? '#3A3F47' : '#D5D9E0',
     exchanges: dark ? '#E2A66E' : '#A34A16',
+    postQuantum: 'rgb(var(--color-pq-rgb))',
     transparent: dark ? '#A1A9AD' : '#687587',
     unknown: dark ? '#2C3037' : '#E4E7EC',
   };

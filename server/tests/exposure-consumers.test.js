@@ -181,6 +181,9 @@ test('exposed summary reports direct addressless UTXOs once and separately', asy
           }],
         };
       }
+      if (/pq_bonsai/.test(sql)) {
+        return { rows: [{ output_count: '4', address_count: '3', total_balance: '250000000' }] };
+      }
 
       assert.match(sql, /transparent_key_exposures/);
       return { rows: [{ total_addresses: '2', total_balance: '1000000000' }] };
@@ -193,6 +196,8 @@ test('exposed summary reports direct addressless UTXOs once and separately', asy
   assert.equal(result.body.directAddressless.exposed_key_count, 5);
   assert.equal(result.body.directAddressless.total_balance, 700000000);
   assert.equal(result.body.combined_total_balance, 1700000000);
+  // Bonsai (post-quantum) coins are reported apart and never counted as exposed.
+  assert.deepEqual(result.body.bonsai, { output_count: 4, address_count: 3, total_balance: '250000000' });
   assert.equal(result.body.coverage.mutuallyExclusive, true);
   assert.match(directSql, /GROUP BY txid, vout_index/);
   assert.match(directSql, /o\.address IS NULL/);

@@ -25,7 +25,33 @@ export function getConfiguredNetwork(): AppNetwork | undefined {
  * page-level network badge (tx detail, block detail, …) so they can't drift
  * into different wording for the same three states.
  */
+/**
+ * A private devnet (such as Valar's post-quantum pqnet) is built in testnet
+ * mode and names itself through NEXT_PUBLIC_NETWORK_LABEL. Its Regtest block
+ * timestamps can be synthetic, so wall-clock freshness checks do not apply.
+ */
+export function isPrivateDevnet(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim()) && !isBonsaiTestnet();
+}
+
+/**
+ * The Bonsai Testnet: Valar's public NU8 network forked from Zcash Testnet,
+ * with post-quantum (Bonsai) payments active. Built in testnet mode with
+ * NEXT_PUBLIC_NETWORK_VARIANT=bonsai-testnet. Unlike a private devnet it has
+ * real block times and is long-lived, so it is not treated as one.
+ */
+export function isBonsaiTestnet(): boolean {
+  return process.env.NEXT_PUBLIC_NETWORK_VARIANT?.trim() === 'bonsai-testnet';
+}
+
+/** The network's name in sentences and headings, e.g. "Bonsai Testnet". */
+export const BONSAI_TESTNET_NAME = 'Bonsai Testnet';
+
 export function getNetworkLabel(): string {
+  // A private devnet built in testnet mode (such as Valar's post-quantum
+  // pqnet) names itself instead of claiming to be the public testnet.
+  const override = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim();
+  if (override) return override;
   const network = getConfiguredNetwork();
   if (network === 'testnet') return 'ZCASH TESTNET (TAZ)';
   if (network === 'crosslink-testnet') return 'ZCASH CROSSLINK TESTNET';

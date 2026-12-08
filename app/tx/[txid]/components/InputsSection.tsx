@@ -1,10 +1,12 @@
 'use client';
 
+import { isBonsaiAddress } from '@/lib/zcash';
 import Link from 'next/link';
 import { CURRENCY } from '@/lib/config';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { TxTypeBadge } from '@/components/ui/TxTypeBadge';
+import { BonsaiScriptSummary } from './BonsaiScriptSummary';
 import { RedactedAmount } from '@/components/ui/RedactedAmount';
 import { CopyButton } from '@/components/CopyButton';
 import type { TransactionData } from './types';
@@ -73,6 +75,7 @@ export function InputsSection({ data, copiedText, onCopy }: InputsSectionProps) 
                     )}
                   </div>
                 ) : input.address ? (
+                  <>
                   <div className="flex items-center gap-1 min-w-0">
                     <Link href={`/address/${input.address}`} prefetch={false} className="min-w-0 block overflow-hidden">
                       <code className="text-caption text-primary hover:underline transition-colors font-mono truncate block">
@@ -85,7 +88,10 @@ export function InputsSection({ data, copiedText, onCopy }: InputsSectionProps) 
                       copiedText={copiedText}
                       onCopy={onCopy}
                     />
+                    {isBonsaiAddress(input.address) && <TxTypeBadge category="bonsai" className="shrink-0" />}
                   </div>
+                  {input.bonsaiScript && <BonsaiScriptSummary script={input.bonsaiScript} />}
+                  </>
                 ) : (
                   <span className="text-xs text-muted font-mono italic">Unknown</span>
                 )}

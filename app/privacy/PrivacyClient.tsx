@@ -39,6 +39,7 @@ interface PrivacyStats {
     coinbaseTx: number;
     totalTx: number;
     mixedTx: number;
+    postQuantumTx?: number | null;
     fullyShieldedTx: number;
   };
   shieldedPool: {

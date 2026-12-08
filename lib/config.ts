@@ -31,7 +31,8 @@ export const isCrosslink = NETWORK === 'crosslink';
 export const CURRENCY = isCrosslink ? 'CTAZ' : isMainnet ? 'ZEC' : 'TAZ';
 
 // Network display
-export const NETWORK_LABEL = isCrosslink ? 'CROSSLINK' : isMainnet ? 'MAINNET' : 'TESTNET';
+export const NETWORK_LABEL = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim()
+  || (isCrosslink ? 'CROSSLINK' : isMainnet ? 'MAINNET' : 'TESTNET');
 
 // RPC config (server-side only)
 export const RPC_CONFIG = {

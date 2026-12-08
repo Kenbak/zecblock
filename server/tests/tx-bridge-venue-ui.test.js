@@ -12,6 +12,7 @@ const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions
 const stubs = {
   'next/link': (props) => React.createElement('a', { href: props.href }, props.children),
   '@/lib/config': { CURRENCY: 'ZEC' },
+  '@/lib/zcash': { isBonsaiAddress: (address) => /^(tu|tutest|turegtest)1/.test(address || '') },
   '@/components/AddressWithLabel': { AddressWithLabel: ({ address }) => address, AddressDisplay: ({ address }) => address },
   './tx-classification': { firstOutputAddress: (outputs) => outputs[0]?.address || null, rankedRecipients: () => [] },
 };

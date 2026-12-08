@@ -165,7 +165,7 @@ async function getZip318Compliance(pool) {
         t.orchard_anchor,
         t.value_balance_ironwood
       FROM transactions t
-      WHERE t.version = 6
+      WHERE t.version >= 6
         AND t.has_ironwood = true
         AND t.value_balance_orchard > 0
         AND t.value_balance_ironwood < 0

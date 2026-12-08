@@ -149,6 +149,15 @@ const POOL_BY_ADDRESS = {
     region: null,
   },
 
+  // --- PointSixPool ---
+  // Coinbase tag: "Mined by PointSixPool | pointsixpool.com" (issue #409).
+  // Every block paid here carries the tag (blocks 3610583, 3633643).
+  't1Qz3XJarqkNBhTwvNAjEWUK142YsYgHPpD': {
+    name: 'PointSixPool',
+    url: 'https://pointsixpool.com',
+    region: 'EU',
+  },
+
   // --- AntPool ---
   // Coinbase tag: "." (minimal single dot)
   // Source: Confirmed via coinbase tag matching against network monitoring
@@ -316,6 +325,7 @@ const POOL_BY_TAG = {
   // Solo service: each block pays the finder's own address, so only the tag
   // names it (blocks 3585906, 3587184, 3592285).
   minersscience: { name: 'miners.science', url: null, region: null, attribution: 'coinbase-tag' },
+  pointsixpool: { name: 'PointSixPool', url: 'https://pointsixpool.com', region: 'EU', attribution: 'coinbase-tag' },
 };
 // One ordered pattern registry keeps SQL filters and JS labels identical.
 // Match complete observed markers, not generic worker text or software emoji.
@@ -329,6 +339,7 @@ const TAG_PATTERNS = Object.entries({
   luxor: '/Mined by Luxor/',
   printcrypto: '/Print Crypto/',
   minersscience: '/miners.science/',
+  pointsixpool: 'Mined by PointSixPool | pointsixpool.com',
 }).map(([tag, marker]) => [tag, `^(?:[0-9a-f]{2})*${Buffer.from(marker).toString('hex')}(?:[0-9a-f]{2})*$`]);
 function getPoolTag(coinbaseHex) {
   if (typeof coinbaseHex !== 'string') return null;

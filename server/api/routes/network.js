@@ -531,6 +531,7 @@ router.get('/api/supply/transparent-breakdown', async (req, res) => {
            CASE
              WHEN address LIKE 't1%' THEN 'P2PKH'
              WHEN address LIKE 't3%' THEN 'P2SH'
+             WHEN address LIKE 'tu%' THEN 'PQ'
              ELSE 'other'
            END AS script_type,
            COUNT(*)::int AS address_count,
@@ -563,7 +564,8 @@ router.get('/api/supply/transparent-breakdown', async (req, res) => {
       return {
         type: row.script_type,
         description: row.script_type === 'P2PKH' ? 'Pay-to-Public-Key-Hash (t1...)' :
-                     row.script_type === 'P2SH' ? 'Pay-to-Script-Hash (t3..., multi-sig/custody)' : 'Other',
+                     row.script_type === 'P2SH' ? 'Pay-to-Script-Hash (t3..., multi-sig/custody)' :
+                     row.script_type === 'PQ' ? 'Post-quantum transparent, Bonsai (tu...)' : 'Other',
         addressCount: row.address_count,
         totalBalance: balance,
         percentage: transparentTotal > 0 ? (balance / transparentTotal) * 100 : 0,

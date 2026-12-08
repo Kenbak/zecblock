@@ -7,11 +7,14 @@
  *   - shielded: in the share its spending transaction moved into a shielded
  *     pool, apportioned by that transaction's transparent inputs;
  *   - moved: the rest of an output spent inside the window;
- *   - held: an output not spent inside the window.
+ *   - held: an output not spent inside the window;
+ *   - post_quantum: an output paid to a post-quantum (Bonsai, NU8) address,
+ *     whatever happens to it next.
  * Value the withdrawal itself sent into a shielded pool is shielded.
  * Deposits are followed back one step and split over the deposit amount by
  * source: shielded (value leaving a pool in that transaction), mining
- * (transparent inputs spending a coinbase output) and transparent (the rest).
+ * (transparent inputs spending a coinbase output), post_quantum (Bonsai
+ * inputs) and transparent (the rest).
  *
  * Every split is exact: an event's categories sum to its amount_zat. Rows are
  * written once an event is final for tracing (a withdrawal older than the
@@ -23,8 +26,9 @@ const x = require('./exchange-flows');
 
 const TRACE_WINDOW_S = 7 * 86400;
 const TRACE_BATCH = 2000;
-const WITHDRAWAL_CATEGORIES = ['shielded', 'moved', 'held'];
-const DEPOSIT_CATEGORIES = ['shielded', 'mining', 'transparent'];
+const WITHDRAWAL_CATEGORIES = ['shielded', 'post_quantum', 'moved', 'held'];
+const DEPOSIT_CATEGORIES = ['shielded', 'mining', 'post_quantum', 'transparent'];
+const isPostQuantumAddress = a => /^(tu1|tutest1|turegtest1)/.test(a || '');
 
 const ZERO = BigInt(0);
 const big = v => BigInt(v ?? 0);
@@ -62,9 +66,10 @@ function apportion(amount, weights, fallback) {
 function traceWithdrawal({ amountZat, blockTime, valueBalance, outputs }) {
   const amount = big(amountZat);
   const deadline = Number(blockTime) + TRACE_WINDOW_S;
-  let shielded = ZERO, moved = ZERO, held = ZERO;
+  let shielded = ZERO, moved = ZERO, held = ZERO, postQuantum = ZERO;
   for (const o of outputs) {
     const v = big(o.value);
+    if (o.postQuantum) { postQuantum += v; continue; }
     if (o.spentTime == null || Number(o.spentTime) > deadline) { held += v; continue; }
     const vb = big(o.spendValueBalance), tin = big(o.spendTransparentIn);
     const intoPool = vb < ZERO ? -vb : ZERO;
@@ -75,13 +80,14 @@ function traceWithdrawal({ amountZat, blockTime, valueBalance, outputs }) {
   // What the withdrawal itself sent into a pool (classifier: amount = outside outputs + that).
   const vb = big(valueBalance);
   const direct = vb < ZERO ? min(-vb, amount) : ZERO;
-  return apportion(amount, { shielded: shielded + direct, moved, held }, 'held');
+  return apportion(amount, { shielded: shielded + direct, post_quantum: postQuantum, moved, held }, 'held');
 }
 
 /** One deposit: { amountZat, valueBalance, miningIn, otherIn } of its transaction. */
-function traceDeposit({ amountZat, valueBalance, miningIn, otherIn }) {
+function traceDeposit({ amountZat, valueBalance, miningIn, otherIn, postQuantumIn }) {
   const vb = big(valueBalance);
-  return apportion(big(amountZat), { shielded: vb > ZERO ? vb : ZERO, mining: big(miningIn), transparent: big(otherIn) }, 'transparent');
+  return apportion(big(amountZat), { shielded: vb > ZERO ? vb : ZERO, mining: big(miningIn), post_quantum: big(postQuantumIn),
+    transparent: big(otherIn) }, 'transparent');
 }
 
 const VB = t => `(COALESCE(${t}.value_balance_sapling,0) + COALESCE(${t}.value_balance_orchard,0) + COALESCE(${t}.value_balance_ironwood,0))`;
@@ -110,7 +116,7 @@ async function withdrawalOutputs(client, events) {
   // planner turns large batches into full joins over the transaction tables
   // (measured 35-44 s on a 760k-output fixture; production is ~250x larger).
   const { rows } = await client.query(`WITH w AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[]) AS w(txid, entity))
-    SELECT w.txid, w.entity, o.value::text AS value, s.block_time AS spent_time, s.vb AS spend_vb, s.tin AS spend_tin
+    SELECT w.txid, w.entity, o.address, o.value::text AS value, s.block_time AS spent_time, s.vb AS spend_vb, s.tin AS spend_tin
     FROM w
     CROSS JOIN LATERAL (
       SELECT txid, vout_index, address, value, spent, spent_txid FROM transaction_outputs
@@ -134,7 +140,7 @@ async function withdrawalOutputs(client, events) {
   for (const r of rows) {
     const k = `${r.txid}|${r.entity}`;
     if (!byEvent.has(k)) byEvent.set(k, []);
-    byEvent.get(k).push({ value: r.value, spentTime: r.spent_time == null ? null : Number(r.spent_time), spendValueBalance: r.spend_vb, spendTransparentIn: r.spend_tin });
+    byEvent.get(k).push({ value: r.value, postQuantum: isPostQuantumAddress(r.address), spentTime: r.spent_time == null ? null : Number(r.spent_time), spendValueBalance: r.spend_vb, spendTransparentIn: r.spend_tin });
   }
   return byEvent;
 }
@@ -145,8 +151,10 @@ async function depositSources(client, txids) {
     SELECT d.txid, ${VB('t')}::text AS vb,
       (SELECT COALESCE(sum(i.value) FILTER (WHERE p.is_coinbase IS TRUE), 0)::text
          FROM transaction_inputs i LEFT JOIN transactions p ON p.txid = i.prev_txid WHERE i.txid = d.txid) AS mining_in,
-      (SELECT COALESCE(sum(i.value) FILTER (WHERE p.is_coinbase IS NOT TRUE), 0)::text
-         FROM transaction_inputs i LEFT JOIN transactions p ON p.txid = i.prev_txid WHERE i.txid = d.txid) AS other_in
+      (SELECT COALESCE(sum(i.value) FILTER (WHERE p.is_coinbase IS NOT TRUE AND COALESCE(i.address, '') !~ '^(tu1|tutest1|turegtest1)'), 0)::text
+         FROM transaction_inputs i LEFT JOIN transactions p ON p.txid = i.prev_txid WHERE i.txid = d.txid) AS other_in,
+      (SELECT COALESCE(sum(i.value) FILTER (WHERE p.is_coinbase IS NOT TRUE AND i.address ~ '^(tu1|tutest1|turegtest1)'), 0)::text
+         FROM transaction_inputs i LEFT JOIN transactions p ON p.txid = i.prev_txid WHERE i.txid = d.txid) AS pq_in
     FROM d CROSS JOIN LATERAL (SELECT * FROM transactions WHERE txid = d.txid LIMIT 1 OFFSET 0) t`, [txids]);
   return new Map(rows.map(r => [r.txid, r]));
 }
@@ -196,7 +204,7 @@ async function traceEvents(client, { budgetMs = 120_000, batch = TRACE_BATCH, no
     }
     for (const e of deposits) {
       const s = sources.get(e.txid);
-      push(e, traceDeposit({ amountZat: e.amount_zat, valueBalance: s?.vb, miningIn: s?.mining_in, otherIn: s?.other_in }));
+      push(e, traceDeposit({ amountZat: e.amount_zat, valueBalance: s?.vb, miningIn: s?.mining_in, otherIn: s?.other_in, postQuantumIn: s?.pq_in }));
     }
     rows += await writeTraces(client, out);
     events += pending.length;

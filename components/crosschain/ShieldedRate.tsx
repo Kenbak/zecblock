@@ -26,6 +26,8 @@ type Breakdown = {
   exchange: string | null;
   bridge: string | null;
   transferred: string | null;
+  /** Delivered to a post-quantum (Bonsai, NU8) address; absent before NU8. */
+  postQuantum?: string | null;
 };
 type Slice = {
   swaps: number;
@@ -79,6 +81,7 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
     { key: "Held", color: colors.gold, note: "Unspent transparent output" },
     { key: "Exchange", color: colors.distinctive, note: "Spent to a labelled exchange" },
     { key: "Transferred", color: colors.residual, note: "Spent elsewhere, unclassified" },
+    { key: "Post-quantum", color: "rgb(var(--color-pq-rgb))", note: "Delivered to a post-quantum (Bonsai) address" },
   ] as const;
 
   const controls = (
@@ -115,6 +118,7 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
     Held: zec(b.held) ?? 0,
     Exchange: zec(b.exchange) ?? 0,
     Transferred: zec(b.transferred) ?? 0,
+    "Post-quantum": zec(b.postQuantum) ?? 0,
   });
   const points = data.daily
     .filter((d) => d.coveredSwaps > 0)
@@ -126,6 +130,8 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
       swaps: d.swaps,
     }));
   const total = parts(s.breakdownZat);
+  // Post-quantum appears only once a delivery went to a Bonsai address.
+  const shown = SERIES.filter((x) => x.key !== "Post-quantum" || total["Post-quantum"] > 0);
   const covered = zec(s.coveredZat) ?? 0;
   const uncovered = s.swaps - s.coveredSwaps;
 
@@ -181,8 +187,8 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
       {covered > 0 && (
         <div className="mb-4">
           <div className="flex h-3 gap-[2px] overflow-hidden rounded" role="img"
-            aria-label={SERIES.map((x) => `${x.key} ${pct(total[x.key] / covered)}`).join(", ")}>
-            {SERIES.map((x) =>
+            aria-label={shown.map((x) => `${x.key} ${pct(total[x.key] / covered)}`).join(", ")}>
+            {shown.map((x) =>
               total[x.key] > 0 ? (
                 <span key={x.key} title={`${x.key}: ${fmtZec(total[x.key])} (${pct(total[x.key] / covered)})`}
                   style={{ width: `${(100 * total[x.key]) / covered}%`, minWidth: 3, backgroundColor: x.color }} />
@@ -190,7 +196,7 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
             )}
           </div>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted mt-2">
-            {SERIES.map((x) => (
+            {shown.map((x) => (
               <li key={x.key} title={x.note}>
                 <span style={{ color: x.color }} aria-hidden="true">■</span>{" "}
                 <span className="text-secondary">{x.key}</span>{" "}
@@ -215,9 +221,9 @@ export function ShieldedRate({ dashboardPeriod }: { dashboardPeriod: string }) {
                 return p ? `${label} · ${pct(p.rate)} shielded · ${p.covered}/${p.swaps} swaps covered` : String(label);
               }}
             />
-            {SERIES.map((x, i) => (
+            {shown.map((x, i) => (
               <Bar key={x.key} dataKey={x.key} stackId="a" fill={x.color} isAnimationActive={false}
-                radius={i === SERIES.length - 1 ? [4, 4, 0, 0] : undefined} />
+                radius={i === shown.length - 1 ? [4, 4, 0, 0] : undefined} />
             ))}
           </BarChart>
         </ResponsiveContainer>

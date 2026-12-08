@@ -24,6 +24,7 @@ export function InflowSources({
     { name: 'Orchard (ZIP-318)', zat: sources.fromOrchardZat, txs: sources.fromOrchardTxs, color: colors.orchardPool, group: 'shielded' as const },
     { name: 'Sapling', zat: sources.fromSaplingZat, txs: sources.fromSaplingTxs, color: colors.sapling, group: 'shielded' as const },
     { name: 'Transparent', zat: sources.fromTransparentZat, txs: sources.fromTransparentTxs, color: colors.transparent, group: 'transparent' as const },
+    { name: 'Post-quantum', zat: sources.fromPostQuantumZat ?? 0, txs: sources.fromPostQuantumTxs ?? 0, color: 'rgb(var(--color-pq-rgb))', group: 'transparent' as const },
     { name: 'Coinbase', zat: sources.fromCoinbaseZat, txs: sources.fromCoinbaseTxs, color: colors.coinbase, group: 'mining' as const },
   ].filter((r) => r.zat > 0 || r.txs > 0);
 

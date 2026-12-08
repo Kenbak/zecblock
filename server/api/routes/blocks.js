@@ -1,4 +1,5 @@
 const { parseBlockFilters, filteredBlocks, SoftwareQueryError } = require('../lib/mining-software');
+const { isPqAddress } = require('../lib/zcash-address');
 /**
  * Block Routes
  * /health, /health/deep, /api/info, /api/blocks, /api/block/:height
@@ -952,11 +953,29 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
     });
 
     // Attach inputs and outputs to transactions
-    const transactions = txResult.rows.map(tx => ({
-      ...tx,
-      inputs: inputsByTxid[tx.txid] || [],
-      outputs: outputsByTxid[tx.txid] || [],
-    }));
+    const transactions = txResult.rows.map(tx => {
+      const inputs = inputsByTxid[tx.txid] || [];
+      const outputs = outputsByTxid[tx.txid] || [];
+      // NU8 post-quantum (Bonsai) entries carry a `tu…` PQ address. The
+      // direction follows lib/bonsai-sql bonsaiFlowSql: into, out, or within.
+      const pqIn = inputs.some(i => isPqAddress(i.address));
+      const pqOut = outputs.some(o => isPqAddress(o.address));
+      const legacyIn = inputs.some(i => i.address && !isPqAddress(i.address));
+      const legacyOut = outputs.some(o => o.address && !isPqAddress(o.address));
+      const bonsaiFlow = !pqIn && !pqOut ? null
+        : !pqIn ? 'into'
+        : !pqOut ? 'out'
+        : legacyOut && !legacyIn ? 'out'
+        : legacyIn && !legacyOut ? 'into'
+        : 'within';
+      return {
+        ...tx,
+        has_bonsai: pqIn || pqOut,
+        bonsai_flow: bonsaiFlow,
+        inputs,
+        outputs,
+      };
+    });
 
     const [currentHeightResult, finalizedHeight] = await Promise.all([
       pool.query('SELECT MAX(height) as max_height FROM blocks'),

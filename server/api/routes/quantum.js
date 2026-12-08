@@ -12,14 +12,20 @@
  *   blockSpace  For the most recent blocks: bytes, fees and transaction
  *               counts, split into Bonsai transactions and the rest.
  *
- * Every Bonsai row comes from migration 054's partial indexes on
- * `script_type = 'pq_bonsai'`, so before NU8 both sections are computed from
- * empty sets and cost almost nothing. Amounts are integer zatoshis as strings.
+ * Both sections read the per-block summary that
+ * server/jobs/refresh-post-quantum-flows.js maintains (migration 057; see
+ * server/lib/post-quantum-flow-summary.js), classifying live only the recent
+ * blocks it has not summarised yet. While the job is building or far behind,
+ * `flows` and `migration` are omitted (the page shows them as unavailable).
+ * Before the job's first run everything is computed live from migration 054's
+ * partial indexes, which costs nothing before NU8 but grows with the Bonsai
+ * history. Amounts are integer zatoshis as strings.
  */
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
-const { bonsaiTxidsSql } = require('../lib/bonsai-sql');
+const { hasBonsaiSql } = require('../lib/bonsai-sql');
 const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
+const { readQuantumSummary } = require('../../lib/post-quantum-flow-summary');
 
 const router = express.Router();
 
@@ -47,12 +53,10 @@ async function cached(key, ttl, fn) {
   return data;
 }
 
-// Flows into and out of Bonsai coins (see lib/post-quantum-flows.js for the
-// attribution rule). `migration` keeps its earlier shape for the legacy
-// transparent -> Bonsai upgrade figures and is derived from the same flows.
-async function flowStats() {
-  const flows = await readPostQuantumFlows(pool);
-  const migration = {
+// `migration` keeps its earlier shape for the legacy transparent -> Bonsai
+// upgrade figures and is derived from the flows.
+function migrationOf(flows) {
+  return {
     upgradedZat: flows.totals.fromLegacy.zat,
     transactions: flows.totals.fromLegacy.transactions,
     sourceAddresses: flows.legacySourceAddresses,
@@ -60,35 +64,9 @@ async function flowStats() {
       .filter((d) => d.fromLegacy !== '0')
       .map((d) => ({ date: d.date, zat: d.fromLegacy })),
   };
-  return { flows, migration };
 }
 
-async function blockSpaceStats() {
-  const { rows } = await pool.query(`
-    WITH tip AS (SELECT MAX(height) AS h FROM blocks),
-    bonsai AS (${bonsaiTxidsSql()})
-    SELECT t.block_height AS height,
-           COUNT(*) AS txs,
-           COUNT(b.txid) AS bonsai_txs,
-           COALESCE(SUM(t.size), 0)::bigint AS bytes,
-           COALESCE(SUM(t.size) FILTER (WHERE b.txid IS NOT NULL), 0)::bigint AS bonsai_bytes,
-           COALESCE(SUM(t.fee) FILTER (WHERE NOT t.is_coinbase), 0)::text AS fees,
-           COALESCE(SUM(t.fee) FILTER (WHERE b.txid IS NOT NULL AND NOT t.is_coinbase), 0)::text AS bonsai_fees
-    FROM transactions t
-    JOIN blocks bl ON bl.height = t.block_height AND bl.hash = t.block_hash
-    LEFT JOIN bonsai b ON b.txid = t.txid
-    WHERE t.block_height > (SELECT h FROM tip) - $1
-    GROUP BY t.block_height
-    ORDER BY t.block_height`, [BLOCK_SPACE_BLOCKS]);
-  const blocks = rows.map((r) => ({
-    height: Number(r.height),
-    transactions: Number(r.txs),
-    bonsaiTransactions: Number(r.bonsai_txs),
-    bytes: Number(r.bytes),
-    bonsaiBytes: Number(r.bonsai_bytes),
-    feesZat: r.fees,
-    bonsaiFeesZat: r.bonsai_fees,
-  }));
+function blockSpaceOf(blocks) {
   const sum = (key) => blocks.reduce((acc, b) => acc + b[key], 0);
   const sumZat = (key) => blocks.reduce((acc, b) => acc + BigInt(b[key]), 0n).toString();
   return {
@@ -106,12 +84,48 @@ async function blockSpaceStats() {
   };
 }
 
+// Live fallback before the summary job's first run: per-transaction Bonsai
+// probes over the recent blocks only (bounded by the window, not the history).
+async function liveBlockSpace() {
+  const { rows } = await pool.query(`
+    WITH tip AS (SELECT MAX(height) AS h FROM blocks)
+    SELECT t.block_height AS height,
+           COUNT(*) AS txs,
+           COUNT(*) FILTER (WHERE x.bonsai) AS bonsai_txs,
+           COALESCE(SUM(t.size), 0)::bigint AS bytes,
+           COALESCE(SUM(t.size) FILTER (WHERE x.bonsai), 0)::bigint AS bonsai_bytes,
+           COALESCE(SUM(t.fee) FILTER (WHERE NOT t.is_coinbase), 0)::text AS fees,
+           COALESCE(SUM(t.fee) FILTER (WHERE x.bonsai AND NOT t.is_coinbase), 0)::text AS bonsai_fees
+    FROM transactions t
+    JOIN blocks bl ON bl.height = t.block_height AND bl.hash = t.block_hash
+    CROSS JOIN LATERAL (SELECT ${hasBonsaiSql('t')} AS bonsai) x
+    WHERE t.block_height > (SELECT h FROM tip) - $1
+    GROUP BY t.block_height
+    ORDER BY t.block_height`, [BLOCK_SPACE_BLOCKS]);
+  return rows.map((r) => ({
+    height: Number(r.height),
+    transactions: Number(r.txs),
+    bonsaiTransactions: Number(r.bonsai_txs),
+    bytes: Number(r.bytes),
+    bonsaiBytes: Number(r.bonsai_bytes),
+    feesZat: r.fees,
+    bonsaiFeesZat: r.bonsai_fees,
+  }));
+}
+
+async function quantumStats() {
+  const summary = await readQuantumSummary(pool, { window: BLOCK_SPACE_BLOCKS });
+  if (summary?.status === 'ok') {
+    return { flows: summary.flows, migration: migrationOf(summary.flows), blockSpace: blockSpaceOf(summary.blockSpace) };
+  }
+  if (summary?.status === 'building') return { blockSpace: blockSpaceOf(summary.blockSpace) };
+  const [flows, blocks] = await Promise.all([readPostQuantumFlows(pool), liveBlockSpace()]);
+  return { flows, migration: migrationOf(flows), blockSpace: blockSpaceOf(blocks) };
+}
+
 router.get('/api/quantum/stats', async (req, res) => {
   try {
-    const data = await cached('zcash:quantum:stats', CACHE_SECONDS, async () => {
-      const [{ flows, migration }, blockSpace] = await Promise.all([flowStats(), blockSpaceStats()]);
-      return { flows, migration, blockSpace };
-    });
+    const data = await cached('zcash:quantum:stats', CACHE_SECONDS, quantumStats);
     res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
     res.json({ success: true, ...data });
   } catch (err) {

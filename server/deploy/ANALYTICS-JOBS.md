@@ -239,6 +239,39 @@ full rebuild 7.7 s in 7-day batches (about 39,000 transactions per second),
 writing 210 daily rows; incremental run over 3 days 0.5 s; 30-day API read
 4 ms. The rebuild only reads chain tables and writes one transaction per batch.
 
+## Post-quantum flow summary (migration 057)
+
+`server/deploy/migrations/057_post_quantum_flow_summary.sql` (mainnet, testnet)
+adds per-block Bonsai (NU8) summaries behind `/api/quantum/stats`:
+`post_quantum_flow_blocks` (one row per summarised block: Bonsai transactions,
+bytes, non-coinbase fees), `post_quantum_flow_amounts` (per block, flow kind and
+shielded pool: exact zatoshis and transaction count),
+`post_quantum_legacy_sources` (legacy addresses that moved value into Bonsai,
+per block) and `post_quantum_flow_state`. Classifier:
+`server/api/lib/post-quantum-flows.js`; writer and reader:
+`server/lib/post-quantum-flow-summary.js`. Rows are keyed by
+`(height, block_hash)` and read joined to `blocks`, so a reorged block stops
+counting at once and its replacement is classified live until summarised.
+
+Install order:
+
+1. Apply migration 057 on the primary: `node server/deploy/release/migrations.js apply --network mainnet --version 57`
+   (and testnet).
+2. Cron `cd server/jobs && node refresh-post-quantum-flows.js` every 2 minutes
+   (advisory lock 839330). The first run starts at the first Bonsai coin; before
+   NU8 it starts after the tip and each run only checks the newest blocks.
+   Every run summarises the canonical blocks without a row, from 100 blocks
+   below the summarised tip through the tip, at most 20,000 blocks per run
+   (`--max-blocks=N`).
+
+Until the first run the API classifies every Bonsai transaction live, which is
+free before NU8 but grows with the Bonsai history; install the job before NU8
+activates. Afterwards the API sums the summary and classifies live at most 150
+unsummarised blocks; with more (first build in progress, job stopped) it omits
+`flows` and `migration`, and the page shows flows as unavailable. A change to
+the classifier must bump `VERSION` in the store; the next run deletes the
+summary and rebuilds it.
+
 ## Exchange flows (migration 046)
 
 `server/deploy/migrations/046_exchange_flows.sql` adds `exchange_flows` (one row

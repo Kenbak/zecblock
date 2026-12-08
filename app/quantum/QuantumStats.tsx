@@ -22,7 +22,7 @@ interface QuantumStats {
     legacySourceAddresses: number;
     daily: ({ date: string } & Record<FlowKind, string>)[];
   };
-  migration: {
+  migration?: {
     upgradedZat: string;
     transactions: number;
     sourceAddresses: number;

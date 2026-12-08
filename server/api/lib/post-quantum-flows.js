@@ -28,31 +28,48 @@
  * block. Only transactions in canonical blocks count.
  */
 
-const { bonsaiTxidsSql } = require('./bonsai-sql');
+const { bonsaiTxidsSql, hasBonsaiSql } = require('./bonsai-sql');
 
 const POOLS = ['sapling', 'orchard', 'ironwood'];
 const KINDS = ['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy', 'toFee'];
 
+// Per-transaction columns the classifier reads (alias t = transactions).
+const FLOW_COLUMNS = `
+  t.txid, t.block_time, t.is_coinbase,
+  COALESCE(t.value_balance_sapling, 0)::text AS vb_sapling,
+  COALESCE(t.value_balance_orchard, 0)::text AS vb_orchard,
+  COALESCE(t.value_balance_ironwood, 0)::text AS vb_ironwood,
+  (SELECT COALESCE(SUM(o.value), 0) FROM transaction_outputs o
+    WHERE o.txid = t.txid AND o.script_type = 'pq_bonsai')::text AS pq_out,
+  (SELECT COALESCE(SUM(o.value), 0) FROM transaction_outputs o
+    WHERE o.txid = t.txid AND o.address IS NOT NULL
+      AND o.script_type IS DISTINCT FROM 'pq_bonsai')::text AS legacy_out,
+  (SELECT COALESCE(SUM(i.value), 0) FROM transaction_inputs i
+    WHERE i.txid = t.txid AND i.address LIKE 'tu%')::text AS pq_in,
+  (SELECT COALESCE(SUM(i.value), 0) FROM transaction_inputs i
+    WHERE i.txid = t.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%')::text AS legacy_in,
+  ARRAY(SELECT DISTINCT i.address FROM transaction_inputs i
+    WHERE i.txid = t.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%') AS legacy_in_addresses`;
+
+// Every canonical Bonsai transaction. Reads all Bonsai rows: only for the live
+// fallback before the summary job (lib/post-quantum-flow-summary) has run.
 const FLOW_SQL = `
   WITH bt AS (${bonsaiTxidsSql()})
-  SELECT t.txid, t.block_time, t.is_coinbase,
-         COALESCE(t.value_balance_sapling, 0)::text AS vb_sapling,
-         COALESCE(t.value_balance_orchard, 0)::text AS vb_orchard,
-         COALESCE(t.value_balance_ironwood, 0)::text AS vb_ironwood,
-         (SELECT COALESCE(SUM(o.value), 0) FROM transaction_outputs o
-           WHERE o.txid = t.txid AND o.script_type = 'pq_bonsai')::text AS pq_out,
-         (SELECT COALESCE(SUM(o.value), 0) FROM transaction_outputs o
-           WHERE o.txid = t.txid AND o.address IS NOT NULL
-             AND o.script_type IS DISTINCT FROM 'pq_bonsai')::text AS legacy_out,
-         (SELECT COALESCE(SUM(i.value), 0) FROM transaction_inputs i
-           WHERE i.txid = t.txid AND i.address LIKE 'tu%')::text AS pq_in,
-         (SELECT COALESCE(SUM(i.value), 0) FROM transaction_inputs i
-           WHERE i.txid = t.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%')::text AS legacy_in,
-         ARRAY(SELECT DISTINCT i.address FROM transaction_inputs i
-           WHERE i.txid = t.txid AND i.address IS NOT NULL AND i.address NOT LIKE 'tu%') AS legacy_in_addresses
+  SELECT ${FLOW_COLUMNS}
   FROM transactions t
   JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
   WHERE t.txid IN (SELECT txid FROM bt)`;
+
+// Canonical Bonsai transactions of the given block heights ($1 int[]), with
+// the block and size/fee facts the per-block summary stores. Probes each
+// transaction of those blocks (two index lookups), so cost follows the
+// number of blocks, not the Bonsai history.
+const BLOCK_FLOW_SQL = `
+  SELECT ${FLOW_COLUMNS}, t.block_height AS height, t.block_hash,
+         COALESCE(t.size, 0)::bigint AS size, COALESCE(t.fee, 0)::text AS fee
+  FROM transactions t
+  JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+  WHERE t.block_height = ANY($1::int[]) AND ${hasBonsaiSql('t')}`;
 
 const min = (a, b) => (a < b ? a : b);
 const pos = (v) => (v > 0n ? v : 0n);
@@ -90,45 +107,63 @@ function utcDay(seconds) {
   return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
 }
 
+/** Empty running totals; feed with addFlow, read with finishFlows. */
+function newFlows() {
+  return {
+    totals: Object.fromEntries(KINDS.map((k) => [k, { zat: 0n, transactions: 0 }])),
+    byPool: { fromShielded: {}, toShielded: {} },
+    days: new Map(),
+    legacySources: new Set(),
+  };
+}
+
+/** Adds `zat` zatoshis over `transactions` transactions of one kind (and shielded pool) on a UTC day. */
+function addAmount(acc, { date, kind, pool, zat, transactions }) {
+  if (zat === 0n) return;
+  acc.totals[kind].zat += zat;
+  acc.totals[kind].transactions += transactions;
+  let day = acc.days.get(date);
+  if (!day) { day = Object.fromEntries(KINDS.map((k) => [k, 0n])); acc.days.set(date, day); }
+  day[kind] += zat;
+  if ((kind === 'fromShielded' || kind === 'toShielded') && pool) {
+    acc.byPool[kind][pool] = (acc.byPool[kind][pool] ?? 0n) + zat;
+  }
+}
+
+/** Adds one classified transaction (see classifyTransaction). */
+function addTransaction(acc, row, flow = classifyTransaction(row)) {
+  const date = utcDay(row.block_time);
+  for (const kind of KINDS) addAmount(acc, { date, kind, pool: flow.pool, zat: flow[kind], transactions: 1 });
+  if (flow.fromLegacy > 0n) for (const a of row.legacy_in_addresses ?? []) acc.legacySources.add(a);
+}
+
 /**
- * @returns {Promise<{
+ * @returns {{
  *   totals: Record<string, {zat: string, transactions: number}>,
  *   byPool: { fromShielded: Record<string,string>, toShielded: Record<string,string> },
  *   legacySourceAddresses: number,
  *   daily: Array<{date: string} & Record<string,string>>
- * }>}
+ * }}
  */
-async function readPostQuantumFlows(pool) {
-  const { rows } = await pool.query(FLOW_SQL);
-  const totals = Object.fromEntries(KINDS.map((k) => [k, { zat: 0n, transactions: 0 }]));
-  const byPool = { fromShielded: {}, toShielded: {} };
-  const days = new Map();
-  const legacySources = new Set();
-
-  for (const row of rows) {
-    const flow = classifyTransaction(row);
-    const date = utcDay(row.block_time);
-    let day = days.get(date);
-    if (!day) { day = Object.fromEntries(KINDS.map((k) => [k, 0n])); days.set(date, day); }
-    for (const k of KINDS) {
-      if (flow[k] === 0n) continue;
-      totals[k].zat += flow[k];
-      totals[k].transactions += 1;
-      day[k] += flow[k];
-    }
-    for (const k of ['fromShielded', 'toShielded']) {
-      if (flow[k] > 0n) byPool[k][flow.pool] = (byPool[k][flow.pool] ?? 0n) + flow[k];
-    }
-    if (flow.fromLegacy > 0n) for (const a of row.legacy_in_addresses ?? []) legacySources.add(a);
-  }
-
+function finishFlows(acc, legacySourceAddresses = acc.legacySources.size) {
   const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.toString()]));
   return {
-    totals: Object.fromEntries(KINDS.map((k) => [k, { zat: totals[k].zat.toString(), transactions: totals[k].transactions }])),
-    byPool: { fromShielded: str(byPool.fromShielded), toShielded: str(byPool.toShielded) },
-    legacySourceAddresses: legacySources.size,
-    daily: [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, d]) => ({ date, ...str(d) })),
+    totals: Object.fromEntries(KINDS.map((k) => [k, { zat: acc.totals[k].zat.toString(), transactions: acc.totals[k].transactions }])),
+    byPool: { fromShielded: str(acc.byPool.fromShielded), toShielded: str(acc.byPool.toShielded) },
+    legacySourceAddresses,
+    daily: [...acc.days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, d]) => ({ date, ...str(d) })),
   };
 }
 
-module.exports = { readPostQuantumFlows, classifyTransaction };
+/** Flows computed live from every Bonsai transaction (fallback; see FLOW_SQL). */
+async function readPostQuantumFlows(pool) {
+  const { rows } = await pool.query(FLOW_SQL);
+  const acc = newFlows();
+  for (const row of rows) addTransaction(acc, row);
+  return finishFlows(acc);
+}
+
+module.exports = {
+  KINDS, BLOCK_FLOW_SQL, classifyTransaction, utcDay,
+  newFlows, addAmount, addTransaction, finishFlows, readPostQuantumFlows,
+};

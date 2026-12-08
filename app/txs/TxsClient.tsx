@@ -267,7 +267,7 @@ const shieldedColumns: DataTableColumn<ShieldedFlow>[] = [
     cell: (flow) => (
       <span className="font-mono text-xs text-primary">
         {flow.amountZec != null
-          ? <span className="font-semibold tabular-nums whitespace-nowrap">{flow.amountZec.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-muted font-normal">ZEC</span></span>
+          ? <span className="font-semibold tabular-nums whitespace-nowrap">{flow.amountZec.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} <span className="text-muted font-normal">{CURRENCY}</span></span>
           : <RedactedAmount className="!text-xs" />
         }
       </span>
@@ -732,9 +732,9 @@ const PQ_FLOW_FILTERS: { id: PqFlowFilter; label: string }[] = [
 
 const AMOUNT_PRESETS = [
   { value: 0, label: 'Any' },
-  { value: 10, label: '> 10 ZEC' },
-  { value: 100, label: '> 100 ZEC' },
-  { value: 1000, label: '> 1K ZEC' },
+  { value: 10, label: `> 10 ${CURRENCY}` },
+  { value: 100, label: `> 100 ${CURRENCY}` },
+  { value: 1000, label: `> 1K ${CURRENCY}` },
 ];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -849,8 +849,8 @@ export default function TxsClient({
         const poolVal = data.shieldedPool?.currentSize;
         const poolSize = poolVal != null
           ? Number(poolVal) >= 1_000_000
-            ? `${(Number(poolVal) / 1_000_000).toFixed(2)}M ZEC`
-            : `${Math.round(Number(poolVal)).toLocaleString()} ZEC`
+            ? `${(Number(poolVal) / 1_000_000).toFixed(2)}M ${CURRENCY}`
+            : `${Math.round(Number(poolVal)).toLocaleString()} ${CURRENCY}`
           : null;
         setShieldedSummary({ shieldedPct: pct, shieldedPct30d: recentShieldedShare(data.trends?.daily), avgPerDay, poolSize });
       }

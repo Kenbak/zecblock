@@ -19,7 +19,7 @@ const PostQuantumMiniChart = dynamic(() => import('@/components/PostQuantumMiniC
 import { SlidersIcon } from '@/components/icons/common';
 import { BlockSectionIcon, TransactionSectionIcon, ReorgSectionIcon, MiningSectionIcon, SoftwareSectionIcon } from '@/components/icons/home-section';
 import { ShieldedIcon, MigrationIcon } from '@/components/icons/shield-flow';
-import { PostQuantumMarkIcon } from '@/components/icons/post-quantum-flow';
+import { PostQuantumStatsIcon, PostQuantumFlowIcon } from '@/components/icons/post-quantum-flow';
 import { usePostQuantumVisibility } from '@/hooks/usePostQuantumVisible';
 import { HomeFeedTableSkeleton } from '@/components/HomeFeedTableSkeleton';
 import { HOME_FEED_TYPES, homeFeedPendingAttribute, isPostQuantumHomeFeed, type HomeFeedType } from '@/lib/home-feed-preferences';
@@ -34,8 +34,13 @@ export type { HomeFeedType } from '@/lib/home-feed-preferences';
 const FEED_ORDER = HOME_FEED_TYPES;
 
 // The hexagon mark takes a pixel size, not a class; fit it to the menu/header icon slot.
-function PostQuantumFeedIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return <span className={`inline-flex items-center justify-center ${className}`}><PostQuantumMarkIcon /></span>;
+// Two distinct hexagon glyphs: bars for the stats widget, two-way arrows
+// (value moving) for the activity feed.
+function PostQuantumStatsFeedIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return <span className={`inline-flex items-center justify-center ${className}`}><PostQuantumStatsIcon /></span>;
+}
+function PostQuantumActivityFeedIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return <span className={`inline-flex items-center justify-center ${className}`}><PostQuantumFlowIcon flow="within" size={16} /></span>;
 }
 
 const FEED_META: Record<HomeFeedType, { sectionLabel: string; menuLabel: string; viewAllHref: string; icon: ComponentType<{ className?: string }> }> = {
@@ -47,8 +52,8 @@ const FEED_META: Record<HomeFeedType, { sectionLabel: string; menuLabel: string;
   software: { sectionLabel: 'MINING_SOFTWARE', menuLabel: 'Mining Software (30d)', viewAllHref: '/mining#software', icon: SoftwareSectionIcon },
   ironwood: { sectionLabel: 'IRONWOOD_PROGRESS', menuLabel: 'Ironwood Migration', viewAllHref: '/ironwood', icon: MigrationIcon },
   poolsChart: { sectionLabel: 'SHIELDED_POOLS', menuLabel: 'Shielded Pool Trend', viewAllHref: '/pools', icon: ShieldedIcon },
-  pqStats: { sectionLabel: 'POST_QUANTUM', menuLabel: 'Post-quantum Stats', viewAllHref: '/quantum', icon: PostQuantumFeedIcon },
-  pqTransactions: { sectionLabel: 'POST_QUANTUM_ACTIVITY', menuLabel: 'Post-quantum Transactions', viewAllHref: '/txs?type=bonsai', icon: PostQuantumFeedIcon },
+  pqStats: { sectionLabel: 'POST_QUANTUM_STATS', menuLabel: 'Post-quantum Stats', viewAllHref: '/quantum', icon: PostQuantumStatsFeedIcon },
+  pqTransactions: { sectionLabel: 'POST_QUANTUM_ACTIVITY', menuLabel: 'Post-quantum Transactions', viewAllHref: '/txs?type=bonsai', icon: PostQuantumActivityFeedIcon },
 };
 
 const CheckIcon = () => (

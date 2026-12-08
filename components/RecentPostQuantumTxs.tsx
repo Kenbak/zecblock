@@ -1,6 +1,6 @@
 'use client';
 
-import { readApiData } from '@/lib/api-client';
+import { readApiCollection } from '@/lib/api-client';
 import { useState, useEffect, useRef, memo, useCallback, type ReactNode } from 'react';
 import { RelativeTime } from '@/components/RelativeTime';
 import { formatZecPrecise } from '@/lib/format-numbers';
@@ -20,7 +20,8 @@ import { CURRENCY } from '@/lib/config';
 interface PostQuantumTx {
   txid: string;
   block_height: number;
-  block_time: number;
+  /** Epoch seconds; the list API sends it as a decimal string. */
+  block_time: number | string;
   has_bonsai: boolean;
   bonsai_flow: PostQuantumFlow | null;
   /** Transparent outputs, in zatoshis (Bonsai coins are transparent-side and public). */
@@ -54,13 +55,14 @@ export const RecentPostQuantumTxs = memo(function RecentPostQuantumTxs({
   const fetchTxs = useCallback(async () => {
     try {
       const response = await fetch(`${getApiUrl()}/v1/transactions?type=bonsai&limit=${limit}`);
-      const data = await readApiData(response);
-      if (Array.isArray(data.transactions)) {
-        const newTopTxid = data.transactions[0]?.txid ?? '';
+      // /v1/transactions is a collection: the rows are `data` itself.
+      const { items } = await readApiCollection<PostQuantumTx>(response);
+      if (Array.isArray(items)) {
+        const newTopTxid = items[0]?.txid ?? '';
         if (newTopTxid !== latestKey.current) {
           latestKey.current = newTopTxid;
-          latestBlockHeight.current = Number(data.transactions[0]?.block_height) || 0;
-          setTxs(data.transactions);
+          latestBlockHeight.current = Number(items[0]?.block_height) || 0;
+          setTxs(items);
         }
       }
     } catch (error) {
@@ -136,15 +138,18 @@ export const RecentPostQuantumTxs = memo(function RecentPostQuantumTxs({
                       />
                     </td>
                     <td className={TD}>
-                      {tx.bonsai_flow ? (
-                        <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
-                          <PostQuantumFlowIcon flow={tx.bonsai_flow} />
-                        </IconTooltip>
-                      ) : (
-                        <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
-                          <PostQuantumMarkIcon />
-                        </IconTooltip>
-                      )}
+                      {/* inline-flex + leading-none: an inline icon would add a text line box and make rows taller than the other home tables. */}
+                      <span className="inline-flex items-center leading-none align-middle">
+                        {tx.bonsai_flow ? (
+                          <IconTooltip label={POST_QUANTUM_FLOW_LABELS[tx.bonsai_flow]} className={POST_QUANTUM_FLOW_COLORS[tx.bonsai_flow]}>
+                            <PostQuantumFlowIcon flow={tx.bonsai_flow} size={18} />
+                          </IconTooltip>
+                        ) : (
+                          <IconTooltip label="Involves post-quantum (Bonsai) coins" className="text-cipher-pq">
+                            <PostQuantumMarkIcon size={18} />
+                          </IconTooltip>
+                        )}
+                      </span>
                     </td>
                     <td className={`${TD} text-right`}>
                       {Number.isFinite(outputZat) ? (
@@ -156,7 +161,7 @@ export const RecentPostQuantumTxs = memo(function RecentPostQuantumTxs({
                       )}
                     </td>
                     <td className={`${TD} text-right`}>
-                      <RelativeTime timestamp={tx.block_time} className="text-sm text-muted whitespace-nowrap" />
+                      <RelativeTime timestamp={Number(tx.block_time)} className="text-sm text-muted whitespace-nowrap" />
                     </td>
                   </tr>
                 );

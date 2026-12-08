@@ -1,5 +1,6 @@
 'use client';
 
+import { HOME_FEED_CARD_HEIGHT } from '@/lib/home-feed-preferences';
 import { memo, useId, useMemo, type ReactNode } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, XAxis } from 'recharts';
 import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
@@ -13,7 +14,7 @@ import { formatChartDate, tooltipDate } from '@/lib/chart-dates';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
 
-// Pixel-matched to the other Customize options; see ShieldedPoolMiniChart.
+// Card height is HOME_FEED_CARD_HEIGHT; this only sizes the loading skeleton.
 const CARD_HEIGHT_PX = 336.5;
 const PQ = 'rgb(var(--color-pq-rgb))';
 
@@ -56,7 +57,7 @@ function MiniTooltip({
 
 function Shell({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
   return (
-    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: CARD_HEIGHT_PX }}>
+    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
       {children}
       {footer && <div className="px-4 py-3 border-t border-cipher-border text-center shrink-0">{footer}</div>}
     </div>
@@ -80,6 +81,13 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
 
   const points = useMemo(() => history?.postQuantum ?? [], [history]);
   const latest = points.at(-1) ?? null;
+  // Bonsai coins start at NU8: drop the empty days before the first coin
+  // (keeping one zero day as the baseline) so the chart shows the growth,
+  // not a flat line with a spike at the end.
+  const chartPoints = useMemo(() => {
+    const first = points.findIndex((p) => p.zec > 0);
+    return first > 0 ? points.slice(first - 1) : points;
+  }, [points]);
 
   if (loading) {
     return (
@@ -127,25 +135,18 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
               <span className="text-sm text-muted font-mono">{CURRENCY}</span>
             </div>
           </div>
-          <dl className="flex gap-6 text-right">
-            <div>
-              <dt className="text-caption font-mono text-muted uppercase tracking-widest">Txs today</dt>
-              <dd className="text-sm font-mono font-semibold text-primary tabular-nums">
-                {today ? today.transactions.toLocaleString('en-US') : '—'}
-                {share && <span className="text-muted font-normal"> · {share}</span>}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-caption font-mono text-muted uppercase tracking-widest">Addresses</dt>
-              <dd className="text-sm font-mono font-semibold text-primary tabular-nums">
-                {addresses !== null ? addresses.toLocaleString('en-US') : '—'}
-              </dd>
-            </div>
-          </dl>
+          {/* One quiet line, not a second stat block: today's activity and adoption. */}
+          {(today || addresses !== null) && (
+            <p className="w-full text-xs font-mono text-muted tabular-nums">
+              {today && <><span className="text-primary">{today.transactions.toLocaleString('en-US')}</span> post-quantum txs today{share && <> ({share})</>}</>}
+              {today && addresses !== null && <span className="mx-2 text-cipher-border">·</span>}
+              {addresses !== null && <><span className="text-primary">{addresses.toLocaleString('en-US')}</span> address{addresses === 1 ? '' : 'es'}</>}
+            </p>
+          )}
         </div>
         <div className="flex-1 min-h-0 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none">
           <ResponsiveContainer initialDimension={{ width: 500, height: 200 }} width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+            <AreaChart data={chartPoints} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={PQ} stopOpacity={0.25} />
@@ -164,7 +165,7 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
                 axisLine={false}
               />
               <Tooltip content={<MiniTooltip colors={colors} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '2 4' }} />
-              <Area type="stepAfter" dataKey="zec" stroke={PQ} strokeWidth={2} fill={`url(#${gradientId})`} dot={false}
+              <Area type={chartPoints.length < 7 ? 'linear' : 'stepAfter'} dataKey="zec" stroke={PQ} strokeWidth={2} fill={`url(#${gradientId})`} dot={false}
                 activeDot={{ r: 3, fill: PQ, strokeWidth: 0 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>

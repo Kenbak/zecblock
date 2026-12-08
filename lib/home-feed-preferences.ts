@@ -20,7 +20,7 @@ export interface HomeFeedDefaults { left: HomeFeedType; right: HomeFeedType }
 
 /** The Bonsai Testnet leads with its post-quantum activity; every other network with blocks and shielded activity. */
 export function homeFeedDefaults(bonsaiTestnet: boolean): HomeFeedDefaults {
-  return bonsaiTestnet ? { left: 'pqStats', right: 'pqTransactions' } : { left: 'blocks', right: 'shielded' };
+  return bonsaiTestnet ? { left: 'blocks', right: 'pqTransactions' } : { left: 'blocks', right: 'shielded' };
 }
 
 /** This build's slot defaults: the one source for app/page.tsx and the bootstrap script. */
@@ -89,3 +89,11 @@ export function homeFeedPreferenceBootstrap(defaults: HomeFeedDefaults): string 
 }
 
 export const HOME_FEED_PREFERENCE_BOOTSTRAP = homeFeedPreferenceBootstrap(HOME_FEED_DEFAULTS);
+
+/**
+ * Height of the non-table home feed cards (charts, stat blocks), so they line
+ * up with the table feeds beside them. The value lives in globals.css next to
+ * the home table row height it is derived from; 336.5px is the fallback
+ * outside the home page.
+ */
+export const HOME_FEED_CARD_HEIGHT = 'var(--home-feed-card-height, 336.5px)';

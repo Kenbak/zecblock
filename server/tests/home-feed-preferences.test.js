@@ -110,14 +110,14 @@ test('stalled hydration cannot conceal the existing server snapshot indefinitely
   assert.equal(result.listeners.window.size, 0);
 });
 
-test('the Bonsai Testnet defaults to post-quantum feeds; every other build keeps blocks and shielded', () => {
+test('the Bonsai Testnet defaults to blocks and post-quantum activity; every other build keeps blocks and shielded', () => {
   assert.deepEqual({ ...loadPreferences().HOME_FEED_DEFAULTS }, { left: 'blocks', right: 'shielded' });
-  assert.deepEqual({ ...bonsai.HOME_FEED_DEFAULTS }, { left: 'pqStats', right: 'pqTransactions' });
+  assert.deepEqual({ ...bonsai.HOME_FEED_DEFAULTS }, { left: 'blocks', right: 'pqTransactions' });
   const options = { bootstrap: bonsai.HOME_FEED_PREFERENCE_BOOTSTRAP };
   // Saved defaults on the Bonsai Testnet never conceal its server snapshot.
-  assert.equal(boot({ 'cipherscan-home-card-left': 'pqStats', 'cipherscan-home-card-right': 'pqTransactions' }, options).attributes.size, 0);
-  // A saved classic feed there is a real alternative.
-  assert.deepEqual([...boot({ 'cipherscan-home-card-left': 'blocks' }, options).attributes.keys()], ['data-home-left-pending']);
+  assert.equal(boot({ 'cipherscan-home-card-left': 'blocks', 'cipherscan-home-card-right': 'pqTransactions' }, options).attributes.size, 0);
+  // A saved other feed there is a real alternative.
+  assert.deepEqual([...boot({ 'cipherscan-home-card-left': 'pqStats' }, options).attributes.keys()], ['data-home-left-pending']);
   // A saved post-quantum feed elsewhere is a valid alternative, not rejected.
   assert.deepEqual([...boot({ 'cipherscan-home-card-right': 'pqTransactions' }).attributes.keys()], ['data-home-right-pending']);
 });

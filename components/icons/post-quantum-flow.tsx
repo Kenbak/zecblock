@@ -43,6 +43,15 @@ export function PostQuantumMarkIcon({ size = 16 }: { size?: number }) {
   return <HexOutline size={size} />;
 }
 
+/** Hexagon with three bars: post-quantum statistics (home stats widget). */
+export function PostQuantumStatsIcon({ size = 16 }: { size?: number }) {
+  return (
+    <HexOutline size={size}>
+      <path d="M9 15.5v-3M12 15.5v-6M15 15.5v-4.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+    </HexOutline>
+  );
+}
+
 /** Hexagon with the direction value moved relative to post-quantum coins. */
 export function PostQuantumFlowIcon({ flow, size = 20 }: { flow: PostQuantumFlow; size?: number }) {
   const arrow = flow === 'into' ? 'M12 16V8M8.5 11.5L12 8l3.5 3.5'

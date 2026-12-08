@@ -15,7 +15,7 @@ import styles from './try.module.css';
 
 const WASM_BASE = '/wasm/bonsai/';
 const STORAGE_KEY = 'zecblock.bonsai-try.v1';
-const VIZOR_BONSAI_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.3';
+const VIZOR_BONSAI_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.6';
 
 type Phase =
   | 'idle' | 'loading' | 'keyed'

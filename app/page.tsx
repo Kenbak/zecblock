@@ -18,18 +18,22 @@ import { isCrosslink, isTestnet } from '@/lib/config';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { buildPageMetadata, getBaseUrl, getNetwork, getSiteCopy } from '@/lib/seo';
-import { isPrivateDevnet } from '@/lib/network';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, isPrivateDevnet } from '@/lib/network';
 import type { Metadata } from 'next';
 
 export const revalidate = 30;
 
 // A private devnet (such as pqnet) names itself instead of the public testnet.
 const devnetLabel = isPrivateDevnet() ? process.env.NEXT_PUBLIC_NETWORK_LABEL!.trim().replace(/\bDEVNET\b/, 'Devnet') : null;
+const bonsaiTestnet = isBonsaiTestnet();
 const homeMetadata = buildPageMetadata({
   ...getSiteCopy(),
   ...(devnetLabel ? {
     title: `Zcash ${devnetLabel} Explorer`,
     description: `Blocks, transactions and post-quantum (Bonsai) coins on the Zcash ${devnetLabel}, a private test network.`,
+  } : bonsaiTestnet ? {
+    title: `Zcash ${BONSAI_TESTNET_NAME} Explorer`,
+    description: `Blocks, transactions and post-quantum (Bonsai) coins on the Zcash ${BONSAI_TESTNET_NAME}, a fork of Zcash Testnet with NU8 active. Its coins have no value.`,
   } : {}),
   path: '/',
   indexOnTestnet: true,
@@ -121,8 +125,8 @@ async function getRecentShieldedTxs(): Promise<ShieldedTx[]> {
 
 const crosslinkMode = isCrosslink;
 const homeAbout = getHomeAbout(getNetwork());
-// The testnet FAQ does not describe a private devnet.
-const shownAbout = isPrivateDevnet() ? null : homeAbout;
+// The testnet FAQ describes public Testnet, not a devnet or the Bonsai Testnet.
+const shownAbout = isPrivateDevnet() || bonsaiTestnet ? null : homeAbout;
 
 export default async function Home() {
   const [initialBlocks, initialShieldedTxs] = await Promise.all([
@@ -146,6 +150,8 @@ export default async function Home() {
                 ? 'The Zcash Crosslink Explorer'
                 : devnetLabel
                   ? `The Zcash ${devnetLabel} Explorer (TAZ)`
+                : bonsaiTestnet
+                  ? `The Zcash ${BONSAI_TESTNET_NAME} Explorer`
                 : isTestnet
                   ? 'The Zcash Testnet Explorer (TAZ)'
                   : 'The Zcash Explorer'}
@@ -155,6 +161,8 @@ export default async function Home() {
                 ? 'Explore the Zcash Crosslink hybrid PoW/PoS feature net. Track finality, staking windows, validators, and blocks in real time.'
                 : devnetLabel
                   ? 'Search blocks, transactions and post-quantum (Bonsai) coins on a private Zcash test network. Its data resets whenever the network does.'
+                : bonsaiTestnet
+                  ? 'Search blocks, transactions and post-quantum (Bonsai) coins on the Zcash Bonsai Testnet: Zcash Testnet’s history, with NU8 post-quantum payments active. Its TAZ have no value.'
                 : isTestnet
                   ? 'Search TAZ blocks, transactions, and addresses on the Zcash testnet. Monitor pending transactions and network activity before using mainnet.'
                   : 'Explore Zcash with ZecBlock, an open-source Zcash explorer. Search blocks, transactions and addresses, and understand shielded pools.'}

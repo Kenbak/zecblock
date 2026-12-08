@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
 import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet } from '@/lib/network';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
@@ -48,6 +49,7 @@ async function fetchData(path: string, attempts = 1, minTimeoutMs = 0): Promise<
 // A private devnet (pqnet) names itself, e.g. "PQ DEVNET" → "PQ devnet".
 const devnetLabel = process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim();
 const networkName = isMainnet ? 'Mainnet'
+  : isBonsaiTestnet() ? BONSAI_TESTNET_NAME
   : devnetLabel ? devnetLabel.replace(/\bDEVNET\b/, 'devnet') : 'Testnet';
 /** Mid-sentence form: "mainnet", "testnet", or the devnet's own name. */
 const networkNameInline = devnetLabel && !isMainnet ? networkName : networkName.toLowerCase();

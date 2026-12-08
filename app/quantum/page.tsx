@@ -191,7 +191,7 @@ function Hero({ data }: { data: QuantumReadiness }) {
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are proposed, and Tachyon is building toward post-quantum privacy.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {isBonsaiTestnet() ? 'live on this testnet' : 'proposed'}, and Tachyon is building toward post-quantum privacy.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>

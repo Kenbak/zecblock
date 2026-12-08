@@ -22,7 +22,8 @@
 
 const flows = require('../api/lib/post-quantum-flows');
 
-const VERSION = 'pq-flows-v1';
+// v2 (migration 059): per-transaction directions, legacy-source amounts and key exposure.
+const VERSION = 'pq-flows-v2';
 // Blocks re-checked below the summarised tip on every run and read live by the
 // API: Zebra never rolls back more than 99 blocks.
 const REORG_DEPTH = 100;
@@ -61,7 +62,7 @@ async function unsummarisedBlocks(db, fromHeight, limit) {
  */
 async function classifyBlocks(db, blocks) {
   const byHeight = new Map(blocks.map((b) => [b.height, {
-    ...b, bonsaiTxs: 0, bonsaiBytes: 0n, bonsaiFees: 0n, amounts: new Map(), legacy: new Set(), rows: [],
+    ...b, bonsaiTxs: 0, bonsaiBytes: 0n, bonsaiFees: 0n, amounts: new Map(), legacy: new Map(), txFlows: [], rows: [],
   }]));
   if (!blocks.length) return [];
   const { rows } = await db.query(flows.BLOCK_FLOW_SQL, [blocks.map((b) => b.height)]);
@@ -82,7 +83,14 @@ async function classifyBlocks(db, blocks) {
       a.transactions += 1;
       block.amounts.set(key, a);
     }
-    if (flow.fromLegacy > 0n) for (const addr of row.legacy_in_addresses ?? []) block.legacy.add(addr);
+    block.txFlows.push({ txid: row.txid, txIndex: Number(row.tx_index), flow: flows.bonsaiFlowOf(row), withShielded: flows.touchesShielded(row) });
+    if (flow.fromLegacy > 0n) {
+      // The value that entered Bonsai from legacy inputs, split over their
+      // addresses in proportion to what each spent (legacy change excluded).
+      const sources = (row.legacy_in_by_address ?? []).map((x) => ({ address: x.address, zat: BigInt(x.zat) }));
+      const shares = flows.apportion(flow.fromLegacy, sources);
+      sources.forEach((src, i) => block.legacy.set(src.address, (block.legacy.get(src.address) ?? 0n) + shares[i]));
+    }
   }
   return [...byHeight.values()];
 }
@@ -110,6 +118,7 @@ async function reset(client, coverageFrom) {
   try {
     await client.query('DELETE FROM post_quantum_flow_amounts');
     await client.query('DELETE FROM post_quantum_legacy_sources');
+    await client.query('DELETE FROM post_quantum_tx_flows');
     await client.query('DELETE FROM post_quantum_flow_blocks');
     await client.query(`UPDATE post_quantum_flow_state SET version = $1, coverage_from = $2,
       through_height = $3, updated_at = now() WHERE id = 1`, [VERSION, coverageFrom, coverageFrom - 1]);
@@ -120,14 +129,38 @@ async function reset(client, coverageFrom) {
   }
 }
 
+/**
+ * For each legacy source {address, height}: whether the address's public key
+ * was already on-chain before that block, through an earlier spend or a key
+ * in an earlier output script (transparent_key_exposures). Moving such coins
+ * into Bonsai takes them out of reach of a key-recovering attacker; moving a
+ * never-spent address's coins exposes its key only in the same transaction.
+ */
+async function keysExposedBefore(db, sources) {
+  if (!sources.length) return [];
+  const { rows } = await db.query(`
+    SELECT s.i,
+           EXISTS (SELECT 1 FROM transaction_inputs i JOIN transactions t ON t.txid = i.txid
+                   WHERE i.address = s.address AND t.block_height < s.h)
+           OR EXISTS (SELECT 1 FROM transparent_key_exposures e JOIN transactions t ON t.txid = e.txid
+                   WHERE e.derived_address = s.address AND t.block_height < s.h) AS exposed
+    FROM unnest($1::text[], $2::int[]) WITH ORDINALITY AS s(address, h, i)`,
+  [sources.map((l) => l.address), sources.map((l) => l.height)]);
+  const out = new Array(sources.length).fill(false);
+  for (const r of rows) out[Number(r.i) - 1] = r.exposed === true;
+  return out;
+}
+
 /** Replaces the summary rows of the classified blocks' heights in one transaction. */
 async function writeBlocks(client, classified) {
   const heights = classified.map((b) => b.height);
   const amounts = classified.flatMap((b) => [...b.amounts.values()].map((a) => ({ ...a, height: b.height, hash: b.hash })));
-  const legacy = classified.flatMap((b) => [...b.legacy].map((address) => ({ address, height: b.height, hash: b.hash })));
+  const legacy = classified.flatMap((b) => [...b.legacy].map(([address, zat]) => ({ address, zat, height: b.height, hash: b.hash })));
+  const txFlows = classified.flatMap((b) => b.txFlows.map((f) => ({ ...f, height: b.height, hash: b.hash })));
+  const exposed = await keysExposedBefore(client, legacy);
   await client.query('BEGIN');
   try {
-    for (const table of ['post_quantum_flow_amounts', 'post_quantum_legacy_sources', 'post_quantum_flow_blocks']) {
+    for (const table of ['post_quantum_flow_amounts', 'post_quantum_legacy_sources', 'post_quantum_tx_flows', 'post_quantum_flow_blocks']) {
       await client.query(`DELETE FROM ${table} WHERE height = ANY($1::int[])`, [heights]);
     }
     await client.query(`
@@ -146,9 +179,19 @@ async function writeBlocks(client, classified) {
     }
     if (legacy.length) {
       await client.query(`
-        INSERT INTO post_quantum_legacy_sources (height, block_hash, address)
-        SELECT * FROM unnest($1::int[], $2::text[], $3::text[])`, [
+        INSERT INTO post_quantum_legacy_sources (height, block_hash, address, amount_zat, key_was_exposed)
+        SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::bigint[], $5::boolean[])`, [
         legacy.map((l) => l.height), legacy.map((l) => l.hash), legacy.map((l) => l.address),
+        legacy.map((l) => l.zat.toString()), legacy.map((_, i) => exposed[i]),
+      ]);
+    }
+    if (txFlows.length) {
+      await client.query(`
+        INSERT INTO post_quantum_tx_flows (height, block_hash, txid, tx_index, flow, with_shielded)
+        SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::int[], $5::text[], $6::boolean[])
+        ON CONFLICT DO NOTHING`, [
+        txFlows.map((f) => f.height), txFlows.map((f) => f.hash), txFlows.map((f) => f.txid),
+        txFlows.map((f) => f.txIndex), txFlows.map((f) => f.flow), txFlows.map((f) => f.withShielded),
       ]);
     }
     await client.query(`UPDATE post_quantum_flow_state SET through_height = GREATEST(through_height, $1),
@@ -249,7 +292,7 @@ async function readQuantumSummary(db, { window = 200 } = {}) {
         JOIN blocks b ON b.height = l.height AND b.hash = l.block_hash
         UNION
         SELECT unnest($1::text[])
-      ) x`, [live.flatMap((b) => [...b.legacy])]),
+      ) x`, [live.flatMap((b) => [...b.legacy.keys()])]),
   ]);
   for (const r of daily.rows) {
     flows.addAmount(acc, { date: r.date, kind: r.kind, pool: r.pool || null, zat: BigInt(r.zat), transactions: Number(r.txs) });
@@ -308,9 +351,22 @@ async function readBlockSpace(db, window, coverageFrom, liveByKey) {
   });
 }
 
+/**
+ * Canonical blocks the summary has not reached yet (at most MAX_LIVE_BLOCKS),
+ * for list filters that read post_quantum_tx_flows and check the rest live.
+ * Null when the summary is missing, of another version, or further behind.
+ */
+async function unsummarisedHeights(db) {
+  let state;
+  try { state = await readState(db); } catch (e) { if (isMissingTable(e)) return null; throw e; }
+  if (!state || state.version !== VERSION || state.coverage_from == null) return null;
+  const pending = await unsummarisedBlocks(db, Math.max(state.coverage_from, state.through_height - REORG_DEPTH), MAX_LIVE_BLOCKS + 1);
+  return pending.length > MAX_LIVE_BLOCKS ? null : pending.map((b) => b.height);
+}
+
 module.exports = {
   VERSION, REORG_DEPTH, MAX_LIVE_BLOCKS,
-  refresh, readQuantumSummary,
+  refresh, readQuantumSummary, unsummarisedHeights,
   // exported for tests
   classifyBlocks, readState, readBlockSpace,
 };

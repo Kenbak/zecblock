@@ -2069,6 +2069,9 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   .home-page .home-table-section div.section-header-label { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.875rem; font-weight: 600; color: var(--color-text-primary); }
   /* A row height, not cell padding, so feeds with icons keep the same rhythm. */
   .home-page .home-table-section tbody tr { height: 54px; }
+  /* Chart and stat feeds (HOME_FEED_CARD_HEIGHT) match a five-row table card:
+     header 46.5 + 5 rows x 54 + footer 46 + borders 2. Update both together. */
+  .home-page { --home-feed-card-height: 364.5px; }
   .home-page table th { font-family: var(--font-geist-mono); font-weight: 500; font-size: 0.75rem; letter-spacing: 0.04em; }
   .home-page table td { border-color: var(--color-border-subtle); }
   .home-page table tbody tr:last-child td { border-bottom: 0; }
@@ -2089,6 +2092,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
     .home-command { margin-top: 20px; }
     .home-body { padding-top: 28px; }
     .home-page .home-table-section tbody tr { height: 46px; }
+    .home-page { --home-feed-card-height: 324.5px; }
     .home-hero .search-input-hero { font-size: 12px; }
     .home-hero .search-input-hero { min-height: 46px; }
   }

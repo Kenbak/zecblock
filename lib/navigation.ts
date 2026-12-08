@@ -22,6 +22,8 @@ export interface NavigationItem {
   nested?: boolean;
   /** Listed on its parent's hub page only: kept out of the footer as well as the masthead. */
   hubOnly?: boolean;
+  /** Only where post-quantum (NU8) payments run: Bonsai Testnet and private devnets. */
+  postQuantumOnly?: boolean;
 }
 export interface NavigationCategory {
   id: string;
@@ -35,6 +37,13 @@ export interface NavigationGroup {
 /** Separate site for lookups that do not reveal what was looked up. Mainnet only. */
 export const PRIVATE_EXPLORER_URL = 'https://private.zecblock.com';
 const standard = ['mainnet', 'testnet'] as const;
+/**
+ * Bonsai Testnet or a private devnet, where post-quantum payments run. Same rule as
+ * isBonsaiTestnet() || isPrivateDevnet() in lib/network.ts, read directly so this
+ * module stays dependency-free for the tests that load it alone.
+ */
+const postQuantumSite = () => process.env.NEXT_PUBLIC_NETWORK_VARIANT?.trim() === 'bonsai-testnet'
+  || Boolean(process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim());
 const mainnet = ['mainnet'] as const;
 const crosslink = ['crosslink'] as const;
 
@@ -72,6 +81,7 @@ const categories: NavigationCategory[] = [
     { href: '/network/upgrades', label: 'Upgrades', desc: 'Activation history and upcoming changes', networks: standard, group: 'Protocol' },
     // Post-quantum work protects signatures and changes the protocol; Ironwood keeps its own Privacy entry.
     { href: '/quantum', label: 'Quantum Readiness', desc: 'Post-quantum progress, pool by pool', networks: standard, group: 'Protocol' },
+    { href: '/try-post-quantum', label: 'Try Post-Quantum', desc: 'Send a Bonsai transaction in your browser', networks: ['testnet'], postQuantumOnly: true, group: 'Protocol' },
     { href: '/governance', label: 'Governance', desc: 'Votes, schedules and results', networks: mainnet, group: 'Protocol' },
     { href: '/calendar', label: 'Calendar', desc: 'Upgrades, votes and key blocks', networks: mainnet, group: 'Protocol' },
   ] },
@@ -103,7 +113,9 @@ const categories: NavigationCategory[] = [
 export function getNavigation(network: NavigationNetwork, surface: 'header' | 'footer' = 'header'): NavigationCategory[] {
   return categories.map(category => ({
     ...category,
-    items: category.items.filter(item => (!item.networks || item.networks.includes(network)) && (surface === 'footer' || !item.footerOnly)),
+    items: category.items.filter(item => (!item.networks || item.networks.includes(network))
+      && (!item.postQuantumOnly || postQuantumSite())
+      && (surface === 'footer' || !item.footerOnly)),
   })).filter(category => category.items.length > 0);
 }
 

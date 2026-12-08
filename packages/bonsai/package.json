@@ -1,0 +1,46 @@
+{
+  "name": "@zecblock/bonsai",
+  "version": "0.1.0",
+  "description": "Post-quantum (Bonsai) Zcash keys and transactions in the browser, plus an embeddable try-it card",
+  "type": "module",
+  "main": "dist/core.js",
+  "types": "dist/core.d.ts",
+  "exports": {
+    ".": "./dist/core.js",
+    "./element": "./dist/element.js",
+    "./wasm/*": "./wasm/*"
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/publish-site.mjs",
+    "build:wasm": "sh rust/build.sh",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "zcash",
+    "post-quantum",
+    "bonsai",
+    "wasm",
+    "nu8",
+    "web-component"
+  ],
+  "author": "ZecBlock",
+  "license": "(MIT OR Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kenbak/zecblock.git",
+    "directory": "packages/bonsai"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

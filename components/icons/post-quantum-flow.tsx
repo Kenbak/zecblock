@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
  * Post-quantum (Bonsai, NU8) marks. The hexagon is to post-quantum what the
  * shield is to shielded pools: empty, it says a transaction involves Bonsai
  * coins; with an arrow, it says which way value moved. Bonsai coins stay
- * public, so this deliberately is not a shield.
+ * public, so this deliberately is not a shield. Flat top and bottom, points left
+ * and right: with a point on top it read like a shield at icon sizes.
  */
 export type PostQuantumFlow = 'into' | 'out' | 'within';
 
@@ -32,7 +33,7 @@ export const POST_QUANTUM_FLOW_COLORS: Record<PostQuantumFlow, string> = {
 function HexOutline({ size = 20, children }: { size?: number; children?: ReactNode }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d="M2.5 12l4.75-8.2h9.5L21.5 12l-4.75 8.2h-9.5z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
       {children}
     </svg>
   );

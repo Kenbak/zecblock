@@ -5,9 +5,10 @@
  * Classifies each canonical block once and stores its Bonsai flows and
  * per-block Bonsai stats for /api/quantum/stats. Each run summarises every
  * canonical block not summarised yet, from 100 blocks below the summarised
- * tip (so reorged blocks are replaced) through the tip. The first run, or a
- * classifier version change, starts over from the first Bonsai coin; before
- * NU8 a run only checks the newest blocks. Store and classifier:
+ * tip (so reorged blocks are replaced) through the tip. Before the first
+ * Bonsai coin a run only checks that none exists yet; then the summary (or,
+ * after a classifier version change, a new one) starts 100 blocks below the
+ * first Bonsai coin. Store and classifier:
  * server/lib/post-quantum-flow-summary.js.
  *
  *   node refresh-post-quantum-flows.js [--max-blocks=N]   (default 20000 per run)

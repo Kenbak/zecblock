@@ -162,9 +162,9 @@ async function writeBlocks(client, classified) {
 
 /**
  * Summarises every canonical block not summarised yet, from REORG_DEPTH below
- * the summarised tip (so a reorged block is replaced), in batches. Starts
- * over when the classifier VERSION changed. Stops after `maxBlocks`; the next
- * run continues.
+ * the summarised tip (so a reorged block is replaced), in batches. Does
+ * nothing before the first Bonsai coin; starts over when the classifier
+ * VERSION changed. Stops after `maxBlocks`; the next run continues.
  */
 async function refresh(client, { log = () => {}, maxBlocks = 20_000, batchBlocks = BATCH_BLOCKS } = {}) {
   let state = await readState(client);
@@ -174,12 +174,18 @@ async function refresh(client, { log = () => {}, maxBlocks = 20_000, batchBlocks
   const { rows: idx } = await client.query("SELECT to_regclass('public.idx_transaction_outputs_bonsai_history') AS i");
   if (!idx[0].i) throw new Error('Bonsai indexes missing; apply indexer migration 054 first');
   if (state.version !== VERSION || state.coverage_from == null) {
+    // Coverage starts only once a Bonsai coin exists, REORG_DEPTH below the
+    // first one: a reorg (or a devnet rebuilt from a copied chain) can still
+    // move it that far down. Until then the API computes live, which is free
+    // without Bonsai coins.
     const first = await firstBonsaiHeight(client);
-    const tip = await tipHeight(client);
-    if (tip == null) return { blocks: 0, bonsaiTxs: 0, reset: false };
-    // No Bonsai coin yet: nothing below the next block can hold one.
-    const from = first ?? tip + 1;
-    log(`Reset to ${VERSION}: coverage from height ${from}${first == null ? ' (no Bonsai coin yet)' : ''}`);
+    if (first == null) {
+      await client.query('UPDATE post_quantum_flow_state SET last_run_at = now() WHERE id = 1');
+      log('No Bonsai coin yet; nothing to summarise');
+      return { blocks: 0, bonsaiTxs: 0, throughHeight: null };
+    }
+    const from = Math.max(0, first - REORG_DEPTH);
+    log(`Reset to ${VERSION}: first Bonsai coin at ${first}, coverage from height ${from}`);
     await reset(client, from);
     state = await readState(client);
   }

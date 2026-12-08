@@ -74,28 +74,36 @@ test('summary plus live tail equals the live flows through new blocks, a reorg a
     for (let h = 1; h <= 5; h++) await block(db, h, `h${h}`);
     assert.equal(await store.readQuantumSummary(db), null, 'not built yet: caller falls back to live');
 
-    // Before NU8: the first run starts coverage after the tip and summarises nothing.
+    // Before NU8: a run finds no Bonsai coin, writes no coverage, and the API keeps computing live.
     let r = await store.refresh(db);
     assert.equal(r.blocks, 0);
-    let s = await assertMatchesLive(db, 'pre-NU8');
-    assert.equal(s.coverage.from, 6);
-    assert.deepEqual(s.blockSpace.map((b) => b.bonsaiTransactions), [0, 0, 0, 0, 0]);
+    assert.equal(await store.readQuantumSummary(db), null);
 
     // Legacy upgrade into Bonsai (block 6, with change) and Bonsai shielded into Orchard (block 7).
     await block(db, 6, 'h6', [{ txid: 'up', fee: 10, in: [{ addr: 'tmA', value: 5000 }, { addr: 'tmB', value: 1000 }],
       out: [{ addr: 'tu1x', value: 4000 }, { addr: 'tmA', value: 1990 }] }]);
     await block(db, 7, 'h7', [{ txid: 'sh', fee: 15, orchard: -3985, in: [{ addr: 'tu1x', value: 4000, prev: 'up' }] }]);
-    s = await assertMatchesLive(db, 'unsummarised blocks read live');
-    assert.equal(s.coverage.liveBlocks, 2);
+    assert.equal(await store.readQuantumSummary(db), null, 'still live until the job sees the first Bonsai coin');
 
+    // Coverage starts REORG_DEPTH below the first Bonsai coin (clamped at 0): blocks 1-7.
     r = await store.refresh(db);
-    assert.equal(r.blocks, 2);
+    assert.equal(r.blocks, 7);
+    let s = await assertMatchesLive(db, 'summarised');
+    assert.equal(s.coverage.from, 0);
+    assert.deepEqual(s.blockSpace.map((b) => b.bonsaiTransactions), [0, 0, 0, 0, 0, 1, 1]);
+
+    // A new block is read live until the next run.
+    await block(db, 8, 'h8', [{ txid: 'up0', in: [{ addr: 'tmZ', value: 50 }], out: [{ addr: 'tu1q', value: 50 }] }]);
+    s = await assertMatchesLive(db, 'unsummarised block read live');
+    assert.equal(s.coverage.liveBlocks, 1);
+    r = await store.refresh(db);
+    assert.equal(r.blocks, 1);
     s = await assertMatchesLive(db, 'summarised');
     assert.equal(s.coverage.liveBlocks, 0);
-    assert.deepEqual(s.flows.totals.fromLegacy, { zat: '4000', transactions: 1 });
+    assert.deepEqual(s.flows.totals.fromLegacy, { zat: '4050', transactions: 2 });
     assert.deepEqual(s.flows.byPool.toShielded, { orchard: '3985' });
-    assert.equal(s.flows.legacySourceAddresses, 2);
-    assert.deepEqual(s.blockSpace.at(-1), { height: 7, transactions: 2, bonsaiTransactions: 1, bytes: 600, bonsaiBytes: 300, feesZat: '15', bonsaiFeesZat: '15' });
+    assert.equal(s.flows.legacySourceAddresses, 3);
+    assert.deepEqual(s.blockSpace.at(-2), { height: 7, transactions: 2, bonsaiTransactions: 1, bytes: 600, bonsaiBytes: 300, feesZat: '15', bonsaiFeesZat: '15' });
 
     // Reorg replaces block 7: the Bonsai coin goes to Sapling instead, plus a new legacy source.
     await db.query("DELETE FROM transaction_inputs WHERE txid = 'sh'");
@@ -104,7 +112,7 @@ test('summary plus live tail equals the live flows through new blocks, a reorg a
       { txid: 'up2', in: [{ addr: 'tmC', value: 700 }], out: [{ addr: 'tu1y', value: 700 }] }]);
     s = await assertMatchesLive(db, 'after reorg, before refresh');
     assert.deepEqual(s.flows.byPool.toShielded, { sapling: '3980' });
-    assert.equal(s.flows.legacySourceAddresses, 3);
+    assert.equal(s.flows.legacySourceAddresses, 4);
     await store.refresh(db);
     s = await assertMatchesLive(db, 'after reorg and refresh');
     const { rows } = await db.query("SELECT count(*)::int AS n FROM post_quantum_flow_blocks WHERE block_hash = 'h7'");
@@ -114,9 +122,9 @@ test('summary plus live tail equals the live flows through new blocks, a reorg a
     await db.query("UPDATE post_quantum_flow_state SET version = 'old'");
     assert.equal(await store.readQuantumSummary(db), null);
     r = await store.refresh(db);
-    assert.equal(r.blocks, 2);
+    assert.equal(r.blocks, 8);
     s = await assertMatchesLive(db, 'after rebuild');
-    assert.equal(s.coverage.from, 6);
+    assert.equal(s.coverage.from, 0);
   });
 });
 
@@ -125,7 +133,7 @@ test('too many unsummarised blocks reports building, with block space still exac
     await db.query(SCHEMA);
     await db.query(MIGRATION);
     await block(db, 1, 'h1', [{ in: [{ addr: 'tmA', value: 900 }], out: [{ addr: 'tu1x', value: 900 }] }]);
-    await store.refresh(db); // coverage from 1, summarised through 1
+    await store.refresh(db); // coverage from 0, summarised through 1
     for (let h = 2; h <= store.MAX_LIVE_BLOCKS + 2; h++) {
       await block(db, h, `h${h}`, h % 50 === 0 ? [{ in: [{ addr: 'tmB', value: 10 }], out: [{ addr: 'tu1z', value: 10 }] }] : []);
     }
@@ -145,5 +153,25 @@ test('refuses to run without the indexer\'s Bonsai indexes (migration 054)', asy
     await db.query(MIGRATION);
     await db.query('DROP INDEX idx_transaction_outputs_bonsai_history');
     await assert.rejects(store.refresh(db), /apply indexer migration 054/);
+  });
+});
+
+test('a chain rebuilt below the old tip is still covered: coverage follows the first Bonsai coin', async () => {
+  await withDatabase(async (db) => {
+    await db.query(SCHEMA);
+    await db.query(MIGRATION);
+    // A copied chain without Bonsai up to 300; the job runs and finds none.
+    for (let h = 1; h <= 300; h++) await block(db, h, `old${h}`);
+    await store.refresh(db);
+    // The fork rolls back above 200 and re-indexes blocks with Bonsai from 201.
+    await db.query('DELETE FROM transactions WHERE block_height > 200');
+    await db.query('DELETE FROM blocks WHERE height > 200');
+    for (let h = 201; h <= 260; h++) {
+      await block(db, h, `fork${h}`, [{ in: [{ addr: `tm${h}`, value: 1000 }], out: [{ addr: 'tu1f', value: 990 }] }]);
+    }
+    await store.refresh(db);
+    const s = await assertMatchesLive(db, 'fork re-indexed below the old tip');
+    assert.equal(s.coverage.from, 101);
+    assert.equal(s.flows.totals.fromLegacy.transactions, 60);
   });
 });

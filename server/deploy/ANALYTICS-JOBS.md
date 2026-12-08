@@ -262,8 +262,10 @@ Install order:
 1. Apply migration 057 on the primary: `node server/deploy/release/migrations.js apply --network mainnet --version 57`
    (and testnet).
 2. Cron `cd server/jobs && node refresh-post-quantum-flows.js` every 2 minutes
-   (advisory lock 839330). The first run starts at the first Bonsai coin; before
-   NU8 it starts after the tip and each run only checks the newest blocks.
+   (advisory lock 839330). Before the first Bonsai coin each run only checks
+   that none exists (an index lookup); the summary then starts 100 blocks below
+   the first Bonsai coin, so a reorg or a devnet rebuilt from a copied chain
+   cannot leave Bonsai blocks below its coverage.
    Every run summarises the canonical blocks without a row, from 100 blocks
    below the summarised tip through the tip, at most 20,000 blocks per run
    (`--max-blocks=N`).

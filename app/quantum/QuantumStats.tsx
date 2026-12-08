@@ -86,7 +86,7 @@ function FlowRow({ label, zat, max, color, detail, dir }: { label: string; zat: 
         <span className="text-secondary">{label}</span>
         <span className="tabular-nums text-primary font-mono">{dir === 'in' ? '+' : '−'}{zec(v)}</span>
       </div>
-      <div className="mt-1 h-1.5 rounded-full bg-[var(--color-border)] overflow-hidden" aria-hidden="true">
+      <div className="mt-1 h-1.5 rounded-full bg-cipher-border overflow-hidden" aria-hidden="true">
         <div className="h-full rounded-full" style={{ width: `${width}%`, background: color }} />
       </div>
       {detail && <p className="mt-1 text-caption text-muted font-mono">{detail}</p>}

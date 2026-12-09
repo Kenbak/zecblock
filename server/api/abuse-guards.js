@@ -34,6 +34,9 @@ const { isKnownServiceKey } = require('./service-auth');
 
 const ADDRESS_PATH = /^\/(?:api\/address|v1\/addresses)(?:\/|$)/;
 const HEALTH_PATH = /^\/health(?:\/|$)/;
+// Latency histogram buckets in seconds, and the cap on distinct route patterns.
+const LATENCY_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
+const MAX_ROUTES = 150;
 
 function positiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10);
@@ -119,6 +122,10 @@ function createRequestClassifier(serviceKeys) {
 
 function createTrafficStats({ now = () => Date.now(), collectAgents = true } = {}) {
   const totals = { requests: 0, address: 0, service: 0, rejected429: 0, rejected503: 0, status2xx: 0, status3xx: 0, status4xx: 0, status5xx: 0 };
+  // Per route pattern (e.g. "/v1/transactions/:txhash", never a concrete id):
+  // response classes and a latency histogram. Bounded: past MAX_ROUTES distinct
+  // patterns, new ones count as "other".
+  const routes = new Map();
   let minuteStart = Math.floor(now() / 60000) * 60000;
   let current = freshMinute();
   let last = summarize(current);
@@ -156,8 +163,29 @@ function createTrafficStats({ now = () => Date.now(), collectAgents = true } = {
     minuteStart = start;
   }
 
-  function record({ status, address, serviceKeyId: keyId, ip, userAgent }) {
+  function recordRoute(route, method, status, seconds) {
+    // Same character set the host relay allowlists, so one odd pattern can never invalidate the file.
+    let key = typeof route === 'string' && route ? route.replace(/[^A-Za-z0-9_:/.*()-]/g, '_').slice(0, 96) : 'unmatched';
+    // One slot stays reserved for "other", so the total never exceeds MAX_ROUTES.
+    if (!routes.has(key) && key !== 'other' && routes.size >= MAX_ROUTES - 1) key = 'other';
+    let entry = routes.get(key);
+    if (!entry) {
+      entry = { classes: new Map(), buckets: new Array(LATENCY_BUCKETS.length).fill(0), count: 0, sum: 0 };
+      routes.set(key, entry);
+    }
+    const verb = method === 'GET' || method === 'POST' || method === 'HEAD' ? method : 'OTHER';
+    const cls = `${verb} ${Math.floor(status / 100)}xx`;
+    entry.classes.set(cls, (entry.classes.get(cls) || 0) + 1);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      entry.count += 1;
+      entry.sum += seconds;
+      for (let i = 0; i < LATENCY_BUCKETS.length; i += 1) if (seconds <= LATENCY_BUCKETS[i]) entry.buckets[i] += 1;
+    }
+  }
+
+  function record({ status, address, serviceKeyId: keyId, ip, userAgent, route, method, seconds }) {
     roll();
+    if (route !== undefined || seconds !== undefined) recordRoute(route, method, status, seconds);
     totals.requests += 1;
     current.requests += 1;
     if (address) { totals.address += 1; current.address += 1; }
@@ -189,7 +217,7 @@ function createTrafficStats({ now = () => Date.now(), collectAgents = true } = {
     return last;
   }
 
-  return { record, lastMinute, totals };
+  return { record, lastMinute, totals, routes };
 }
 
 function renderPrometheus(stats, inFlight) {
@@ -216,6 +244,23 @@ function renderPrometheus(stats, inFlight) {
     ...Object.entries(m.service).map(([id, count]) => `zecblock_api_last_minute_service_key_requests{key_id="${id}"} ${count}`),
     `zecblock_api_metrics_updated_seconds ${Math.floor(Date.now() / 1000)}`,
   ];
+  if (stats.routes && stats.routes.size) {
+    const label = (v) => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const reqs = ['# HELP zecblock_api_route_requests_total Outside requests per route pattern, method and status class.', '# TYPE zecblock_api_route_requests_total counter'];
+    const hist = ['# HELP zecblock_api_route_duration_seconds Response time per route pattern.', '# TYPE zecblock_api_route_duration_seconds histogram'];
+    for (const [route, e] of stats.routes) {
+      const r = label(route);
+      for (const [cls, n] of e.classes) {
+        const [method, statusClass] = cls.split(' ');
+        reqs.push(`zecblock_api_route_requests_total{route="${r}",method="${method}",class="${statusClass}"} ${n}`);
+      }
+      LATENCY_BUCKETS.forEach((le, i) => hist.push(`zecblock_api_route_duration_seconds_bucket{route="${r}",le="${le}"} ${e.buckets[i]}`));
+      hist.push(`zecblock_api_route_duration_seconds_bucket{route="${r}",le="+Inf"} ${e.count}`);
+      hist.push(`zecblock_api_route_duration_seconds_sum{route="${r}"} ${Number(e.sum.toFixed(6))}`);
+      hist.push(`zecblock_api_route_duration_seconds_count{route="${r}"} ${e.count}`);
+    }
+    lines.push(...reqs, ...hist);
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -228,6 +273,23 @@ function writeTextfileAtomic(file, content) {
   fs.renameSync(tmp, file);
 }
 
+// The matched Express route pattern ("/v1/blocks/:height"), never the concrete
+// URL, so ids, hashes and addresses never become labels. Requests answered
+// before routing (rate limited, busy) or by no route are grouped.
+function routePattern(req, res) {
+  const pattern = req.route && req.route.path;
+  if (typeof pattern === 'string') return `${req.baseUrl || ''}${pattern}`;
+  if (Array.isArray(pattern)) {
+    // app.get(['/a/:x', '/b/:x'], ...): pick the pattern whose static prefix matches.
+    const rel = (req.originalUrl || req.url || '').split('?')[0].slice((req.baseUrl || '').length);
+    const hit = pattern.find((p) => typeof p === 'string' && rel.startsWith(p.split(':')[0]));
+    return hit ? `${req.baseUrl || ''}${hit}` : 'other';
+  }
+  if (pattern) return 'other';
+  if (res.statusCode === 429 || res.statusCode === 503) return 'rejected';
+  return 'unmatched';
+}
+
 function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig(), logger = console, stats = createTrafficStats({ collectAgents: Boolean(config.logTopNetworks) }) }) {
   const classify = createRequestClassifier(serviceKeys);
   let inFlight = 0;
@@ -237,7 +299,17 @@ function installAbuseGuards(app, { serviceKeys, reject, config = readGuardConfig
     const kind = classify(req);
     req.abuseGuard = kind;
     if (kind.internal) return next();
-    res.on('finish', () => stats.record({ status: res.statusCode, address: kind.address, serviceKeyId: kind.serviceKeyId, ip: req.ip, userAgent: req.headers['user-agent'] }));
+    const started = process.hrtime.bigint();
+    res.on('finish', () => stats.record({
+      status: res.statusCode,
+      address: kind.address,
+      serviceKeyId: kind.serviceKeyId,
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      route: routePattern(req, res),
+      method: req.method,
+      seconds: Number(process.hrtime.bigint() - started) / 1e9,
+    }));
     return next();
   });
 
@@ -342,4 +414,4 @@ function applyServerTimeouts(server, env = process.env) {
   return server;
 }
 
-module.exports = { RATE_LIMIT_CONTACT, installAbuseGuards, applyServerTimeouts, readGuardConfig, parseServiceKeyLimits, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };
+module.exports = { RATE_LIMIT_CONTACT, routePattern, LATENCY_BUCKETS, MAX_ROUTES, installAbuseGuards, applyServerTimeouts, readGuardConfig, parseServiceKeyLimits, createTrafficStats, renderPrometheus, writeTextfileAtomic, ipPrefix, serviceKeyId };

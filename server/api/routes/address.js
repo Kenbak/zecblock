@@ -309,7 +309,7 @@ router.get('/api/rich-list', async (req, res) => {
  * - cursor: Opaque signed snapshot cursor from pagination (Next/Previous/Last)
  * Numeric page URLs near either end remain supported; deep traversal uses cursors.
  */
-// Bonsai (ZPQ-SHA2-160) signing budgets per key, from the Bonsai spec §5.
+// Bonsai (ZPQ-B2SB-160) signing budgets per key, from the Bonsai spec §5.
 const BONSAI_REGULAR_KEY_LIMIT = 2 ** 21;
 const BONSAI_CUSTODY_KEY_LIMIT = 2 ** 28;
 

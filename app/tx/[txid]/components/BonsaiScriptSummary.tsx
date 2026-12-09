@@ -19,8 +19,9 @@ function shortKey(hex: string) {
 /**
  * One line instead of ~15,700 hex characters: how the coin was unlocked
  * (single key or k-of-n), the signatures and their size, and the 40-byte
- * Bonsai public keys. Each signature push is the 7,812-byte signature plus
- * its sighash type byte.
+ * Bonsai public keys. Sizes are the signature pushes as decoded: 7,813 B
+ * (signature plus a sighash type byte) before Common#865, the bare 7,812-byte
+ * signature after it.
  */
 export function BonsaiScriptSummary({ script }: { script: BonsaiScript }) {
   const keys = script.publicKeys.length;

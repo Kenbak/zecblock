@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
-const { installAbuseGuards, applyServerTimeouts, createTrafficStats, renderPrometheus, writeTextfileAtomic, readGuardConfig, parseServiceKeyLimits, ipPrefix, serviceKeyId } = require('../abuse-guards');
+const { installAbuseGuards, applyServerTimeouts, createTrafficStats, renderPrometheus, MAX_ROUTES, writeTextfileAtomic, readGuardConfig, parseServiceKeyLimits, ipPrefix, serviceKeyId } = require('../abuse-guards');
 
 const KEY = 'test-service-key-0123456789';
 
@@ -249,4 +249,33 @@ test('by default the [traffic] line has totals only and no User-Agent is kept', 
   assert.match(lines[0], /^\[traffic\] rejecting minute: requests=400 address=400 rejected=280 networks=1 /);
   for (const fragment of ['198.51.100', 'scraper', 'top_networks']) assert.equal(lines[0].includes(fragment), false, fragment);
   assert.equal(readGuardConfig({ API_LOG_TOP_NETWORKS: 'true' }).logTopNetworks, true);
+});
+
+test('route metrics use route patterns, never concrete addresses or hashes', async () => {
+  await withApp({}, async ({ get, guards }) => {
+    await get('/api/address/t1SecretAddressValue');
+    await get('/v1/addresses/t1OtherAddress');
+    await get('/api/info');
+    await get('/no-such-route/abcdef0123456789');
+    await new Promise((r) => setTimeout(r, 20));
+    const text = renderPrometheus(guards.stats, () => 0);
+    assert.match(text, /zecblock_api_route_requests_total\{route="\/api\/address\/:a",method="GET",class="2xx"\} 1/);
+    assert.match(text, /zecblock_api_route_requests_total\{route="\/v1\/addresses\/:a",method="GET",class="2xx"\} 1/);
+    assert.match(text, /zecblock_api_route_requests_total\{route="\/api\/info",method="GET",class="2xx"\} 1/);
+    assert.match(text, /zecblock_api_route_requests_total\{route="unmatched",method="GET",class="4xx"\} 1/);
+    assert.match(text, /zecblock_api_route_duration_seconds_count\{route="\/api\/info"\} 1/);
+    assert.match(text, /zecblock_api_route_duration_seconds_bucket\{route="\/api\/info",le="\+Inf"\} 1/);
+    assert.doesNotMatch(text, /SecretAddressValue|OtherAddress|abcdef0123456789/);
+  });
+});
+
+test('rejected requests are grouped and distinct route patterns are capped', () => {
+  const stats = createTrafficStats();
+  stats.record({ status: 429, address: true, ip: '203.0.113.7', route: 'rejected', method: 'GET', seconds: 0.001 });
+  for (let i = 0; i < MAX_ROUTES + 5; i += 1) stats.record({ status: 200, address: false, ip: '203.0.113.7', route: `/r${i}`, method: 'GET', seconds: 0.01 });
+  assert.equal(stats.routes.size, MAX_ROUTES);
+  assert.ok(stats.routes.has('other'));
+  // "rejected" plus MAX_ROUTES - 2 patterns fit; the rest go to "other".
+  assert.equal(stats.routes.get('other').count, (MAX_ROUTES + 5) - (MAX_ROUTES - 2));
+  assert.ok(stats.routes.has('rejected'));
 });

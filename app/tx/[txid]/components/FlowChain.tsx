@@ -18,7 +18,7 @@ import { PoolLogo } from '@/components/PoolLogo';
  */
 export type FlowNode =
   | { kind: 'address'; address: string; amount?: number }
-  | { kind: 'pool'; label: string; color: BadgeColor; amount?: number }
+  | { kind: 'pool'; label: string; color: BadgeColor; amount?: number; /** Defaults to the shield. */ icon?: ReactNode }
   | { kind: 'token'; token: string; chain: string; amount?: number | null }
   | { kind: 'more'; count: number; amount?: number }
   | { kind: 'unknown' };
@@ -79,7 +79,7 @@ function FlowNodeView({ node }: { node: FlowNode }) {
     case 'pool':
       return (
         <div className="flex flex-col items-center gap-1">
-          <Badge color={node.color} icon={<ShieldedIcon size={14} />} variant="subtle">
+          <Badge color={node.color} icon={node.icon ?? <ShieldedIcon size={14} />} variant="subtle">
             {node.label}
           </Badge>
         </div>

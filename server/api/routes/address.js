@@ -491,7 +491,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
       });
 
       // Bonsai keys have a hard signing budget (spec §5: at most 2^21
-      // signatures for a regular key, 2^28 for a custody key; the reference
+      // signatures for a regular key, 2^28 for a high-volume key; the reference
       // signer does not enforce it). Every spend of this lock's outputs uses
       // one signature from each signing key, so spends bound per-key usage.
       let bonsai;

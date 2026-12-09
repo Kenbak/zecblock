@@ -33,7 +33,7 @@
     "role": "hub",
     "network": "mainnet",
     "hostname": "hub.zcash.caution.co",
-    "sourceUrl": null,
+    "sourceUrl": "https://git.caution.co/public/zeronym-hub",
     "hubId": null,
     "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
     "baseline": null

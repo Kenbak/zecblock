@@ -156,6 +156,8 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
           t.value_balance_ironwood,
           -- Migration 041; absent on databases without it (NULL = unknown).
           (to_jsonb(t)->>'value_balance_sprout')::bigint AS value_balance_sprout,
+          -- Rust migration 060 (ZIP 233); absent on databases without it.
+          (to_jsonb(t)->>'zip233_amount')::bigint AS zip233_amount,
           t.has_sapling,
           t.has_orchard,
           t.has_ironwood,
@@ -460,6 +462,9 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
       valueBalanceSproutZat: tx.value_balance_sprout == null ? null : String(tx.value_balance_sprout),
       fee,
       feeZat: tx.fee == null ? null : String(tx.fee),
+      // ZIP 233: removed from circulation, paid to no one. NULL = not
+      // recorded (before v7, or indexed before Rust migration 060).
+      zip233AmountZat: tx.zip233_amount == null ? null : String(tx.zip233_amount),
       totalInput,
       totalInputZat: tx.total_input == null ? null : String(tx.total_input),
       totalOutput,

@@ -10,6 +10,7 @@ import { TxTypeBadge, type TxCategory } from '@/components/ui/TxTypeBadge';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { displayPubkey } from '@/lib/utils';
 import { formatTimestamp } from './format-timestamp';
+import { removedFromCirculation } from './zip233';
 import type { TransactionData, TxClassification } from './types';
 
 interface TxOverviewProps {
@@ -70,6 +71,7 @@ export function TxOverview({ data }: TxOverviewProps) {
   const hasIronwoodActivity = (data.ironwoodActions || 0) > 0;
   const hasSproutActivity = data.hasSprout === true;
   const hasAnyPoolActivity = hasSaplingActivity || hasOrchardActivity || hasIronwoodActivity || hasSproutActivity;
+  const removed = removedFromCirculation(data);
 
   return (
     <div>
@@ -110,6 +112,18 @@ export function TxOverview({ data }: TxOverviewProps) {
               <FactBox hug label="Fee" tooltip="Fee paid to the miner">
                 <span className="text-sm font-mono font-semibold text-primary whitespace-nowrap">
                   {data.fee.toFixed(8)} {CURRENCY}
+                </span>
+              </FactBox>
+            )}
+
+            {removed && (
+              <FactBox
+                hug
+                label="Removed from circulation"
+                tooltip="ZIP 233: this amount leaves the supply. It isn't paid to any output or to the miner."
+              >
+                <span className="text-sm font-mono font-semibold text-primary whitespace-nowrap">
+                  {removed} {CURRENCY}
                 </span>
               </FactBox>
             )}

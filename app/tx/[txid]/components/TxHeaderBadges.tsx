@@ -6,6 +6,7 @@ import { TxTypeBadge, type TxCategory } from '@/components/ui/TxTypeBadge';
 import { NetworkIcon } from '@/components/icons/common';
 import { getNetworkLabel } from '@/lib/network';
 import type { TransactionData, TxClassification, TxType } from './types';
+import { removedFromCirculation } from './zip233';
 import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_BADGE_LABELS } from '@/components/icons/post-quantum-flow';
 
 interface TxHeaderBadgesProps {
@@ -86,6 +87,20 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
         {classification.hasBonsai && txType !== 'BONSAI' && (
           <TxTypeBadge category="bonsai" variant="subtle" icon={pqIcon} color={pqColor} label={pqLabel} />
         )}
+        {removedFromCirculation(data) && (
+          <Badge
+            color="orange"
+            variant="subtle"
+            icon={
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" strokeWidth={2} />
+                <path strokeLinecap="round" strokeWidth={2} d="M8 12h8" />
+              </svg>
+            }
+          >
+            REMOVED FROM CIRCULATION
+          </Badge>
+        )}
       </div>
       <ExportButton
         data={{
@@ -95,6 +110,7 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
           timestamp: data.timestamp,
           confirmations: data.confirmations,
           fee: data.fee,
+          zip233AmountZat: data.zip233AmountZat ?? null,
           size: data.size,
           version: data.version,
           locktime: data.locktime,

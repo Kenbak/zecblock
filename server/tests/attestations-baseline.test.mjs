@@ -19,7 +19,8 @@ test('all reproduction recipes pin the registered source; a manifest is not a re
     assertRecipe(registered, recipe);
     assert.ok(!Object.hasOwn(recipe, 'pcrs'));
   }
-  assert.throws(() => assertRecipe(store.registry.find((entry) => entry.id === 'caution-hub'), {}), /No pinned source/);
+  assert.throws(() => assertRecipe({ id: 'unpinned', sourceUrl: null }, {}), /No pinned source/);
+  assert.throws(() => assertRecipe({ ...store.registry.find((entry) => entry.id === 'caution-hub'), sourceUrl: null }, recipes.endpoints['caution-hub']), /No pinned source/);
   assert.equal(canonical({ b: 1, a: [2, 3] }), canonical({ a: [2, 3], b: 1 }));
 });
 test('changed commands, framework, commit or source cannot become reproduced baselines', () => {

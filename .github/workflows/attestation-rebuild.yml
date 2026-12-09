@@ -11,6 +11,7 @@ on:
         options:
           - zecrocks-mainnet
           - zecrocks-testnet
+          - caution-hub
 
 permissions:
   contents: read
@@ -38,7 +39,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang libclang-dev pkg-config nettle-dev libgmp-dev libssl-dev libudev-dev libpcsclite-dev
           pin=$(node -p "require('./server/data/attestation-build-inputs.json').cautionCommit")
-          git clone --no-checkout https://codeberg.org/caution/platform.git "$RUNNER_TEMP/caution-platform"
+          src=$(node -p "require('./server/data/attestation-build-inputs.json').cautionSourceUrl")
+          git clone --no-checkout "$src" "$RUNNER_TEMP/caution-platform"
           git -C "$RUNNER_TEMP/caution-platform" checkout --detach "$pin"
           test "$(git -C "$RUNNER_TEMP/caution-platform" rev-parse HEAD)" = "$pin"
           rustup toolchain install 1.97.1 --profile minimal

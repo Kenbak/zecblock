@@ -167,12 +167,9 @@ router.get('/api/rich-list', async (req, res) => {
 
     const cached = await listCache.getOrLoad({
       family: 'rich-list',
-      // Not keyed by tip: a new entry every block (~25 s) meant most visitors
-      // waited for the 1 s rebuild. Balances may lag up to a minute, then
-      // refresh in the background while the previous page is served.
-      params: { limit, offset },
+      params: { limit, offset, tipHeight: chainTip.height },
       freshTtlSeconds: 60,
-      staleTtlSeconds: 3600,
+      staleTtlSeconds: 600,
       cacheable,
       shouldCache: value => value?.success === true,
       load: async ({ measure }) => {

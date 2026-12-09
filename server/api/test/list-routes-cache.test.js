@@ -366,7 +366,7 @@ test('rich list preserves calculations and skips all three queries on a cache hi
   assert.equal(hit.headers.get('x-cipherscan-cache'), 'HIT');
   assert.deepEqual(
     [listCache.calls[0].freshTtlSeconds, listCache.calls[0].staleTtlSeconds],
-    [60, 3600],
+    [60, 600],
   );
 });
 
@@ -519,16 +519,33 @@ test('previous page of the default shielded list reads both sides oldest-first, 
   assert.deepEqual(res.body.flows.map((f) => f.blockTime), [200, 100]);
 });
 
-test('rich list and exposed summary caches are not keyed by the chain tip', async () => {
-  const addresses = captureRoutes('routes/address.js');
-  const transparent = captureRoutes('routes/transparent.js');
-  const listCache = recordingListCache();
-  const locals = { pool: {}, listCache, redisClient: null, chainTip: { height: 3_600_000, hash: 'h' } };
-  await invoke(addresses, '/api/rich-list', { query: { limit: '10' }, locals });
-  await invoke(transparent, '/api/transparent/exposed/summary', { query: {}, locals });
-  const rich = listCache.calls.find((c) => c.family === 'rich-list');
-  const summary = listCache.calls.find((c) => c.family === 'transparent-exposed-summary');
-  assert.equal('tipHeight' in rich.params, false);
-  assert.deepEqual(summary.params, {});
-  assert.ok(summary.staleTtlSeconds >= 3600);
+test('filtered transaction counts run once and are reused', async () => {
+  const captured = captureRoutes('routes/transactions.js');
+  const sqls = [];
+  const pool = { async query(sql) { sqls.push(sql); return sql.includes('COUNT(*)') ? { rows: [{ count: '7' }] } : { rows: [] }; } };
+  const listCache = { async getOrLoad(o) { return { value: await o.load({ measure: (_n, fn) => fn() }), state: 'MISS', cacheDurationMs: 0, loadTimings: [], totalDurationMs: 0, refreshScheduled: false, key: 'k' }; } };
+  const locals = { pool, listCache };
+  const a = await invoke(captured, '/api/transactions/list', { query: { type: 'shielded' }, locals });
+  await invoke(captured, '/api/transactions/list', { query: { type: 'shielded', cursor: '100', cursor_idx: '0' }, locals });
+  assert.equal(a.body.pagination.total, 7);
+  assert.equal(sqls.filter((s) => s.includes('COUNT(*)')).length, 1);
+});
+
+test('an expired count is served at once and refreshed once in the background', async () => {
+  const { _cachedCount: cachedCount, _countCache: cache } = require('../routes/transactions/tx-lists');
+  cache.clear();
+  let clock = 0;
+  const now = () => clock;
+  let calls = 0;
+  let release;
+  const pool = { query: () => { calls += 1; const n = calls; return n === 1 ? Promise.resolve({ rows: [{ count: '10' }] }) : new Promise((r) => { release = () => r({ rows: [{ count: '11' }] }); }); } };
+  assert.equal(await cachedCount(pool, 'SELECT COUNT(*) x', [], now), 10);
+  clock = 11 * 60 * 1000; // past the 10-minute TTL
+  assert.equal(await cachedCount(pool, 'SELECT COUNT(*) x', [], now), 10); // stale, no wait
+  assert.equal(await cachedCount(pool, 'SELECT COUNT(*) x', [], now), 10); // still one refresh in flight
+  assert.equal(calls, 2);
+  release();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await cachedCount(pool, 'SELECT COUNT(*) x', [], now), 11);
+  assert.equal(calls, 2);
 });

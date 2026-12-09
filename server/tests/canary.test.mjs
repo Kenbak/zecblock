@@ -42,7 +42,7 @@ test('latest transport warning, missing telemetry, signed expiry and stopped rep
 });
 test('report from another network or an obsolete registry policy cannot surface a verified check', () => {
   const check = confirmedCheck(fixture());
-  const data = () => ({ network: 'mainnet', endpoints: [{ id: target.id }, { id: 'caution-hub' }] });
+  const data = () => ({ network: 'mainnet', endpoints: [{ id: target.id }, { id: 'unregistered-hub' }] });
   const snapshot = { version: 1, network: 'mainnet', config, targets: [check] };
   assert.equal(canary.attachCanary(data(), snapshot, NOW).endpoints[0].canary.displayStatus, 'verified');
   assert.equal(canary.attachCanary(data(), snapshot, NOW).endpoints[1].canary, null);
@@ -63,7 +63,7 @@ test('Canary protocol routes preserve bytes and reject unregistered or other-net
     assert.equal(await response.text(), '{"canonical":true}');
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, follow');
-    for (const path of ['/targets/caution-hub/statement', '/targets/zecrocks-testnet/statement', '/targets/unknown/evidence']) assert.equal((await fetch(base + path)).status, 404);
+    for (const path of ['/targets/unregistered-hub/statement', '/targets/zecrocks-testnet/statement', '/targets/unknown/evidence']) assert.equal((await fetch(base + path)).status, 404);
     assert.deepEqual(seen, ['/keys.json']);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

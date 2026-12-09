@@ -4,6 +4,7 @@
  * Runs on Hetzner, serves data to Vercel frontend
  */
 
+const { createBlockWarmers } = require('./lib/block-warmers');
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
@@ -147,6 +148,7 @@ app.locals.queryWithFallback = poolRouting.queryWithReplicaFallback;
 // in list-cache keys for chain-derived families, and WebSocket connections
 // serve their initial `chain_tip` snapshot directly from memory instead of
 // running a per-socket DB query during reconnect storms.
+app.locals.blockWarmers = createBlockWarmers();
 let lastKnownHeight = 0;
 const chainTipState = createChainTipState({
   queryLatestBlock: async () => {
@@ -157,6 +159,8 @@ const chainTipState = createChainTipState({
   },
   onChange: (tip) => {
     app.locals.chainTip = tip;
+    // Rebuild recently viewed per-block results for the new tip in the background.
+    app.locals.blockWarmers?.onTip(tip);
   },
 });
 app.locals.chainTip = chainTipState.get();

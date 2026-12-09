@@ -1,20 +1,22 @@
 'use client';
 
+import { bonsaiBudgetView } from '@/lib/bonsai-budget';
 import type { BonsaiUsage } from './types';
+
+const BAR_TONE = { ok: 'bg-cipher-pq', warn: 'bg-cipher-orange', danger: 'bg-cipher-coral' } as const;
 
 /**
  * Bonsai keys are stateless hash-based keys with a hard signing budget
  * (Bonsai spec §5): at most 2^21 signatures for a regular key and 2^28 for a
  * custody key. The reference signer does not enforce it, so the chain is the
  * only public place to see how close a key is. Both profiles produce the same
- * signature, so the profile cannot be read from the chain; show both.
+ * signature, so the profile cannot be read from the chain: lead with the
+ * observed count and label the limit as an assumption (see lib/bonsai-budget).
  */
 export function BonsaiSigningBudget({ usage }: { usage: BonsaiUsage }) {
-  const used = usage.signaturesUsed;
-  const share = used / usage.regularKeyLimit;
-  const pct = share * 100;
-  const tone = share >= 0.9 ? 'bg-cipher-coral' : share >= 0.5 ? 'bg-cipher-orange' : 'bg-cipher-pq';
-  const pctLabel = pct === 0 ? '0%' : pct < 0.01 ? '<0.01%' : `${pct.toLocaleString('en-US', { maximumFractionDigits: pct < 1 ? 2 : 1 })}%`;
+  const view = bonsaiBudgetView(usage);
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  const limitName = view.basis === 'regular' ? 'regular key' : 'custody key';
   return (
     <section aria-label="Bonsai signing budget" className="mb-8 rounded-xl border border-cipher-border bg-cipher-card p-5 sm:p-7">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -22,23 +24,33 @@ export function BonsaiSigningBudget({ usage }: { usage: BonsaiUsage }) {
         <p className="text-xs text-muted">Post-quantum keys can sign a limited number of times</p>
       </div>
       <p className="mt-3 font-mono text-primary">
-        <span className="text-xl sm:text-2xl font-semibold">{used.toLocaleString('en-US')}</span>
-        <span className="text-secondary"> of {usage.regularKeyLimit.toLocaleString('en-US')} signatures used</span>
-        <span className="ml-2 text-sm text-muted">({pctLabel})</span>
+        <span className="text-xl sm:text-2xl font-semibold">{fmt(view.used)}</span>
+        <span className="text-secondary"> signature{view.used === 1 ? '' : 's'} used</span>
+      </p>
+      <p className="mt-1 text-sm text-secondary">
+        <span className="font-mono">{view.pctLabel}</span> of a {limitName}&apos;s limit
+        (<span className="font-mono">{fmt(view.limit)}</span>)
       </p>
       <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-cipher-border" role="img"
-        aria-label={`${pctLabel} of a regular key's signing budget used`}>
-        <div className={`h-full ${tone}`} style={{ width: `${Math.min(100, Math.max(pct, used > 0 ? 0.5 : 0))}%` }} />
+        aria-label={`${view.pctLabel} of a ${limitName}'s signing limit used`}>
+        <div className={`h-full ${BAR_TONE[view.tone]}`} style={{ width: `${Math.min(100, Math.max(view.share * 100, view.used > 0 ? 0.5 : 0))}%` }} />
       </div>
-      <p className="mt-3 text-sm text-secondary">
-        Measured against a regular (wallet) key. A custody key allows{' '}
-        <span className="font-mono">{usage.custodyKeyLimit.toLocaleString('en-US')}</span> signatures; the chain
-        does not show which profile a key uses. A key must never sign past its budget, so move funds to a new
-        address well before it runs out.
-      </p>
+      {view.pastRegularLimit ? (
+        <p className="mt-3 text-sm text-cipher-orange">
+          Past the regular-key limit of <span className="font-mono">{fmt(usage.regularKeyLimit)}</span>: this is a
+          custody key, or a regular key that has signed too many times. If it is a wallet key, move funds to a new
+          address now.
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-secondary">
+          Custody keys allow <span className="font-mono">{fmt(usage.custodyKeyLimit)}</span>. The chain doesn&apos;t
+          show which kind this is, so we measure against the smaller limit. Move funds to a new address well before
+          a key runs out.
+        </p>
+      )}
       <p className="mt-2 text-xs text-muted">
-        Counts spends of this address’s {usage.outputs.toLocaleString('en-US')} Bonsai outputs. Each spend uses one
-        signature from every signing key.
+        Counts signatures seen on chain, from spends of this address&apos;s {fmt(usage.outputs)} Bonsai outputs; a
+        key may have signed more. Each spend uses one signature from every signing key.
       </p>
     </section>
   );

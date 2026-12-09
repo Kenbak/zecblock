@@ -12,6 +12,7 @@
  * P2PK/bare-multisig UTXOs are deliberately reported separately.
  */
 
+const { warmTipKeyed } = require('../lib/block-warmers');
 const express = require('express');
 const router = express.Router();
 const { validate } = require('../validation');
@@ -31,11 +32,13 @@ const MAX_EXPOSED_OFFSET = 100_000;
 let pool;
 let listCache;
 let chainTip;
+let blockWarmers;
 
 router.use((req, res, next) => {
   pool = req.app.locals.pool;
   listCache = req.app.locals.listCache || disabledListCache;
   chainTip = req.app.locals.chainTip || { height: 0, hash: '' };
+  blockWarmers = req.app.locals.blockWarmers;
   next();
 });
 
@@ -205,7 +208,7 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
  */
 router.get('/api/transparent/exposed/summary', async (req, res) => {
   try {
-    const cached = await listCache.getOrLoad({
+    const cacheOptions = {
       family: 'transparent-exposed-summary',
       params: { tipHeight: chainTip.height },
       freshTtlSeconds: 300,
@@ -311,7 +314,9 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
           last_updated: new Date().toISOString(),
         };
       },
-    });
+    };
+    warmTipKeyed(blockWarmers, listCache, cacheOptions);
+    const cached = await listCache.getOrLoad(cacheOptions);
 
     applyListCacheHeaders(res, cached);
     res.json(cached.value);

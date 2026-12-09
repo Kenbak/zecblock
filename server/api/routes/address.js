@@ -7,6 +7,7 @@
  * - GET /api/address/:address - Get address details and transactions
  */
 
+const { warmTipKeyed } = require('../lib/block-warmers');
 const express = require('express');
 const { networkName } = require('../lib/network-features');
 const { AddressPaginationError, withAddressSnapshot, prepareAddressPage, addressPageSql, addressPagination } = require('../lib/address-pagination');
@@ -67,12 +68,14 @@ function hasConsistentAddressSummary(summary) {
 let pool;
 let listCache;
 let chainTip;
+let blockWarmers;
 
 // Middleware to inject dependencies
 router.use((req, res, next) => {
   pool = req.app.locals.pool;
   listCache = req.app.locals.listCache || disabledListCache;
   chainTip = req.app.locals.chainTip || { height: 0, hash: '' };
+  blockWarmers = req.app.locals.blockWarmers;
   next();
 });
 
@@ -165,7 +168,7 @@ router.get('/api/rich-list', async (req, res) => {
     const cacheable = isCanonicalIntegerQuery(req.query.limit)
       && isCanonicalIntegerQuery(req.query.offset);
 
-    const cached = await listCache.getOrLoad({
+    const cacheOptions = {
       family: 'rich-list',
       params: { limit, offset, tipHeight: chainTip.height },
       freshTtlSeconds: 60,
@@ -288,7 +291,9 @@ router.get('/api/rich-list', async (req, res) => {
           },
         };
       },
-    });
+    };
+    warmTipKeyed(blockWarmers, listCache, cacheOptions);
+    const cached = await listCache.getOrLoad(cacheOptions);
 
     applyListCacheHeaders(res, cached);
     res.json(cached.value);

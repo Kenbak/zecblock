@@ -164,8 +164,10 @@ The monitor already compares all three PCRs. The build tooling below produces a
 **candidate**, not an active baseline. It never copies measurements from the live
 endpoint into a trusted release. `server/data/attestation-build-inputs.json` pins
 the two active Zec.rocks source mappings plus two archived Shielded Labs
-input records, with complete unsigned build manifests as reproduction inputs; they are not independently established measurements. Caution's hub is
-excluded until its operator provides the source mapping.
+input records, with complete unsigned build manifests as reproduction inputs; they are not independently established measurements. Caution's hub has a
+registered source repository (`https://git.caution.co/public/zeronym-hub`), so
+its claimed manifest commit is shown as unverified metadata; it has no build
+inputs or baseline until its operator provides a reproducible source mapping.
 
 ### Published values
 

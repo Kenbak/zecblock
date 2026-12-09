@@ -38,7 +38,6 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
     mempoolTx,
     mempoolChecked,
     mempoolConfirming,
-    mempoolElapsed,
   } = useTransactionPage(txid);
 
   if (loading) {
@@ -52,9 +51,6 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
           txid={txid}
           mempoolTx={mempoolTx}
           mempoolConfirming={mempoolConfirming}
-          mempoolElapsed={mempoolElapsed}
-          copiedText={copiedText}
-          onCopy={copyToClipboard}
         />
       );
     }

@@ -22,6 +22,7 @@ const router = express.Router();
 const { classifyMigration } = require('../lib/migration-classifier');
 const { logSafeError, logSafeWarn } = require('../lib/safe-log');
 const { applyListCacheHeaders } = require('../list-cache');
+const { warmTipKeyed } = require('../lib/block-warmers');
 const { addRequestTiming } = require('../request-timing-context');
 
 // NU6.3 / Ironwood activation heights.
@@ -35,13 +36,15 @@ const ACTIVATION_HEIGHT = {
 // (256 blocks, independent of target spacing). Migrations sharing a boundary form an anonymity cohort.
 const BOUNDARY_MODULUS = 144;
 
-let pool, redisClient, callZebraRPC, listCache;
+let pool, redisClient, callZebraRPC, listCache, blockWarmers, chainTip;
 
 router.use((req, res, next) => {
   pool = req.app.locals.pool;
   redisClient = req.app.locals.redisClient;
   callZebraRPC = req.app.locals.callZebraRPC;
   listCache = req.app.locals.listCache;
+  blockWarmers = req.app.locals.blockWarmers;
+  chainTip = req.app.locals.chainTip;
   next();
 });
 
@@ -57,6 +60,27 @@ async function cached(key, ttl, fn) {
     if (redisClient?.isOpen) await redisClient.setEx(key, ttl, JSON.stringify(data));
   } catch {}
   return data;
+}
+
+// Live migration panels, one cache entry per block. The next block's entry is
+// rebuilt in the background when that block arrives (lib/block-warmers.js), so
+// visitors get current numbers without waiting 0.24-0.39 s for a rebuild.
+// Without a list cache or a known tip, the short Redis cache is used as before.
+async function cachedPerBlock(family, network, fallbackTtlSeconds, fn) {
+  if (!listCache?.getOrLoad || !Number.isInteger(chainTip?.height) || chainTip.height <= 0) {
+    return cached(`zcash:${family}:${network}`, fallbackTtlSeconds, fn);
+  }
+  const options = {
+    family,
+    params: { network, tipHeight: chainTip.height },
+    freshTtlSeconds: 20,
+    staleTtlSeconds: 120,
+    cacheable: true,
+    shouldCache: (value) => value != null,
+    load: async () => fn(),
+  };
+  warmTipKeyed(blockWarmers, listCache, options);
+  return (await listCache.getOrLoad(options)).value;
 }
 
 function resolveNetwork() {
@@ -249,7 +273,7 @@ router.get('/api/migration/overview', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const network = resolveNetwork();
     const activationHeight = ACTIVATION_HEIGHT[network];
-    const data = await cached(`zcash:migration:overview:v3:${network}`, 5, async () => {
+    const data = await cachedPerBlock('migration-overview-v3', network, 5, async () => {
       const dbTipHeight = await getTipHeight();
 
       // Zebra's valuePools are authoritative for the current net pool balances.
@@ -505,7 +529,7 @@ router.get('/api/migration/overview', async (req, res) => {
 router.get('/api/migration/cohorts', async (req, res) => {
   try {
     const network = resolveNetwork();
-    const data = await cached(`zcash:migration:cohorts:v2:${network}`, 10, async () => {
+    const data = await cachedPerBlock('migration-cohorts-v2', network, 10, async () => {
       // 1) Migration cohorts: volume and anonymity per boundary (strict Orchard->Ironwood)
       let migrationRows = [];
       try {

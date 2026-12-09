@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Card, CardBody } from '@/components/ui/Card';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { isBonsaiAddress } from '@/lib/zcash';
+import { bonsaiBudgetView } from '@/lib/bonsai-budget';
 import { PostQuantumFlowIcon, POST_QUANTUM_FLOW_COLORS, POST_QUANTUM_FLOW_LABELS } from '@/components/icons/post-quantum-flow';
 import type { TransactionData, TxClassification } from './types';
 
@@ -15,6 +16,8 @@ import type { TransactionData, TxClassification } from './types';
 
 interface BonsaiInputScript { signatureBytes?: number[] }
 
+const TEXT_TONE = { ok: 'text-cipher-pq', warn: 'text-cipher-orange', danger: 'text-cipher-coral' } as const;
+
 function kb(bytes: number) {
   return `${(bytes / 1000).toLocaleString('en-US', { maximumFractionDigits: 2 })} KB`;
 }
@@ -25,18 +28,17 @@ function shortAddress(address: string) {
 
 /** One spending key's budget, from the address API the address page uses. */
 function KeyBudget({ address }: { address: string }) {
-  const { data } = useApiQuery<{ bonsai?: { signaturesUsed: number; regularKeyLimit: number } }>(
+  const { data } = useApiQuery<{ bonsai?: { signaturesUsed: number; regularKeyLimit: number; custodyKeyLimit: number } }>(
     `/v1/addresses/${encodeURIComponent(address)}`);
-  const usage = data?.bonsai;
-  const share = usage ? usage.signaturesUsed / usage.regularKeyLimit : null;
-  const tone = share == null ? 'text-muted' : share >= 0.9 ? 'text-cipher-coral' : share >= 0.5 ? 'text-cipher-orange' : 'text-cipher-pq';
+  const view = data?.bonsai ? bonsaiBudgetView(data.bonsai) : null;
+  const tone = view ? TEXT_TONE[view.tone] : 'text-muted';
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 text-sm">
       <Link href={`/address/${address}`} prefetch={false} className="font-mono text-primary hover:underline">{shortAddress(address)}</Link>
-      <span className={`font-mono ${tone}`}>
-        {usage ? `${usage.signaturesUsed.toLocaleString('en-US')} of ${usage.regularKeyLimit.toLocaleString('en-US')}` : '…'}
+      <span className={`font-mono ${tone}`}>{view ? view.used.toLocaleString('en-US') : '…'}</span>
+      <span className="text-muted text-xs">
+        {view ? `signature${view.used === 1 ? '' : 's'} used · ${view.pctLabel} of a ${view.basis} key's limit${view.pastRegularLimit ? ' (past the regular-key limit)' : ''}` : 'signatures used'}
       </span>
-      <span className="text-muted text-xs">signatures used</span>
     </li>
   );
 }
@@ -74,7 +76,7 @@ export function TxPostQuantumPanel({ data, classification }: { data: Transaction
 
         {spendingKeys.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs text-muted">Signing budget of the spending key{spendingKeys.length === 1 ? '' : 's'} (each Bonsai key can sign a limited number of times):</p>
+            <p className="text-xs text-muted">Signatures seen on chain from the spending key{spendingKeys.length === 1 ? '' : 's'} (each Bonsai key can sign a limited number of times; the chain doesn&apos;t show whether it is a regular or high-volume key):</p>
             <ul className="mt-1 space-y-1">
               {spendingKeys.map((address) => <KeyBudget key={address} address={address} />)}
             </ul>

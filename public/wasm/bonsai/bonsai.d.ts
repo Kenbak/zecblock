@@ -84,10 +84,11 @@ export function transferFee(inputs: number, outputs: number, network: string, nu
 
 /**
  * Parses a raw transaction and checks its v7 rules and every post-quantum signature,
- * given the values of the coins it spends, all of which pay `owner_address`. Returns
- * the txid. Used by tests and by servers before they broadcast.
+ * given the coins it spends as `[txid, vout, valueZat]` (the same shape as
+ * `buildTransfer`), all of which pay `owner_address`. Returns the txid. Used by tests and
+ * by servers before they broadcast.
  */
-export function verifyTransfer(tx_hex: string, network: string, owner_address: string, input_values: any): string;
+export function verifyTransfer(tx_hex: string, network: string, owner_address: string, inputs: any): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 

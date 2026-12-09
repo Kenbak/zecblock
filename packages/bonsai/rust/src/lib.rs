@@ -393,14 +393,15 @@ impl sapling::prover::OutputProver for NoSapling {
 }
 
 /// Parses a raw transaction and checks its v7 rules and every post-quantum signature,
-/// given the values of the coins it spends, all of which pay `owner_address`. Returns
-/// the txid. Used by tests and by servers before they broadcast.
+/// given the coins it spends as `[txid, vout, valueZat]` (the same shape as
+/// `buildTransfer`), all of which pay `owner_address`. Returns the txid. Used by tests and
+/// by servers before they broadcast.
 #[wasm_bindgen(js_name = verifyTransfer)]
 pub fn verify_transfer(
     tx_hex: &str,
     network: &str,
     owner_address: &str,
-    input_values: JsValue,
+    inputs: JsValue,
 ) -> Result<String, JsError> {
     use zcash_primitives::transaction::Transaction;
     use zcash_protocol::consensus::BranchId;
@@ -408,12 +409,14 @@ pub fn verify_transfer(
     let commitment = commitment_of(owner_address, kind)?;
     let tx = Transaction::read(&hex::decode(tx_hex).map_err(err)?[..], BranchId::Nu8).map_err(err)?;
     tx.check_v7_transaction_rules().map_err(|e| err(format!("{e:?}")))?;
-    let coins = array(&input_values, "input values")?
+    // Common 84530b7b9 takes the spent coins alone; the outpoints are accepted so the
+    // signature stays the same when Common#864 (coin + outpoint in the digest) lands.
+    let previous = coins(&inputs)?
         .iter()
-        .map(|v| Ok(PqTxOut::new(zat(parse_value(v)?)?, ParameterSet::Bonsai, commitment)))
+        .map(|c| Ok(PqTxOut::new(zat(c.value)?, ParameterSet::Bonsai, commitment)))
         .collect::<Result<Vec<_>, JsError>>()?;
-    let prepared = tx.prepare_pq_inputs(&[], &coins).map_err(|e| err(format!("{e:?}")))?;
-    for i in 0..coins.len() {
+    let prepared = tx.prepare_pq_inputs(&[], &previous).map_err(|e| err(format!("{e:?}")))?;
+    for i in 0..previous.len() {
         prepared.verify(kind, i).map_err(|e| err(format!("input {i}: {e:?}")))?;
     }
     Ok(tx.txid().to_string())

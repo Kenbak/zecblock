@@ -21,7 +21,9 @@ function seedFile() {
   return file;
 }
 
-function fakeChain() {
+// The fake node accepts a transaction that verifies against one of the
+// faucet's known coins (each check pairs the coin with its outpoint).
+function fakeChain(coins = []) {
   const sent = [];
   const rpc = async (method, params) => {
     if (method === 'getblockchaininfo') {
@@ -31,16 +33,20 @@ function fakeChain() {
     if (method === 'sendrawtransaction') {
       sent.push(params[0]);
       const wasm = await loadWasm();
-      return wasm.verifyTransfer(params[0], 'test', faucetAddress, sent.values ? lastValues : []);
+      for (const c of coins) {
+        try {
+          return wasm.verifyTransfer(params[0], 'test', faucetAddress, [[c.txid, c.vout, c.value]]);
+        } catch { /* not this coin */ }
+      }
+      throw new Error('spends no known coin');
     }
     throw new Error(`unexpected ${method}`);
   };
   return { rpc, sent };
 }
 
-// The verify step in fakeChain needs the faucet address and spent values.
+// The verify step in fakeChain needs the faucet address.
 let faucetAddress = null;
-let lastValues = [];
 
 function fakePool(coins, confirmed = {}) {
   return {
@@ -59,7 +65,7 @@ function fakePool(coins, confirmed = {}) {
 const coin = (value) => ({ txid: crypto.randomBytes(32).toString('hex'), vout: 0, value: String(value) });
 
 async function makeFaucet(coins, extra = {}) {
-  const chain = fakeChain();
+  const chain = fakeChain(coins);
   const config = { ...readConfig({ NETWORK: 'testnet', BONSAI_FAUCET_SEED_FILE: seedFile() }), ...extra };
   const faucet = await new BonsaiFaucet({ pool: fakePool(coins), callRpc: chain.rpc, config, log: { log() {} } }).init();
   faucetAddress = faucet.address;
@@ -80,16 +86,13 @@ test('drip pays the visitor, sends change home and reserves the coin', async () 
   const { faucet, chain } = await makeFaucet(coins);
   const wasm = await loadWasm();
   const visitor = new wasm.BonsaiKey(crypto.randomBytes(60), false).address('test');
-
-  lastValues = ['5000000']; // smallest coin that covers drip + fee + change
   const paid = await faucet.drip(visitor);
   assert.equal(paid.valueZat, '1000000');
   assert.equal(paid.vout, 0);
   assert.equal(chain.sent.length, 1);
-  assert.equal(paid.txid, wasm.verifyTransfer(chain.sent[0], 'test', faucet.address, ['5000000']));
+  assert.equal(paid.txid, wasm.verifyTransfer(chain.sent[0], 'test', faucet.address, [[coins[1].txid, coins[1].vout, '5000000']]));
 
   // The 5M coin is reserved, so the next drip spends the 20M coin.
-  lastValues = ['20000000'];
   await faucet.drip(visitor);
   assert.equal(chain.sent.length, 2);
   // Both reserved: nothing left to pay with.
@@ -119,7 +122,6 @@ test('a failed broadcast releases the coin', async () => {
 
 test('maintain splits a large coin when few are spendable', async () => {
   const { faucet, chain } = await makeFaucet([coin(200_000_000)], { minCoins: 12, splitInto: 20 });
-  lastValues = ['200000000'];
   const r = await faucet.maintain();
   assert.equal(r.split.pieces, 20); // 2 TAZ / (2 x 0.02 TAZ) - 1 = 49, capped at 20
   assert.equal(chain.sent.length, 1);
@@ -154,7 +156,8 @@ async function serve(router, pool) {
 }
 
 test('routes: config, coins, faucet validation', async () => {
-  const coins = [coin(20_000_000)];
+  // Too small to split (the background maintain pass would reserve a larger coin), enough for a drip.
+  const coins = [coin(5_000_000)];
   const { faucet } = await makeFaucet(coins);
   const config = { ...faucet.config };
   const router = createBonsaiRouter({ config, faucetFactory: () => ({ init: async () => faucet }) });
@@ -167,7 +170,7 @@ test('routes: config, coins, faucet validation', async () => {
     assert.equal(cfg.nu8Height, NU8);
     assert.equal(cfg.active, true);
     assert.equal(cfg.faucet.address, faucet.address);
-    assert.equal(cfg.faucet.balanceZat, '20000000');
+    assert.equal(cfg.faucet.balanceZat, '5000000');
     assert.match(cfg.fees.oneToOneZat, /^\d+$/);
 
     let r = await fetch(`${base}/api/bonsai/coins/t1notbonsai`);
@@ -180,7 +183,6 @@ test('routes: config, coins, faucet validation', async () => {
 
     const wasm = await loadWasm();
     const visitor = new wasm.BonsaiKey(crypto.randomBytes(60), false).address('test');
-    lastValues = ['20000000'];
     const post = () => fetch(`${base}/api/bonsai/faucet`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: visitor }) });
     r = await post();
     assert.equal(r.status, 200);
@@ -214,7 +216,6 @@ test('routes: the overall faucet ceiling applies across addresses', async () => 
     const wasm = await loadWasm();
     const statuses = [];
     for (let i = 0; i < 3; i++) {
-      lastValues = ['20000000'];
       const address = new wasm.BonsaiKey(crypto.randomBytes(60), false).address('test');
       const r = await fetch(`${base}/api/bonsai/faucet`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) });
       statuses.push(r.status);

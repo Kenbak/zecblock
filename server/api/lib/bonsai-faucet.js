@@ -173,7 +173,7 @@ class BonsaiFaucet {
   async broadcast(tx, coins) {
     for (const c of coins) this.reserved.set(`${c.txid}:${c.vout}`, this.now() + RESERVATION_MS);
     try {
-      this.wasm.verifyTransfer(tx.hex, this.config.network, this.address, coins.map((c) => c.valueZat));
+      this.wasm.verifyTransfer(tx.hex, this.config.network, this.address, coins.map((c) => [c.txid, c.vout, c.valueZat]));
       const txid = await this.callRpc('sendrawtransaction', [tx.hex]);
       if (txid !== tx.txid) throw new Error('node returned a different txid');
       return txid;

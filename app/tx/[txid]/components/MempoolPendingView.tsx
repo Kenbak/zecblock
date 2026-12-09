@@ -101,7 +101,7 @@ function Step({ label, detail, state, tone }: { label: string; detail?: ReactNod
   return (
     <li className="min-w-0" aria-current={state === 'active' ? 'step' : undefined}>
       <div className={`h-1 rounded-full ${bar}`} />
-      <div className={`mt-3 text-[11px] sm:text-xs font-mono tracking-wider uppercase ${text}`}>
+      <div className={`mt-3 text-caption sm:text-xs font-mono tracking-wider uppercase ${text}`}>
         {state === 'done' ? '✓ ' : ''}{label}
       </div>
       {detail && <div className="text-xs text-muted mt-1 truncate">{detail}</div>}
@@ -167,7 +167,7 @@ function LifecycleCard({ txid, confirming }: { txid: string; confirming: boolean
           <div className="mt-7 grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
             {sinceTip != null && (
               <div className="min-w-0">
-                <div className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-3 text-[11px] font-mono text-muted tracking-wider uppercase mb-2">
+                <div className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-3 text-caption font-mono text-muted tracking-wider uppercase mb-2">
                   <span>Last block {sinceTip}s ago</span>
                   <span>
                     {avgBlockTime ? `avg ${Math.round(avgBlockTime)}s` : ''}
@@ -189,7 +189,7 @@ function LifecycleCard({ txid, confirming }: { txid: string; confirming: boolean
             )}
             {mempoolTxs.length > 0 && (
               <div>
-                <div className="text-[11px] font-mono text-muted tracking-wider uppercase mb-2">
+                <div className="text-caption font-mono text-muted tracking-wider uppercase mb-2">
                   <Link href="/mempool" className="hover:text-primary transition-colors">Mempool now →</Link>
                 </div>
                 <div className="flex flex-wrap gap-1 max-w-[16rem]">

@@ -7,6 +7,7 @@ const { accountingHistorySql, historyPoints } = require('../lib/accounting-histo
 const { accountingPeriodSql, periodPayload } = require('../lib/accounting-period');
 const { hasSubsidyAllocations } = require('../lib/subsidy-allocations');
 const { loadBlockSpeed } = require('../lib/block-speed');
+const { zip233Removal } = require('../lib/zip233-removal');
 const cadenceCache = new WeakMap();
 /** Latest blocks returned by `period=blocks`: the per-block block-speed view. */
 const RECENT_BLOCKS = 250;
@@ -127,11 +128,18 @@ function registerNetworkReadinessRoutes(router) {
           const since = seconds ? Math.floor(Date.now()/1000)-seconds : null;
           cached = { expires: Date.now()+60000, promise: hasSubsidyAllocations(pool)
             .then(enabled => pool.query(accountingPeriodSql(enabled), [info.blocks, schedule.nu7Height, info.chain, since]))
-            .then(({ rows }) => ({ row: rows[0], observedAt })) };
+            .then(async ({ rows }) => {
+              // A ZIP 233 lookup failure must not hide the rest of the accounting.
+              const zip233 = await zip233Removal(pool, info, rows[0]?.tip?.height).catch((error) => {
+                logSafeError('[ACCOUNTING-ZIP233]', error);
+                return undefined;
+              });
+              return { row: rows[0], observedAt, zip233 };
+            }) };
           cache.set(key, cached);
           cached.promise.catch(() => cache.delete(key));
         }
-        const { row, observedAt } = await cached.promise;
+        const { row, observedAt, zip233 } = await cached.promise;
         // Validate even cache hits: equal-height reorganizations must never
         // reuse totals for the old canonical chain.
         for (const anchor of [row?.tip, row?.baseline]) {
@@ -140,7 +148,7 @@ function registerNetworkReadinessRoutes(router) {
             return res.status(503).json({ success: false, error: 'Indexed history is reconciling with the node' });
           }
         }
-        return res.json(periodPayload(row, period, schedule, info, observedAt));
+        return res.json(periodPayload(row, period, schedule, info, observedAt, zip233));
       } catch (error) {
         logSafeError('[ACCOUNTING-PERIOD]', error);
         return res.status(503).json({ success: false, error: 'Accounting period observations unavailable' });

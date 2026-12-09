@@ -207,9 +207,11 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
   try {
     const cached = await listCache.getOrLoad({
       family: 'transparent-exposed-summary',
-      params: { tipHeight: chainTip.height },
+      // Not keyed by tip (see rich-list): aggregate totals may lag up to five
+      // minutes, then refresh in the background instead of a 1.2 s rebuild.
+      params: {},
       freshTtlSeconds: 300,
-      staleTtlSeconds: 1800,
+      staleTtlSeconds: 6 * 3600,
       cacheable: true,
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => {

@@ -59,6 +59,25 @@ async function cached(key, ttl, fn) {
   return data;
 }
 
+// Live migration panels: stay fresh for `freshTtlSeconds`, then serve the
+// previous result while one background load refreshes it, for up to
+// `staleTtlSeconds`. With a 5 s Redis TTL nearly every request rebuilt them
+// (0.24-0.39 s); now a visitor never waits for a rebuild once one exists.
+// Falls back to the plain Redis cache where no list cache is configured.
+async function cachedLive(family, network, freshTtlSeconds, staleTtlSeconds, fn) {
+  if (!listCache?.getOrLoad) return cached(`zcash:${family}:${network}`, freshTtlSeconds, fn);
+  const outcome = await listCache.getOrLoad({
+    family,
+    params: { network },
+    freshTtlSeconds,
+    staleTtlSeconds,
+    cacheable: true,
+    shouldCache: (value) => value != null,
+    load: async () => fn(),
+  });
+  return outcome.value;
+}
+
 function resolveNetwork() {
   const net = (process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase();
   if (net === 'testnet') return 'testnet';
@@ -249,7 +268,7 @@ router.get('/api/migration/overview', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const network = resolveNetwork();
     const activationHeight = ACTIVATION_HEIGHT[network];
-    const data = await cached(`zcash:migration:overview:v3:${network}`, 5, async () => {
+    const data = await cachedLive('migration-overview-v3', network, 5, 60, async () => {
       const dbTipHeight = await getTipHeight();
 
       // Zebra's valuePools are authoritative for the current net pool balances.
@@ -505,7 +524,7 @@ router.get('/api/migration/overview', async (req, res) => {
 router.get('/api/migration/cohorts', async (req, res) => {
   try {
     const network = resolveNetwork();
-    const data = await cached(`zcash:migration:cohorts:v2:${network}`, 10, async () => {
+    const data = await cachedLive('migration-cohorts-v2', network, 10, 120, async () => {
       // 1) Migration cohorts: volume and anonymity per boundary (strict Orchard->Ironwood)
       let migrationRows = [];
       try {

@@ -366,7 +366,7 @@ test('rich list preserves calculations and skips all three queries on a cache hi
   assert.equal(hit.headers.get('x-cipherscan-cache'), 'HIT');
   assert.deepEqual(
     [listCache.calls[0].freshTtlSeconds, listCache.calls[0].staleTtlSeconds],
-    [60, 600],
+    [60, 3600],
   );
 });
 
@@ -517,4 +517,18 @@ test('previous page of the default shielded list reads both sides oldest-first, 
   assert.ok(sqls.some((q) => /\(sf\.block_time, sf\.id\) > \(\$1, \$2\)/.test(q)));
   assert.ok(sqls.some((q) => /ORDER BY t\.block_time ASC, t\.txid ASC/.test(q)));
   assert.deepEqual(res.body.flows.map((f) => f.blockTime), [200, 100]);
+});
+
+test('rich list and exposed summary caches are not keyed by the chain tip', async () => {
+  const addresses = captureRoutes('routes/address.js');
+  const transparent = captureRoutes('routes/transparent.js');
+  const listCache = recordingListCache();
+  const locals = { pool: {}, listCache, redisClient: null, chainTip: { height: 3_600_000, hash: 'h' } };
+  await invoke(addresses, '/api/rich-list', { query: { limit: '10' }, locals });
+  await invoke(transparent, '/api/transparent/exposed/summary', { query: {}, locals });
+  const rich = listCache.calls.find((c) => c.family === 'rich-list');
+  const summary = listCache.calls.find((c) => c.family === 'transparent-exposed-summary');
+  assert.equal('tipHeight' in rich.params, false);
+  assert.deepEqual(summary.params, {});
+  assert.ok(summary.staleTtlSeconds >= 3600);
 });

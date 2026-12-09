@@ -6,8 +6,8 @@
  * the indexed chain and the mempool both miss, so it can say "queued at the
  * hub" instead of "not found". See lib/hub-queue.js for the privacy limits.
  *
- * Enabled only when ZERO_INDEXER_HUB_URL is set. Set it on the mainnet API
- * only: the hub serves mainnet.
+ * The hub is the mainnet hub in server/data/attestation-endpoints.json, on a
+ * mainnet API only. ZERO_INDEXER_HUB_URL overrides it.
  */
 
 'use strict';
@@ -15,14 +15,14 @@
 const express = require('express');
 const router = express.Router();
 const { deps } = require('./_helpers');
-const { createHubQueueLookup, nextFlushHeight, FLUSH_INTERVAL_BLOCKS } = require('../../lib/hub-queue');
+const { createHubQueueLookup, nextFlushHeight, resolveHubUrl, FLUSH_INTERVAL_BLOCKS } = require('../../lib/hub-queue');
 
 let defaultLookup = null;
 
 function getLookup(req) {
   if (req.app.locals.hubQueue) return req.app.locals.hubQueue;
   if (!defaultLookup) {
-    defaultLookup = createHubQueueLookup({ hubUrl: process.env.ZERO_INDEXER_HUB_URL });
+    defaultLookup = createHubQueueLookup({ hubUrl: resolveHubUrl() });
   }
   return defaultLookup;
 }

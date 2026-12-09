@@ -46,6 +46,45 @@ function nextFlushHeight(tipHeight) {
   return (Math.floor(tipHeight / FLUSH_INTERVAL_BLOCKS) + 1) * FLUSH_INTERVAL_BLOCKS;
 }
 
+/**
+ * The hub URL for `network` from the attestation registry: the hub most of
+ * that network's shims point at, else its only listed hub. Null when the
+ * registry lists none.
+ */
+function registryHubUrl(registry, network) {
+  if (!Array.isArray(registry)) return null;
+  const hubs = registry.filter((e) => e?.role === 'hub' && e.network === network && typeof e.hostname === 'string');
+  if (hubs.length === 0) return null;
+  const refs = new Map();
+  for (const e of registry) {
+    if (e?.role === 'shim' && e.network === network && e.hubId) refs.set(e.hubId, (refs.get(e.hubId) || 0) + 1);
+  }
+  const ranked = [...hubs].sort((a, b) => (refs.get(b.id) || 0) - (refs.get(a.id) || 0));
+  const hostname = ranked[0].hostname.trim().toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(hostname)) return null;
+  return `https://${hostname}`;
+}
+
+function loadRegistry() {
+  try {
+    return require('../../data/attestation-endpoints.json');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ZERO_INDEXER_HUB_URL when set (an empty value is unset), else the registry's
+ * mainnet hub on a mainnet API. Other networks get no hub.
+ */
+function resolveHubUrl(env = process.env, registry = loadRegistry()) {
+  const configured = typeof env.ZERO_INDEXER_HUB_URL === 'string' ? env.ZERO_INDEXER_HUB_URL.trim() : '';
+  if (configured) return configured;
+  const network = (env.ZCASH_NETWORK || env.NETWORK || 'mainnet').toLowerCase();
+  if (network !== 'mainnet') return null;
+  return registryHubUrl(registry, 'mainnet');
+}
+
 function txidToHubKey(txid) {
   return Buffer.from(txid, 'hex').reverse();
 }
@@ -177,5 +216,7 @@ module.exports = {
   createHubQueueLookup,
   classifyHubResponse,
   nextFlushHeight,
+  registryHubUrl,
+  resolveHubUrl,
   txidToHubKey,
 };

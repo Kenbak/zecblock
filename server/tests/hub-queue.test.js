@@ -6,6 +6,8 @@ const {
   createHubQueueLookup,
   classifyHubResponse,
   nextFlushHeight,
+  registryHubUrl,
+  resolveHubUrl,
   txidToHubKey,
 } = require('../api/lib/hub-queue');
 const { injectDependencies } = require('../api/routes/transactions/_helpers');
@@ -13,6 +15,36 @@ const hubQueueRouter = require('../api/routes/transactions/tx-hub-queue');
 
 const TXID = '00112233445566778899aabbccddeeff00112233445566778899aabbccddee10';
 const HUB = 'https://hub.example';
+
+const REGISTRY = [
+  { id: 'shim-a', role: 'shim', network: 'mainnet', hostname: 'shim-a.example', hubId: 'hub-2' },
+  { id: 'shim-b', role: 'shim', network: 'mainnet', hostname: 'shim-b.example', hubId: 'hub-2' },
+  { id: 'hub-1', role: 'hub', network: 'mainnet', hostname: 'hub-1.example', hubId: null },
+  { id: 'hub-2', role: 'hub', network: 'mainnet', hostname: 'Hub-2.Example', hubId: null },
+  { id: 'hub-t', role: 'hub', network: 'testnet', hostname: 'hub-t.example', hubId: null },
+];
+
+test('registryHubUrl picks the hub the network\'s shims point at', () => {
+  assert.equal(registryHubUrl(REGISTRY, 'mainnet'), 'https://hub-2.example');
+  assert.equal(registryHubUrl(REGISTRY, 'testnet'), 'https://hub-t.example');
+  assert.equal(registryHubUrl(REGISTRY.slice(0, 3), 'mainnet'), 'https://hub-1.example', 'only listed hub');
+  assert.equal(registryHubUrl([], 'mainnet'), null);
+  assert.equal(registryHubUrl([{ role: 'hub', network: 'mainnet', hostname: 'bad/host' }], 'mainnet'), null);
+  assert.equal(registryHubUrl(null, 'mainnet'), null);
+});
+
+test('resolveHubUrl prefers the override, else the registry on mainnet only', () => {
+  assert.equal(resolveHubUrl({ ZERO_INDEXER_HUB_URL: ' https://override.example ' }, REGISTRY), 'https://override.example');
+  assert.equal(resolveHubUrl({ ZERO_INDEXER_HUB_URL: '' }, REGISTRY), 'https://hub-2.example');
+  assert.equal(resolveHubUrl({ NETWORK: 'mainnet' }, REGISTRY), 'https://hub-2.example');
+  assert.equal(resolveHubUrl({ NETWORK: 'testnet' }, REGISTRY), null);
+  assert.equal(resolveHubUrl({ ZCASH_NETWORK: 'crosslink-testnet' }, REGISTRY), null);
+});
+
+test('the shipped registry yields an https hub for mainnet', () => {
+  const url = resolveHubUrl({ NETWORK: 'mainnet' });
+  assert.match(url, /^https:\/\/[a-z0-9.-]+$/);
+});
 
 function hubResponse(status, { height = null, body = '' } = {}) {
   const headers = new Headers({ 'content-type': 'application/octet-stream' });

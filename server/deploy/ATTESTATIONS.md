@@ -1,14 +1,16 @@
 # Zero Indexer attestation monitor
 
 Scope: a public observer only. This does not deploy a shim/hub, change wallet
-routing, or submit transactions. The active registry has two mainnet endpoints
-(Zec.rocks shim and Caution hub) and one Zec.rocks testnet shim. Shielded Labs
+routing, or submit transactions. The active registry has three mainnet endpoints
+(Zec.rocks and fastz.cash shims, Caution hub) and one Zec.rocks testnet shim. Shielded Labs
 requested removal of its retired test hub/shim on 2026-09-10; their registry
 records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-All three active baselines are independently reproduced. Mainnet Zec.rocks tag
+All four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
+`87ecfb8d7fa97bee81d5856f5425a325134cb6c7` (`https://github.com/zcashlabs/fastz-zero-indexer-shim`,
+enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. Mainnet Zec.rocks tag
 `deploy-fdb613db-095f65d` → `095f65d5032afd69b00256b4980a15b983a97e25` (enclave
 from ShieldedLabs `zero@00ad5ae`, reproduced in run 48317707386) was resolved with
 `git ls-remote --tags` on 2026-12-09. Testnet `deploy-a67b428a-656c99f` →
@@ -16,7 +18,7 @@ from ShieldedLabs `zero@00ad5ae`, reproduced in run 48317707386) was resolved wi
 `zero@5d14c1d`, run 42061984480) was resolved on 2026-11-05. Caution's hub is
 reproduced at `717f6848f5a4403f6fb7255580b9368e80a77fdc` from
 `https://git.caution.co/public/zeronym-hub` (run 48317701436); its source has no
-tag, so none is recorded. Both 2026-12-09 rebuilds used the Caution CLI from platform
+tag, so none is recorded. All 2026-12-09 rebuilds used the Caution CLI from platform
 `6735c71`, which supports the source-built component sets those manifests require.
 Superseded baselines (`deploy-fdb613db-e0c834c`, `deploy-fdb613db-a606726`,
 `deploy-a67b428a-da024a0`) keep their evidence under `attestation-builds/`.
@@ -168,7 +170,7 @@ number or an unqualified CLI success line.
 The monitor already compares all three PCRs. The build tooling below produces a
 **candidate**, not an active baseline. It never copies measurements from the live
 endpoint into a trusted release. `server/data/attestation-build-inputs.json` pins
-the active Zec.rocks and Caution hub source mappings plus two archived Shielded Labs
+the active Zec.rocks, fastz.cash and Caution hub source mappings plus two archived Shielded Labs
 input records, with complete unsigned build manifests as reproduction inputs; they are not independently established measurements. Caution's hub is
 pinned to its registered source repository (`https://git.caution.co/public/zeronym-hub`)
 and was reproduced from its live manifest; no operator-supplied record was needed.

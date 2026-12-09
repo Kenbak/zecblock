@@ -28,6 +28,34 @@
     }
   },
   {
+    "id": "fastz-mainnet",
+    "name": "fastz.cash",
+    "role": "shim",
+    "network": "mainnet",
+    "hostname": "shield.fastz.cash",
+    "sourceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim",
+    "hubId": "caution-hub",
+    "referenceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim",
+    "baseline": {
+      "authority": "reproduced",
+      "commit": "87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/a404a31e14e28719fa15b05ab7a8d3c759100b2b/server/data/attestation-builds/fastz-mainnet-48377162621/README.md",
+      "pcrs": {
+        "PCR0": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+        "PCR1": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+        "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+      },
+      "tag": "deploy-1",
+      "tagReferenceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim/tree/87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+      "tagReviewedAt": "2026-12-09",
+      "hubConfiguration": {
+        "hostname": "hub.zcash.caution.co",
+        "address": "100.22.84.100:443",
+        "referenceUrl": "https://github.com/Kenbak/zecblock/blob/a404a31e14e28719fa15b05ab7a8d3c759100b2b/server/data/attestation-builds/fastz-mainnet-48377162621/README.md"
+      }
+    }
+  },
+  {
     "id": "caution-hub",
     "name": "Caution",
     "role": "hub",

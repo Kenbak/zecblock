@@ -12,6 +12,7 @@ on:
           - zecrocks-mainnet
           - zecrocks-testnet
           - caution-hub
+          - fastz-mainnet
 
 permissions:
   contents: read

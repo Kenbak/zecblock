@@ -35,8 +35,16 @@ function timestamp(value: string | null | undefined) {
   const time = value ? new Date(value) : null;
   return time && Number.isFinite(time.getTime()) ? `${time.toISOString().replace('T', ' ').slice(0, 19)} UTC` : 'Not available';
 }
-function CheckValue({ label, value, color = 'text-secondary' }: { label: string; value: string; color?: string }) {
-  return <div className="flex justify-between gap-4 sm:block"><dt className="type-label text-muted sm:mb-2">{label}</dt><dd className={`text-sm font-mono text-right sm:text-left ${color}`}>{value}</dd></div>;
+type Tone = 'ok' | 'bad' | 'warn' | 'none';
+const TONE_COLOR: Record<Tone, string> = { ok: 'text-cipher-green', bad: 'text-danger', warn: 'text-cipher-yellow', none: 'text-muted' };
+const TONE_PATH: Record<Tone, string> = { ok: 'M8 12.5l2.5 2.5L16 9.5', bad: 'M9 9l6 6m0-6l-6 6', warn: 'M12 8v5m0 3h.01', none: 'M8.5 12h7' };
+function StatusIcon({ tone, className = 'w-4 h-4' }: { tone: Tone; className?: string }) {
+  return <svg aria-hidden="true" className={`${className} shrink-0`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9" strokeWidth={1.5} /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={TONE_PATH[tone]} />
+  </svg>;
+}
+function CheckValue({ label, value, tone }: { label: string; value: string; tone: Tone }) {
+  return <div className="flex justify-between gap-4 sm:block"><dt className="type-label text-muted sm:mb-2">{label}</dt><dd className={`text-sm font-mono flex items-center gap-2 justify-end sm:justify-start ${tone === 'none' ? 'text-secondary' : TONE_COLOR[tone]}`}><StatusIcon tone={tone} />{value}</dd></div>;
 }
 function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: AttestationEndpoint; endpoints: AttestationEndpoint[]; now: number; apiUrl: string }) {
   const check = endpoint.latest;
@@ -57,24 +65,22 @@ function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: Attestat
       <div className="min-w-0">
         <div><div className="flex items-center gap-2 mb-1"><h3 className="font-mono text-base text-primary">{endpoint.name}</h3><span className="type-label font-mono uppercase text-muted">{endpoint.role}</span></div>
           <p className="font-mono text-xs sm:text-sm text-secondary break-all">{endpoint.hostname}:443</p></div>
-        <span className={`text-caption mt-3 flex items-center gap-2 ${state.color}`}><span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />{state.label}</span>
+        {status !== 'verified' ? <span className={`text-caption mt-3 flex items-center gap-2 ${state.color}`}><span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />{state.label}</span> : null}
       </div>
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-cipher-border pt-4 lg:pt-0 lg:pl-6">
-        <CheckValue label="Enclave evidence" value={current ? (check?.evidence === 'verified' ? 'Verified' : check?.evidence === 'failed' ? 'Failed' : 'Not checked') : status === 'stale' ? 'Stale' : 'Not checked'} color={current && check?.evidence === 'verified' ? 'text-cipher-green' : current && check?.evidence === 'failed' ? 'text-danger' : 'text-secondary'} />
-        <CheckValue label="TLS certificate" value={current ? (check?.tlsBinding === 'matched' ? 'Matched' : check?.tlsBinding === 'mismatch' ? 'Mismatch' : 'Not checked') : status === 'stale' ? 'Stale' : 'Not checked'} color={current && check?.tlsBinding === 'matched' ? 'text-cipher-green' : current && check?.tlsBinding === 'mismatch' ? 'text-danger' : 'text-secondary'} />
-        <CheckValue label="Software release" value={current && check ? releaseLabels[check.release] : 'Unconfirmed'} color={current && check?.release === 'mismatch' ? 'text-danger' : 'text-secondary'} />
+        <CheckValue label="Enclave evidence" value={current ? (check?.evidence === 'verified' ? 'Verified' : check?.evidence === 'failed' ? 'Failed' : 'Not checked') : status === 'stale' ? 'Stale' : 'Not checked'} tone={current && check?.evidence === 'verified' ? 'ok' : current && check?.evidence === 'failed' ? 'bad' : status === 'stale' ? 'warn' : 'none'} />
+        <CheckValue label="TLS certificate" value={current ? (check?.tlsBinding === 'matched' ? 'Matched' : check?.tlsBinding === 'mismatch' ? 'Mismatch' : 'Not checked') : status === 'stale' ? 'Stale' : 'Not checked'} tone={current && check?.tlsBinding === 'matched' ? 'ok' : current && check?.tlsBinding === 'mismatch' ? 'bad' : status === 'stale' ? 'warn' : 'none'} />
+        <CheckValue label="Software release" value={current && check ? releaseLabels[check.release] : 'Unconfirmed'} tone={current && check?.release === 'mismatch' ? 'bad' : current && (check?.release === 'reproduced_match' || check?.release === 'published_match') ? 'ok' : 'none'} />
       </dl>
-      </div>
-      <div className="mt-5 border-t border-cipher-border pt-4 text-xs">
-        <div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-secondary">Canary observer</span><span className={canary === 'verified' ? 'text-cipher-green' : canary === 'failed' ? 'text-danger' : canary === 'warning' || canary === 'stale' || canary === 'unreachable' ? 'text-cipher-yellow' : 'text-muted'}>{canaryLabels[canary]}</span></div>
-        {endpoint.canary ? <p className="mt-2 text-muted">Observed {timestamp(endpoint.canary.observedAt)} · expires {timestamp(endpoint.canary.expiresAt)}</p> : null}
-        {endpoint.canary?.transportWarning ? <p className="mt-2 text-cipher-yellow">Latest connection attempt has a warning; a recent signed result may still be retained.</p> : null}
       </div>
       {check?.errorCode ? <p className="mt-4 text-sm text-secondary" role="status">{ERRORS[check.errorCode] ?? 'The check could not be completed.'}</p> : null}
       {check?.release === 'mismatch' ? <p className="mt-4 text-sm text-danger">The measurements differ from the configured release baseline.</p> : null}
-      <p className="mt-5 border-t border-cipher-border pt-3 text-xs text-muted leading-relaxed">
-        Last attempt <time className="tabular-nums" dateTime={check?.checkedAt}>{timestamp(check?.checkedAt)}</time>
-      </p>
+      <div className="mt-5 border-t border-cipher-border pt-4 text-xs flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        {(() => { const tone: Tone = canary === 'verified' ? 'ok' : canary === 'failed' ? 'bad' : canary === 'warning' || canary === 'stale' || canary === 'unreachable' ? 'warn' : 'none';
+          return <span className={`flex items-center gap-2 ${TONE_COLOR[tone]}`}><StatusIcon tone={tone} className="w-3.5 h-3.5" /><span><span className="text-secondary">Canary:</span> {canaryLabels[canary]}</span></span>; })()}
+        <span className="text-muted tabular-nums" title={endpoint.canary ? `Canary observed ${timestamp(endpoint.canary.observedAt)} · expires ${timestamp(endpoint.canary.expiresAt)}` : undefined}>Last check <time dateTime={check?.checkedAt}>{timestamp(check?.checkedAt)}</time></span>
+        {endpoint.canary?.transportWarning ? <p className="basis-full text-cipher-yellow">Latest connection attempt has a warning; a recent signed result may still be retained.</p> : null}
+      </div>
     </div>
     <details className="border-t border-cipher-border">
       <summary className="cursor-pointer px-5 sm:px-6 py-3 text-caption font-mono text-secondary hover:bg-glass-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cipher-gold">Build, configuration &amp; evidence</summary>
@@ -126,6 +132,7 @@ function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: Attestat
           <div><dt className="text-muted mb-1">Verifier</dt><dd className="text-secondary font-mono break-all">{check?.verifier ?? 'Not checked'}</dd></div>
         </dl>
         {endpoint.canary ? <div className="space-y-2 text-muted">
+          <p>Canary observed {timestamp(endpoint.canary.observedAt)} · expires {timestamp(endpoint.canary.expiresAt)}.</p>
           <p>Canary runs on ZecBlock’s server. Its signing keys are pinned by ZecBlock; the monitor itself is not enclave-attested. Both signatures, target evidence, reproduced measurements and TLS binding are checked separately.</p>
           <div className="flex flex-wrap gap-4 text-cipher-gold"><a href={`${apiUrl}/targets/${endpoint.id}/statement`} className="hover:underline">Signed statement ↗</a><a href={`${apiUrl}/targets/${endpoint.id}/evidence`} className="hover:underline">Evidence ↗</a><a href={`${apiUrl}/keys.json`} className="hover:underline">Public signing keys ↗</a><a href={`${apiUrl}/config.json`} className="hover:underline">Canary policy ↗</a><a href="https://github.com/Kenbak/zecblock/tree/main/server/canary" target="_blank" rel="noopener noreferrer" className="hover:underline">Source &amp; verification guide ↗</a></div>
         </div> : null}

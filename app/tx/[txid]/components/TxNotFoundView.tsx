@@ -8,6 +8,7 @@ interface TxNotFoundViewProps {
   lookupState: LookupState;
   blockFallbackChecked: boolean;
   mempoolChecked: boolean;
+  hubChecked: boolean;
   txid: string;
 }
 
@@ -15,10 +16,11 @@ export function TxNotFoundView({
   lookupState,
   blockFallbackChecked,
   mempoolChecked,
+  hubChecked,
 }: TxNotFoundViewProps) {
   const isUnavailable = lookupState === 'unavailable';
   const isChecking =
-    lookupState === 'missing' && (!blockFallbackChecked || (!mempoolChecked && blockFallbackChecked));
+    lookupState === 'missing' && (!blockFallbackChecked || !mempoolChecked || !hubChecked);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 animate-fade-in">

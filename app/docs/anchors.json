@@ -147,6 +147,7 @@
   "POST /v1/transactions/broadcast": "tx-broadcast",
   "GET /v1/mempool": "mempool",
   "GET /v1/mempool/:txid": "mempool-tx",
+  "GET /v1/hub/queue/:txid": "hub-queue-tx",
   "GET /v1/transactions/:txid/raw": "tx-raw",
   "GET /v1/transactions/:txid/verbose": "tx-verbose",
   "POST /v1/transactions/raw/batch": "post-transactions-raw-batch",

@@ -15,6 +15,7 @@ router.use('/', require('./transactions/tx-read'));
 router.use('/', require('./transactions/tx-raw'));
 router.use('/', require('./transactions/tx-detail'));
 router.use('/', require('./transactions/tx-mempool'));
+router.use('/', require('./transactions/tx-hub-queue'));
 router.use('/', require('./transactions/tx-write'));
 
 module.exports = router;

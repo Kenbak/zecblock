@@ -468,6 +468,7 @@
   "POST /v1/transactions/broadcast": [],
   "GET /v1/mempool": [],
   "GET /v1/mempool/:txid": [],
+  "GET /v1/hub/queue/:txid": [],
   "GET /v1/transactions/:txid/raw": [],
   "GET /v1/transactions/:txid/verbose": [],
   "POST /v1/transactions/raw/batch": [],

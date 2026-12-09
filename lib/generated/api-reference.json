@@ -6693,6 +6693,29 @@
   },
   {
     "method": "GET",
+    "path": "/v1/hub/queue/:txid",
+    "description": "Whether a zero-indexer hub holds this transaction for its next batch flush.",
+    "category": "mempool",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "txid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/transactions/:txid/raw",
     "description": "Raw transaction hex.",
     "category": "transactions",

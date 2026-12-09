@@ -1,11 +1,11 @@
 /**
  * How to show a Bonsai key's signing budget when the chain cannot tell a
- * regular key (2^21 signatures) from a custody key (2^28): both produce the
+ * regular key (2^21 signatures) from a high-volume key (2^28): both produce the
  * same signature. The count is what we observe; the limit is an assumption.
  *
  * - Up to the regular limit, measure against it: it is the safe assumption,
- *   since a custody key is then warned early rather than a wallet key late.
- * - Past it, the key is a custody key or an overused regular key, so measure
+ *   since a high-volume key is then warned early rather than a wallet key late.
+ * - Past it, the key is a high-volume key or an overused regular key, so measure
  *   against the custody limit and say so.
  *
  * The count is a minimum: signatures that never reached the chain (unsent or

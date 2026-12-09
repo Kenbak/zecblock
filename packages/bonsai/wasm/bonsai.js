@@ -345,15 +345,16 @@ export function transferFee(inputs, outputs, network, nu8_height) {
 
 /**
  * Parses a raw transaction and checks its v7 rules and every post-quantum signature,
- * given the values of the coins it spends, all of which pay `owner_address`. Returns
- * the txid. Used by tests and by servers before they broadcast.
+ * given the coins it spends as `[txid, vout, valueZat]` (the same shape as
+ * `buildTransfer`), all of which pay `owner_address`. Returns the txid. Used by tests and
+ * by servers before they broadcast.
  * @param {string} tx_hex
  * @param {string} network
  * @param {string} owner_address
- * @param {any} input_values
+ * @param {any} inputs
  * @returns {string}
  */
-export function verifyTransfer(tx_hex, network, owner_address, input_values) {
+export function verifyTransfer(tx_hex, network, owner_address, inputs) {
     let deferred5_0;
     let deferred5_1;
     try {
@@ -371,7 +372,7 @@ export function verifyTransfer(tx_hex, network, owner_address, input_values) {
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.verifyTransfer(ptr0, len0, ptr1, len1, ptr2, len2, input_values);
+        const ret = wasm.verifyTransfer(ptr0, len0, ptr1, len1, ptr2, len2, inputs);
         var ptr4 = ret[0];
         var len4 = ret[1];
         if (ret[3]) {

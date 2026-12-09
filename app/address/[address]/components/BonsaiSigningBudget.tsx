@@ -8,7 +8,8 @@ const BAR_TONE = { ok: 'bg-cipher-pq', warn: 'bg-cipher-orange', danger: 'bg-cip
 /**
  * Bonsai keys are stateless hash-based keys with a hard signing budget
  * (Bonsai spec §5): at most 2^21 signatures for a regular key and 2^28 for a
- * custody key. The reference signer does not enforce it, so the chain is the
+ * high-volume key (called "custody" before Common#860; the API field keeps the
+ * old name). The reference signer does not enforce it, so the chain is the
  * only public place to see how close a key is. Both profiles produce the same
  * signature, so the profile cannot be read from the chain: lead with the
  * observed count and label the limit as an assumption (see lib/bonsai-budget).
@@ -16,7 +17,7 @@ const BAR_TONE = { ok: 'bg-cipher-pq', warn: 'bg-cipher-orange', danger: 'bg-cip
 export function BonsaiSigningBudget({ usage }: { usage: BonsaiUsage }) {
   const view = bonsaiBudgetView(usage);
   const fmt = (n: number) => n.toLocaleString('en-US');
-  const limitName = view.basis === 'regular' ? 'regular key' : 'custody key';
+  const limitName = view.basis === 'regular' ? 'regular key' : 'high-volume key';
   return (
     <section aria-label="Bonsai signing budget" className="mb-8 rounded-xl border border-cipher-border bg-cipher-card p-5 sm:p-7">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -38,12 +39,12 @@ export function BonsaiSigningBudget({ usage }: { usage: BonsaiUsage }) {
       {view.pastRegularLimit ? (
         <p className="mt-3 text-sm text-cipher-orange">
           Past the regular-key limit of <span className="font-mono">{fmt(usage.regularKeyLimit)}</span>: this is a
-          custody key, or a regular key that has signed too many times. If it is a wallet key, move funds to a new
+          high-volume key, or a regular key that has signed too many times. If it is a wallet key, move funds to a new
           address now.
         </p>
       ) : (
         <p className="mt-3 text-sm text-secondary">
-          Custody keys allow <span className="font-mono">{fmt(usage.custodyKeyLimit)}</span>. The chain doesn&apos;t
+          High-volume keys allow <span className="font-mono">{fmt(usage.custodyKeyLimit)}</span>. The chain doesn&apos;t
           show which kind this is, so we measure against the smaller limit. Move funds to a new address well before
           a key runs out.
         </p>

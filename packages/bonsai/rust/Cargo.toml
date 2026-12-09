@@ -17,16 +17,16 @@ getrandom = "0.4"
 rand = { version = "0.10", default-features = false, features = ["std_rng"] }
 rand_core = { version = "0.10", default-features = false }
 
-# Zakura Common at the revision the Bonsai Testnet node (Zakura v1.9.0+115.gbc197e196)
+# Zakura Common at the revision Zakura main 968016731 pins (next Bonsai Testnet, 2026-12-09)
 # pins. Signing must match the node's consensus code exactly: bump this together with
 # the node, then rebuild (see ../README.md).
-zcash_primitives = { package = "zakura-primitives", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff", default-features = false, features = ["std", "wallet", "circuits", "backend-halo2"] }
-transparent = { package = "zakura-transparent", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff", default-features = false, features = ["std", "wallet"] }
-zcash_protocol = { package = "zakura-protocol", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff" }
-zcash_address = { package = "zakura-address", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff" }
-sapling = { package = "zakura-sapling-crypto", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff" }
-jubjub = { package = "zakura-jubjub", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff" }
-bls12_381 = { package = "zakura-bls12-381", git = "https://github.com/zakura-core/common.git", rev = "dd494910abb255f38016dc5ee2307d22daaedbff" }
+zcash_primitives = { package = "zakura-primitives", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9", default-features = false, features = ["std", "wallet", "circuits", "backend-halo2"] }
+transparent = { package = "zakura-transparent", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9", default-features = false, features = ["std", "wallet"] }
+zcash_protocol = { package = "zakura-protocol", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9" }
+zcash_address = { package = "zakura-address", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9" }
+sapling = { package = "zakura-sapling-crypto", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9" }
+jubjub = { package = "zakura-jubjub", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9" }
+bls12_381 = { package = "zakura-bls12-381", git = "https://github.com/zakura-core/common.git", rev = "84530b7b9f5d14aafdb775e038dbb0d97a9a72d9" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Randomness comes from crypto.getRandomValues in browsers and Node.

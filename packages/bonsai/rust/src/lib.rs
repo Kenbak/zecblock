@@ -85,7 +85,7 @@ impl BonsaiKey {
         let seed: &[u8; bonsai::SEED_BYTES] = seed
             .try_into()
             .map_err(|_| JsError::new("a Bonsai seed is 60 bytes"))?;
-        let mode = if custody { bonsai::KeyMode::HighVolume } else { bonsai::KeyMode::Regular };
+        let mode = if custody { bonsai::KeyMode::Custody } else { bonsai::KeyMode::Regular };
         let key = bonsai::SigningKey::from_seed(mode, seed);
         let public_key = key.public_key();
         let commitment = single_key::commitment(ParameterSet::Bonsai, &public_key).map_err(err)?;
@@ -409,9 +409,11 @@ pub fn verify_transfer(
     let commitment = commitment_of(owner_address, kind)?;
     let tx = Transaction::read(&hex::decode(tx_hex).map_err(err)?[..], BranchId::Nu8).map_err(err)?;
     tx.check_v7_transaction_rules().map_err(|e| err(format!("{e:?}")))?;
+    // Common 84530b7b9 takes the spent coins alone; the outpoints are accepted so the
+    // signature stays the same when Common#864 (coin + outpoint in the digest) lands.
     let previous = coins(&inputs)?
         .iter()
-        .map(|c| Ok((OutPoint::new(c.txid, c.vout), PqTxOut::new(zat(c.value)?, ParameterSet::Bonsai, commitment))))
+        .map(|c| Ok(PqTxOut::new(zat(c.value)?, ParameterSet::Bonsai, commitment)))
         .collect::<Result<Vec<_>, JsError>>()?;
     let prepared = tx.prepare_pq_inputs(&[], &previous).map_err(|e| err(format!("{e:?}")))?;
     for i in 0..previous.len() {

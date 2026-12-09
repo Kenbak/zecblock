@@ -36,6 +36,12 @@ export interface TransactionData {
   /** Null when the indexer couldn't determine it; never treat as zero. */
   fee: number | null;
   feeZat?: string | null;
+  /**
+   * ZIP 233 amount removed from circulation (NU8), integer zatoshis. Not an
+   * output and not part of the fee. Null when not recorded (before v7, or
+   * indexed before the column existed); never treat null as zero.
+   */
+  zip233AmountZat?: string | null;
   size: number;
   version: number;
   locktime: number;

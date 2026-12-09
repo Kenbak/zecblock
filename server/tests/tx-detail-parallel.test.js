@@ -281,3 +281,15 @@ test('venue bridge lookup stays off without the read flag and never fails the re
     assert.equal(body.bridge, null);
   });
 });
+
+test('reports the ZIP 233 amount removed from circulation as exact zatoshis, null when not recorded', async () => {
+  let pool = createFakePool({ txRow: { ...baseTxRow, version: 7, fee: 21200, total_input: 1000000, total_output: 968800, zip233_amount: '10000' } });
+  let result = await requestTx(pool);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.zip233AmountZat, '10000');
+
+  // A database without Rust migration 060 returns no column: unknown, not zero.
+  pool = createFakePool({ txRow: baseTxRow });
+  result = await requestTx(pool);
+  assert.equal(result.body.zip233AmountZat, null);
+});

@@ -10,20 +10,20 @@
     "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
     "baseline": {
       "authority": "reproduced",
-      "commit": "e0c834cc9f1554f04c489639ce377ea0408d417e",
-      "referenceUrl": "https://github.com/Kenbak/cipherscan/blob/bc7ee834273a18180528721fc006e28730735dea/server/data/attestation-builds/zecrocks-mainnet-42061912754/README.md",
+      "commit": "095f65d5032afd69b00256b4980a15b983a97e25",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/0b63360654c8dbd27cfa5c482cca504fdb607f08/server/data/attestation-builds/zecrocks-mainnet-48317707386/README.md",
       "pcrs": {
-        "PCR0": "0dc77beee945df52dc872218f89edd51eb3f437275c97be0fc5ed921e87f30826f2823ca6702e0a92a867aec2b1f1f02",
-        "PCR1": "0dc77beee945df52dc872218f89edd51eb3f437275c97be0fc5ed921e87f30826f2823ca6702e0a92a867aec2b1f1f02",
+        "PCR0": "4b79938fb119bd5e108e767c8881edccca821bd6514c7a69435aed1d19b15a902a1e5ad6049ab79431a8392367d98328",
+        "PCR1": "4b79938fb119bd5e108e767c8881edccca821bd6514c7a69435aed1d19b15a902a1e5ad6049ab79431a8392367d98328",
         "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
       },
-      "tag": "deploy-fdb613db-e0c834c",
-      "tagReferenceUrl": "https://github.com/zecrocks/zeronym-shim-mainnet-deploy/tree/e0c834cc9f1554f04c489639ce377ea0408d417e",
-      "tagReviewedAt": "2026-11-05",
+      "tag": "deploy-fdb613db-095f65d",
+      "tagReferenceUrl": "https://github.com/zecrocks/zeronym-shim-mainnet-deploy/tree/095f65d5032afd69b00256b4980a15b983a97e25",
+      "tagReviewedAt": "2026-12-09",
       "hubConfiguration": {
         "hostname": "hub.zcash.caution.co",
-        "address": "54.151.176.23:443",
-        "referenceUrl": "https://github.com/Kenbak/cipherscan/blob/bc7ee834273a18180528721fc006e28730735dea/server/data/attestation-builds/zecrocks-mainnet-42061912754/README.md"
+        "address": "100.22.84.100:443",
+        "referenceUrl": "https://github.com/Kenbak/zecblock/blob/0b63360654c8dbd27cfa5c482cca504fdb607f08/server/data/attestation-builds/zecrocks-mainnet-48317707386/README.md"
       }
     }
   },
@@ -36,7 +36,16 @@
     "sourceUrl": "https://git.caution.co/public/zeronym-hub",
     "hubId": null,
     "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
-    "baseline": null
+    "baseline": {
+      "authority": "reproduced",
+      "commit": "717f6848f5a4403f6fb7255580b9368e80a77fdc",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/0b63360654c8dbd27cfa5c482cca504fdb607f08/server/data/attestation-builds/caution-hub-48317701436/README.md",
+      "pcrs": {
+        "PCR0": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+        "PCR1": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+        "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+      }
+    }
   },
   {
     "id": "zecrocks-testnet",

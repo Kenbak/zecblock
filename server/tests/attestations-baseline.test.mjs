@@ -19,7 +19,8 @@ test('all reproduction recipes pin the registered source; a manifest is not a re
     assertRecipe(registered, recipe);
     assert.ok(!Object.hasOwn(recipe, 'pcrs'));
   }
-  assert.throws(() => assertRecipe(store.registry.find((entry) => entry.id === 'caution-hub'), {}), /No pinned source/);
+  assert.throws(() => assertRecipe({ id: 'unpinned', sourceUrl: null }, {}), /No pinned source/);
+  assert.throws(() => assertRecipe({ ...store.registry.find((entry) => entry.id === 'caution-hub'), sourceUrl: null }, recipes.endpoints['caution-hub']), /No pinned source/);
   assert.equal(canonical({ b: 1, a: [2, 3] }), canonical({ a: [2, 3], b: 1 }));
 });
 test('changed commands, framework, commit or source cannot become reproduced baselines', () => {
@@ -53,7 +54,7 @@ test('API Docker context includes registry and shared freshness module', async (
 test('activated reproduced baselines match preserved measurements and provenance hashes', async () => {
   const { sha256 } = await import('../scripts/attestation-baseline.mjs');
   for (const entry of store.registry.filter((item) => item.baseline?.authority === 'reproduced')) {
-    const match = entry.baseline.referenceUrl.match(/^https:\/\/github\.com\/Kenbak\/cipherscan\/blob\/[a-f0-9]{40}\/server\/data\/attestation-builds\/([a-z0-9-]+)\/README\.md$/);
+    const match = entry.baseline.referenceUrl.match(/^https:\/\/github\.com\/Kenbak\/(?:zecblock|cipherscan)\/blob\/[a-f0-9]{40}\/server\/data\/attestation-builds\/([a-z0-9-]+)\/README\.md$/);
     assert.ok(match, 'Reproduced baseline needs an immutable preserved evidence reference');
     const directory = new URL(`../data/attestation-builds/${match[1]}/`, import.meta.url);
     const candidate = JSON.parse(await readFile(new URL('candidate.json', directory), 'utf8'));

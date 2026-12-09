@@ -8,20 +8,25 @@ records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-Zec.rocks mainnet/testnet baselines are independently reproduced. Their current
-deployment tags were resolved with `git ls-remote --tags` on 2026-11-05 against the
-registered source repositories: `deploy-fdb613db-e0c834c` → `e0c834cc9f1554f04c489639ce377ea0408d417e`,
-`deploy-a67b428a-656c99f` → `656c99fcfb4168e6f1685e8239c918bcc20c07b2` (both the
-2026-10-08 gRPC-Web release from ShieldedLabs `zero@5d14c1d`, reproduced in runs
-42061912754 and 42061984480). The 2026-09-10 baselines (`deploy-fdb613db-a606726`,
-`deploy-a67b428a-da024a0`) are superseded; their evidence stays under `attestation-builds/`.
+All three active baselines are independently reproduced. Mainnet Zec.rocks tag
+`deploy-fdb613db-095f65d` → `095f65d5032afd69b00256b4980a15b983a97e25` (enclave
+from ShieldedLabs `zero@00ad5ae`, reproduced in run 48317707386) was resolved with
+`git ls-remote --tags` on 2026-12-09. Testnet `deploy-a67b428a-656c99f` →
+`656c99fcfb4168e6f1685e8239c918bcc20c07b2` (2026-10-08 gRPC-Web release from
+`zero@5d14c1d`, run 42061984480) was resolved on 2026-11-05. Caution's hub is
+reproduced at `717f6848f5a4403f6fb7255580b9368e80a77fdc` from
+`https://git.caution.co/public/zeronym-hub` (run 48317701436); its source has no
+tag, so none is recorded. Both 2026-12-09 rebuilds used the Caution CLI from platform
+`6735c71`, which supports the source-built component sets those manifests require.
+Superseded baselines (`deploy-fdb613db-e0c834c`, `deploy-fdb613db-a606726`,
+`deploy-a67b428a-da024a0`) keep their evidence under `attestation-builds/`.
 These are deployment-source tags, not an inferred application semver. The manifest's
 `version: 1.0` is not used as the software release label. Tags are reviewed metadata;
 commits and independent measurements remain the identity anchor. New releases and
 tag movements require reviewed updates; polling never promotes a new baseline.
 
-The mainnet rebuilt manifest contains `ZIS_HUB=54.151.176.23:443` (previously
-`54.251.201.143:443` before the 2026-10-08 release) and
+The mainnet rebuilt manifest contains `ZIS_HUB=100.22.84.100:443` (previously
+`54.151.176.23:443` and, before the 2026-10-08 release, `54.251.201.143:443`) and
 `ZIS_HUB_TLS=hub.zcash.caution.co`. The API publishes this as reviewed
 `hubConfiguration`; the page calls it confirmed only when the latest fresh evidence,
 TLS and reproduced PCR match pass together. Missing, failed, mismatched and stale
@@ -29,7 +34,7 @@ observations retain reviewed details but explicitly withdraw current confirmatio
 This proves a configured destination in the matching build, not network reachability,
 actual routing, traffic flow, or the hub's own software status. Testnet's hub remains
 unknown: absence of a startup override is not proof of runtime default behavior.
-Caution hub's source/build version remains unconfirmed without a reviewed baseline.
+Caution hub's own release is confirmed separately by its reproduced baseline.
 
 A shim's hub address is measured into its build, while a hub's public hostname can
 later resolve elsewhere. Each collector run therefore also challenges the address in
@@ -163,11 +168,10 @@ number or an unqualified CLI success line.
 The monitor already compares all three PCRs. The build tooling below produces a
 **candidate**, not an active baseline. It never copies measurements from the live
 endpoint into a trusted release. `server/data/attestation-build-inputs.json` pins
-the two active Zec.rocks source mappings plus two archived Shielded Labs
-input records, with complete unsigned build manifests as reproduction inputs; they are not independently established measurements. Caution's hub has a
-registered source repository (`https://git.caution.co/public/zeronym-hub`), so
-its claimed manifest commit is shown as unverified metadata; it has no build
-inputs or baseline until its operator provides a reproducible source mapping.
+the active Zec.rocks and Caution hub source mappings plus two archived Shielded Labs
+input records, with complete unsigned build manifests as reproduction inputs; they are not independently established measurements. Caution's hub is
+pinned to its registered source repository (`https://git.caution.co/public/zeronym-hub`)
+and was reproduced from its live manifest; no operator-supplied record was needed.
 
 ### Published values
 

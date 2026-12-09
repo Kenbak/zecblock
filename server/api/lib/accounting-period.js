@@ -104,7 +104,7 @@ SELECT (SELECT value FROM totals) AS totals, (SELECT value FROM selected) AS sel
 }
 const PERIOD_SQL = accountingPeriodSql();
 
-function periodPayload(row, period, schedule, info, observedAt) {
+function periodPayload(row, period, schedule, info, observedAt, zip233) {
   const baseline = row.baseline ?? null;
   const tip = row.tip ?? null;
   const balance = tip?.balance;
@@ -114,6 +114,9 @@ function periodPayload(row, period, schedule, info, observedAt) {
     reserve: { baselineHeight: baseline?.height ?? null, baselineZat: baseline?.balance ?? null,
       height: tip?.height ?? null, balanceZat: balance ?? null,
       growthSinceNu7Zat: baseline?.balance != null && balance != null ? (BigInt(balance)-BigInt(baseline.balance)).toString() : null },
+    // ZIP 233 voluntary removal since NU8 (null when NU8 is inactive; totalZat
+    // null when unknown). Part of reserve growth, separate from fee removal.
+    ...(zip233 !== undefined ? { zip233 } : {}),
     source: 'complete-canonical-indexed-transactions-and-hash-matched-node-observations',
     timeBasis: 'block-header-timestamps-UTC',
     sampling: 'Reserve is the last recorded canonical observation within each selected bucket, identified by nsmSampleHeight, nsmSampleHash and its block-header nsmSampleTimestamp. Buckets without a sample or with missing canonical blocks remain null. No interpolation or carry-forward from outside the bucket or selected period. Latest reserve and growth still require the exact end-block sample.',

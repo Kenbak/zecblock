@@ -8,6 +8,24 @@ const { unsummarisedHeights } = require('../../../lib/post-quantum-flow-summary'
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
+
+// Exact COUNT(*)s over shielded flows and fully shielded transactions take
+// 0.7–2 s on mainnet, and they only feed the page count. Keep each result for
+// 10 minutes per query and parameters instead of recomputing it with every
+// 15-second list refresh. Bounded: at most COUNT_CACHE_MAX distinct keys.
+const COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
+const COUNT_CACHE_MAX = 200;
+const countCache = new Map();
+async function cachedCount(pool, sql, params = []) {
+  const key = `${sql}\u0000${JSON.stringify(params)}`;
+  const hit = countCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const result = await pool.query(sql, params);
+  const value = parseInt(result.rows[0]?.count, 10) || 0;
+  if (countCache.size >= COUNT_CACHE_MAX) countCache.delete(countCache.keys().next().value);
+  countCache.set(key, { value, expires: Date.now() + COUNT_CACHE_TTL_MS });
+  return value;
+}
 const {
   deps,
   isCanonicalIntegerQuery,
@@ -266,20 +284,7 @@ router.get('/api/shielded/list', async (req, res) => {
       const whereBase = 'WHERE ' + conditions.join(' AND ');
 
       // Estimate count from pg_class for unfiltered, exact count for filtered
-      let total;
-      if (poolFilter === 'all' && minZec === 0) {
-        const countResult = await deps.pool.query(
-          `SELECT COUNT(*) as count FROM transactions t ${whereBase}`,
-          params
-        );
-        total = parseInt(countResult.rows[0]?.count) || 0;
-      } else {
-        const countResult = await deps.pool.query(
-          `SELECT COUNT(*) as count FROM transactions t ${whereBase}`,
-          params
-        );
-        total = parseInt(countResult.rows[0]?.count) || 0;
-      }
+      const total = await cachedCount(deps.pool, `SELECT COUNT(*) as count FROM transactions t ${whereBase}`, params);
 
       let result;
       const selectCols = `t.txid, t.block_height, t.block_time, t.has_sapling, t.has_orchard, t.has_ironwood,
@@ -383,92 +388,106 @@ router.get('/api/shielded/list', async (req, res) => {
     if (isAllView && conditions.length === 0) {
       const [flowCount, fsCount] = await Promise.all([
         deps.pool.query(`SELECT reltuples::bigint AS count FROM pg_class WHERE relname = 'shielded_flows'`),
-        deps.pool.query(`SELECT COUNT(*) as count FROM transactions t WHERE t.vin_count = 0 AND t.vout_count = 0 AND t.is_coinbase = false AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)`),
+        cachedCount(deps.pool, `SELECT COUNT(*) as count FROM transactions t WHERE t.vin_count = 0 AND t.vout_count = 0 AND t.is_coinbase = false AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)`),
       ]);
-      total = (parseInt(flowCount.rows[0]?.count) || 0) + (parseInt(fsCount.rows[0]?.count) || 0);
+      total = (parseInt(flowCount.rows[0]?.count) || 0) + fsCount;
     } else if (conditions.length === 0) {
       const countResult = await deps.pool.query(
         `SELECT reltuples::bigint AS count FROM pg_class WHERE relname = 'shielded_flows'`
       );
       total = parseInt(countResult.rows[0]?.count) || 0;
     } else {
-      const countResult = await deps.pool.query(
-        `SELECT COUNT(*) as count ${canonicalFlowJoin} ${whereBase}`,
-        params
-      );
-      total = parseInt(countResult.rows[0]?.count) || 0;
+      total = await cachedCount(deps.pool, `SELECT COUNT(*) as count ${canonicalFlowJoin} ${whereBase}`, params);
     }
 
-    let result;
-
-    if (isAllView && poolFilter === 'all' && minZec === 0 && !pqSide) {
-      // UNION: shielded_flows + fully shielded txs, ordered by time
-      const unionQuery = `
-        (SELECT sf.id, sf.txid, sf.block_height, sf.block_time,
-          sf.flow_type, sf.amount_zat, sf.pool, sf.transparent_addresses
-         FROM shielded_flows sf
-         JOIN transactions t ON t.txid = sf.txid AND t.block_height = sf.block_height)
-        UNION ALL
-        (SELECT 0 as id, t.txid, t.block_height, t.block_time,
-          'fully_shielded' as flow_type, NULL as amount_zat,
-          CASE WHEN t.has_ironwood THEN 'ironwood' WHEN t.has_orchard THEN 'orchard' ELSE 'sapling' END as pool,
-          ARRAY[]::text[] as transparent_addresses
-         FROM transactions t
-         WHERE t.vin_count = 0 AND t.vout_count = 0 AND t.is_coinbase = false
-           AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true))
-      `;
-
-      if (cursor === null) {
-        result = await deps.pool.query(
-          `SELECT * FROM (${unionQuery}) u ORDER BY u.block_time DESC, u.id DESC, u.txid DESC LIMIT $1`,
-          [limit]
-        );
-      } else if (direction === 'prev') {
-        result = await deps.pool.query(
-          `SELECT * FROM (${unionQuery}) u WHERE (u.block_time, u.id, u.txid) > ($1, $2, $3) ORDER BY u.block_time ASC, u.id ASC, u.txid ASC LIMIT $4`,
-          [cursor, cursorId || 0, cursorTxid, limit]
-        );
-        result.rows.reverse();
-      } else {
-        result = await deps.pool.query(
-          `SELECT * FROM (${unionQuery}) u WHERE (u.block_time, u.id, u.txid) < ($1, $2, $3) ORDER BY u.block_time DESC, u.id DESC, u.txid DESC LIMIT $4`,
-          [cursor, cursorId || 0, cursorTxid, limit]
-        );
-      }
-    } else {
-      // Standard flows-only query (shield/deshield filter, or pool/amount filters)
-      const selectCols = `sf.id, sf.txid, sf.block_height, sf.block_time,
+    // Paging reads newest-first (oldest-first for "prev") and flips at the end.
+    const prev = cursor !== null && direction === 'prev';
+    const dir = prev ? 'ASC' : 'DESC';
+    const cmp = prev ? '>' : '<';
+    const flowCols = `sf.id, sf.txid, sf.block_height, sf.block_time,
         sf.flow_type, sf.amount_zat, sf.pool, sf.transparent_addresses`;
 
-      if (cursor === null) {
-        result = await deps.pool.query(
-          `SELECT ${selectCols} ${canonicalFlowJoin}
-           ${whereBase ? whereBase + ' AND' : 'WHERE'} true
-           ORDER BY sf.block_time DESC, sf.id DESC
-           LIMIT $${paramIdx}`,
-          [...params, limit]
-        );
-      } else if (direction === 'prev') {
-        const cursorCond = `(sf.block_time > $${paramIdx} OR (sf.block_time = $${paramIdx} AND sf.id > $${paramIdx + 1}))`;
-        result = await deps.pool.query(
-          `SELECT ${selectCols} ${canonicalFlowJoin}
-           ${whereBase ? whereBase + ' AND' : 'WHERE'} ${cursorCond}
-           ORDER BY sf.block_time ASC, sf.id ASC
-           LIMIT $${paramIdx + 2}`,
-          [...params, cursor, cursorId || 0, limit]
-        );
-        result.rows.reverse();
-      } else {
-        const cursorCond = `(sf.block_time < $${paramIdx} OR (sf.block_time = $${paramIdx} AND sf.id < $${paramIdx + 1}))`;
-        result = await deps.pool.query(
-          `SELECT ${selectCols} ${canonicalFlowJoin}
-           ${whereBase ? whereBase + ' AND' : 'WHERE'} ${cursorCond}
-           ORDER BY sf.block_time DESC, sf.id DESC
-           LIMIT $${paramIdx + 2}`,
-          [...params, cursor, cursorId || 0, limit]
-        );
+    // One page of canonical flows. PostgreSQL badly underestimates how many
+    // flows survive the "still in the canonical chain" join (1 of ~2.7 million
+    // on mainnet), so for a plain join it reads and sorts every flow (3-5 s).
+    // Instead, read a bounded window in time order (idx_shielded_flows_time),
+    // drop non-canonical rows, and keep `limit`. A window that cannot
+    // fill the page (end of the list, a long reorg run, or the selective
+    // Bonsai filter) falls back to the exact join, so results never change.
+    const canonicalTx = pqSide
+      ? 't.txid = sf.txid AND t.block_height = sf.block_height AND t.has_bonsai = true'
+      : 't.txid = sf.txid AND t.block_height = sf.block_height';
+    const sfConditions = conditions.filter((c) => !c.startsWith('t.'));
+    const flowsPage = async () => {
+      const where = [...sfConditions];
+      const pageParams = [...params];
+      if (cursor !== null) {
+        where.push(`(sf.block_time, sf.id) ${cmp} ($${pageParams.length + 1}, $${pageParams.length + 2})`);
+        pageParams.push(cursor, cursorId || 0);
       }
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const window = Math.min(limit * 4, 400);
+      const fast = await deps.pool.query(
+        `WITH candidates AS MATERIALIZED (
+           SELECT ${flowCols} FROM shielded_flows sf ${whereSql}
+           ORDER BY sf.block_time ${dir}, sf.id ${dir}
+           LIMIT $${pageParams.length + 1})
+         SELECT sf.*, (SELECT count(*) FROM candidates) AS window_rows
+         FROM candidates sf
+         WHERE EXISTS (SELECT 1 FROM transactions t WHERE ${canonicalTx})
+         ORDER BY sf.block_time ${dir}, sf.id ${dir}
+         LIMIT $${pageParams.length + 2}`,
+        [...pageParams, window, limit]
+      );
+      const windowRows = fast.rows.length ? Number(fast.rows[0].window_rows) : window;
+      if (fast.rows.length === limit || windowRows < window) {
+        return fast.rows.map(({ window_rows: _w, ...row }) => row);
+      }
+      const exact = await deps.pool.query(
+        `SELECT ${flowCols} FROM shielded_flows sf
+         JOIN transactions t ON ${canonicalTx}
+         ${whereSql}
+         ORDER BY sf.block_time ${dir}, sf.id ${dir}
+         LIMIT $${pageParams.length + 1}`,
+        [...pageParams, limit]
+      );
+      return exact.rows;
+    };
+
+    let pageRows;
+    if (isAllView && poolFilter === 'all' && minZec === 0 && !pqSide) {
+      // "All": flows plus fully shielded transactions. Each side reads its own
+      // page; the newest `limit` of both is always within those two pages.
+      const fullyParams = cursor === null ? [limit] : [limit, cursor, cursorId || 0, cursorTxid];
+      const fullyAfter = cursor === null ? '' : `AND (t.block_time, 0, t.txid) ${cmp} ($2, $3, $4)`;
+      const [flows, fully] = await Promise.all([
+        flowsPage(),
+        deps.pool.query(
+          `SELECT 0 as id, t.txid, t.block_height, t.block_time,
+             'fully_shielded' as flow_type, NULL as amount_zat,
+             CASE WHEN t.has_ironwood THEN 'ironwood' WHEN t.has_orchard THEN 'orchard' ELSE 'sapling' END as pool,
+             ARRAY[]::text[] as transparent_addresses
+           FROM transactions t
+           WHERE t.vin_count = 0 AND t.vout_count = 0 AND t.is_coinbase = false
+             AND (t.has_sapling = true OR t.has_orchard = true OR t.has_ironwood = true)
+             ${fullyAfter}
+           ORDER BY t.block_time ${dir}, t.txid ${dir}
+           LIMIT $1`,
+          fullyParams
+        ),
+      ]);
+      const sign = prev ? 1 : -1;
+      pageRows = [...flows, ...fully.rows].sort((a, b) => (
+        sign * (Number(a.block_time) - Number(b.block_time))
+        || sign * (Number(a.id) - Number(b.id))
+        || sign * String(a.txid).localeCompare(String(b.txid))
+      )).slice(0, limit);
+    } else {
+      // Shield/deshield, pool, amount or Bonsai filters: flows only.
+      pageRows = await flowsPage();
     }
+    if (prev) pageRows.reverse();
+    const result = { rows: pageRows };
 
     const rows = result.rows;
     const totalPages = Math.ceil(total / limit);

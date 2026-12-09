@@ -35,7 +35,7 @@ const V7_BUNDLE_NAMES: Record<number, string> = {
   6: 'NSM',
 };
 
-/** PQ output `(format, scheme)` headers. Format 0 scheme 1 is Bonsai (ZPQ-SHA2-160). */
+/** PQ output `(format, scheme)` headers. Format 0 scheme 1 is Bonsai (ZPQ-B2SB-160). */
 const PQ_SCHEMES: Record<string, string> = { '0:1': 'Bonsai' };
 
 // Known consensus branch IDs

@@ -9,22 +9,35 @@ const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
 
-// Exact COUNT(*)s over shielded flows and fully shielded transactions take
-// 0.7–2 s on mainnet, and they only feed the page count. Keep each result for
-// 10 minutes per query and parameters instead of recomputing it with every
-// 15-second list refresh. Bounded: at most COUNT_CACHE_MAX distinct keys.
+// Exact COUNT(*)s that only feed the page count take 0.7-2 s on mainnet
+// (shielded flows, fully shielded, and the shielded/transparent/coinbase
+// transaction filters). Each result is reused for 10 minutes per query and
+// parameters. After that the previous value is still returned at once while
+// one background query refreshes it, so after the first request no visitor
+// waits for a count. Bounded: at most COUNT_CACHE_MAX distinct keys.
 const COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
 const COUNT_CACHE_MAX = 200;
 const countCache = new Map();
-async function cachedCount(pool, sql, params = []) {
+async function runCount(pool, sql, params) {
+  const result = await pool.query(sql, params);
+  return parseInt(result.rows[0]?.count, 10) || 0;
+}
+async function cachedCount(pool, sql, params = [], now = Date.now) {
   const key = `${sql}\u0000${JSON.stringify(params)}`;
   const hit = countCache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
-  const result = await pool.query(sql, params);
-  const value = parseInt(result.rows[0]?.count, 10) || 0;
-  if (countCache.size >= COUNT_CACHE_MAX) countCache.delete(countCache.keys().next().value);
-  countCache.set(key, { value, expires: Date.now() + COUNT_CACHE_TTL_MS });
-  return value;
+  const store = (value) => {
+    if (!countCache.has(key) && countCache.size >= COUNT_CACHE_MAX) countCache.delete(countCache.keys().next().value);
+    countCache.set(key, { value, expires: now() + COUNT_CACHE_TTL_MS, refreshing: null });
+    return value;
+  };
+  if (hit && hit.expires > now()) return hit.value;
+  if (hit) {
+    if (!hit.refreshing) {
+      hit.refreshing = runCount(pool, sql, params).then(store).catch(() => { hit.refreshing = null; });
+    }
+    return hit.value;
+  }
+  return store(await runCount(pool, sql, params));
 }
 const {
   deps,
@@ -121,13 +134,11 @@ router.get('/api/transactions/list', async (req, res) => {
             );
             return parseInt(countResult.rows[0]?.count) || 0;
           }
-          const countResult = await deps.pool.query(
+          return cachedCount(deps.pool,
             `SELECT COUNT(*) as count
              FROM transactions t
              JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
-             WHERE true ${typeCondition}`
-          );
-          return parseInt(countResult.rows[0]?.count) || 0;
+             WHERE true ${typeCondition}`);
         });
 
         const txCols = `t.txid, t.block_height, t.block_hash, t.block_time, t.tx_index,
@@ -530,3 +541,5 @@ router.get('/api/shielded/list', async (req, res) => {
 });
 
 module.exports = router;
+module.exports._cachedCount = cachedCount;
+module.exports._countCache = countCache;

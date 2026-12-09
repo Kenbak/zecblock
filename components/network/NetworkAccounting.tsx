@@ -28,7 +28,9 @@ type Point = { timestamp: number; firstHeight: number; lastHeight: number; block
 type Period = '1d' | '7d' | '30d' | 'all';
 type History = { period: Period; schedule: Accounting['schedule']; nodeHeight: number; indexedHeight: number | null;
   bucketSeconds: number; points: Point[]; totals: Totals; selected: Totals;
-  reserve: { height: number | null; baselineHeight: number | null; baselineZat: string | null; balanceZat: string | null; growthSinceNu7Zat: string | null } };
+  reserve: { height: number | null; baselineHeight: number | null; baselineZat: string | null; balanceZat: string | null; growthSinceNu7Zat: string | null };
+  /** ZIP 233 voluntary removal since NU8; absent or null when NU8 is inactive. */
+  zip233?: { fromHeight: number; throughHeight: number | null; totalZat: string | null; transactions: number | null } | null };
 const periods = { '1d': '1D', '7d': '7D', '30d': '30D', all: 'Since NU7' } as const;
 const historySeries = {
   fees: [['feesToNsmZat', 'Minimum removal', 'deshielding'], ['minerFeeAllocationZat', 'Maximum miner fees', 'shielding']],
@@ -110,6 +112,7 @@ export function NetworkAccounting() {
     </section>;
   }
   const block = data.block;
+  const zip233 = historySnapshot?.zip233 ?? null;
   const bucketLabel = selected ? selected.bucketSeconds < 3600 ? `${selected.bucketSeconds/60}-minute` : selected.bucketSeconds < 86400
     ? `${Number((selected.bucketSeconds/3600).toFixed(1))}-hour` : `${Number((selected.bucketSeconds/86400).toFixed(1))}-day` : '';
   return <section id="nu7-accounting" className="network-section mt-5" aria-label="NU7 network accounting"><Card className="card-static"><CardBody>
@@ -118,14 +121,18 @@ export function NetworkAccounting() {
       className="inline-flex items-center gap-1 rounded-full border border-cipher-border px-2.5 py-1 text-caption text-muted font-mono hover:text-primary">
       Block #{block.height.toLocaleString('en-US')} <span aria-hidden="true">↗</span>
     </Link>} />
-    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 mb-6">
+    <dl className={`grid grid-cols-2 ${zip233 ? 'lg:grid-cols-4' : 'sm:grid-cols-3'} gap-x-6 gap-y-5 mb-6`}>
       {([
         ['Minimum removal since NU7', historySnapshot?.totals.feesToNsmZat,
           historySnapshot?.totals.firstHeight != null ? `Blocks ${historySnapshot.totals.firstHeight.toLocaleString()}–${historySnapshot.totals.lastHeight?.toLocaleString()}` : 'Awaiting complete fee history'],
         ['NSM reserve', data.nsmBalanceZat, `Node height ${data.nodeHeight.toLocaleString()}`],
         ['Reserve growth since NU7', historySnapshot?.reserve.growthSinceNu7Zat,
           historySnapshot?.reserve.baselineZat != null ? `From preactivation balance · through block ${historySnapshot.reserve.height?.toLocaleString()}` : 'Preactivation sample unavailable'],
-      ] as const).map(([label, value, hint], index) => <div key={label} className={`min-w-0 ${index === 2 ? 'col-span-2 sm:col-span-1' : ''}`}>
+        // Sender-chosen removals in v7 transactions: the rest of reserve growth beyond fee removal.
+        ...(zip233 ? [['ZIP 233 removal since NU8', zip233.totalZat,
+          zip233.totalZat == null ? 'Not yet recorded for every NU8 transaction'
+            : `${zip233.transactions?.toLocaleString()} transaction${zip233.transactions === 1 ? '' : 's'} · blocks ${zip233.fromHeight.toLocaleString()}–${zip233.throughHeight?.toLocaleString()}`]] as const : []),
+      ] as const).map(([label, value, hint], index) => <div key={label} className={`min-w-0 ${!zip233 && index === 2 ? 'col-span-2 sm:col-span-1' : ''}`}>
         <dt className="text-caption text-muted mb-2">{label}</dt>
         <dd className="font-mono text-sm sm:text-base text-primary tabular-nums break-words">{zec(value)}</dd>
         <p className="text-caption text-muted mt-1">{hint}</p>
@@ -206,7 +213,7 @@ export function NetworkAccounting() {
         <p>Minimum removal is 60% of aggregate block fees, rounded down once per active block before period totals are summed. It is not a measurement of total removals. Maximum miner fees are the remaining allocation.</p>
         <p>All ranges include only blocks at or after the serving node’s NU7 activation height. Since NU7 includes the full available activation history. Amounts require complete indexed transactions; missing blocks or fees make the affected total unavailable.</p>
         <p>Actual miner receipts exclude funding and founders’ payouts. Subsidy allocations are shown once in Issuance below.</p>
-        <p>The signed NSM reserve is separate from circulating supply and cumulative fees. Reserve growth subtracts the hash-matched sample immediately before activation from the latest indexed block sample. Missing baseline or end samples make growth unavailable. The current node reserve can be newer than the history.</p>
+        <p>The signed NSM reserve is separate from circulating supply and cumulative fees. Reserve growth subtracts the hash-matched sample immediately before activation from the latest indexed block sample. Missing baseline or end samples make growth unavailable. The current node reserve can be newer than the history. From NU8, reserve growth also includes ZIP 233 removals, which senders add to their own transactions on top of the fee removal.</p>
         <p>Reserve history uses the last recorded canonical observation within each bucket and selected period. Sample-free buckets or missing canonical blocks remain gaps. Each point identifies its actual sample block and header time; no values are interpolated or carried into empty buckets. Miner receipts use complete indexed coinbase payouts and retained or historical node subsidy allocations. The RPC does not separately report reissuance.</p>
       </div>
     </details>

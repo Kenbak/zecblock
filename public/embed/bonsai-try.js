@@ -21,7 +21,7 @@
 import { BONSAI_SIGNATURE_BYTES, ECDSA_SIGNATURE_BYTES, createSession, formatZat, getConfig, loadBonsai, requestCoins, signAndSend, waitForCoins, waitForConfirmation, } from './core.js';
 const DEFAULT_API = 'https://api.bonsai-testnet.zecblock.com';
 const DEFAULT_EXPLORER = 'https://bonsai-testnet.zecblock.com';
-const VIZOR_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.6';
+const VIZOR_URL = 'https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.68-bonsai.7';
 const CSS = `
 :host { display: block; --zb-bg: #0B0C0E; --zb-card: #111316; --zb-border: #24272D; --zb-text: #F2F3F5; --zb-muted: #8B9099;
   --zb-accent: #34E0A1; --zb-gold: #F8BC21; --zb-danger: #F26D6D; --zb-radius: 16px;

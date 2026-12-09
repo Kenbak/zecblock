@@ -1,0 +1,111 @@
+{
+  "version": "1.0",
+  "powered_by": "https://caution.co",
+  "app_source": {
+    "urls": [
+      "https://github.com/zcashlabs/fastz-zero-indexer-shim"
+    ],
+    "commit": "87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+    "branch": "main"
+  },
+  "enclave_source": {
+    "type": "git_archive",
+    "urls": [
+      "https://git.caution.co/public/enclaveos/archive/9582e25239430070667fdd0a6b64d887f1c308df.tar.gz"
+    ],
+    "commit": "9582e25239430070667fdd0a6b64d887f1c308df"
+  },
+  "framework_source": {
+    "type": "git_archive",
+    "url": "https://git.caution.co/public/platform/archive/6735c71644f22a629f9b14fcb15cacbbd31885f9.tar.gz",
+    "commit": "6735c71644f22a629f9b14fcb15cacbbd31885f9"
+  },
+  "run_command": "export ZIS_BACKEND=152.233.83.84:443\nexport ZIS_BACKEND_TLS=iad.fastz.cash\nexport ZIS_HUB=100.22.84.100:443\nexport ZIS_HUB_TLS=hub.zcash.caution.co\nexport ZIS_LISTEN=0.0.0.0:8083\nexport ZIS_REQUIRE_DIVERSION=true\n/zero-indexer-shim",
+  "enclaveos_commit": "9582e25239430070667fdd0a6b64d887f1c308df",
+  "bootproof_commit": "c832caac91bd60ff0c06b6f8e56d573954271572",
+  "tls_await_app_address": true,
+  "component_set": {
+    "components": {
+      "bootproof": {
+        "files": {
+          "bootproofd": {
+            "sha256": "4e5fb486552e461db7d3fa09cdb00462d1f69ba58bb29ffeb817a1e54aa8834e",
+            "size": 3229848
+          }
+        },
+        "spec": {
+          "component": "bootproof",
+          "recipe_sha256": "c1dd369f771a2ddb26e41856cbd4e9f1207ec076446a6a81724240b835de2756",
+          "source_commit": "c832caac91bd60ff0c06b6f8e56d573954271572",
+          "source_tree_sha256": null,
+          "target": "x86_64-unknown-linux-musl"
+        }
+      },
+      "init": {
+        "files": {
+          "init": {
+            "sha256": "d3d66731151a26598ba78bff23d756f3f54e6c655b85b50e4545cdda17ba9697",
+            "size": 1004632
+          }
+        },
+        "spec": {
+          "component": "init",
+          "recipe_sha256": "94f2bb370f378f01897d02e7a53ba9f3a313d13243d7a007e9b330abf4215081",
+          "source_commit": "9582e25239430070667fdd0a6b64d887f1c308df",
+          "source_tree_sha256": "74d201284250515292508e8ee9dca377731279acdc142c3043eef9e5fc5223ea",
+          "target": "x86_64-unknown-linux-musl"
+        }
+      },
+      "locksmith": {
+        "files": {
+          "locksmith-oneshot": {
+            "sha256": "14787cca19a07a11765cf8abaab5e2c45f87cc3ce635af43a1dd18760398cc62",
+            "size": 3638200
+          },
+          "locksmithd": {
+            "sha256": "0d82d1d84596dfedfb77b24f0a6495f95faabaa938991ff193b01620edca1bfa",
+            "size": 10013496
+          }
+        },
+        "spec": {
+          "component": "locksmith",
+          "recipe_sha256": "f88199e5549756650494b32ff2d732d3e7a139f290100801fbfbc139dcff21fd",
+          "source_commit": "ab0d2160017dc22860ef0968aa7883cd2c509d11",
+          "source_tree_sha256": null,
+          "target": "x86_64-unknown-linux-musl"
+        }
+      },
+      "steve": {
+        "files": {
+          "steve": {
+            "sha256": "1b60822e2c483fa1043e527b98cebf2924e1e7775aa0dd43cd2ec7afd64c4d5d",
+            "size": 6484720
+          }
+        },
+        "spec": {
+          "component": "steve",
+          "recipe_sha256": "fa2091a3aeaa60f154e00e69d1b407e794a801ab40f9036922f14fc48949dcf2",
+          "source_commit": "ef2e63756c146cc4bfde82fffda63a41f6699431",
+          "source_tree_sha256": null,
+          "target": "x86_64-unknown-linux-musl"
+        }
+      },
+      "tap-framer": {
+        "files": {
+          "tap-framer": {
+            "sha256": "e50265d7f57ce2ade393714b2c52f3173d288b348598f5a85aad1a775f49f283",
+            "size": 827328
+          }
+        },
+        "spec": {
+          "component": "tap-framer",
+          "recipe_sha256": "e25cbc2432abef8c95e94c2190c2c6a61de04fd0a70eb4f7dc3eceedc245caf1",
+          "source_commit": "6735c71644f22a629f9b14fcb15cacbbd31885f9",
+          "source_tree_sha256": "371bf6a507cf808baf2993bf2a6f4582a4e648ea12339bd350689a7a29b327d3",
+          "target": "x86_64-unknown-linux-musl"
+        }
+      }
+    },
+    "schema_version": 1
+  }
+}

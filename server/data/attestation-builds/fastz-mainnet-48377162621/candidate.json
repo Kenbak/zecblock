@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "endpointId": "fastz-mainnet",
+  "hostname": "shield.fastz.cash",
+  "sourceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim",
+  "baseline": {
+    "authority": "reproduced",
+    "commit": "87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+    "referenceUrl": "https://github.com/Kenbak/zecblock/actions/runs/48377162621",
+    "pcrs": {
+      "PCR0": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+      "PCR1": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+      "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+    }
+  },
+  "observation": {
+    "checkedAt": "2026-12-09T19:00:51.461Z",
+    "reachable": true,
+    "evidence": "verified",
+    "tlsBinding": "matched",
+    "release": "reproduced_match",
+    "errorCode": null,
+    "attestedAt": "2026-12-09T19:00:51.485Z",
+    "pcrs": {
+      "PCR0": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+      "PCR1": "2263627bc4768b874dec354aa4bbd2f4158ca982621b8199c6fe65e25959083eac717795b40c3afc5392e9365d70117f",
+      "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+    },
+    "certificateFingerprint": "e4d7ccf1abd03493a152932a002bc667c30b12a82f97a9b323ab44132a1e73c0",
+    "documentSha256": "85cd0e8815db7e8e5e5d0b194cd9c7f3de17287f89e635d894853be683bc067f",
+    "claimedCommit": "87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+    "verifier": "cipherscan-nitro-v1:ba0d0c57de673c8576c91a8730775a87575f5c10"
+  },
+  "evidence": {
+    "cautionCommit": "6735c71644f22a629f9b14fcb15cacbbd31885f9",
+    "cautionBinarySha256": "774f930db4c52e818d94eaaf6a3d71f2cf903472d21c1705c25a690a0ac8132d",
+    "sourceArchiveSha256": "086b4a5663f683df3b6a023c19baf03b287f057455a5ed47f7c347436e8b7120",
+    "manifestSha256": "dda31ec55ce58218a8a4d805710f40ab8ec0f4ad373523ebbc422c3b3eac1419",
+    "trustedStateSha256": "ba8eff3a945b99c11c3b42776e3cdf41df0126d7b2e51ec799c2df0945c9c6ce",
+    "verifiedAt": "2026-12-09T19:00:51.444352121+00:00"
+  },
+  "activation": "Review build evidence, then copy baseline into the registry; this job cannot publish or activate a release."
+}

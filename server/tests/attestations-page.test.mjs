@@ -131,6 +131,8 @@ test('shim card separates its configured hub address from the deployment at the 
   const now = Date.now();
   const render = (pinnedHub) => {
     const data = store.publicSnapshot(null, 'mainnet'); data.available = true;
+    // Scope the page to one shim card; other shims have no reviewed hub address.
+    data.endpoints = data.endpoints.filter(e => e.role !== 'shim' || e.id === 'zecrocks-mainnet');
     const shim = data.endpoints.find(e => e.id === 'zecrocks-mainnet');
     shim.latest = { checkedAt: new Date(now).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'reproduced_match' };
     shim.pinnedHub = pinnedHub;

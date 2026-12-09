@@ -28,6 +28,16 @@
     }
   },
   {
+    "id": "fastz-mainnet",
+    "name": "fastz.cash",
+    "role": "shim",
+    "network": "mainnet",
+    "hostname": "shield.fastz.cash",
+    "sourceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim",
+    "hubId": "caution-hub",
+    "referenceUrl": "https://github.com/zcashlabs/fastz-zero-indexer-shim"
+  },
+  {
     "id": "caution-hub",
     "name": "Caution",
     "role": "hub",

@@ -74,7 +74,7 @@ test('snapshots enforce schema, network isolation, registry identities and inval
     const value = snapshot();
     await store.saveSnapshot(value, path);
     assert.deepEqual(await store.readSnapshot(path), value);
-    assert.equal(store.publicSnapshot(value, 'mainnet', NOW).endpoints.length, 2);
+    assert.equal(store.publicSnapshot(value, 'mainnet', NOW).endpoints.length, store.registry.filter((e) => e.network === 'mainnet').length);
     assert.equal(store.publicSnapshot(value, 'testnet', NOW).endpoints.length, 1);
     assert.equal(store.publicSnapshot(value, 'crosslink-testnet', NOW).endpoints.length, 0);
     value.endpoints[0].identity = '0'.repeat(64);

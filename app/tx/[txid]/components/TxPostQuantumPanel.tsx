@@ -76,7 +76,7 @@ export function TxPostQuantumPanel({ data, classification }: { data: Transaction
 
         {spendingKeys.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs text-muted">Signatures seen on chain from the spending key{spendingKeys.length === 1 ? '' : 's'} (each Bonsai key can sign a limited number of times; the chain doesn&apos;t show whether it is a regular or custody key):</p>
+            <p className="text-xs text-muted">Signatures seen on chain from the spending key{spendingKeys.length === 1 ? '' : 's'} (each Bonsai key can sign a limited number of times; the chain doesn&apos;t show whether it is a regular or high-volume key):</p>
             <ul className="mt-1 space-y-1">
               {spendingKeys.map((address) => <KeyBudget key={address} address={address} />)}
             </ul>

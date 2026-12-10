@@ -409,15 +409,16 @@ pub fn verify_transfer(
     let commitment = commitment_of(owner_address, kind)?;
     let tx = Transaction::read(&hex::decode(tx_hex).map_err(err)?[..], BranchId::Nu8).map_err(err)?;
     tx.check_v7_transaction_rules().map_err(|e| err(format!("{e:?}")))?;
-    // Common 84530b7b9 takes the spent coins alone; the outpoints are accepted so the
-    // signature stays the same when Common#864 (coin + outpoint in the digest) lands.
+    // Common takes the spent coins alone; the outpoints are accepted so the API stays
+    // the same if coin + outpoint ever enter the digest. Since Common 38ce63141 (#871)
+    // PQ spends are signed under a fixed context with no network.
     let previous = coins(&inputs)?
         .iter()
         .map(|c| Ok(PqTxOut::new(zat(c.value)?, ParameterSet::Bonsai, commitment)))
         .collect::<Result<Vec<_>, JsError>>()?;
     let prepared = tx.prepare_pq_inputs(&[], &previous).map_err(|e| err(format!("{e:?}")))?;
     for i in 0..previous.len() {
-        prepared.verify(kind, i).map_err(|e| err(format!("input {i}: {e:?}")))?;
+        prepared.verify(i).map_err(|e| err(format!("input {i}: {e:?}")))?;
     }
     Ok(tx.txid().to_string())
 }

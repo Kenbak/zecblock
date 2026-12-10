@@ -495,7 +495,8 @@ app.use(reorgsRouter);
 app.use(poolsRouter);
 app.use(quantumRouter);
 // Post-quantum try-it faucet: Testnet/Regtest only, when BONSAI_FAUCET_SEED_FILE is set.
-app.use(createBonsaiRouter());
+const bonsaiRouter = createBonsaiRouter();
+app.use(bonsaiRouter);
 
 // Mining routes: /api/mining/*
 app.use(minerPollsRouter);
@@ -985,6 +986,7 @@ server.listen(PORT, HOST, () => {
 ║                                                           ║
 ╚═══════════════════════════════════════════════════════════╝
   `);
+  bonsaiRouter.startOnBoot(app);
 });
 
 // Graceful shutdown: stop originating new work first (stream supervisors,

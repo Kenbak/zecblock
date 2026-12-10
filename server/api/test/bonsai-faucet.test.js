@@ -225,3 +225,36 @@ test('routes: the overall faucet ceiling applies across addresses', async () => 
     await close();
   }
 });
+
+test('router starts the faucet at boot and retries a failed start', async () => {
+  const { faucet } = await makeFaucet([coin(5_000_000)]);
+  let calls = 0;
+  const router = createBonsaiRouter({
+    config: { ...faucet.config },
+    faucetFactory: () => ({
+      init: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('node down');
+        return faucet;
+      },
+    }),
+  });
+  const app = { locals: {} };
+  // First boot attempt fails (node down) and leaves the faucet retryable.
+  assert.equal(await router.startOnBoot(app), undefined);
+  assert.ok(router._state().faucetError);
+  const { base, close } = await serve(router, fakePool([coin(5_000_000)]));
+  try {
+    const r = await fetch(`${base}/api/bonsai/config`);
+    assert.equal(r.status, 200, 'a later call starts it instead of staying disabled');
+    assert.equal(calls, 2);
+    assert.equal(router._state().faucet, faucet);
+  } finally {
+    await close();
+  }
+});
+
+test('router boot start is a no-op on mainnet', async () => {
+  const router = createBonsaiRouter({ config: readConfig({ NETWORK: 'mainnet', BONSAI_FAUCET_SEED_FILE: '/x' }) });
+  assert.equal(await router.startOnBoot({ locals: {} }), null);
+});

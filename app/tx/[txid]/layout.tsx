@@ -125,6 +125,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   if (resolution.state === 'absent') {
     const hubQueue = await getHubQueueStatus(normalizedTxid);
+    if (hubQueue === 'unavailable') {
+      return clientShellWhenUnavailable(buildPageMetadata({
+        title: `Zcash Transaction ${truncateHash(normalizedTxid)} Status Unknown | ZecBlock`,
+        description: `ZecBlock cannot currently verify the status of Zcash transaction ${truncateHash(normalizedTxid)} because a required data service is temporarily unavailable.`,
+        path,
+        index: false,
+        canonical: true,
+      }), 'transaction hub queue metadata');
+    }
     if (hubQueue) {
       return buildPageMetadata({
         title: `Queued Zcash Transaction ${truncateHash(normalizedTxid)} | ZecBlock`,
@@ -203,8 +212,12 @@ export default async function TxLayout({ params, children }: Props) {
     if (alternate === 'block') redirect(`/block/${normalizedTxid}`);
     if (alternate === 'finalizer') redirect(`/finalizer/${normalizedTxid}`);
     if (alternate === 'absent') {
-      hubQueued = Boolean(await getHubQueueStatus(normalizedTxid));
-      if (!hubQueued) notFound();
+      const hubQueue = await getHubQueueStatus(normalizedTxid);
+      // A hub that cannot be asked is an unknown state, not a missing one:
+      // render the client shell, which keeps checking, instead of a 404.
+      if (hubQueue === 'unavailable') clientShellWhenUnavailable(undefined, 'transaction hub queue');
+      else if (hubQueue) hubQueued = true;
+      else notFound();
     } else {
       clientShellWhenUnavailable(undefined, 'transaction alternate hash resolution');
     }

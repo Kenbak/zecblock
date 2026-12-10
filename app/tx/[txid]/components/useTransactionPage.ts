@@ -3,7 +3,7 @@
 import { readApiData } from '@/lib/api-client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getApiUrl } from '@/lib/api-config';
+import { getApiUrl, isCrosslinkNetwork } from '@/lib/api-config';
 import type { ActiveTab, HubQueueState, LookupState, RawTxData, TransactionData } from './types';
 import { transformExpressTxData } from './transform-tx-data';
 
@@ -12,6 +12,8 @@ const HUB_RECHECK_MS = 60_000;
 // After the hub stops reporting the transaction, how long to wait for it to
 // reach the mempool or a block before falling back to not found.
 const HUB_PUBLISHED_GRACE_MS = 5 * 60_000;
+const HUB_UNAVAILABLE_RETRIES = 3;
+const HUB_RETRY_MS = 10_000;
 
 export function useTransactionPage(txid: string) {
   const router = useRouter();
@@ -53,7 +55,7 @@ export function useTransactionPage(txid: string) {
         const response = await fetch(apiUrl);
 
         if (!response.ok) {
-          if (response.status === 404 && /^[a-fA-F0-9]{64}$/.test(txid)) {
+          if (response.status === 404 && isCrosslinkNetwork() && /^[a-fA-F0-9]{64}$/.test(txid)) {
             try {
               const finalizerRes = await fetch(`${getApiUrl()}/v1/crosslink/finalizers/${txid.toLowerCase()}`);
               if (finalizerRes.ok) {
@@ -149,6 +151,7 @@ export function useTransactionPage(txid: string) {
   const checkHubQueue = useCallback(async (): Promise<boolean | null> => {
     try {
       const res = await fetch(`${getApiUrl()}/v1/hub/queue/${txid}`);
+      if (res.status === 400 || res.status === 404) return false;
       if (!res.ok) return null;
       const result = await readApiData(res);
       if (!result?.queued) return false;
@@ -170,7 +173,14 @@ export function useTransactionPage(txid: string) {
 
     setMempoolChecked(true);
     checkMempool().then(async (inMempool) => {
-      if (inMempool === false) await checkHubQueue();
+      if (inMempool === false) {
+        // An unavailable hub (down, slow or over budget) is retried a few times
+        // before the page settles on not found.
+        for (let attempt = 0; attempt < HUB_UNAVAILABLE_RETRIES; attempt += 1) {
+          if ((await checkHubQueue()) !== null) break;
+          await new Promise((resolve) => setTimeout(resolve, HUB_RETRY_MS));
+        }
+      }
       setHubChecked(true);
     });
   }, [loading, data, blockFallbackChecked, txid, mempoolChecked, lookupState, checkMempool, checkHubQueue]);

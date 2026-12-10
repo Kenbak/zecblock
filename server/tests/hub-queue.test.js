@@ -46,6 +46,18 @@ test('the shipped registry yields an https hub for mainnet', () => {
   assert.match(url, /^https:\/\/[a-z0-9.-]+$/);
 });
 
+test('the queried hub serves every registered mainnet shim', () => {
+  // Only one hub is asked. If a shim points at another hub, its queued
+  // transactions would read as not found: extend the lookup before adding it.
+  const registry = require('../data/attestation-endpoints.json');
+  const url = resolveHubUrl({ NETWORK: 'mainnet' }, registry);
+  const hub = registry.find((e) => e.role === 'hub' && e.network === 'mainnet' && `https://${e.hostname}` === url);
+  assert.ok(hub);
+  const shims = registry.filter((e) => e.role === 'shim' && e.network === 'mainnet');
+  assert.ok(shims.length > 0);
+  for (const shim of shims) assert.equal(shim.hubId, hub.id, `${shim.id} points at another hub`);
+});
+
 function hubResponse(status, { height = null, body = '' } = {}) {
   const headers = new Headers({ 'content-type': 'application/octet-stream' });
   if (height !== null) headers.set('x-tx-height', String(height));

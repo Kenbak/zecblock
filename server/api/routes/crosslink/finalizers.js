@@ -360,6 +360,11 @@ router.get('/api/finalizer/:pubkey', async (req, res) => {
       })),
     });
   } catch (error) {
+    // Mainnet and testnet have no Crosslink finalizer tables (undefined_table):
+    // no finalizer exists there, which is a 404, not a server error.
+    if (error?.code === '42P01') {
+      return res.status(404).json({ success: false, error: 'Finalizer not found' });
+    }
     logSafeError('Finalizer detail error:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch finalizer' });
   }

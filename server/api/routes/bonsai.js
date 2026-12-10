@@ -39,6 +39,7 @@ const MAINTAIN_MS = 60 * 1000;
 
 function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
   const router = express.Router();
+  router.startOnBoot = () => Promise.resolve(null);
   if (!config.enabled) return router;
   const networkName = config.network === 'regtest' ? 'Regtest' : 'Testnet';
   const prefix = config.network === 'regtest' ? 'turegtest1' : 'tutest1';
@@ -68,11 +69,22 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
         return f;
       }).catch((err) => {
         faucetError = err;
-        logSafeError('[bonsai-faucet] disabled:', err);
+        logSafeError('[bonsai-faucet] unavailable, will retry:', err);
+        ready = null; // the next request or boot retry tries again
         return null;
       });
     }
     return ready;
+  }
+
+  // Start at boot, not on the first visitor: the maintain loop keeps the
+  // faucet topped up even when nobody opens the page after a restart. A node
+  // that is down (e.g. mid-reset) is retried every minute until it answers.
+  function startOnBoot(app) {
+    const attempt = () => start(app).then((f) => {
+      if (!f) setTimeout(attempt, MAINTAIN_MS).unref();
+    });
+    return attempt();
   }
 
   async function canonical(address) {
@@ -181,6 +193,7 @@ function createBonsaiRouter({ config = readConfig(), faucetFactory } = {}) {
     }
   });
 
+  router.startOnBoot = startOnBoot;
   router._state = () => ({ faucet, faucetError });
   return router;
 }

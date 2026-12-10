@@ -66,10 +66,20 @@ test('the page is in the Privacy menu and core sitemap, indexable on mainnet, no
 });
 
 test('the page never claims quantum security today and never renders a dash sentence', () => {
-  const page = fs.readFileSync('app/quantum/page.tsx', 'utf8');
+  const page = fs.readFileSync('app/quantum/page.tsx', 'utf8') + fs.readFileSync('app/quantum/QuantumLive.tsx', 'utf8');
   assert.match(page, /not quantum-secure yet/);
   assert.match(page, /temporarily unavailable/);
   assert.doesNotMatch(page, /first in line|Ready to upgrade|already has a recovery path/i);
+});
+
+test('readiness figures refresh in the browser, so a stale cached page corrects itself', () => {
+  const live = fs.readFileSync('app/quantum/QuantumLive.tsx', 'utf8');
+  assert.match(live, /^'use client';/);
+  for (const path of ['/v1/shielded-pools/overview', '/v1/transparent/exposed/summary']) {
+    assert.match(live, new RegExp(`useApiQuery<unknown>\\('${path.replace(/\//g, '\\/')}'`));
+  }
+  assert.match(live, /initialFetchedAt: initial\.renderedAt/);
+  assert.match(fs.readFileSync('app/quantum/page.tsx', 'utf8'), /renderedAt: Date\.now\(\)/);
 });
 
 test('Bonsai coins are neither exposed nor hidden', () => {

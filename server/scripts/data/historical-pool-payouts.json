@@ -1,0 +1,239 @@
+{
+ "description": "Retired mainnet pool coinbase payout addresses found by an all-history scan on 2026-12-11. Rule: the pool names itself in at least half of the address's coinbases and no other pool name ever appears, or (F2Pool) the note explains. Address labels only; not used for block attribution.",
+ "audited": "2026-12-11",
+ "addresses": [
+  {
+   "address": "t1dzbQ2bnAGwBVHZykfKYTQYyZY1AjrS1Mg",
+   "name": "2Miners",
+   "blocks": 21834,
+   "blocksNamingPool": 21667,
+   "firstHeight": 217520,
+   "lastHeight": 2149887
+  },
+  {
+   "address": "t1NSiJnvv1A6uUfkLj4Zi6cLMqQ44SC8ja4",
+   "name": "2Miners",
+   "blocks": 11416,
+   "blocksNamingPool": 11416,
+   "firstHeight": 2149920,
+   "lastHeight": 2510274
+  },
+  {
+   "address": "t1ajyFP7GnauoDFaM8MqJx9ouQjKS3tbA7g",
+   "name": "2Miners",
+   "blocks": 7248,
+   "blocksNamingPool": 7008,
+   "firstHeight": 221580,
+   "lastHeight": 2149478
+  },
+  {
+   "address": "t1LRTUjrLE2RHsS75cjCrxB7xaLTwaVkwao",
+   "name": "2Miners",
+   "blocks": 3475,
+   "blocksNamingPool": 3475,
+   "firstHeight": 2149993,
+   "lastHeight": 3366122
+  },
+  {
+   "address": "t1Pxv9u2jWySHJPFpKimYMAtEbdHEvuYdS2",
+   "name": "2Miners",
+   "blocks": 119,
+   "blocksNamingPool": 119,
+   "firstHeight": 3366503,
+   "lastHeight": 3414154
+  },
+  {
+   "address": "t1Xvjk8XQZ6S87n83ZCHRdoFJ8GZ7sq4FZN",
+   "name": "AntPool",
+   "blocks": 77309,
+   "blocksNamingPool": 77309,
+   "firstHeight": 670067,
+   "lastHeight": 1222534
+  },
+  {
+   "address": "t1SHELKoRmkt7y6Ve7WUoCkJMhnS3Dt2q4i",
+   "name": "AntPool",
+   "blocks": 65502,
+   "blocksNamingPool": 40430,
+   "firstHeight": 1354228,
+   "lastHeight": 1905580
+  },
+  {
+   "address": "t1ZYZS6ynUDbvht7vH3dMiM3rsAJ1p6EGWC",
+   "name": "AntPool",
+   "blocks": 50662,
+   "blocksNamingPool": 50662,
+   "firstHeight": 4435,
+   "lastHeight": 673228
+  },
+  {
+   "address": "t1bo889qq1f24fEwEC5efozKWfAvWe3tEww",
+   "name": "AntPool",
+   "blocks": 21452,
+   "blocksNamingPool": 21452,
+   "firstHeight": 1231807,
+   "lastHeight": 1354216
+  },
+  {
+   "address": "t1a4eP8SuDGVizftxMcFh9DEDYi1XzKarfz",
+   "name": "AntPool",
+   "blocks": 2030,
+   "blocksNamingPool": 2030,
+   "firstHeight": 598094,
+   "lastHeight": 1231806
+  },
+  {
+   "address": "t1Tqy2u2qgTdcVf7TRxC2KGrxwcuzfdgnSf",
+   "name": "Coinotron",
+   "blocks": 8263,
+   "blocksNamingPool": 8263,
+   "firstHeight": 132232,
+   "lastHeight": 232907
+  },
+  {
+   "address": "t1Xk6GeseeV8FSDpgr359yL2LmaRtUdWgaq",
+   "name": "Coinotron",
+   "blocks": 4124,
+   "blocksNamingPool": 4124,
+   "firstHeight": 32104,
+   "lastHeight": 132221
+  },
+  {
+   "address": "t1Z4fP81GQcwfpTYuRafeM1ACfyZUoNRKaB",
+   "name": "Coinotron",
+   "blocks": 2923,
+   "blocksNamingPool": 2923,
+   "firstHeight": 233209,
+   "lastHeight": 493667
+  },
+  {
+   "address": "t1fypqjbxSoiq27rFfXuE6iTHkoBXXpY1J4",
+   "name": "Coinotron",
+   "blocks": 488,
+   "blocksNamingPool": 488,
+   "firstHeight": 496196,
+   "lastHeight": 1049441
+  },
+  {
+   "address": "t1YN48pMwyG4aszU411jKdY7MHyPpJB8jPq",
+   "name": "F2Pool",
+   "blocks": 295999,
+   "blocksNamingPool": 251059,
+   "firstHeight": 812265,
+   "lastHeight": 2407531,
+   "note": "Untagged by name: F2Pool-style \"Mined by <user>\" text, and F2Pool's current payout t1PEp2… starts at 2407536, five blocks after this address's last block 2407531"
+  },
+  {
+   "address": "t1VpYecBW4UudbGcy4ufh61eWxQCoFaUrPs",
+   "name": "Flypool",
+   "blocks": 96530,
+   "blocksNamingPool": 96530,
+   "firstHeight": 138555,
+   "lastHeight": 314492
+  },
+  {
+   "address": "t1ZJQNuop1oytQ7ow4Kq8o9if3astavba5W",
+   "name": "Flypool",
+   "blocks": 52896,
+   "blocksNamingPool": 52896,
+   "firstHeight": 10078,
+   "lastHeight": 138646
+  },
+  {
+   "address": "t1XepX38RxS3o5hLioLbaNb6Fa2Y2Be55xw",
+   "name": "Flypool",
+   "blocks": 2116,
+   "blocksNamingPool": 2116,
+   "firstHeight": 341,
+   "lastHeight": 10068
+  },
+  {
+   "address": "t1L2rjgGrvEqfrA5zqUca4GGxAeQg47CTpG",
+   "name": "Luxor",
+   "blocks": 38822,
+   "blocksNamingPool": 38822,
+   "firstHeight": 843859,
+   "lastHeight": 1519951
+  },
+  {
+   "address": "t3Y9TAC4tKCfozoQzFLvFtZtkMmgYRiNSBd",
+   "name": "OKEx Pool",
+   "blocks": 2045,
+   "blocksNamingPool": 2045,
+   "firstHeight": 560556,
+   "lastHeight": 1048745
+  },
+  {
+   "address": "t1bEGpCsvYenFdw3YqSFJazJBefNGnY5TK3",
+   "name": "Poolin",
+   "blocks": 117126,
+   "blocksNamingPool": 84877,
+   "firstHeight": 956522,
+   "lastHeight": 1732739
+  },
+  {
+   "address": "t1QQzmFKJ2mBtGqemrVZoL8eJAjWykBeiHK",
+   "name": "Poolin",
+   "blocks": 37476,
+   "blocksNamingPool": 20209,
+   "firstHeight": 1168863,
+   "lastHeight": 1732727
+  },
+  {
+   "address": "t1bzsJ7mRyHwsuXEPMud32SFTjLJ7FrWfpf",
+   "name": "Poolin",
+   "blocks": 17958,
+   "blocksNamingPool": 17958,
+   "firstHeight": 871064,
+   "lastHeight": 981651
+  },
+  {
+   "address": "t1ZMXcX4ccb7DNoN2nPDEfhWqLtAGeQ2obE",
+   "name": "Poolin",
+   "blocks": 12170,
+   "blocksNamingPool": 12170,
+   "firstHeight": 746955,
+   "lastHeight": 904156
+  },
+  {
+   "address": "t1QmwNr6jNRqGSojh1yHjzfL3EhCsG6LxC7",
+   "name": "Poolin",
+   "blocks": 9392,
+   "blocksNamingPool": 9392,
+   "firstHeight": 537020,
+   "lastHeight": 713442
+  },
+  {
+   "address": "t1fD2SKAFthHmZmGDfekQFW11M6m2kPYpe7",
+   "name": "Poolin",
+   "blocks": 8295,
+   "blocksNamingPool": 8295,
+   "firstHeight": 904169,
+   "lastHeight": 1040417
+  },
+  {
+   "address": "t1bJgWJgHgrs6K9L96T9tSK1EBs3iNSzfJq",
+   "name": "Poolin",
+   "blocks": 1110,
+   "blocksNamingPool": 1110,
+   "firstHeight": 713526,
+   "lastHeight": 736577
+  },
+  {
+   "address": "t1dDC48of9TQH2ewNb7za7x5ZiCT2Fo4xC6",
+   "name": "Poolin",
+   "blocks": 714,
+   "blocksNamingPool": 714,
+   "firstHeight": 734380,
+   "lastHeight": 746934
+  },
+  {
+   "address": "t1godRk4oKt689om4Q3CbmA9wsuhm1rUvLR",
+   "name": "ViaBTC",
+   "blocks": 180966,
+   "blocksNamingPool": 157938,
+   "firstHeight": 223971,
+   "lastHeight": 1741640
+  }
+ ]
+}

@@ -88,6 +88,28 @@ const POOL_BY_ADDRESS = {
     region: 'US',
     deprecated: '2026-11-11',
   },
+  // Short-lived payouts between t1XQZd… and t1TVdj…, every block tagged
+  // "/Mined by Luxor/": 18 blocks 3522966–3523045 and 181 blocks
+  // 3523047–3524433 (node coinbases, audited 2026-12-11).
+  't1WGogZ7jnRDpN6ZcaiKyknDBSXwfddg8ZX': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+    deprecated: '2026-10-19',
+  },
+  't1Zdu26WGAzCJR1waaTUNMRx57nHbwdjTd2': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+    deprecated: '2026-10-20',
+  },
+  // Official testnet: coinbase "/Mined by Luxor - Powered by LuxOS - tag from
+  // cfg/" on its 4,236 blocks 4697561–4708453.
+  'tmUiioWYnSpmCdViy8EoVfgyT171soTZksh': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: null,
+  },
   // Previous payout (last block 3522962, same coinbase tag).
   // Source: Shawn Murphy peer analysis (IP: 15.204.182.52, Reston VA)
   't1XQZdZMnzXBcL8yx2PR27dSNrqctgwLgux': {
@@ -99,6 +121,13 @@ const POOL_BY_ADDRESS = {
 
   // Live network feed and coinbase "mined by KuPool" (block 3512788).
   't1Y2tYgDJnH4m1uQPDXxvXQSh1Jbun3AP22': {
+    name: 'KuPool',
+    url: 'https://kupool.com',
+    region: null,
+  },
+
+  // Official testnet: coinbase "mined by KuPool" (latest block 4712268).
+  'tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma': {
     name: 'KuPool',
     url: 'https://kupool.com',
     region: null,
@@ -144,6 +173,18 @@ const POOL_BY_ADDRESS = {
   // Sluicey is a separate shielded-payout pool; its coinbase tag is handled
   // independently below and must not be attributed to NiceHash.
   't1eBv4a3wBhVaFgWYjXrFYTU7pruCWaBpLW': {
+    name: 'NiceHash',
+    url: 'https://www.nicehash.com',
+    region: null,
+  },
+  // Official testnet: both carry the "/NiceHash/" coinbase tag
+  // (2,741 blocks to 4714040 and 108 blocks to 4688208).
+  'tmBMpyrB9N6CFKPuHHLA6FSVZv7z7DtYUo9': {
+    name: 'NiceHash',
+    url: 'https://www.nicehash.com',
+    region: null,
+  },
+  'tmBsvZgfUZomYt3kCfGp1NcJFChD1CSMDez': {
     name: 'NiceHash',
     url: 'https://www.nicehash.com',
     region: null,

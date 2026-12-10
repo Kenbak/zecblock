@@ -3,9 +3,17 @@
 import { readApiData } from '@/lib/api-client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getApiUrl } from '@/lib/api-config';
-import type { ActiveTab, LookupState, RawTxData, TransactionData } from './types';
+import { getApiUrl, isCrosslinkNetwork } from '@/lib/api-config';
+import type { ActiveTab, HubQueueState, LookupState, RawTxData, TransactionData } from './types';
 import { transformExpressTxData } from './transform-tx-data';
+
+const HUB_POLL_MS = 15_000;
+const HUB_RECHECK_MS = 60_000;
+// After the hub stops reporting the transaction, how long to wait for it to
+// reach the mempool or a block before falling back to not found.
+const HUB_PUBLISHED_GRACE_MS = 5 * 60_000;
+const HUB_UNAVAILABLE_RETRIES = 3;
+const HUB_RETRY_MS = 10_000;
 
 export function useTransactionPage(txid: string) {
   const router = useRouter();
@@ -24,6 +32,8 @@ export function useTransactionPage(txid: string) {
   const mempoolPollRef = useRef<NodeJS.Timeout | null>(null);
   const [mempoolElapsed, setMempoolElapsed] = useState(0);
   const mempoolTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [hubQueue, setHubQueue] = useState<HubQueueState | null>(null);
+  const [hubChecked, setHubChecked] = useState(false);
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -45,7 +55,7 @@ export function useTransactionPage(txid: string) {
         const response = await fetch(apiUrl);
 
         if (!response.ok) {
-          if (response.status === 404 && /^[a-fA-F0-9]{64}$/.test(txid)) {
+          if (response.status === 404 && isCrosslinkNetwork() && /^[a-fA-F0-9]{64}$/.test(txid)) {
             try {
               const finalizerRes = await fetch(`${getApiUrl()}/v1/crosslink/finalizers/${txid.toLowerCase()}`);
               if (finalizerRes.ok) {
@@ -135,13 +145,81 @@ export function useTransactionPage(txid: string) {
     }
   }, [txid]);
 
+  // A migration sent through a zero-indexer shim waits at a hub, outside every
+  // mempool, until the hub's next batch flush. Returns true when queued, false
+  // when not, and null when the hub cannot be asked (the page stays not found).
+  const checkHubQueue = useCallback(async (): Promise<boolean | null> => {
+    try {
+      const res = await fetch(`${getApiUrl()}/v1/hub/queue/${txid}`);
+      if (res.status === 400 || res.status === 404) return false;
+      if (!res.ok) return null;
+      const result = await readApiData(res);
+      if (!result?.queued) return false;
+      setHubQueue({
+        tipHeight: Number.isSafeInteger(result.tipHeight) ? result.tipHeight : null,
+        nextFlushHeight: Number.isSafeInteger(result.nextFlushHeight) ? result.nextFlushHeight : null,
+        flushIntervalBlocks: Number.isSafeInteger(result.flushIntervalBlocks) ? result.flushIntervalBlocks : 60,
+        published: false,
+      });
+      return true;
+    } catch {
+      return null;
+    }
+  }, [txid]);
+
   useEffect(() => {
     if (loading || data || !blockFallbackChecked || mempoolChecked || lookupState !== 'missing') return;
     if (!/^[a-fA-F0-9]{64}$/.test(txid)) return;
 
     setMempoolChecked(true);
-    checkMempool();
-  }, [loading, data, blockFallbackChecked, txid, mempoolChecked, lookupState, checkMempool]);
+    checkMempool().then(async (inMempool) => {
+      if (inMempool === false) {
+        // An unavailable hub (down, slow or over budget) is retried a few times
+        // before the page settles on not found.
+        for (let attempt = 0; attempt < HUB_UNAVAILABLE_RETRIES; attempt += 1) {
+          if ((await checkHubQueue()) !== null) break;
+          await new Promise((resolve) => setTimeout(resolve, HUB_RETRY_MS));
+        }
+      }
+      setHubChecked(true);
+    });
+  }, [loading, data, blockFallbackChecked, txid, mempoolChecked, lookupState, checkMempool, checkHubQueue]);
+
+  // While queued: look for the transaction on chain and in the mempool every
+  // HUB_POLL_MS, and re-ask the hub every HUB_RECHECK_MS. The API caches the
+  // hub's answer per txid, so open pages do not add hub load beyond that.
+  const hubQueued = hubQueue !== null;
+  useEffect(() => {
+    if (!hubQueued || data || mempoolTx) return;
+
+    let lastHubCheck = Date.now();
+    let publishedAt: number | null = null;
+
+    const poll = async () => {
+      try {
+        const res = await fetch(`${getApiUrl()}/v1/transactions/${txid}`);
+        if (res.ok) {
+          window.location.reload();
+          return;
+        }
+        if (await checkMempool()) return;
+
+        if (Date.now() - lastHubCheck < HUB_RECHECK_MS) return;
+        lastHubCheck = Date.now();
+        const stillQueued = await checkHubQueue();
+        if (stillQueued === false && !publishedAt) {
+          publishedAt = Date.now();
+          setHubQueue((current) => (current ? { ...current, published: true } : current));
+        }
+        if (publishedAt && Date.now() - publishedAt > HUB_PUBLISHED_GRACE_MS) {
+          setHubQueue(null);
+        }
+      } catch {}
+    };
+
+    const interval = setInterval(poll, HUB_POLL_MS);
+    return () => clearInterval(interval);
+  }, [hubQueued, data, mempoolTx, txid, checkMempool, checkHubQueue]);
 
   useEffect(() => {
     if (!mempoolTx || data) return;
@@ -204,5 +282,7 @@ export function useTransactionPage(txid: string) {
     mempoolChecked,
     mempoolConfirming,
     mempoolElapsed,
+    hubQueue,
+    hubChecked,
   };
 }

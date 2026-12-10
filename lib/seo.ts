@@ -387,6 +387,42 @@ export const getTxResolution = cache(async (txid: string): Promise<TxResolution>
   }
 });
 
+export interface HubQueueStatus {
+  queued: boolean;
+  tipHeight: number | null;
+  nextFlushHeight: number | null;
+}
+
+/**
+ * Whether a zero-indexer hub holds an otherwise absent transaction for its next
+ * batch flush. Asked only after the index and mempool both miss. Returns null
+ * when the hub says the txid is not queued (or no hub applies), and
+ * 'unavailable' when the hub could not be asked: down, slow or over budget.
+ * Callers must not turn 'unavailable' into a 404, since a queued transaction
+ * would then be reported as missing.
+ */
+export const getHubQueueStatus = cache(async (txid: string): Promise<HubQueueStatus | 'unavailable' | null> => {
+  if (getNetwork() !== 'mainnet') return null;
+  try {
+    const res = await fetchWithDeadline(`${getApiUrl()}/v1/hub/queue/${encodeURIComponent(txid)}`, {
+      next: { revalidate: 10 },
+    });
+    // 400: malformed txid. 404: an API without the hub route.
+    if (res.status === 400 || res.status === 404) return null;
+    if (!res.ok) return 'unavailable';
+    const data = await readApiData(res);
+    if (data?.enabled === false) return null;
+    if (!data?.queued) return null;
+    return {
+      queued: true,
+      tipHeight: Number.isSafeInteger(data.tipHeight) ? data.tipHeight : null,
+      nextFlushHeight: Number.isSafeInteger(data.nextFlushHeight) ? data.nextFlushHeight : null,
+    };
+  } catch {
+    return 'unavailable';
+  }
+});
+
 export const getTxMeta = cache(async (txid: string): Promise<TxMeta | null> => {
   const resolution = await getTxResolution(txid);
   return resolution.state === 'found' ? resolution.meta : null;

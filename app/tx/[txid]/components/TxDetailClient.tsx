@@ -7,6 +7,7 @@ import { useTransactionPage } from './useTransactionPage';
 import { TxLoadingSkeleton } from './TxLoadingSkeleton';
 import { TxNotFoundView } from './TxNotFoundView';
 import { MempoolPendingView } from './MempoolPendingView';
+import { HubQueuedView } from './HubQueuedView';
 import { TxHeaderBadges } from './TxHeaderBadges';
 import { TxHeroCard } from './TxHeroCard';
 import { TxOverview } from './TxOverview';
@@ -38,6 +39,8 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
     mempoolTx,
     mempoolChecked,
     mempoolConfirming,
+    hubQueue,
+    hubChecked,
   } = useTransactionPage(txid);
 
   if (loading) {
@@ -55,11 +58,16 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
       );
     }
 
+    if (hubQueue) {
+      return <HubQueuedView hubQueue={hubQueue} />;
+    }
+
     return (
       <TxNotFoundView
         lookupState={lookupState}
         blockFallbackChecked={blockFallbackChecked}
         mempoolChecked={mempoolChecked}
+        hubChecked={hubChecked}
         txid={txid}
       />
     );

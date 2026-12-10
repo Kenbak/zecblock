@@ -107,6 +107,15 @@ export type TxType =
 
 export type LookupState = 'available' | 'missing' | 'unavailable' | null;
 
+/** `/v1/hub/queue/:txid` while a zero-indexer hub holds the transaction. */
+export interface HubQueueState {
+  tipHeight: number | null;
+  nextFlushHeight: number | null;
+  flushIntervalBlocks: number;
+  /** The hub stopped reporting it: the batch is out, not yet seen on chain. */
+  published: boolean;
+}
+
 export type ActiveTab = 'summary' | 'io' | 'raw';
 
 export interface TxClassification {

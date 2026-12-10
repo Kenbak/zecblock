@@ -6,6 +6,7 @@ import {
   getApiUrl,
   getBaseUrl,
   getNetwork,
+  getHubQueueStatus,
   getTxResolution,
   truncateHash,
   formatNumber,
@@ -34,7 +35,7 @@ function getTxType(meta: { isCoinbase: boolean; hasShielded: boolean; orchardAct
   return 'Transparent';
 }
 
-type TransactionStatus = 'Confirmed' | 'Pending' | 'Reorganized' | 'Unknown';
+type TransactionStatus = 'Confirmed' | 'Pending' | 'Queued' | 'Reorganized' | 'Unknown';
 
 type AlternateHashResolution = 'block' | 'finalizer' | 'absent' | 'unavailable';
 
@@ -74,6 +75,10 @@ function getStatusDescription(status: TransactionStatus, meta: TxMeta | null): s
 
   if (status === 'Pending') {
     return 'Waiting in the Zcash mempool with 0 confirmations. This page updates after the transaction is mined.';
+  }
+
+  if (status === 'Queued') {
+    return 'Held by a zero-indexer hub for its next batch flush, outside every mempool. This page updates after the hub publishes the batch.';
   }
 
   if (status === 'Reorganized' && meta) {
@@ -119,6 +124,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   if (resolution.state === 'absent') {
+    const hubQueue = await getHubQueueStatus(normalizedTxid);
+    if (hubQueue === 'unavailable') {
+      return clientShellWhenUnavailable(buildPageMetadata({
+        title: `Zcash Transaction ${truncateHash(normalizedTxid)} Status Unknown | ZecBlock`,
+        description: `ZecBlock cannot currently verify the status of Zcash transaction ${truncateHash(normalizedTxid)} because a required data service is temporarily unavailable.`,
+        path,
+        index: false,
+        canonical: true,
+      }), 'transaction hub queue metadata');
+    }
+    if (hubQueue) {
+      return buildPageMetadata({
+        title: `Queued Zcash Transaction ${truncateHash(normalizedTxid)} | ZecBlock`,
+        description: `Zcash transaction ${truncateHash(normalizedTxid)} is queued at a zero-indexer hub and publishes at the hub's next batch flush.`,
+        path,
+        index: false,
+        canonical: true,
+      });
+    }
     return buildPageMetadata({
       title: `Zcash Transaction ${truncateHash(normalizedTxid)} Not Found | ZecBlock`,
       description: `ZecBlock could not find Zcash transaction ${truncateHash(normalizedTxid)} in the confirmed index or mempool.`,
@@ -182,16 +206,25 @@ export default async function TxLayout({ params, children }: Props) {
     clientShellWhenUnavailable(undefined, 'transaction detail');
   }
 
+  let hubQueued = false;
   if (resolution.state === 'absent') {
     const alternate = await resolveAlternateHash(normalizedTxid);
     if (alternate === 'block') redirect(`/block/${normalizedTxid}`);
     if (alternate === 'finalizer') redirect(`/finalizer/${normalizedTxid}`);
-    if (alternate === 'absent') notFound();
-    clientShellWhenUnavailable(undefined, 'transaction alternate hash resolution');
+    if (alternate === 'absent') {
+      const hubQueue = await getHubQueueStatus(normalizedTxid);
+      // A hub that cannot be asked is an unknown state, not a missing one:
+      // render the client shell, which keeps checking, instead of a 404.
+      if (hubQueue === 'unavailable') clientShellWhenUnavailable(undefined, 'transaction hub queue');
+      else if (hubQueue) hubQueued = true;
+      else notFound();
+    } else {
+      clientShellWhenUnavailable(undefined, 'transaction alternate hash resolution');
+    }
   }
 
   const tx = resolution.state === 'found' ? resolution.meta : null;
-  const status = getTransactionStatus(tx);
+  const status = hubQueued ? 'Queued' : getTransactionStatus(tx);
   const statusDescription = getStatusDescription(status, tx);
   const networkName = getNetworkName();
   const baseUrl = getBaseUrl();

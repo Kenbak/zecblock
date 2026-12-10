@@ -133,7 +133,7 @@ export const BONSAI = {
   signatureBytes: 7812,
   publicKeyBytes: 40,
   securityBits: 160,
-  ledgerSignSeconds: 9,
+  ledgerSignSeconds: 10,
   asOf: 'December 7, 2026',
 } as const;
 

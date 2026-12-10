@@ -76,7 +76,7 @@ test('readiness figures refresh in the browser, so a stale cached page corrects 
   const live = fs.readFileSync('app/quantum/QuantumLive.tsx', 'utf8');
   assert.match(live, /^'use client';/);
   for (const path of ['/v1/shielded-pools/overview', '/v1/transparent/exposed/summary']) {
-    assert.match(live, new RegExp(`useApiQuery<unknown>\\('${path.replace(/\//g, '\\/')}'`));
+    assert.ok(live.includes(`useApiQuery<unknown>('${path}'`), path);
   }
   assert.match(live, /initialFetchedAt: initial\.renderedAt/);
   assert.match(fs.readFileSync('app/quantum/page.tsx', 'utf8'), /renderedAt: Date\.now\(\)/);

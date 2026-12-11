@@ -13,6 +13,36 @@ export function buildRecentUpgradeChanges(id: string, network: AppNetwork, activ
   const accountingNote = active ? undefined
     : `${network === 'mainnet' ? 'Mainnet' : 'Testnet'} accounting begins at NU7`;
 
+  if (id === 'nu8') return [
+    {
+      id: 'nu8-post-quantum', title: 'Post-quantum transparent payments', value: 'Bonsai coins',
+      description: 'Adds transparent coins locked to a hash-based (Bonsai) key, so spending one does not reveal a public key that a quantum computer could attack. Amounts and addresses stay public, like other transparent coins.',
+      sources: [{ label: 'Draft ZIP (Bonsai)', href: 'https://github.com/zcash/zips/pull/1518' }],
+      links: [
+        { label: 'Follow post-quantum coins and exposure', href: '/quantum' },
+        ...(network === 'testnet' ? [{ label: 'Try a post-quantum payment', href: '/try-post-quantum' }] : []),
+      ],
+    },
+    {
+      id: 'nu8-v7', title: 'Version 7 transactions', value: 'ZIP 248 bundles',
+      description: 'Introduces an extensible transaction format that carries each part of a transaction as a separate bundle with its own value balance. Post-quantum coins exist only in version 7 transactions. Fees are stated explicitly.',
+      sources: [zip(248), zip(2002)],
+      links: [{ label: 'Inspect a transaction version', href: '/tools/decode', note: 'Decodes structure; it does not validate consensus rules or proofs.' }],
+    },
+    {
+      id: 'nu8-zip233', title: 'Sender-chosen removal to the NSM', value: 'ZIP 233',
+      description: 'A version 7 transaction can remove an amount from circulation into the NSM reserve, on top of the fee share NU7 already sends there.',
+      sources: [zip(233)],
+      links: [{ label: 'See ZIP 233 removal since NU8', href: '/network#nu7-accounting', note: active ? undefined : 'Counted from activation' }],
+    },
+    {
+      id: 'nu8-sapling', title: 'No new value into Sapling', value: 'Withdraw-only',
+      description: 'From activation, transactions can no longer add value to the Sapling pool. Existing Sapling funds can still be spent out.',
+      sources: [zip(219)],
+      links: [{ label: 'See shielded pool balances', href: '/pools#supply' }],
+    },
+  ];
+
   if (id === 'nu7') return [
     {
       id: 'nu7-block-spacing', title: '25-second blocks', value: '75s → 25s',

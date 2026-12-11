@@ -83,7 +83,7 @@ export async function loadCalendar(): Promise<CalendarPayload> {
   }
   const now = Date.now();
   const nu7Height = snapshot?.schedule.nu7Height ?? null;
-  const base = { nu7Height, halvingHeight: halving?.height ?? null, halvingEstimatedAt: halving?.estimatedAt ?? null, registered };
+  const base = { nu7Height, nu8Height: snapshot?.schedule.nu8Height ?? null, halvingHeight: halving?.height ?? null, halvingEstimatedAt: halving?.estimatedAt ?? null, registered };
   // Dated events that have passed but have no pinned block resolve from indexed headers.
   const pending = calendarSources(base).filter(s => 'at' in s.anchor && s.anchor.height === undefined && !RESOLVED_EVENT_BLOCKS[s.id] && Date.parse(s.anchor.at) + (s.anchor.at.length === 10 ? 86_400_000 : 0) < now - 600_000);
   const resolved: Record<string, number> = {};

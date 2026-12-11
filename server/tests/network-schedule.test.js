@@ -40,4 +40,8 @@ test('NU8 is a known upgrade and keeps the 25-second spacing', () => {
   assert.ok(s);
   assert.equal(s.eras.length, 3);
   assert.equal(targetSpacing(s, 3700001), 25);
+  assert.equal(s.nu8Height, 3700000);
+  assert.equal(networkSchedule(info('main', 3600000)).nu8Height, null);
+  const early = info('main', 3600000); early.upgrades.nu8 = { name: 'NU8', activationheight: 3500000 };
+  assert.equal(networkSchedule(early).nu8Height, null, 'NU8 before NU7 is not reported');
 });

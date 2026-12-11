@@ -53,11 +53,14 @@ export function FutureBlockView({
   const progressHeight = Number.isSafeInteger(targetHeight) && targetHeight > 0
     && Number.isSafeInteger(currentHeight) && currentHeight >= 0
     ? Math.min(currentHeight, targetHeight) : null;
-  // NU7 progress runs from the previous upgrade, so the bar shows this epoch rather than all of chain history.
+  // NU7/NU8 progress runs from the previous upgrade, so the bar shows this epoch rather than all of chain history.
   const isNu7 = upgrade?.upgradeId === 'nu7' || announced;
-  const previous = isNu7 && network !== 'crosslink-testnet'
+  const nu7Height = lastVerifiedSnapshot?.schedule.nu7Height ?? null;
+  const previous = upgrade?.upgradeId === 'nu8' && nu7Height !== null ? { label: 'NU7', height: nu7Height }
+    : isNu7 && network !== 'crosslink-testnet'
     ? HISTORICAL_UPGRADES.map(u => ({ label: u.label, height: u.heights[network] })).filter(u => u.height < targetHeight).sort((a, b) => b.height - a.height)[0] ?? null
     : null;
+  const upgradeLabel = upgrade?.upgradeId === 'nu8' ? 'NU8' : 'NU7';
   const progressStart = previous?.height ?? 0;
   const progress = progressHeight === null ? null : Math.max(0, progressHeight - progressStart) / (targetHeight - progressStart) * 100;
   // Reserve a displayed 100% for a chain that has reached the target block.
@@ -115,7 +118,7 @@ export function FutureBlockView({
         <span className="text-caption font-mono text-muted tracking-wider">{governance ? 'Governance' : upgrade ? 'Network upgrade' : 'Upcoming block'} · Zcash {NETWORK === 'testnet' ? 'testnet' : NETWORK === 'crosslink' ? 'Crosslink testnet' : 'mainnet'}</span>
         <div className="flex flex-wrap items-center gap-3 mt-1">
           <h1 className="type-page font-mono text-primary">
-            {announced ? 'NU7 Mainnet Preview' : upgrade?.name === 'NU7 activation' ? 'NU7 Activation' : 'Zcash Block'} #{targetHeight.toLocaleString('en-US')}
+            {announced ? 'NU7 Mainnet Preview' : upgrade?.name === 'NU7 activation' ? 'NU7 Activation' : upgrade?.name === 'NU8 activation' ? 'NU8 Activation' : 'Zcash Block'} #{targetHeight.toLocaleString('en-US')}
           </h1>
           {upgrade ? (
             <Badge color="amber">{upgrade.badge || 'NETWORK UPGRADE'}</Badge>
@@ -192,13 +195,13 @@ export function FutureBlockView({
           </div>
           <div className="mt-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-caption font-mono text-muted uppercase tracking-wider">{previous ? `${previous.label} → NU7` : 'Chain progress'}</span>
+              <span className="text-caption font-mono text-muted uppercase tracking-wider">{previous ? `${previous.label} → ${upgradeLabel}` : 'Chain progress'}</span>
               <span className="text-caption font-mono text-secondary tabular-nums">{progressLabel === null ? 'Unavailable' : `${progressLabel}%`}</span>
             </div>
             {progress !== null && progressHeight !== null && (
               <div
                 role="progressbar"
-                aria-label={previous ? `Progress from ${previous.label} to NU7` : 'Chain progress'}
+                aria-label={previous ? `Progress from ${previous.label} to ${upgradeLabel}` : 'Chain progress'}
                 aria-valuemin={progressStart}
                 aria-valuemax={targetHeight}
                 aria-valuenow={progressHeight}

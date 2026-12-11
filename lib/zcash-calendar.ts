@@ -69,7 +69,7 @@ const upgradeTimes: Record<string, number> = {
 
 /** Mainnet milestone definitions. Heights/timestamps were read from mined headers. */
 export type RegisteredRound = { snapshotHeight?: number; voteEnd?: number };
-export function calendarSources(options: { nu7Height?: number | null; halvingHeight?: number | null; halvingEstimatedAt?: number | null; registered?: Record<string, RegisteredRound>; resolved?: Record<string, number> } = {}): CalendarSource[] {
+export function calendarSources(options: { nu7Height?: number | null; nu8Height?: number | null; halvingHeight?: number | null; halvingEstimatedAt?: number | null; registered?: Record<string, RegisteredRound>; resolved?: Record<string, number> } = {}): CalendarSource[] {
   const sources: CalendarSource[] = [
     { id: 'genesis', kind: 'milestone', title: 'Genesis block', detail: 'Zcash mainnet launches with the Sprout shielded pool.', anchor: { height: 0, time: 1477641360 }, href: '/block/0' },
     ...HISTORICAL_UPGRADES.map(upgrade => ({
@@ -97,6 +97,7 @@ export function calendarSources(options: { nu7Height?: number | null; halvingHei
     // ZIP 237 / ZIP 259: NSM begins reissuing part of the reserve on top of block rewards.
     { id: 'nsm-reissuance', kind: 'milestone', title: 'NSM reissuance begins', detail: 'Blocks start reissuing a small, predictable part of the NSM reserve on top of the normal reward (ZIP 237).', anchor: { height: 8_939_664 }, href: '/network#nu7-accounting' },
   );
+  if (options.nu8Height) sources.push({ id: 'nu8', kind: 'upgrade', title: 'NU8', detail: 'Post-quantum transparent payments, version 7 transactions and sender-chosen removal to the NSM.', anchor: { height: options.nu8Height }, href: '/network/upgrades#nu8' });
   if (options.nu7Height) sources.push({ id: 'nu7', kind: 'upgrade', title: 'NU7', detail: '25-second blocks, the Network Sustainability Mechanism and updated transaction rules.', anchor: { height: options.nu7Height, ...(options.nu7Height === 3_543_405 ? { time: 1793932442 } : {}) }, href: '/network/upgrades#nu7' });
   if (options.halvingHeight) sources.push({ id: 'halving-3', kind: 'halving', title: 'Third halving', detail: 'Block subsidy halves again. Height from the serving node’s current upgrade schedule.', anchor: { height: options.halvingHeight, ...(options.halvingEstimatedAt ? { estimatedTime: options.halvingEstimatedAt } : {}) }, href: `/block/${options.halvingHeight}` });
 

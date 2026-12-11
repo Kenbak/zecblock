@@ -3,7 +3,7 @@ import { HISTORICAL_UPGRADES } from './upgrade-history-data';
 import { ANNOUNCED_MAINNET_NU7, estimateBlockArrivalDate, type UpgradeSnapshot } from './network-upgrades';
 
 export type UpgradeTracker = {
-  id: 'nu7' | 'nu63' | 'nu62';
+  id: 'nu8' | 'nu7' | 'nu63' | 'nu62';
   version: string;
   name: string;
   description: string;
@@ -29,8 +29,28 @@ export function buildUpgradeTrackers(snapshot: UpgradeSnapshot | null, network: 
   const estimate = nodeScheduled && !active ? estimateBlockArrivalDate(snapshot, nu7Height!) : null;
   const historicalHeight = (id: string) => HISTORICAL_UPGRADES.find(upgrade => upgrade.id === id)!.heights[network];
   const historical = (height: number) => !snapshot ? 'historical' as const : snapshot.height >= height ? 'active' as const : 'scheduled' as const;
+  // NU8 appears only where the serving node schedules it; no editorial height.
+  const nu8Height = snapshot?.schedule.nu8Height ?? null;
+  const nu8Active = nu8Height !== null && snapshot!.height >= nu8Height;
+  const nu8Estimate = nu8Height !== null && !nu8Active ? estimateBlockArrivalDate(snapshot, nu8Height) : null;
 
   return [
+    ...(nu8Height === null ? [] : [{
+      id: 'nu8' as const, version: 'NU8', name: 'Post-quantum transparent payments',
+      description: 'Post-quantum (Bonsai) transparent coins, version 7 transactions, sender-chosen removal to the NSM and no new value into Sapling.',
+      impact: 'Post-quantum coins', href: '/quantum',
+      linkLabel: 'Post-quantum tracker', linkDescription: 'Follow Bonsai coins, exposure and readiness.', related: false,
+      height: nu8Height,
+      status: nu8Active ? 'active' as const : 'scheduled' as const,
+      authority: 'node' as const,
+      estimatedDate: nu8Estimate?.dateTime.slice(0, 10) ?? null,
+      sources: [{ label: 'NU8 deployment (draft)', href: 'https://github.com/zcash/zips/pull/1517' }, { label: 'ZIP 248', href: 'https://zips.z.cash/zip-0248' }, { label: 'ZIP 233', href: 'https://zips.z.cash/zip-0233' }],
+      relatedLinks: [
+        { label: 'Try a post-quantum payment', href: '/try-post-quantum' },
+        { label: 'NSM reserve & fees', href: '/network#nu7-accounting' },
+        { label: 'Decode transactions', href: '/tools/decode' },
+      ],
+    }]),
     {
       id: 'nu7', version: 'NU7', name: 'Block speed, NSM & protocol updates',
       description: 'Faster blocks, the Network Sustainability Mechanism, transaction retirement, and updated validation and funding rules.',

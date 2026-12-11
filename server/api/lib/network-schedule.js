@@ -15,7 +15,10 @@ function networkSchedule(info) {
   if (blossom?.activationheight !== (info.chain === 'main' ? 653_600 : 584_000)) return null;
   const nu7 = upgrades.find(u => u.name === 'NU7');
   if (nu7 && (nu7.activationheight <= blossom.activationheight || nu7.activationheight > MAX_HEIGHT)) return null;
-  return { network: info.chain, source: 'node-upgrade-schedule', nu7Height: nu7?.activationheight ?? null,
+  // NU8 is reported only after NU7, since it inherits NU7's spacing era.
+  const nu8 = upgrades.find(u => u.name === 'NU8');
+  const nu8Height = nu7 && nu8 && nu8.activationheight >= nu7.activationheight && nu8.activationheight <= MAX_HEIGHT ? nu8.activationheight : null;
+  return { network: info.chain, source: 'node-upgrade-schedule', nu7Height: nu7?.activationheight ?? null, nu8Height,
     eras: [{ height: 0, seconds: 150 }, { height: blossom.activationheight, seconds: 75 },
       ...(nu7 ? [{ height: nu7.activationheight, seconds: 25 }] : [])] };
 }

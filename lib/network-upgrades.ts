@@ -5,7 +5,7 @@ import { HISTORICAL_UPGRADES } from './upgrade-history-data';
 
 export type UpgradeSnapshot = {
   height: number;
-  schedule: BlockSchedule & { nu7Height: number | null };
+  schedule: BlockSchedule & { nu7Height: number | null; nu8Height: number | null };
   observedBlockTime: number | null;
   tipTimestamp: number | null;
 };
@@ -33,7 +33,7 @@ export function readUpgradeSnapshot(data: unknown, network: AppNetwork): Upgrade
   if (network === 'crosslink-testnet' || !data || typeof data !== 'object') return null;
   const stats = data as { blockchain?: { height?: unknown; latestBlockTime?: unknown }; mining?: { schedule?: unknown; avgBlockTime?: unknown } };
   const height = stats.blockchain?.height;
-  const schedule = stats.mining?.schedule as (BlockSchedule & { network?: string; source?: string; nu7Height?: unknown }) | undefined;
+  const schedule = stats.mining?.schedule as (BlockSchedule & { network?: string; source?: string; nu7Height?: unknown; nu8Height?: unknown }) | undefined;
   if (typeof height !== 'number' || !Number.isSafeInteger(height) || height < 0 || height >= 500000000
     || schedule?.network !== (network === 'mainnet' ? 'main' : 'test')
     || schedule.source !== 'node-upgrade-schedule'
@@ -42,11 +42,15 @@ export function readUpgradeSnapshot(data: unknown, network: AppNetwork): Upgrade
   if (nu7Height !== null && (typeof nu7Height !== 'number' || !Number.isSafeInteger(nu7Height)
     || nu7Height <= 0 || nu7Height >= 500000000
     || !schedule.eras.some(era => era.height === nu7Height && era.seconds === 25))) return null;
+  // Older APIs omit NU8; it keeps NU7's spacing, so it must follow NU7.
+  const nu8Height = schedule.nu8Height ?? null;
+  if (nu8Height !== null && (typeof nu8Height !== 'number' || !Number.isSafeInteger(nu8Height)
+    || nu7Height === null || nu8Height < (nu7Height as number) || nu8Height >= 500000000)) return null;
   const avg = stats.mining?.avgBlockTime;
   const timestamp = stats.blockchain?.latestBlockTime;
   return {
     height,
-    schedule: { eras: schedule.eras, nu7Height: nu7Height as number | null },
+    schedule: { eras: schedule.eras, nu7Height: nu7Height as number | null, nu8Height: nu8Height as number | null },
     observedBlockTime: typeof avg === 'number' && Number.isFinite(avg) && avg > 0 ? avg : null,
     tipTimestamp: typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp < 8640000000000 ? timestamp : null,
   };
@@ -61,6 +65,15 @@ export function getBlockUpgrade(height: number, network: AppNetwork, snapshot: U
       description: `NU7 ${snapshot.height < height ? 'is scheduled to begin' : 'begins'} on Zcash ${label} at block #${height.toLocaleString('en-US')}, introducing 25-second blocks, NSM and updated transaction rules.`,
       link: '/network/upgrades#nu7', linkText: 'Explore NU7 →',
       trackerLink: { label: 'Block speed tracker →', href: '/network/block-speed' },
+    };
+  }
+  if (snapshot?.schedule.nu8Height === height) {
+    const label = network === 'testnet' ? 'testnet' : 'mainnet';
+    return {
+      name: 'NU8 activation', zip: '', badge: 'NU8 ACTIVATION', upgradeId: 'nu8',
+      description: `NU8 ${snapshot.height < height ? 'is scheduled to begin' : 'begins'} on Zcash ${label} at block #${height.toLocaleString('en-US')}, introducing post-quantum (Bonsai) transparent payments, version 7 transactions and sender-chosen removal to the NSM (ZIP 233).`,
+      link: '/network/upgrades#nu8', linkText: 'Explore NU8 →',
+      trackerLink: { label: 'Post-quantum tracker →', href: '/quantum' },
     };
   }
   const historical = HISTORICAL_UPGRADES.find(upgrade => upgrade.heights[network] === height);
@@ -82,7 +95,7 @@ export function getBlockUpgrade(height: number, network: AppNetwork, snapshot: U
 /** Future-page copy may describe an announcement; mined activation stays node-only. */
 export function getFutureBlockUpgrade(height: number, network: AppNetwork, snapshot: UpgradeSnapshot | null): FutureBlockUpgrade | null {
   const upgrade = getBlockUpgrade(height, network, snapshot);
-  if (upgrade) return { ...upgrade, authority: snapshot?.schedule.nu7Height === height ? 'node' : 'historical' };
+  if (upgrade) return { ...upgrade, authority: snapshot?.schedule.nu7Height === height || snapshot?.schedule.nu8Height === height ? 'node' : 'historical' };
   if (network !== 'mainnet' || height !== ANNOUNCED_MAINNET_NU7.height || snapshot?.schedule.nu7Height != null) return null;
   return {
     name: 'NU7 announcement', zip: '', badge: 'ANNOUNCED', authority: 'announcement',
@@ -96,6 +109,16 @@ export function getPendingNu7Upgrade(network: AppNetwork, snapshot: UpgradeSnaps
   if (network === 'crosslink-testnet') return null;
   const height = snapshot?.schedule.nu7Height ?? (network === 'mainnet' ? ANNOUNCED_MAINNET_NU7.height : null);
   if (height === null || (snapshot && snapshot.height >= height)) return null;
+  const upgrade = getFutureBlockUpgrade(height, network, snapshot);
+  return upgrade ? { height, upgrade } : null;
+}
+
+/** The next node-scheduled upgrade: NU7 (or its mainnet announcement), then NU8. */
+export function getPendingUpgrade(network: AppNetwork, snapshot: UpgradeSnapshot | null): { height: number; upgrade: FutureBlockUpgrade } | null {
+  const nu7 = getPendingNu7Upgrade(network, snapshot);
+  if (nu7) return nu7;
+  const height = snapshot?.schedule.nu8Height ?? null;
+  if (network === 'crosslink-testnet' || height === null || snapshot!.height >= height) return null;
   const upgrade = getFutureBlockUpgrade(height, network, snapshot);
   return upgrade ? { height, upgrade } : null;
 }

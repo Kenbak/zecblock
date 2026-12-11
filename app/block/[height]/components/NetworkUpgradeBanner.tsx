@@ -12,9 +12,10 @@ export function NetworkUpgradeBanner({ data }: { data: BlockData }) {
   const upgrade = getBlockUpgrade(data.height, network, snapshot);
   if (!upgrade) return null;
 
-  const isNu7 = upgrade.upgradeId === 'nu7';
-  const pending = isNu7 && snapshot !== null && snapshot.height < data.height;
-  const badgeLabel = data.isOrphaned ? 'ORPHANED' : pending ? 'SCHEDULED' : isNu7 ? 'ACTIVATED' : upgrade.badge || 'ACTIVATED';
+  // NU7 and NU8 heights come from the serving node, so their state is live.
+  const fromNode = upgrade.upgradeId === 'nu7' || upgrade.upgradeId === 'nu8';
+  const pending = fromNode && snapshot !== null && snapshot.height < data.height;
+  const badgeLabel = data.isOrphaned ? 'ORPHANED' : pending ? 'SCHEDULED' : fromNode ? 'ACTIVATED' : upgrade.badge || 'ACTIVATED';
   const linkLabel = upgrade.linkText || 'Explore the milestone →';
 
   return (

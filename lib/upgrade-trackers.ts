@@ -13,7 +13,7 @@ export type UpgradeTracker = {
   linkDescription: string;
   related: boolean;
   height: number | null;
-  status: 'active' | 'scheduled' | 'announced' | 'historical' | 'unavailable';
+  status: 'active' | 'scheduled' | 'announced' | 'upcoming' | 'historical' | 'unavailable';
   authority: 'node' | 'announcement' | 'historical' | 'unavailable';
   estimatedDate: string | null;
   sources: { label: string; href: string }[];
@@ -29,24 +29,27 @@ export function buildUpgradeTrackers(snapshot: UpgradeSnapshot | null, network: 
   const estimate = nodeScheduled && !active ? estimateBlockArrivalDate(snapshot, nu7Height!) : null;
   const historicalHeight = (id: string) => HISTORICAL_UPGRADES.find(upgrade => upgrade.id === id)!.heights[network];
   const historical = (height: number) => !snapshot ? 'historical' as const : snapshot.height >= height ? 'active' as const : 'scheduled' as const;
-  // NU8 appears only where the serving node schedules it; no editorial height.
+  // NU8's height comes only from the serving node. Once NU7 is active on
+  // mainnet, NU8 is listed as upcoming, with no height or date, until the
+  // node schedules one.
   const nu8Height = snapshot?.schedule.nu8Height ?? null;
+  const nu8Upcoming = nu8Height === null && network === 'mainnet' && active;
   const nu8Active = nu8Height !== null && snapshot!.height >= nu8Height;
   const nu8Estimate = nu8Height !== null && !nu8Active ? estimateBlockArrivalDate(snapshot, nu8Height) : null;
 
   return [
-    ...(nu8Height === null ? [] : [{
+    ...(nu8Height === null && !nu8Upcoming ? [] : [{
       id: 'nu8' as const, version: 'NU8', name: 'Post-quantum transparent payments',
       description: 'Post-quantum (Bonsai) transparent coins, version 7 transactions, sender-chosen removal to the NSM and no new value into Sapling.',
       impact: 'Post-quantum coins', href: '/quantum',
       linkLabel: 'Post-quantum tracker', linkDescription: 'Follow Bonsai coins, exposure and readiness.', related: false,
       height: nu8Height,
-      status: nu8Active ? 'active' as const : 'scheduled' as const,
-      authority: 'node' as const,
+      status: nu8Upcoming ? 'upcoming' as const : nu8Active ? 'active' as const : 'scheduled' as const,
+      authority: nu8Upcoming ? 'unavailable' as const : 'node' as const,
       estimatedDate: nu8Estimate?.dateTime.slice(0, 10) ?? null,
       sources: [{ label: 'NU8 deployment (draft)', href: 'https://github.com/zcash/zips/pull/1517' }, { label: 'ZIP 248', href: 'https://zips.z.cash/zip-0248' }, { label: 'ZIP 233', href: 'https://zips.z.cash/zip-0233' }],
       relatedLinks: [
-        { label: 'Try a post-quantum payment', href: '/try-post-quantum' },
+        ...(network === 'mainnet' ? [] : [{ label: 'Try a post-quantum payment', href: '/try-post-quantum' }]),
         { label: 'NSM reserve & fees', href: '/network#nu7-accounting' },
         { label: 'Decode transactions', href: '/tools/decode' },
       ],

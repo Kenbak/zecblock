@@ -69,21 +69,21 @@ function renderImpact(upgradeId, network, responses = {}, active = false) {
 }
 
 test('NU7 tracker distinguishes node scheduling, activation, announcement and unavailable testnet status', () => {
-  const announced = buildUpgradeTrackers(snapshot('mainnet', mainActivation + 100, null), 'mainnet')[0];
+  const announced = buildUpgradeTrackers(snapshot('mainnet', mainActivation + 100, null), 'mainnet').find(record => record.id === 'nu7');
   assert.equal(announced.status, 'announced', 'passing an announcement height does not establish activation');
   assert.equal(announced.authority, 'announcement');
   assert.equal(announced.height, mainActivation);
-  const scheduled = buildUpgradeTrackers(snapshot('mainnet', mainActivation - 1, mainActivation), 'mainnet')[0];
+  const scheduled = buildUpgradeTrackers(snapshot('mainnet', mainActivation - 1, mainActivation), 'mainnet').find(record => record.id === 'nu7');
   assert.equal(scheduled.status, 'scheduled');
   assert.equal(scheduled.authority, 'node');
   assert.equal(scheduled.estimatedDate, '2026-11-05');
-  const active = buildUpgradeTrackers(snapshot('mainnet', mainActivation, mainActivation), 'mainnet')[0];
+  const active = buildUpgradeTrackers(snapshot('mainnet', mainActivation, mainActivation), 'mainnet').find(record => record.id === 'nu7');
   assert.equal(active.status, 'active');
   assert.equal(active.estimatedDate, null);
-  const override = buildUpgradeTrackers(snapshot('mainnet', mainActivation, mainActivation + 1000), 'mainnet')[0];
+  const override = buildUpgradeTrackers(snapshot('mainnet', mainActivation, mainActivation + 1000), 'mainnet').find(record => record.id === 'nu7');
   assert.equal(override.height, mainActivation + 1000, 'the serving-node schedule wins over the announcement');
   assert.equal(override.status, 'scheduled');
-  const unavailable = buildUpgradeTrackers(snapshot('testnet', testActivation + 100, null), 'testnet')[0];
+  const unavailable = buildUpgradeTrackers(snapshot('testnet', testActivation + 100, null), 'testnet').find(record => record.id === 'nu7');
   assert.equal(unavailable.status, 'unavailable');
   assert.equal(unavailable.height, null);
   assert.equal(unavailable.estimatedDate, null);
@@ -94,8 +94,9 @@ test('upgrade records preserve network heights and distinguish related analytics
   for (const [network, ironwoodHeight, orchardHeight, activation] of [
     ['mainnet', 3428143, 3364600, mainActivation], ['testnet', 4134000, 4052000, testActivation],
   ]) {
-    const records = buildUpgradeTrackers(snapshot(network, activation + 100, activation), network);
-    assert.deepEqual(records.map(record => record.id), ['nu7', 'nu63', 'nu62']);
+    const all = buildUpgradeTrackers(snapshot(network, activation + 100, activation), network);
+    assert.deepEqual(all.map(record => record.id), network === 'mainnet' ? ['nu8', 'nu7', 'nu63', 'nu62'] : ['nu7', 'nu63', 'nu62']);
+    const records = all.filter(record => record.id !== 'nu8');
     assert.equal(records[0].href, '/network/block-speed');
     assert.equal(records[0].related, false);
     assert.equal(records[1].height, ironwoodHeight);
@@ -108,6 +109,7 @@ test('upgrade records preserve network heights and distinguish related analytics
     assert.equal(records[2].status, 'active');
     for (const record of records) assert.ok(record.sources.length && record.sources.every(source => source.href.startsWith('https://zips.z.cash/')));
     const offline = buildUpgradeTrackers(null, network);
+    assert.ok(!offline.some(record => record.id === 'nu8'), 'no NU8 entry without an observed NU7 activation');
     assert.equal(offline[1].status, 'historical');
     assert.equal(offline[2].status, 'historical');
   }
@@ -302,7 +304,7 @@ test('protocol history preserves canonical network activation heights, including
     ['testnet', [207500, 280000, 584000, 903800, 1028500, 1842420, 2976000, 3536500, 4052000, 4134000, testActivation]],
   ]) {
     const activation = heights.at(-1);
-    const history = buildUpgradeHistory(snapshot(network, activation, activation), network);
+    const history = buildUpgradeHistory(snapshot(network, activation, activation), network).filter(upgrade => upgrade.status !== 'upcoming');
     assert.deepEqual(history.map(upgrade => upgrade.id), ids);
     assert.deepEqual(history.map(upgrade => upgrade.height), heights);
     assert.ok(history.every(upgrade => upgrade.status === 'active'));
@@ -323,7 +325,7 @@ test('protocol history does not turn missing observations or an announced NU7 he
   }
   const afterAnnouncement = buildUpgradeHistory(snapshot('mainnet', mainActivation + 100, null), 'mainnet');
   assert.equal(afterAnnouncement.at(-1).status, 'announced');
-  assert.equal(buildUpgradeHistory(snapshot('mainnet', mainActivation + 100, mainActivation), 'mainnet').at(-1).status, 'active');
+  assert.equal(buildUpgradeHistory(snapshot('mainnet', mainActivation + 100, mainActivation), 'mainnet').find(upgrade => upgrade.id === 'nu7').status, 'active');
   assert.deepEqual(buildUpgradeHistory(null, 'crosslink-testnet'), []);
 });
 
@@ -608,7 +610,10 @@ test('NU8 joins the timeline only when the serving node schedules it, with live 
     return readUpgradeSnapshot(s, 'testnet');
   };
   assert.ok(!buildUpgradeHistory(snapshot('testnet', 4700000, 4465026), 'testnet').some(item => item.id === 'nu8'));
-  assert.ok(!buildUpgradeHistory(snapshot('mainnet', mainActivation + 1, mainActivation), 'mainnet').some(item => item.id === 'nu8'));
+  assert.ok(!buildUpgradeHistory(snapshot('mainnet', mainActivation - 1, mainActivation), 'mainnet').some(item => item.id === 'nu8'), 'mainnet lists NU8 only after NU7 is active');
+  const mainNu8 = buildUpgradeTrackers(snapshot('mainnet', mainActivation + 1, mainActivation), 'mainnet').find(item => item.id === 'nu8');
+  assert.deepEqual([mainNu8.status, mainNu8.authority, mainNu8.height, mainNu8.estimatedDate], ['upcoming', 'unavailable', null, null], 'no editorial height or date');
+  assert.ok(!mainNu8.relatedLinks.some(link => link.href === '/try-post-quantum'), 'the try page is not on mainnet');
   const history = buildUpgradeHistory(withNu8(nu8 - 874, nu8), 'testnet');
   assert.deepEqual(history.slice(-2).map(item => [item.id, item.status]), [['nu7', 'active'], ['nu8', 'scheduled']]);
   assert.equal(buildUpgradeHistory(withNu8(nu8, nu8), 'testnet').at(-1).status, 'active');
@@ -621,4 +626,9 @@ test('NU8 joins the timeline only when the serving node schedules it, with live 
   assert.match(html, /874 blocks remaining/);
   assert.match(html, /Post-quantum transparent payments and version 7 transactions/);
   assert.match(html, /aria-pressed="true"[^>]*>(?:(?!<\/button>)[\s\S])*NU8/);
+
+  const mainHtml = renderToStaticMarkup(React.createElement(UpgradeTimeline, { network: 'mainnet', initialSnapshot: snapshot('mainnet', mainActivation + 1, mainActivation) }));
+  assert.match(mainHtml, /id="nu8"[^>]*aria-pressed="false"(?:(?!<\/button>)[\s\S])*Height TBD/, 'mainnet shows NU8 without a height and keeps NU7 selected');
+  assert.match(mainHtml, /id="nu7"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(mainHtml, /blocks remaining/);
 });

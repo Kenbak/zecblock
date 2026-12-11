@@ -142,7 +142,7 @@ function bannerHarness(responses, initialNow = now) {
     },
     'next/link': {}, '@/lib/config': { isMainnet: true, isCrosslink: false, NETWORK: 'mainnet' },
     '@/hooks/useApiQuery': { useApiQuery: () => ({ data: null, error: null }) },
-    '@/lib/network-upgrades': { readUpgradeSnapshot: () => null, getPendingNu7Upgrade: () => null, ANNOUNCED_MAINNET_NU7: { date: '2026-11-05' } },
+    '@/lib/network-upgrades': { readUpgradeSnapshot: () => null, getPendingNu7Upgrade: () => null, getPendingUpgrade: () => null, ANNOUNCED_MAINNET_NU7: { date: '2026-11-05' } },
   }, {
     Date: FakeDate, performance: { now: () => clock }, AbortController,
     AbortSignal: { any: signals => signals[0], timeout: () => new AbortController().signal },

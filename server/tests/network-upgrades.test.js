@@ -598,3 +598,46 @@ test('announcement metadata cannot leak onto testnet, Crosslink or a conflicting
     assert.doesNotMatch(schema.description, /around November 5|announced NU7|NU7 begins/);
   }
 });
+
+test('NU8 activation comes from the serving node, after NU7, and drives the banners', () => {
+  const nu8 = 4726000;
+  const withNu8 = (height, nu8Height = nu8) => {
+    const s = stats(height);
+    s.mining.schedule.nu8Height = nu8Height;
+    return s;
+  };
+  const snapshot = readUpgradeSnapshot(withNu8(nu8 - 874), 'testnet');
+  assert.equal(snapshot.schedule.nu8Height, nu8);
+  assert.equal(readUpgradeSnapshot(stats(), 'testnet').schedule.nu8Height, null, 'older APIs omit NU8');
+  assert.equal(readUpgradeSnapshot(withNu8(nu8, activation - 1), 'testnet'), null, 'NU8 before NU7 is rejected');
+  assert.equal(readUpgradeSnapshot(withNu8(nu8, '4726000'), 'testnet'), null);
+
+  const upgrade = getFutureBlockUpgrade(nu8, 'testnet', snapshot);
+  assert.equal(upgrade.name, 'NU8 activation');
+  assert.equal(upgrade.authority, 'node');
+  assert.match(upgrade.description, /is scheduled to begin on Zcash testnet at block #4,726,000/);
+  assert.equal(getBlockUpgrade(nu8, 'testnet', readUpgradeSnapshot(stats(), 'testnet')), null);
+  assert.equal(helpers.getPendingUpgrade('testnet', snapshot).height, nu8);
+  assert.equal(helpers.getPendingUpgrade('testnet', readUpgradeSnapshot(withNu8(nu8), 'testnet')), null);
+
+  const file = 'app/block/[height]/components/NetworkUpgradeBanner.tsx';
+  const data = { height: nu8, isOrphaned: false };
+  const pending = renderComponent(file, 'NetworkUpgradeBanner', { data }, withNu8(nu8 - 1));
+  assert.match(pending, />SCHEDULED</);
+  assert.match(pending, /href="\/network\/upgrades#nu8"/);
+  assert.match(pending, /href="\/quantum"/);
+  const mined = renderComponent(file, 'NetworkUpgradeBanner', { data }, withNu8(nu8 + 5));
+  assert.match(mined, />ACTIVATED</);
+  assert.match(mined, /NU8 begins on Zcash testnet/);
+
+  const banner = renderComponent('components/GovernanceBanner.tsx', 'GovernanceBanner', {}, withNu8(nu8 - 874));
+  assert.match(banner, /NU8 activation countdown/);
+  assert.match(banner, /NU8 arrives in about/);
+  assert.match(banner, /href="\/block\/4726000"/);
+  assert.equal(renderComponent('components/GovernanceBanner.tsx', 'GovernanceBanner', {}, withNu8(nu8)), '');
+
+  const future = renderComponent('app/block/[height]/FutureBlockView.tsx', 'FutureBlockView',
+    { targetHeight: nu8, currentHeight: nu8 - 874, initialStats: withNu8(nu8 - 874) }, withNu8(nu8 - 874));
+  assert.match(future, /NU8 Activation<!-- --> #<!-- -->4,726,000|NU8 Activation #4,726,000/);
+  assert.match(future, /NU7 → NU8/);
+});

@@ -13,7 +13,7 @@ export type UpgradeMilestone = {
   links: { label: string; href: string }[];
 };
 
-/** Chronological protocol history; live NU7 authority stays in the tracker model. */
+/** Chronological protocol history; live NU7/NU8 authority stays in the tracker model. */
 export function buildUpgradeHistory(snapshot: UpgradeSnapshot | null, network: AppNetwork): UpgradeMilestone[] {
   if (network === 'crosslink-testnet') return [];
 
@@ -30,7 +30,7 @@ export function buildUpgradeHistory(snapshot: UpgradeSnapshot | null, network: A
     };
   });
 
-  const recent = buildUpgradeTrackers(snapshot, network).filter(tracker => tracker.id === 'nu7').map(tracker => ({
+  const recent = buildUpgradeTrackers(snapshot, network).filter(tracker => tracker.id === 'nu7' || tracker.id === 'nu8').reverse().map(tracker => ({
     id: tracker.id,
     label: tracker.version,
     height: tracker.height,

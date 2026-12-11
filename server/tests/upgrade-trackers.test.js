@@ -599,3 +599,26 @@ test('Ask resolves the upgrades hub and its suggested follow-up to the matching 
     if (question === 'Explain this page') assert.match(reply.answer, /timeline/);
   }
 });
+
+test('NU8 joins the timeline only when the serving node schedules it, with live remaining blocks', () => {
+  const nu8 = 4726000;
+  const withNu8 = (height, nu8Height) => {
+    const s = stats('testnet', height, 4465026);
+    s.mining.schedule.nu8Height = nu8Height;
+    return readUpgradeSnapshot(s, 'testnet');
+  };
+  assert.ok(!buildUpgradeHistory(snapshot('testnet', 4700000, 4465026), 'testnet').some(item => item.id === 'nu8'));
+  assert.ok(!buildUpgradeHistory(snapshot('mainnet', mainActivation + 1, mainActivation), 'mainnet').some(item => item.id === 'nu8'));
+  const history = buildUpgradeHistory(withNu8(nu8 - 874, nu8), 'testnet');
+  assert.deepEqual(history.slice(-2).map(item => [item.id, item.status]), [['nu7', 'active'], ['nu8', 'scheduled']]);
+  assert.equal(buildUpgradeHistory(withNu8(nu8, nu8), 'testnet').at(-1).status, 'active');
+  assert.ok(buildUpgradeChanges('nu8', 'testnet').length >= 4);
+
+  const { UpgradeTimeline } = load('components/network/UpgradeTimeline.tsx', {
+    '@/hooks/useApiQuery': { useApiQuery: () => ({ data: null, error: null }) },
+  });
+  const html = renderToStaticMarkup(React.createElement(UpgradeTimeline, { network: 'testnet', initialSnapshot: withNu8(nu8 - 874, nu8) }));
+  assert.match(html, /874 blocks remaining/);
+  assert.match(html, /Post-quantum transparent payments and version 7 transactions/);
+  assert.match(html, /aria-pressed="true"[^>]*>(?:(?!<\/button>)[\s\S])*NU8/);
+});

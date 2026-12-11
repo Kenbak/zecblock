@@ -104,3 +104,11 @@ test('date-only countdowns say Today, Tomorrow or N days', () => {
   assert.equal(calendar.daysUntilLabel(at, Date.parse('2026-11-16T08:00:00Z')), 'Today');
   assert.equal(calendar.daysUntilLabel(at, Date.parse('2026-11-13T19:00:00Z')), '3 days');
 });
+
+test('NU8 appears on the calendar only once the serving node schedules it', () => {
+  assert.ok(!calendar.calendarSources({ nu7Height: 3543405 }).some(source => source.id === 'nu8'));
+  const nu8 = calendar.calendarSources({ nu7Height: 3543405, nu8Height: 3700000 }).find(source => source.id === 'nu8'); // Test fixture height.
+  assert.equal(nu8.kind, 'upgrade');
+  assert.equal(nu8.anchor.height, 3700000);
+  assert.equal(nu8.href, '/network/upgrades#nu8');
+});

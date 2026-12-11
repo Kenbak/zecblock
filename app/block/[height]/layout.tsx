@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       if (Number(height) > tipHeight) {
         const stats = await getUpgradeStats();
         const upgrade = getFutureBlockUpgrade(Number(height), getNetwork(), readUpgradeSnapshot(stats, getNetwork()));
-        const label = upgrade?.authority === 'announcement' ? 'NU7 Mainnet Preview' : upgrade?.name === 'NU7 activation' ? `NU7 Activation on Zcash ${getNetwork()}` : 'Zcash Block';
+        const label = upgrade?.authority === 'announcement' ? 'NU7 Mainnet Preview' : upgrade?.name === 'NU7 activation' ? `NU7 Activation on Zcash ${getNetwork()}` : upgrade?.name === 'NU8 activation' ? `NU8 Activation on Zcash ${getNetwork()}` : 'Zcash Block';
         const title = `${label} #${formatNumber(Number(height))} — Estimated Arrival | ZecBlock`;
         const description = upgrade?.authority === 'announcement'
           ? `${label} #${formatNumber(Number(height))} has not been mined yet. ${upgrade.description} Arrival is approximate.`

@@ -37,6 +37,7 @@ const STATUS: Record<UpgradeTracker['status'], string> = {
 };
 
 const HEADLINES: Record<string, string> = {
+  nu8: 'Post-quantum transparent payments and version 7 transactions.',
   nu7: '25-second blocks and the Network Sustainability Mechanism.',
   nu63: 'A new shielded pool, with a path out of Orchard.',
   nu62: 'Orchard returns with corrected proof rules.',
@@ -52,6 +53,8 @@ const TOOL_LABELS: Record<string, string> = {
   '/turnstile': 'Follow pool flows',
   '/network/block-speed': 'View block speed',
   '/network#nu7-accounting': 'Explore NSM',
+  '/quantum': 'Post-quantum tracker',
+  '/try-post-quantum': 'Try a post-quantum payment',
 };
 
 function toolKey(href: string) {
@@ -59,6 +62,7 @@ function toolKey(href: string) {
 }
 
 const PREVIEW_TOOLS: Record<string, string[]> = {
+  nu8: ['/quantum'],
   nu7: ['/network/block-speed', '/network#nu7-accounting'],
   nu63: ['/ironwood'], nu62: ['/turnstile'],
   sapling: ['/pools'], nu5: ['/pools'], blossom: ['/network/block-speed'],
@@ -93,7 +97,7 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
             ? <Link href={`/block/${milestone.height}`} prefetch={false} className="font-mono hover:text-primary">Block #{milestone.height.toLocaleString('en-US')} ↗</Link>
             : <span className="font-mono">Block #{milestone.height.toLocaleString('en-US')}</span>)}
           {date && <span>Estimated {date}</span>}
-          {milestone.id === 'nu7' && remaining != null && <span className="font-mono">{remaining > 0 ? `${remaining.toLocaleString('en-US')} blocks remaining` : 'Active on this network'}{stale ? ' · last available observation' : ''}</span>}
+          {tracker?.authority === 'node' && remaining != null && <span className="font-mono">{remaining > 0 ? `${remaining.toLocaleString('en-US')} blocks remaining` : 'Active on this network'}{stale ? ' · last available observation' : ''}</span>}
         </div>
       </div>
       <a href={milestone.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-2 text-caption text-muted underline underline-offset-4 hover:text-primary"
@@ -128,13 +132,14 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
 /** An ordered upgrade sequence; spacing represents milestones, not elapsed time. */
 export function UpgradeTimeline({ network, initialSnapshot }: { network: AppNetwork; initialSnapshot: UpgradeSnapshot | null }) {
   const rail = useRef<HTMLDivElement>(null);
-  const [selectedId, setSelectedId] = useState('nu7');
+  // Defaults to the newest upgrade: NU8 where the node schedules it, else NU7.
+  const [selectedId, setSelectedId] = useState('');
   const { data, error } = useApiQuery<unknown>('/v1/network/stats', {}, { refreshInterval: 15_000 });
   const snapshot = readUpgradeSnapshot(data, network) ?? initialSnapshot;
   const milestones = buildUpgradeHistory(snapshot, network);
   const trackers = buildUpgradeTrackers(snapshot, network);
   const selected = milestones.find(item => item.id === selectedId) ?? milestones.at(-1);
-  const selectedIndex = milestones.findIndex(item => item.id === selectedId);
+  const selectedIndex = milestones.findIndex(item => item.id === selected?.id);
   const lastIndex = milestones.length - 1;
   const currentIndex = snapshot ? milestones.findLastIndex(item => item.status === 'active') : -1;
   const current = milestones[currentIndex];
@@ -143,8 +148,8 @@ export function UpgradeTimeline({ network, initialSnapshot }: { network: AppNetw
     ? Math.min(1, Math.max(0, (snapshot.height - current.height) / (next.height - current.height))) : 0;
   const progress = currentIndex < 0 ? 0 : Math.min(1, (currentIndex + fraction) / Math.max(1, lastIndex));
   const railWidth = milestones.length * NODE_WIDTH;
-  const pendingNu7 = milestones.at(-1);
-  const remaining = pendingNu7?.height != null && snapshot?.schedule.nu7Height != null ? Math.max(0, pendingNu7.height - snapshot.height) : null;
+  // Node-scheduled upgrades (NU7, NU8) count down live; others are fixed history.
+  const remaining = selected?.height != null && snapshot && trackers.find(item => item.id === selected.id)?.authority === 'node' ? Math.max(0, selected.height - snapshot.height) : null;
 
   function selectUpgrade(id: string) {
     const url = new URL(window.location.href);

@@ -37,9 +37,9 @@ test('venue swaps name their venue, keep a venue-scoped dedup key and approximat
   assert.equal(maya.evidence.card.kicker, 'Cross-chain · Maya');
   // The amount stays an exact provider decimal string in evidence.
   assert.equal(maya.evidence.source_amount_usd, '412345.67');
-  const reply = preparePublication(maya).sourceReply.content;
-  assert.match(reply, /first-stream-interval price, not settlement value/);
-  assert.match(reply, /Venues are not summed/);
+  const publication = preparePublication(maya);
+  assert.equal(publication.sourceReply, null);
+  assert.ok(publication.content.endsWith(`/tx/${tx('e')}`));
 
   const thor = p.swapStory(venueRow({ id: `thorchain-swap-${tx('f')}`, venue: 'thorchain', source_chain: 'zec', dest_chain: 'eth',
     direction: 'outflow', greater_count: '0', zec_legs: [{ side: 'in', txid: tx('1'), address: 't1y', amountZat: '1' },

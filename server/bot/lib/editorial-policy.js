@@ -571,6 +571,20 @@ function exceptionalFlow(story) {
   return isFlow(story) && Number(e.amount_zat) >= 50000e8 && Number.isFinite(e.tailPct) && e.tailPct <= 0.1;
 }
 
+// Whale migrations into Ironwood are breaking news: post them as they land.
+const BREAKING_MIGRATION_ZAT = 10000e8;
+function breakingMigration(story) {
+  return typeOf(story) === 'migration' && Number(evidenceOf(story).amount_zat) >= BREAKING_MIGRATION_ZAT;
+}
+
+// Breaking stories still post during the short gap after a paced analysis
+// post: reorgs, NU7 activation, exceptional swaps and flows, whale migrations.
+function isBreaking(story) {
+  const e = evidenceOf(story), type = typeOf(story);
+  return type === 'reorg' || (type === 'nu7' && e.nu7Kind === 'activation') || (type === 'swap' && !!e.exceptional)
+    || breakingMigration(story) || exceptionalFlow(story);
+}
+
 function materialTrendChange(current, previous) {
   if (Number.isFinite(current.stats?.value) && Number.isFinite(previous.stats?.value)) {
     const before = previous.stats.value, value = current.stats.value;
@@ -617,7 +631,8 @@ function editorialRank(story, history, now) {
   } else significance = { activity_daily: 45, network_briefing: 60, pool_trend: 60, crosschain_daily: 30, migration: 35 }[type] || 0;
   significance = clamp(significance);
   const protectedLane = type === 'reorg' ? 1000 : type === 'nu7' && e.nu7Kind === 'activation' ? 950
-    : type === 'swap' && e.exceptional ? 900 : exceptionalFlow(story) ? 800 : type === 'nu7' && e.nu7Kind === 'countdown' ? 700 : 0;
+    : type === 'swap' && e.exceptional ? 900 : breakingMigration(story) ? 850 : exceptionalFlow(story) ? 800
+    : type === 'nu7' && e.nu7Kind === 'countdown' ? 700 : 0;
   const topic = editorialTopic(story);
   const recent = history.filter(p => isEditorialHistory(p) && ['posted', 'posting', 'uncertain'].includes(p.status)
     && Number.isFinite(Date.parse(p.created_at)) && now - new Date(p.created_at) >= 0 && now - new Date(p.created_at) < 3 * DAY);
@@ -630,12 +645,13 @@ function editorialRank(story, history, now) {
   return { topic, significance, noveltyPenalty, protectedLane, score: protectedLane + significance - noveltyPenalty };
 }
 
-// Flows and swaps have no daily or slot limit (owner decision, 2026-11-14):
-// the size and rarity bars decide what is worth posting, and the job posts one
-// story per run with 20 minutes between posts. Other story types keep their
-// own caps. No quota needs filling: an empty selection is valid.
-const EXCHANGE_COOLDOWN_MS = 3 * 3600000;
-const EXCHANGE_DAILY_CAP = 4;
+// Flows, swaps and migrations have no daily or slot limit (owner decisions,
+// 2026-11-14 and 2026-12-11): the size and rarity bars decide what is worth
+// posting. Milestones are uncapped too (each level posts once). Daily summary
+// types keep one a day. No quota needs filling: an empty selection is valid.
+const EXCHANGE_COOLDOWN_MS = 30 * 60000;
+const EXCHANGE_DAILY_CAP = 12;
+const SIGNAL_DAILY_CAP = 3;
 
 function select(candidates, history, now) {
   const today = now.toISOString().slice(0, 10);
@@ -685,14 +701,14 @@ function select(candidates, history, now) {
         && typeof c.evidence.editorial.lens === 'string' && c.evidence.editorial.lens.length > 0;
       if (!comparativeStats && !comparativeLens) reason = 'routine-summary-without-comparison';
     }
-    if (!reason && ['migration','crosschain_daily','milestone','network_briefing','pool_trend','halving'].includes(c.type) && dayPosts.length) reason = 'daily-cap';
+    if (!reason && ['crosschain_daily','network_briefing','pool_trend','halving'].includes(c.type) && dayPosts.length) reason = 'daily-cap';
     if (!reason && c.type === 'pool_trend') {
       const latest = same.filter(p => editorialTopic(p) === rank.topic && p.metadata?.editorial?.lens === c.evidence.editorial?.lens
         && now - new Date(p.created_at) >= 0 && now - new Date(p.created_at) < 3 * DAY)
         .sort((a,b) => new Date(b.created_at) - new Date(a.created_at))[0];
       if (latest && !materialTrendChange(c.evidence, latest.metadata)) reason = 'three-day-trend-cooldown';
     }
-    if (!reason && c.type === 'network_signal' && dayPosts.length >= 1) reason = 'signal-daily-cap';
+    if (!reason && c.type === 'network_signal' && dayPosts.length >= SIGNAL_DAILY_CAP) reason = 'signal-daily-cap';
     // One-time NU7 moments are deduplicated by key; routine NU7 milestones share two slots a day.
     if (!reason && c.type === 'nu7' && !['activation', 'countdown'].includes(c.evidence.nu7Kind)
       && dayPosts.filter(p => !['activation', 'countdown'].includes(p.metadata?.nu7Kind)).length >= 2) reason = 'nu7-daily-cap';
@@ -706,4 +722,4 @@ function select(candidates, history, now) {
 }
 
 module.exports = { MIN_SWAP_USD, candidate, heatmapStory, comparison, completeSeries, dailyActivity, weeklyActivity, flowStory, swapStory, swapZecTxids,
-  migrationStory, reorgStory, crosschainStory, hashStory, signalStory, milestoneStories, poolDrainStories, select, editorialRank, eventTime, isNew };
+  migrationStory, reorgStory, crosschainStory, hashStory, signalStory, milestoneStories, poolDrainStories, select, editorialRank, eventTime, isNew, isBreaking };

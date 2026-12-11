@@ -539,12 +539,13 @@ test('a combined pool achievement survives an occupied publishing slot and posts
   const [poolStory] = poolMilestoneStories(source, target);
   let scans = 0;
   harness.collectors.poolActivityCandidates = async () => { scans++; return [poolStory]; };
-  harness.setLive([candidate('reorg', 'reorg:observed', 'Observed two-block reorg.', {
+  // Three urgent stories fill every slot of the run (MAX_PER_RUN).
+  harness.setLive(['observed', 'second', 'third'].map(k => candidate('reorg', `reorg:${k}`, 'Observed two-block reorg.', {
     detected_at: '2026-10-27T07:58:00Z',
-  })]);
+  })));
   const first = await harness.tick();
-  assert.equal(first.results.length, 1);
-  assert.equal(first.results[0].key, 'reorg:observed');
+  assert.equal(first.results.length, 3);
+  assert.ok(first.results.every(r => r.key.startsWith('reorg:')));
   assert.ok(first.decisions.some(d => d.key === poolStory.key && d.reason === 'paced-for-next-run'));
   assert.ok(!harness.scans().some(([, args]) => args[0].includes(':pool_activity:')));
   harness.setLive([]);

@@ -160,11 +160,12 @@ test('selection: per-exchange cooldown, daily cap, and one story per transaction
   const held = (minutes, extra = {}) => ({ post_type: 'exchange_flow', dedup_key: `k${minutes}`, status: 'posted',
     created_at: new Date(now - minutes * 60000).toISOString(), metadata: { entity: 'kraken', direction: 'withdrawal', txid: 'x', ...extra } });
   assert.equal(policy.select([s], [], now).selected.length, 1);
-  assert.equal(policy.select([s], [held(60)], now).skipped[0].reason, 'exchange-cooldown');
-  assert.equal(policy.select([s], [held(200)], now).selected.length, 1, 'cooldown is three hours');
-  assert.equal(policy.select([s], [held(60, { direction: 'deposit' })], now).selected.length, 1, 'per direction');
-  const four = [1, 2, 3, 4].map(i => held(30 + i, { entity: `e${i}` }));
-  assert.equal(policy.select([s], four, now).skipped[0].reason, 'exchange-daily-cap');
+  assert.equal(policy.select([s], [held(20)], now).skipped[0].reason, 'exchange-cooldown');
+  assert.equal(policy.select([s], [held(40)], now).selected.length, 1, 'cooldown is thirty minutes');
+  assert.equal(policy.select([s], [held(20, { direction: 'deposit' })], now).selected.length, 1, 'per direction');
+  const many = Array.from({ length: 12 }, (_, i) => held(40 + i, { entity: `e${i}` }));
+  assert.equal(policy.select([s], many, now).skipped[0].reason, 'exchange-daily-cap');
+  assert.equal(policy.select([s], many.slice(1), now).selected.length, 1, 'daily cap is twelve');
   const flow = { post_type: 'flow_deshield', dedup_key: 'large_flow:x', status: 'posted', created_at: new Date(now - 60000).toISOString(),
     metadata: { txid: s.evidence.txid } };
   assert.equal(policy.select([s], [flow], now).skipped[0].reason, 'same-transaction-already-posted');

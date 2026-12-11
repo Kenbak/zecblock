@@ -106,7 +106,7 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
     await assertMainnetFresh(db, now);
     const at = Math.floor(now.getTime() / 1000);
     const { rows: flows } = await db.query(`WITH valid AS MATERIALIZED (
-      ${VALID_FLOWS} AND sf.block_time >= $1-90*86400-3600 AND sf.block_time < $1-120
+      ${VALID_FLOWS} AND sf.block_time >= $1-90*86400-3600 AND sf.block_time < $1-30
     ), candidates AS (
       SELECT * FROM valid WHERE block_time >= $1-3600 AND amount_zat >= 50000000000
       ORDER BY amount_zat DESC,txid LIMIT 20
@@ -161,7 +161,7 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
         CASE WHEN COALESCE(t.value_balance_orchard,0)>0 AND COALESCE(t.value_balance_sapling,0)>0 THEN 'mixed'
              WHEN COALESCE(t.value_balance_sapling,0)>0 THEN 'sapling' ELSE 'orchard' END AS from_pool
       FROM transactions t JOIN blocks b ON b.height=t.block_height AND b.timestamp=t.block_time
-      WHERE t.block_time >= $1-3600 AND t.block_time<$1-120
+      WHERE t.block_time >= $1-3600 AND t.block_time<$1-30
         AND NOT t.is_coinbase AND t.vin_count=0 AND t.vout_count=0
         AND (COALESCE(t.value_balance_orchard,0)>0 OR COALESCE(t.value_balance_sapling,0)>0)
         AND t.value_balance_ironwood<=-1000000000000

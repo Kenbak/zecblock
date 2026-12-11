@@ -13,26 +13,35 @@ const fixtures = require('./fixtures/bot-editorial-stories');
 const { insightFixtures } = require('../bot/lib/editorial-insights');
 const logger = { info() {}, warn() {}, error() {} };
 
-test('scheduled examples have a focused parent and one attributable source reply', () => {
+test('scheduled examples keep one zecblock.com source link in the post and post no reply', () => {
   for (const story of [...fixtures, ...insightFixtures()]) {
     const p = preparePublication(story);
-    assert.doesNotMatch(p.content, /https?:\/\//);
+    assert.equal(p.sourceReply, null);
     assert.ok(p.content.length <= 280);
-    assert.ok(p.sourceReply.content.length <= 280);
-    assert.equal(new URL(p.sourceReply.url).origin, 'https://zecblock.com');
-    assert.match(p.sourceReply.content, /Source & data/);
-    if (story.type.startsWith('flow_') || story.type === 'swap') {
-      assert.equal(p.sourceReply.url, story.content.split('\n').at(-1));
+    const links = p.content.match(/https?:\/\/\S+/g);
+    assert.equal(links.length, 1);
+    assert.ok(p.content.endsWith(`\n\n${p.url}`));
+    assert.equal(new URL(p.url).origin, 'https://zecblock.com');
+    if (story.type.startsWith('flow_') || story.type === 'swap' || story.type === 'migration') {
+      assert.equal(p.url, story.content.split('\n').at(-1));
     }
   }
   const share = fixtures.find(s => s.type === 'activity_daily');
-  assert.match(preparePublication(share).sourceReply.url, /\/charts\/privacy-adoption\?range=30d$/);
-  assert.match(preparePublication(share).sourceReply.content, /Chart updates over time/);
+  assert.match(preparePublication(share).url, /\/charts\/privacy-adoption\?range=30d$/);
   const weekly = structuredClone(fixtures.find(s => s.type === 'activity_weekly'));
   weekly.evidence.sourceUrl = 'https://cipherscan.app/privacy';
-  assert.equal(new URL(preparePublication(weekly).sourceReply.url).origin, 'https://zecblock.com');
-  assert.equal(preparePublication(fixtures.find(s => s.type === 'hashrate')).sourceReply.url, 'https://zecblock.com/network');
-  assert.equal(preparePublication(insightFixtures().find(s => s.type === 'pool_trend')).sourceReply.url, 'https://zecblock.com/pools#flows');
+  assert.equal(new URL(preparePublication(weekly).url).origin, 'https://zecblock.com');
+  assert.equal(preparePublication(fixtures.find(s => s.type === 'hashrate')).url, 'https://zecblock.com/network');
+  assert.equal(preparePublication(insightFixtures().find(s => s.type === 'pool_trend')).url, 'https://zecblock.com/pools#flows');
+});
+
+test('a chart link that would overflow 280 characters falls back to the builder link', () => {
+  const share = structuredClone(fixtures.find(s => s.type === 'activity_daily'));
+  const link = share.content.split('\n').at(-1);
+  share.content = `${'x'.repeat(280 - link.length - 2)}\n\n${link}`;
+  const p = preparePublication(share);
+  assert.equal(p.url, link);
+  assert.ok(p.content.length <= 280);
 });
 
 test('source links cannot redirect users to an unexpected host or a private API', () => {
@@ -45,11 +54,12 @@ test('source links cannot redirect users to an unexpected host or a private API'
   assert.throws(() => preparePublication({ ...story, content: 'https://zecblock.com/privacy' }), /no story/);
 });
 
-test('preview returns the exact parent/reply pair without DB or X operations', async () => {
+test('preview returns the exact post without DB or X operations', async () => {
   const fail = () => { throw new Error('Unexpected external action'); };
   const result = await publish({ query: fail }, { dryRun: true, post: fail, reply: fail }, fixtures[0], { logger });
   assert.equal(result.status, 'preview');
-  assert.deepEqual({ content: result.content, sourceReply: result.sourceReply }, preparePublication(fixtures[0]));
+  const expected = preparePublication(fixtures[0]);
+  assert.deepEqual({ content: result.content, sourceReply: result.sourceReply, url: result.url }, expected);
 });
 
 test('source delivery distinguishes a definite rate limit from an ambiguous acceptance', async () => {
@@ -144,7 +154,7 @@ test('new insight activation excludes pre-feature weekly catch-up and waits for 
   assert.equal(scans, 1); assert.equal(firstPreview.candidates.length, 0);
 });
 
-test('real PostgreSQL: source failure retries only the reply; ambiguous replies stay held',
+test('real PostgreSQL: new posts carry the link and no reply; legacy parents still recover their reply',
   { skip: process.env.ACTIVITY_TEST_POSTGRES !== '1' && !process.env.TEST_ACTIVITY_DATABASE_URL }, async () => {
     const { Pool } = require('pg');
     const connection = process.env.TEST_ACTIVITY_DATABASE_URL;
@@ -159,22 +169,31 @@ test('real PostgreSQL: source failure retries only the reply; ambiguous replies 
       await db.query(fs.readFileSync(require.resolve('../bot/migrations/001_social_post_outbox.sql'), 'utf8'));
       let parents = 0, replies = 0;
       const x = {
-        async post(content) { parents++; assert.doesNotMatch(content, /https?:\/\//); return { id: '12345' }; },
+        async post(content) { parents++; assert.match(content, /https:\/\/zecblock\.com\//); return { id: '12345' }; },
         async reply(_content, parentId) {
-          replies++; assert.equal(parentId, '12345');
+          replies++; assert.equal(parentId, '99999');
           if (replies === 1) throw Object.assign(new Error('rate limited'), { statusCode: 429 });
           return { id: '67890' };
         },
       };
       const results = await Promise.all([publish(db, x, fixtures[0], { logger }), publish(db, x, fixtures[0], { logger })]);
-      assert.equal(parents, 1); assert.equal(replies, 1);
+      assert.equal(parents, 1); assert.equal(replies, 0);
       assert.deepEqual(results.map(r => r.status).sort(), ['duplicate', 'posted']);
-      assert.equal(results.find(r => r.status === 'posted').sourceReply.status, 'retryable');
+      assert.equal(results.find(r => r.status === 'posted').sourceReply, null);
+      await recoverSourceReplies(db, x, { logger });
+      assert.equal(replies, 0, 'new posts never get a source reply');
+      // A two-part parent posted before the upgrade still gets its reply delivered.
+      const legacy = { content: 'Source & data\nhttps://zecblock.com/privacy', url: 'https://zecblock.com/privacy' };
+      await db.query(`INSERT INTO social_post_outbox(post_type,dedup_key,content,metadata,status,x_post_id,posted_at)
+        VALUES ('flow_shield','legacy:1','Legacy parent',$1::jsonb,'posted','99999',NOW())`,
+      [JSON.stringify({ deliveryVersion: 2, sourceReply: legacy })]);
+      await recoverSourceReplies(db, x, { logger });
+      assert.equal(replies, 1);
       await recoverSourceReplies(db, x, { logger });
       assert.equal(replies, 1, 'respect retry delay');
       await db.query("UPDATE social_post_outbox SET updated_at=NOW()-interval '6 minutes' WHERE post_type='source_reply'");
       await Promise.all([recoverSourceReplies(db, x, { logger }), recoverSourceReplies(db, x, { logger })]);
-      assert.equal(parents, 1); assert.equal(replies, 2);
+      assert.equal(replies, 2);
       const source = (await db.query("SELECT * FROM social_post_outbox WHERE post_type='source_reply'")).rows[0];
       assert.equal(source.status, 'posted'); assert.equal(source.x_post_id, '67890'); assert.equal(source.attempts, 2);
       // Simulate a crash after saving a parent but before its source claim.
@@ -184,10 +203,6 @@ test('real PostgreSQL: source failure retries only the reply; ambiguous replies 
       const heldReplies = replies;
       await recoverSourceReplies(db, x, { logger });
       assert.equal(replies, heldReplies); assert.equal(parents, 1);
-      // Pre-upgrade parents have no deliveryVersion=2 and must not get replies.
-      await db.query("DELETE FROM social_post_outbox WHERE post_type='source_reply'; UPDATE social_post_outbox SET metadata=metadata-'deliveryVersion'");
-      await recoverSourceReplies(db, x, { logger });
-      assert.equal(replies, heldReplies);
     } finally {
       if (db) await db.end();
       await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end();

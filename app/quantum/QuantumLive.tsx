@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from 'react';
 import { CURRENCY, isMainnet } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { BONSAI, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, BONSAI_REFRESH_MS, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 import { Lattice } from './Lattice';
 import { useQuantumShare } from './QuantumShare';
 
@@ -17,7 +17,7 @@ const pq = 'rgb(var(--color-pq-rgb))';
 /** Server-rendered API payloads and when they were rendered (ms since epoch). */
 export type QuantumInitial = { pools: unknown; exposed: unknown; renderedAt: number };
 
-const REFRESH_MS = 300_000;
+const REFRESH_MS = BONSAI_REFRESH_MS;
 
 /**
  * Live readiness figures. The page is cached (ISR) and a quiet network can

@@ -9,6 +9,7 @@
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
+const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityResponse } = require('../lib/pool-activity');
 const router = express.Router();
 
@@ -83,20 +84,7 @@ router.get('/api/pools/overview', async (req, res) => {
       if (!current.rows.length) return null;
       const s = current.rows[0];
 
-      // Post-quantum (Bonsai) coins (NU8) are part of the transparent pool:
-      // the node reports no pool of their own, so sum the indexed unspent
-      // Bonsai outputs (migration 054's partial index). Null if unavailable.
-      let bonsai = null;
-      try {
-        const bonsaiResult = await pool.query(`
-          SELECT COALESCE(SUM(value), 0) AS total
-          FROM transaction_outputs
-          WHERE script_type = 'pq_bonsai' AND spent = false
-        `);
-        bonsai = Number(bonsaiResult.rows[0].total) || 0;
-      } catch (err) {
-        logSafeError('pools/overview bonsai sum error:', err);
-      }
+
 
       // The lockbox (ZIP 1015/2001 deferred dev fund) and the NSM total
       // (ZIP 233, NU8: burned ZEC returned to future issuance) come from the
@@ -144,8 +132,6 @@ router.get('/api/pools/overview', async (req, res) => {
           orchard: Number(s.orchard_pool_size) || 0,
           ironwood: Number(s.ironwood_pool_size) || 0,
           transparent: Number(s.transparent_pool_size) || 0,
-          /** Bonsai (post-quantum) ZEC, a subset of `transparent`. */
-          bonsai,
           /** Deferred dev fund lockbox, a subset of public (non-shielded) supply. */
           lockbox,
           /** ZEC removed by the NU8 Network Sustainability Mechanism (ZIP 233). */
@@ -165,7 +151,20 @@ router.get('/api/pools/overview', async (req, res) => {
     });
 
     if (!data) return res.status(503).json({ error: 'Pool data not available' });
-    res.json({ success: true, ...data });
+    // Post-quantum (Bonsai) coins (NU8), a subset of `transparent`: the node
+    // reports no pool of their own. Read per block from the shared figure
+    // (lib/bonsai-supply), outside the 5-minute cache, so every view agrees.
+    // Null if unavailable.
+    let bonsai = null;
+    let bonsaiHeight = null;
+    try {
+      const supply = await bonsaiSupply(pool, req.app.locals.chainTip?.height);
+      bonsai = Number(supply.zat);
+      bonsaiHeight = supply.height;
+    } catch (err) {
+      logSafeError('pools/overview bonsai sum error:', err);
+    }
+    res.json({ success: true, ...data, current: { ...data.current, bonsai, bonsaiHeight } });
   } catch (err) {
     logSafeError('pools/overview error:', err);
     res.status(500).json({ error: 'Internal server error' });

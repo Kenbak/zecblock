@@ -138,3 +138,10 @@ export const BONSAI = {
 } as const;
 
 export const TACHYON = { url: 'https://tachyon.z.cash' } as const;
+
+/**
+ * How often every view of the post-quantum supply refreshes. The API serves
+ * one per-block figure (server/api/lib/bonsai-supply.js); a shared interval
+ * keeps the views on the same block.
+ */
+export const BONSAI_REFRESH_MS = 60_000;

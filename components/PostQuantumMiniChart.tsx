@@ -12,7 +12,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { formatChartDate, tooltipDate } from '@/lib/chart-dates';
 import { CURRENCY } from '@/lib/config';
-import { formatCompactZec } from '@/lib/quantum-readiness';
+import { BONSAI_REFRESH_MS, formatCompactZec } from '@/lib/quantum-readiness';
 
 // Card height is HOME_FEED_CARD_HEIGHT; this only sizes the loading skeleton.
 const CARD_HEIGHT_PX = 336.5;
@@ -75,7 +75,7 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
   const colors = getChartColors(theme);
   const gradientId = `pq-mini-${useId().replace(/:/g, '')}`;
   const { data: history, loading, error } = useApiQuery<{ postQuantum?: PostQuantumPoint[] | null }>(
-    '/v1/shielded-pools/history', { period: '30d' });
+    '/v1/shielded-pools/history', { period: '30d' }, { refreshInterval: BONSAI_REFRESH_MS });
   const { data: stats } = useApiQuery<{ network?: QuantumNetwork | null }>(
     '/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
 

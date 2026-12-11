@@ -4,6 +4,7 @@ const { cachedHashrateHistory } = require('../lib/hashrate');
 const { loadDifficultyStability } = require('../lib/difficulty-stability');
 const { logSafeError } = require('../lib/safe-log');
 const { readPostQuantumHistory } = require('../lib/post-quantum-history');
+const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { subsidyZat, supplyZat, supplyHistory, mergedSupplyHistory, dailyNetSupplyChanges, observedBlockCadence } = require('../lib/network-issuance');
 /**
  * Network analytics routes — halving, mining history, pool trends, emission, chain size.
@@ -419,8 +420,14 @@ function registerNetworkAnalyticsRoutes(router) {
       try {
         const days = period === 'all' ? null : parseInt(interval, 10);
         const startDate = days === null ? null : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-        postQuantum = (await readPostQuantumHistory(pool, { startDate }))
-          .map(point => ({ date: point.date, zat: point.zat, zec: Number(point.zat) / 1e8 }));
+        const series = await readPostQuantumHistory(pool, { startDate });
+        // Today's point is the shared per-block figure, the same one the pool
+        // overview and exposure summary report (lib/bonsai-supply).
+        const today = new Date().toISOString().slice(0, 10);
+        if (series.length && series[series.length - 1].date === today) {
+          series[series.length - 1].zat = (await bonsaiSupply(pool, req.app.locals.chainTip?.height)).zat;
+        }
+        postQuantum = series.map(point => ({ date: point.date, zat: point.zat, zec: Number(point.zat) / 1e8 }));
       } catch (err) {
         logSafeError('[POOL-HISTORY] post-quantum series error:', err);
       }

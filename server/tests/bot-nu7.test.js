@@ -142,13 +142,13 @@ test('selection: activation outranks routine stories, NU7 milestones share a dai
   assert.deepEqual(select([nsm], history, now).skipped, [{ key: 'nu7:nsm:10', reason: 'nu7-daily-cap' }]);
 });
 
-test('NU7 publications carry a scoped source reply and render cards', async () => {
+test('NU7 publications link their block in the post and render cards', async () => {
   const block = { height: H, hash: 'a'.repeat(64), timestamp: T };
   const recent = Array.from({ length: 80 }, (_, i) => ({ height: H - 70 + i, timestamp: T - 70 * 75 + i * (i < 70 ? 75 : 25) }));
   const live = s.activationStory({ nu7Height: H, block, tip: { height: H + 9, timestamp: T + 250 }, pool: 'ViaBTC', recent, now: at(T + 300) });
   const publication = preparePublication(live);
-  assert.match(publication.sourceReply.content, /zecblock\.com\/block\/3543405/);
-  assert.match(publication.sourceReply.content, /Serving-node NU7 schedule/);
+  assert.equal(publication.sourceReply, null);
+  assert.match(publication.content, /zecblock\.com\/block\/3543405$/);
   for (const story of [live, s.countdownStory({ nu7Height: H, tip: { height: H - 1000, timestamp: T }, readiness })]) {
     const file = await renderEditorial(story);
     assert.ok(fs.statSync(file).size > 10000);

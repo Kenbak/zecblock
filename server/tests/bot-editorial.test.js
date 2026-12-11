@@ -97,9 +97,11 @@ test('milestones post only the first completed close at or above a level',()=>{
   assert.equal(usd.key,'milestone:shielded_usd:7000000000');assert.match(usd.content,/more than \$7B for the first time on record/);
 });
 
-test('milestones are capped at one post per UTC day',()=>{
+test('milestones are not capped per day; daily summaries are',()=>{
   const ms=['a','b'].map(k=>({type:'milestone',key:`milestone:${k}`,score:1,evidence:{}}));
-  const result=p.select(ms,[],now);
+  assert.equal(p.select(ms,[],now).selected.length,2);
+  const briefs=['a','b'].map(k=>({type:'network_briefing',key:`brief:${k}`,score:1,evidence:{}}));
+  const result=p.select(briefs,[],now);
   assert.equal(result.selected.length,1);assert.deepEqual(result.skipped.map(s=>s.reason),['daily-cap']);
 });
 
@@ -177,30 +179,68 @@ test('orchestrator retries source failures and never drains stale historical dra
   assert.ok(result.decisions.some(d=>d.reason==='source-check-failed'));
 });
 
-test('one post per run leaves deferred analysis eligible for a later scan',async()=>{
+test('three posts per run leave deferred analysis eligible for a later scan',async()=>{
   const writes=[];
   const client={async query(){return {rows:[{acquired:true}]};},release(){}};
   const pool={connect:async()=>client,async query(sql,args){writes.push([sql,args]);return {rows:sql.startsWith('SELECT metadata')?[{metadata:{activatedAt:'2026-09-20T00:00:00Z'}}]:sql.startsWith('INSERT INTO social_post_outbox\n')?[{id:1}]:[]};}};
-  const mk=type=>p.candidate(type,`key:${type}`,'Verified facts',{metric:'mvrv',target,period:{endExclusive:'2026-09-28'}},1);
+  const mk=(type,key=`key:${type}`)=>p.candidate(type,key,'Verified facts',{metric:'mvrv',target,period:{endExclusive:'2026-09-28'}},1);
   const collectors={assertMainnetFresh:async()=>{},liveCandidates:async()=>({candidates:[],decisions:[]}),
-    activityCandidates:async()=>[mk('activity_weekly'),mk('activity_daily')],hashrateCandidate:async()=>mk('hashrate'),
-    signalCandidates:async()=>[],crosschainDaily:async()=>null};
+    activityCandidates:async()=>[mk('activity_weekly'),mk('activity_daily'),mk('activity_daily','key:daily2'),mk('activity_daily','key:daily3')],
+    hashrateCandidate:async()=>mk('hashrate'),signalCandidates:async()=>[],crosschainDaily:async()=>null};
   let sent=0;
   const result=await run(pool,{post:async()=>{sent++;return {id:'42'};}},{now,collectors,logger:log});
-  assert.equal(sent,1);assert.equal(result.results[0].key,'key:activity_weekly');
+  assert.equal(sent,3);assert.equal(result.results[0].key,'key:activity_weekly');
   const scans=writes.filter(([sql])=>sql.includes("VALUES ('editorial_scan'"));
-  assert.ok(!scans.some(([,args])=>args[0].includes(':activity:')||args[0].includes(':hashrate:')));
-  assert.ok(result.decisions.some(d=>d.reason==='paced-for-next-run'));
+  assert.ok(!scans.some(([,args])=>args[0].includes(':activity:')));
+  assert.equal(result.decisions.filter(d=>d.reason==='paced-for-next-run').length,2);
 });
 
-test('spacing skips heavy scans but preserves urgent reorg checks',async()=>{
+test('spacing skips heavy scans but lets breaking live stories through',async()=>{
   const client={async query(){return {rows:[{acquired:true}]};},release(){}};
   const pool={connect:async()=>client,query:async(sql)=>({rows:sql.startsWith('SELECT metadata')?[{metadata:{activatedAt:'2026-09-20T00:00:00Z'}}]:[{metadata:{editorialVersion:1},status:'posted',created_at:now}]})};
-  let reorgs=0;
-  const collectors={assertMainnetFresh:async()=>{},reorgCandidates:async()=>{reorgs++;return [];},
-    liveCandidates:async()=>{throw new Error('must not scan');}};
+  const at=Math.floor(now.getTime()/1000)-60;
+  const whale=p.migrationStory({txid:'d'.repeat(64),amount_zat:'1000000000000',block_time:at,price_usd:700});
+  const small=p.migrationStory({txid:'e'.repeat(64),amount_zat:'999999999999',block_time:at,price_usd:700});
+  let heavy=0;
+  const collectors={assertMainnetFresh:async()=>{},liveCandidates:async()=>({candidates:[whale,small],decisions:[]}),
+    activityCandidates:async()=>{heavy++;return [];},exchangeFlowCandidates:async()=>{heavy++;return [];}};
   const result=await run(pool,{dryRun:true},{now,collectors,logger:log});
-  assert.equal(reorgs,1);assert.equal(result.candidates.length,0);
+  assert.equal(heavy,0);
+  assert.deepEqual(result.candidates.map(c=>c.key),[whale.key]);
+  assert.equal(result.results[0].key,whale.key);
+  assert.match(result.results[0].content,/zecblock\.com\/tx\/d{64}$/);
+});
+
+test('live-only scan reads only live events and posts only breaking stories',async()=>{
+  const client={async query(){return {rows:[{acquired:true}]};},release(){}};
+  const pool={connect:async()=>client,query:async(sql)=>({rows:sql.startsWith('SELECT metadata')?[{metadata:{activatedAt:'2026-09-20T00:00:00Z'}}]:[]})};
+  const at=Math.floor(now.getTime()/1000)-60;
+  const whale=p.migrationStory({txid:'f'.repeat(64),amount_zat:'1000000000000',block_time:at,price_usd:700});
+  let other=0;
+  const collectors={assertMainnetFresh:async()=>{},liveCandidates:async()=>[whale],
+    exchangeFlowCandidates:async()=>{other++;return [];},nu7Candidates:async()=>{other++;return {candidates:[],decisions:[]};},
+    activityCandidates:async()=>{other++;return [];}};
+  const result=await run(pool,{dryRun:true},{now,collectors,logger:log,liveOnly:true});
+  assert.equal(other,0);assert.equal(result.results[0].key,whale.key);
+});
+
+test('whale migrations are breaking and migrations have no daily cap',()=>{
+  const at=Math.floor(now.getTime()/1000)-60;
+  const whale=p.migrationStory({txid:'a'.repeat(64),amount_zat:'1000000000000',block_time:at});
+  const small=p.migrationStory({txid:'b'.repeat(64),amount_zat:'500000000000',block_time:at});
+  assert.equal(p.isBreaking(whale),true);assert.equal(p.isBreaking(small),false);
+  const history=[{post_type:'migration',dedup_key:'migration:'+'c'.repeat(64),status:'posted',created_at:now.toISOString(),metadata:{}}];
+  assert.deepEqual(p.select([whale,small],history,now).selected.map(c=>c.key),[whale.key,small.key]);
+});
+
+test('live-only scan posts every qualifying live event, not just breaking ones',async()=>{
+  const client={async query(){return {rows:[{acquired:true}]};},release(){}};
+  const pool={connect:async()=>client,query:async(sql)=>({rows:sql.startsWith('SELECT metadata')?[{metadata:{activatedAt:'2026-09-20T00:00:00Z'}}]:[{metadata:{editorialVersion:1},status:'posted',created_at:now}]})};
+  const at=Math.floor(now.getTime()/1000)-60;
+  const small=p.migrationStory({txid:'9'.repeat(64),amount_zat:'500000000000',block_time:at,price_usd:700});
+  const collectors={assertMainnetFresh:async()=>{},liveCandidates:async()=>[small]};
+  const result=await run(pool,{dryRun:true},{now,collectors,logger:log,liveOnly:true});
+  assert.equal(result.results[0].key,small.key);
 });
 
 test('activation cutoff excludes old alerts and drafts, allows new events and reporting periods',()=>{

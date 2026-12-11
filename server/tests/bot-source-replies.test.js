@@ -13,26 +13,35 @@ const fixtures = require('./fixtures/bot-editorial-stories');
 const { insightFixtures } = require('../bot/lib/editorial-insights');
 const logger = { info() {}, warn() {}, error() {} };
 
-test('scheduled examples have a focused parent and one attributable source reply', () => {
+test('scheduled examples keep one zecblock.com source link in the post and post no reply', () => {
   for (const story of [...fixtures, ...insightFixtures()]) {
     const p = preparePublication(story);
-    assert.doesNotMatch(p.content, /https?:\/\//);
+    assert.equal(p.sourceReply, null);
     assert.ok(p.content.length <= 280);
-    assert.ok(p.sourceReply.content.length <= 280);
-    assert.equal(new URL(p.sourceReply.url).origin, 'https://zecblock.com');
-    assert.match(p.sourceReply.content, /Source & data/);
-    if (story.type.startsWith('flow_') || story.type === 'swap') {
-      assert.equal(p.sourceReply.url, story.content.split('\n').at(-1));
+    const links = p.content.match(/https?:\/\/\S+/g);
+    assert.equal(links.length, 1);
+    assert.ok(p.content.endsWith(`\n\n${p.url}`));
+    assert.equal(new URL(p.url).origin, 'https://zecblock.com');
+    if (story.type.startsWith('flow_') || story.type === 'swap' || story.type === 'migration') {
+      assert.equal(p.url, story.content.split('\n').at(-1));
     }
   }
   const share = fixtures.find(s => s.type === 'activity_daily');
-  assert.match(preparePublication(share).sourceReply.url, /\/charts\/privacy-adoption\?range=30d$/);
-  assert.match(preparePublication(share).sourceReply.content, /Chart updates over time/);
+  assert.match(preparePublication(share).url, /\/charts\/privacy-adoption\?range=30d$/);
   const weekly = structuredClone(fixtures.find(s => s.type === 'activity_weekly'));
   weekly.evidence.sourceUrl = 'https://cipherscan.app/privacy';
-  assert.equal(new URL(preparePublication(weekly).sourceReply.url).origin, 'https://zecblock.com');
-  assert.equal(preparePublication(fixtures.find(s => s.type === 'hashrate')).sourceReply.url, 'https://zecblock.com/network');
-  assert.equal(preparePublication(insightFixtures().find(s => s.type === 'pool_trend')).sourceReply.url, 'https://zecblock.com/pools#flows');
+  assert.equal(new URL(preparePublication(weekly).url).origin, 'https://zecblock.com');
+  assert.equal(preparePublication(fixtures.find(s => s.type === 'hashrate')).url, 'https://zecblock.com/network');
+  assert.equal(preparePublication(insightFixtures().find(s => s.type === 'pool_trend')).url, 'https://zecblock.com/pools#flows');
+});
+
+test('a chart link that would overflow 280 characters falls back to the builder link', () => {
+  const share = structuredClone(fixtures.find(s => s.type === 'activity_daily'));
+  const link = share.content.split('\n').at(-1);
+  share.content = `${'x'.repeat(280 - link.length - 2)}\n\n${link}`;
+  const p = preparePublication(share);
+  assert.equal(p.url, link);
+  assert.ok(p.content.length <= 280);
 });
 
 test('source links cannot redirect users to an unexpected host or a private API', () => {
@@ -45,11 +54,12 @@ test('source links cannot redirect users to an unexpected host or a private API'
   assert.throws(() => preparePublication({ ...story, content: 'https://zecblock.com/privacy' }), /no story/);
 });
 
-test('preview returns the exact parent/reply pair without DB or X operations', async () => {
+test('preview returns the exact post without DB or X operations', async () => {
   const fail = () => { throw new Error('Unexpected external action'); };
   const result = await publish({ query: fail }, { dryRun: true, post: fail, reply: fail }, fixtures[0], { logger });
   assert.equal(result.status, 'preview');
-  assert.deepEqual({ content: result.content, sourceReply: result.sourceReply }, preparePublication(fixtures[0]));
+  const expected = preparePublication(fixtures[0]);
+  assert.deepEqual({ content: result.content, sourceReply: result.sourceReply, url: result.url }, expected);
 });
 
 test('source delivery distinguishes a definite rate limit from an ambiguous acceptance', async () => {

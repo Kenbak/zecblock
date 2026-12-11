@@ -4,7 +4,7 @@ const fs = require('fs');
 const { addDays } = require('../../lib/transaction-activity');
 const { completedWeekEnd } = require('../../lib/activity-milestones');
 const data = require('../lib/editorial-data');
-const { select, isNew } = require('../lib/editorial-policy');
+const { select, isNew, isBreaking } = require('../lib/editorial-policy');
 const { preparePublication } = require('../lib/editorial-source');
 const { deliverSourceReply, recoverSourceReplies } = require('../lib/editorial-source-delivery');
 
@@ -19,6 +19,10 @@ const INSIGHTS_ACTIVATION_KEY = 'analysis:insights:activation:v1';
 const VENUE_SWAPS_ACTIVATION_KEY = 'analysis:venue_swaps:activation:v1';
 // Exchange deposit/withdrawal posts start from their own deployment too.
 const EXCHANGE_ACTIVATION_KEY = 'analysis:exchange_flows:activation:v1';
+// Volume over scarcity (owner, 2026-12-11): a short gap between paced runs and
+// up to three stories per run. Size, rarity and dedup rules still decide.
+const PACING_MS = 5 * 60000;
+const MAX_PER_RUN = 3;
 const venueOf = story => story.type === 'swap' ? story.evidence?.venue || 'near' : null;
 
 async function activationTime(pool, dryRun, now, key = ACTIVATION_KEY) {
@@ -71,7 +75,9 @@ async function publish(db, xClient, story, { logger = console, render } = {}) {
   } finally { if (imagePath) try { fs.unlinkSync(imagePath); } catch { /* temporary artifact */ } }
 }
 
-async function run(pool, xClient, { now = new Date(), logger = console, render, reader = pool, collectors = data } = {}) {
+// liveOnly: the 30-second breaking-news scan. It reads only live events and
+// keeps only breaking stories, which also bypass the 20-minute pacing.
+async function run(pool, xClient, { now = new Date(), logger = console, render, reader = pool, collectors = data, liveOnly = false } = {}) {
   const lock = await pool.connect();
   let locked = false;
   const leaseLost = () => { locked = false; };
@@ -94,7 +100,7 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
       FROM social_post_outbox WHERE created_at >= $1::timestamptz-interval '90 days'
         AND post_type<>'source_reply'`, [now.toISOString()]);
     const pacing = history.some(p => p.metadata?.editorialVersion === 1 &&
-      ['posted','posting','uncertain'].includes(p.status) && now-new Date(p.created_at)<20*60000);
+      ['posted','posting','uncertain'].includes(p.status) && now-new Date(p.created_at)<PACING_MS);
     const candidates = [], decisions = [], scans = [];
     const collect = async (name, fn, scanKey) => {
       try {
@@ -108,15 +114,21 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
         decisions.push({ key: name, reason: 'source-check-failed', detail: error.message });
       }
     };
-    if (pacing) await collect('reorg', () => collectors.reorgCandidates(reader,now));
+    // Live events (flows, swaps, migrations, reorgs) are never paced: the
+    // 30-second scan posts them as they land. A paced run still lets breaking ones through.
+    if (pacing && !liveOnly) await collect('live', async () => {
+      const result = await collectors.liveCandidates(reader,now);
+      const list = Array.isArray(result) ? result : result?.candidates || [];
+      return { candidates: list.filter(isBreaking), decisions: Array.isArray(result) ? [] : result?.decisions || [] };
+    });
     else await collect('live', () => collectors.liveCandidates(reader,now));
-    if (!pacing && exchangeActivatedAt) await collect('exchange_flows', () => collectors.exchangeFlowCandidates(reader,now));
+    if (!pacing && !liveOnly && exchangeActivatedAt) await collect('exchange_flows', () => collectors.exchangeFlowCandidates(reader,now));
     // NU7 is live is time-critical and may break pacing; other NU7 stories wait their turn.
-    if (collectors.nu7Candidates) await collect('nu7', async () => {
+    if (collectors.nu7Candidates && !liveOnly) await collect('nu7', async () => {
       const result = await collectors.nu7Candidates(reader,now);
       return pacing ? { candidates: result.candidates.filter(c => c.evidence.nu7Kind === 'activation'), decisions: result.decisions } : result;
     });
-    if (!pacing && now.getUTCHours() >= 6 && Date.parse(`${now.toISOString().slice(0,10)}T06:00:00Z`) >= Date.parse(activatedAt)) {
+    if (!pacing && !liveOnly && now.getUTCHours() >= 6 && Date.parse(`${now.toISOString().slice(0,10)}T06:00:00Z`) >= Date.parse(activatedAt)) {
       const target = addDays(now.toISOString().slice(0,10), -1);
       const week = addDays(completedWeekEnd(now), -7);
       const includeWeekly = Date.parse(`${completedWeekEnd(now)}T06:00:00Z`) >= Date.parse(activatedAt) && !history.some(p => p.dedup_key === `analysis:week:${week}` ||
@@ -163,9 +175,10 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
     decisions.push(...candidates.filter(c=>!eligible(c)).map(c=>({key:c.key,reason:'before-activation'})));
     const selection = select(fresh,history,now);
     decisions.push(...selection.skipped);
-    const toPublish = selection.selected.slice(0,1);
-    decisions.push(...selection.selected.slice(1).map(c=>({key:c.key,reason:'paced-for-next-run'})));
-    for (const decision of decisions) logger.info(`[Editorial decision] ${JSON.stringify(decision)}`);
+    const toPublish = selection.selected.slice(0,MAX_PER_RUN);
+    decisions.push(...selection.selected.slice(MAX_PER_RUN).map(c=>({key:c.key,reason:'paced-for-next-run'})));
+    // The 30-second scan stays quiet unless it has something to post.
+    if (!liveOnly || toPublish.length) for (const decision of decisions) logger.info(`[Editorial decision] ${JSON.stringify(decision)}`);
     const results = [];
     for (const story of toPublish) {
       if (!locked) throw new Error('Sender lock connection lost');
@@ -176,7 +189,7 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
     if (!xClient.dryRun) for (const scan of scans) {
       // Recompute deferred analysis when its turn arrives. Do not mark it done
       // just because a higher-priority story used this run's posting slot.
-      if (scan.stories.some(key=>selection.selected.slice(1).some(c=>c.key===key))) continue;
+      if (scan.stories.some(key=>selection.selected.slice(MAX_PER_RUN).some(c=>c.key===key))) continue;
       await pool.query(`INSERT INTO social_post_outbox(post_type,dedup_key,content,metadata,status)
         VALUES ('editorial_scan',$1,'',$2::jsonb,'evaluated') ON CONFLICT(dedup_key) DO NOTHING`,
       [scan.key,JSON.stringify({ capturedAt:now.toISOString(),decisions,selected:toPublish.map(c => c.key) })]);
@@ -189,4 +202,4 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
   }
 }
 
-module.exports = { run, publish, activationTime, VENUE_SWAPS_ACTIVATION_KEY, EXCHANGE_ACTIVATION_KEY };
+module.exports = { run, publish, activationTime, PACING_MS, MAX_PER_RUN, VENUE_SWAPS_ACTIVATION_KEY, EXCHANGE_ACTIVATION_KEY };

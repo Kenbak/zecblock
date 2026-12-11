@@ -4,6 +4,7 @@
  * ZecBlock Data Bot — Orchestrator
  *
  * Entry point for the bot service. Manages cron scheduling:
+ *  - Every 30 seconds: live events (migrations, flows, swaps, reorgs), unpaced
  *  - Every 5 minutes: ranked flows, swaps, migrations and reorgs
  *  - Daily after 06:00 UTC: completed-day analysis and historical records
  *  - Evenings from 21:00 UTC: an animated GIF replay for each new story in
@@ -73,6 +74,22 @@ async function tick() {
   }
 }
 
+// Live events (migrations, flows, swaps, reorgs) are scanned every 30 seconds
+// and posted as they land, without the pacing between analysis posts. The advisory lock keeps it from overlapping tick().
+let liveRunning = false;
+async function liveTick() {
+  if (liveRunning || running) return;
+  liveRunning = true;
+  try {
+    const result = await editorial.run(pool, xClient, { logger, reader, render, liveOnly: true });
+    if (result.results?.length) logger.info(`[Live] Event run: ${result.results.length} posts`);
+  } catch (err) {
+    logger.error(`[Live] Unhandled error: ${err.message}`);
+  } finally {
+    liveRunning = false;
+  }
+}
+
 // ─── Startup ─────────────────────────────────────────────────────────────────
 
 async function start() {
@@ -102,7 +119,8 @@ async function start() {
   // Then every 5 minutes
   const INTERVAL_MS = 5 * 60 * 1000;
   setInterval(tick, INTERVAL_MS);
-  logger.info(`Scheduled: alerts every 5m, daily analysis after 06:00 UTC`);
+  setInterval(liveTick, 30 * 1000);
+  logger.info(`Scheduled: live events every 30s, editorial every 5m, daily analysis after 06:00 UTC`);
 }
 
 // Graceful shutdown

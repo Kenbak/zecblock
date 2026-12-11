@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
 import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
-import { BONSAI_TESTNET_NAME, isBonsaiTestnet } from '@/lib/network';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, tryPostQuantumHref } from '@/lib/network';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
@@ -136,6 +136,9 @@ export default async function QuantumPage() {
               <BonsaiSupplyFact initial={initial} networkName={networkNameInline} />
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
+              {isTestnet && (tryPostQuantumHref().startsWith('/')
+                ? <Link href={tryPostQuantumHref()} className="text-primary hover:underline">Try a post-quantum payment →</Link>
+                : <a href={tryPostQuantumHref()} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Try a post-quantum payment ↗</a>)}
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>
               <a href={BONSAI.repo} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Specification ↗</a>
               <a href="https://zakura.com/nu8/" target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Zakura NU8 dashboard ↗</a>

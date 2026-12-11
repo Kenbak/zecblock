@@ -130,9 +130,13 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
       </ul>
     </div>
     {tools.length > 0 && <div role="group" aria-label="More related tools" className="flex flex-wrap gap-x-5 gap-y-2 mt-6">
-      {tools.map(tool => <Link key={toolKey(tool.href)} href={tool.href} className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
-        <span>{TOOL_LABELS[toolKey(tool.href)] ?? tool.label}</span><ArrowIcon />
-      </Link>)}
+      {tools.map(tool => /^https?:/.test(tool.href)
+        ? <a key={tool.href} href={tool.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
+          <span>{tool.label}</span><ArrowIcon external />
+        </a>
+        : <Link key={toolKey(tool.href)} href={tool.href} className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
+          <span>{TOOL_LABELS[toolKey(tool.href)] ?? tool.label}</span><ArrowIcon />
+        </Link>)}
     </div>}
     {EXTERNAL_LINKS[milestone.id] && <div role="group" aria-label={`More about ${milestone.label}`} className="flex flex-wrap gap-x-5 gap-y-2 mt-3">
       {EXTERNAL_LINKS[milestone.id].map(link => <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">

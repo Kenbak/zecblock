@@ -230,3 +230,20 @@ test('desktop dropdown panels stay mounted in SSR HTML, keep default prefetch, a
   assert.doesNotMatch(navBar, /<h2\b[^>]*id="navigation-search-title"/);
   assert.match(navBar, /<p\b[^>]*id="navigation-search-title"/);
 });
+
+test('public testnet links Try Post-Quantum out to the Bonsai Testnet; post-quantum sites keep their own page', () => {
+  const find = network => getNavigation(network, 'footer').flatMap(c => c.items).find(item => /try-post-quantum/.test(item.href));
+  const saved = { variant: process.env.NEXT_PUBLIC_NETWORK_VARIANT, label: process.env.NEXT_PUBLIC_NETWORK_LABEL };
+  try {
+    delete process.env.NEXT_PUBLIC_NETWORK_VARIANT; delete process.env.NEXT_PUBLIC_NETWORK_LABEL;
+    assert.equal(find('mainnet'), undefined);
+    assert.equal(find('testnet').href, 'https://bonsai-testnet.zecblock.com/try-post-quantum');
+    assert.match(find('testnet').label, /↗$/);
+    process.env.NEXT_PUBLIC_NETWORK_VARIANT = 'bonsai-testnet';
+    assert.equal(find('testnet').href, '/try-post-quantum');
+  } finally {
+    for (const [key, value] of [['NEXT_PUBLIC_NETWORK_VARIANT', saved.variant], ['NEXT_PUBLIC_NETWORK_LABEL', saved.label]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});

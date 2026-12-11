@@ -110,12 +110,19 @@ const categories: NavigationCategory[] = [
   ] },
 ];
 
+/** Public testnet has NU8 but no post-quantum faucet: its try link opens the Bonsai Testnet's page. */
+const BONSAI_TRY_URL = 'https://bonsai-testnet.zecblock.com/try-post-quantum';
+
 export function getNavigation(network: NavigationNetwork, surface: 'header' | 'footer' = 'header'): NavigationCategory[] {
   return categories.map(category => ({
     ...category,
-    items: category.items.filter(item => (!item.networks || item.networks.includes(network))
-      && (!item.postQuantumOnly || postQuantumSite())
-      && (surface === 'footer' || !item.footerOnly)),
+    items: category.items
+      .filter(item => (!item.networks || item.networks.includes(network))
+        && (!item.postQuantumOnly || postQuantumSite() || network === 'testnet')
+        && (surface === 'footer' || !item.footerOnly))
+      .map(item => item.postQuantumOnly && !postQuantumSite()
+        ? { ...item, href: BONSAI_TRY_URL, label: `${item.label} ↗`, desc: 'On the Bonsai Testnet, with its faucet' }
+        : item),
   })).filter(category => category.items.length > 0);
 }
 

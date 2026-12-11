@@ -1,4 +1,4 @@
-import type { AppNetwork } from './network';
+import { tryPostQuantumHref, type AppNetwork } from './network';
 import { HISTORICAL_UPGRADES } from './upgrade-history-data';
 import { ANNOUNCED_MAINNET_NU7, estimateBlockArrivalDate, type UpgradeSnapshot } from './network-upgrades';
 
@@ -49,7 +49,7 @@ export function buildUpgradeTrackers(snapshot: UpgradeSnapshot | null, network: 
       estimatedDate: nu8Estimate?.dateTime.slice(0, 10) ?? null,
       sources: [{ label: 'NU8 deployment (draft)', href: 'https://github.com/zcash/zips/pull/1517' }, { label: 'ZIP 248', href: 'https://zips.z.cash/zip-0248' }, { label: 'ZIP 233', href: 'https://zips.z.cash/zip-0233' }],
       relatedLinks: [
-        ...(network === 'mainnet' ? [] : [{ label: 'Try a post-quantum payment', href: '/try-post-quantum' }]),
+        ...(network === 'mainnet' ? [] : [{ label: 'Try a post-quantum payment', href: tryPostQuantumHref() }]),
         { label: 'NSM reserve & fees', href: '/network#nu7-accounting' },
         { label: 'Decode transactions', href: '/tools/decode' },
       ],

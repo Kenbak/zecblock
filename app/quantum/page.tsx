@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
 import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
-import { BONSAI_TESTNET_NAME, isBonsaiTestnet } from '@/lib/network';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, tryPostQuantumHref } from '@/lib/network';
 import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
@@ -14,6 +14,7 @@ import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { QuantumStats } from './QuantumStats';
 import { PostQuantumNetwork } from './PostQuantumNetwork';
 import { BONSAI, TACHYON, buildQuantumReadiness } from '@/lib/quantum-readiness';
+import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
 export const revalidate = 300;
 
@@ -72,10 +73,16 @@ export default async function QuantumPage() {
     );
   }
 
-  const [pools, exposed] = await Promise.all([
+  const [pools, exposed, upgradeStats] = await Promise.all([
     fetchData('/v1/shielded-pools/overview'),
     fetchData('/v1/transparent/exposed/summary', KEY_SUMMARY_ATTEMPTS, KEY_SUMMARY_TIMEOUT_MS),
+    getUpgradeStats(),
   ]);
+  // Bonsai is live where NU8 is active on the serving node (public testnet
+  // since block 4,726,000), and always on the Bonsai Testnet.
+  const nu8Height = upgradeStats?.mining.schedule.nu8Height ?? null;
+  const nu8Active = nu8Height !== null && upgradeStats!.blockchain.height >= nu8Height;
+  const bonsaiLive = isBonsaiTestnet() || nu8Active;
   const data = buildQuantumReadiness(pools, exposed);
   const initial: QuantumInitial = { pools, exposed, renderedAt: Date.now() };
   const base = getBaseUrl();
@@ -96,7 +103,7 @@ export default async function QuantumPage() {
           subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkNameInline} balances.`}
           actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
 
-        <QuantumHero initial={initial} />
+        <QuantumHero initial={initial} bonsaiLive={bonsaiLive} />
 
         <QuantumPanels initial={initial} />
 
@@ -110,14 +117,16 @@ export default async function QuantumPage() {
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <Image src="/brands/zakura.svg" alt="Zakura" width={32} height={32} className="rounded-md" />
-              {/* On the Bonsai Testnet the scheme is live: this network is where it is being tested. */}
-              {isBonsaiTestnet()
-                ? <Badge color="green" variant="subtle">Testnet</Badge>
+              {/* Live where NU8 is active on this network (or on the Bonsai Testnet). */}
+              {bonsaiLive
+                ? <Badge color="green" variant="subtle">{nu8Active ? 'Live on NU8' : 'Testnet'}</Badge>
                 : <Badge color="gold" variant="subtle">Proposed</Badge>}
             </div>
             <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
             <p className="type-prose text-secondary">
-              Bonsai is Zakura’s proposed signature scheme for transparent ZEC{isBonsaiTestnet() ? <>, live on this testnet for testing</> : null}. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.
+              {nu8Active
+                ? <>Bonsai is Zakura’s signature scheme for transparent ZEC. It went live on {networkNameInline} with NU8 at block <Link href={`/block/${nu8Height}`} prefetch={false} className="text-primary hover:underline">#{nu8Height!.toLocaleString('en-US')}</Link>. It relies on BLAKE2 hash functions instead of elliptic curves.</>
+                : <>Bonsai is Zakura’s proposed signature scheme for transparent ZEC{isBonsaiTestnet() ? <>, live on this testnet for testing</> : null}. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.</>}
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
               <Fact value={`${BONSAI.signatureBytes.toLocaleString('en-US')} bytes`} label="Signature" />
@@ -127,8 +136,12 @@ export default async function QuantumPage() {
               <BonsaiSupplyFact initial={initial} networkName={networkNameInline} />
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
+              {isTestnet && (tryPostQuantumHref().startsWith('/')
+                ? <Link href={tryPostQuantumHref()} className="text-primary hover:underline">Try a post-quantum payment →</Link>
+                : <a href={tryPostQuantumHref()} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Try a post-quantum payment ↗</a>)}
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>
               <a href={BONSAI.repo} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Specification ↗</a>
+              <a href="https://zakura.com/nu8/" target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Zakura NU8 dashboard ↗</a>
               <span className="text-muted">Figures as of {BONSAI.asOf}</span>
             </div>
           </section>
@@ -169,7 +182,7 @@ export default async function QuantumPage() {
             {[
               { n: '1', title: 'Move ZEC into Ironwood', body: 'ZIP 2005 asks wallets to move funds, transparent included, into recoverable Ironwood notes.', href: '/ironwood', cta: 'Ironwood tracker' },
               { n: '2', title: 'Avoid reusing transparent addresses', body: 'An address that has never spent keeps its public key behind a hash.', href: '/learn', cta: 'Learn Zcash' },
-              { n: '3', title: 'Follow Bonsai and Tachyon', body: 'Bonsai is proposed and Tachyon is in development. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
+              { n: '3', title: 'Follow Bonsai and Tachyon', body: nu8Active ? `Bonsai is live on ${networkNameInline} with NU8, and Tachyon is in development.` : 'Bonsai is proposed and Tachyon is in development. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
             ].map(step => (
               <li key={step.n} className="card card-compact card-static flex flex-col">
                 <span className="w-7 h-7 rounded-full grid place-items-center font-mono text-sm mb-4"

@@ -10,6 +10,7 @@ import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
+import { useQuantumShare } from './QuantumShare';
 
 const PQ = 'rgb(var(--color-pq-rgb))';
 const SPARK_HEIGHT = 40;
@@ -188,10 +189,11 @@ function PostQuantumNetworkContent() {
     '/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
   const network = data?.network ?? null;
   const unavailable = !loading && (error || !network);
+  const share = useQuantumShare<HTMLElement>('Post-quantum network', 'pq-network');
 
   return (
-    <section className="card card-static mb-8" aria-labelledby="pq-network-heading">
-      <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_NETWORK</p>
+    <section ref={share.ref} id="pq-network" className="card card-static mb-8 scroll-mt-28" aria-labelledby="pq-network-heading">
+      <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_NETWORK</p>{share.control}</div>
       <h2 id="pq-network-heading" className="type-section text-primary font-sans">Post-quantum network</h2>
       {unavailable ? <p className="mt-6 text-xs font-mono text-muted">Post-quantum network data is temporarily unavailable.</p>
         : !network ? (
@@ -209,6 +211,7 @@ function PostQuantumNetworkContent() {
       <p className="mt-4 text-caption text-muted">
         Canonical blocks only. Amounts in {CURRENCY}; days are UTC days of the block.
       </p>
+      {share.attribution}
     </section>
   );
 }

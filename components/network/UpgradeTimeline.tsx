@@ -57,12 +57,19 @@ const TOOL_LABELS: Record<string, string> = {
   '/try-post-quantum': 'Try a post-quantum payment',
 };
 
+/** Outside resources from the teams building an upgrade; links only, nothing loads from them. */
+const EXTERNAL_LINKS: Record<string, { label: string; href: string }[]> = {
+  nu8: [
+    { label: 'Zakura NU8 dashboard', href: 'https://zakura.com/nu8/' },
+    { label: 'Bonsai by Zakura', href: 'https://bonsai.zakura.com/' },
+  ],
+};
+
 function toolKey(href: string) {
   return href.startsWith('/network#') ? href : href.split(/[?#]/)[0];
 }
 
 const PREVIEW_TOOLS: Record<string, string[]> = {
-  nu8: ['/quantum'],
   nu7: ['/network/block-speed', '/network#nu7-accounting'],
   nu63: ['/ironwood'], nu62: ['/turnstile'],
   sapling: ['/pools'], nu5: ['/pools'], blossom: ['/network/block-speed'],
@@ -123,9 +130,18 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
       </ul>
     </div>
     {tools.length > 0 && <div role="group" aria-label="More related tools" className="flex flex-wrap gap-x-5 gap-y-2 mt-6">
-      {tools.map(tool => <Link key={toolKey(tool.href)} href={tool.href} className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
-        <span>{TOOL_LABELS[toolKey(tool.href)] ?? tool.label}</span><ArrowIcon />
-      </Link>)}
+      {tools.map(tool => /^https?:/.test(tool.href)
+        ? <a key={tool.href} href={tool.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
+          <span>{tool.label}</span><ArrowIcon external />
+        </a>
+        : <Link key={toolKey(tool.href)} href={tool.href} className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
+          <span>{TOOL_LABELS[toolKey(tool.href)] ?? tool.label}</span><ArrowIcon />
+        </Link>)}
+    </div>}
+    {EXTERNAL_LINKS[milestone.id] && <div role="group" aria-label={`More about ${milestone.label}`} className="flex flex-wrap gap-x-5 gap-y-2 mt-3">
+      {EXTERNAL_LINKS[milestone.id].map(link => <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-1 text-caption text-muted underline underline-offset-4 hover:text-primary">
+        <span>{link.label}</span><ArrowIcon external />
+      </a>)}
     </div>}
   </div>;
 }

@@ -624,6 +624,8 @@ test('NU8 joins the timeline only when the serving node schedules it, with live 
   });
   const html = renderToStaticMarkup(React.createElement(UpgradeTimeline, { network: 'testnet', initialSnapshot: withNu8(nu8 - 874, nu8) }));
   assert.match(html, /874 blocks remaining/);
+  assert.match(html, /href="\/quantum"/, 'the post-quantum tracker is linked from NU8');
+  assert.match(html, /href="https:\/\/zakura\.com\/nu8\/" target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /Post-quantum transparent payments and version 7 transactions/);
   assert.match(html, /aria-pressed="true"[^>]*>(?:(?!<\/button>)[\s\S])*NU8/);
 

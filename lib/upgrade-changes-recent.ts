@@ -1,4 +1,5 @@
 import type { AppNetwork } from './network';
+import { tryPostQuantumHref } from './network';
 import type { UpgradeChange } from './upgrade-changes';
 
 const zip = (number: number) => ({
@@ -20,7 +21,7 @@ export function buildRecentUpgradeChanges(id: string, network: AppNetwork, activ
       sources: [{ label: 'Draft ZIP (Bonsai)', href: 'https://github.com/zcash/zips/pull/1518' }],
       links: [
         { label: 'Follow post-quantum coins and exposure', href: '/quantum' },
-        ...(network === 'testnet' ? [{ label: 'Try a post-quantum payment', href: '/try-post-quantum' }] : []),
+        ...(network === 'testnet' ? [{ label: 'Try a post-quantum payment', href: tryPostQuantumHref() }] : []),
       ],
     },
     {

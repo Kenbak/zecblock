@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useMemo, type ReactNode } from 'react';
-import { CURRENCY } from '@/lib/config';
+import { CURRENCY, isMainnet } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { BONSAI, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 import { Lattice } from './Lattice';
+import { useQuantumShare } from './QuantumShare';
 
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
@@ -76,13 +77,15 @@ function PoolTotal({ value, caption }: { value: string; caption: string }) {
   );
 }
 
-function Panel({ eyebrow, title, children, footer }: { eyebrow: string; title: string; children: ReactNode; footer?: ReactNode }) {
+function Panel({ eyebrow, title, anchor, children, footer }: { eyebrow: string; title: string; anchor: string; children: ReactNode; footer?: ReactNode }) {
+  const share = useQuantumShare<HTMLElement>(title, anchor);
   return (
-    <section className="card card-static flex flex-col">
-      <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> {eyebrow}</p>
+    <section ref={share.ref} id={anchor} className="card card-static flex flex-col scroll-mt-28">
+      <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> {eyebrow}</p>{share.control}</div>
       <h2 className="type-section text-primary font-sans mb-6">{title}</h2>
       <div className="flex-1">{children}</div>
       {footer && <div className="mt-6 pt-4 border-t border-cipher-border text-caption text-secondary">{footer}</div>}
+      {share.attribution}
     </section>
   );
 }
@@ -149,7 +152,7 @@ function HashTree() {
   );
 }
 
-export function QuantumHero({ initial }: { initial: QuantumInitial }) {
+export function QuantumHero({ initial, bonsaiLive = isBonsaiTestnet() }: { initial: QuantumInitial; bonsaiLive?: boolean }) {
   const data = useQuantumReadiness(initial);
   const ironwoodKnown = data.pools.ironwood !== null;
   return (
@@ -167,7 +170,7 @@ export function QuantumHero({ initial }: { initial: QuantumInitial }) {
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {isBonsaiTestnet() ? 'live on this testnet' : 'proposed'}, and Tachyon is building toward post-quantum privacy.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {bonsaiLive ? (isMainnet ? 'live' : 'live on this testnet') : 'proposed'}, and Tachyon is building toward post-quantum privacy.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
@@ -177,7 +180,7 @@ export function QuantumHero({ initial }: { initial: QuantumInitial }) {
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
-          <Stage step="02" name="Bonsai" status={isBonsaiTestnet() ? 'Testnet' : 'Proposed'} statusColor={isBonsaiTestnet() ? 'green' : 'gold'} href="#bonsai"
+          <Stage step="02" name="Bonsai" status={bonsaiLive ? 'Live' : 'Proposed'} statusColor={bonsaiLive ? 'green' : 'gold'} href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
@@ -194,7 +197,7 @@ export function QuantumPanels({ initial }: { initial: QuantumInitial }) {
   const data = useQuantumReadiness(initial);
   return (
     <div className="grid gap-6 lg:grid-cols-2 mb-8">
-      <Panel eyebrow="TRANSPARENT_POOL" title="Public keys vs hidden keys"
+      <Panel eyebrow="TRANSPARENT_POOL" title="Public keys vs hidden keys" anchor="transparent-keys"
         footer={<>Spending from a transparent address publishes its public key. An address that has never spent keeps its key behind a hash. Post-quantum signatures matter most for keys that are already on-chain.</>}>
         {data.exposed ? (
           <>
@@ -212,7 +215,7 @@ export function QuantumPanels({ initial }: { initial: QuantumInitial }) {
         ) : <Unavailable>Transparent key data is temporarily unavailable.</Unavailable>}
       </Panel>
 
-      <Panel eyebrow="SHIELDED_POOLS" title="Ironwood vs older pools"
+      <Panel eyebrow="SHIELDED_POOLS" title="Ironwood vs older pools" anchor="shielded-pools"
         footer={<>Since NU6.3, every Ironwood note is built for a future Recovery Protocol (ZIP 2005). The ZIP calls this a necessary step toward quantum security, not the finish line. <Link href="/ironwood" className="text-primary hover:underline">Track the migration →</Link></>}>
         {data.pools.ironwood !== null && data.ironwoodShare !== null && data.olderShieldedZat !== null ? (
           <>

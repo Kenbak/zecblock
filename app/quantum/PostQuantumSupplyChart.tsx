@@ -12,6 +12,7 @@ import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
+import { useQuantumShare } from './QuantumShare';
 
 type Range = '30d' | '90d' | '1y' | 'all';
 const RANGES: Range[] = ['30d', '90d', '1y', 'all'];
@@ -59,9 +60,10 @@ function PostQuantumSupplyChartContent() {
   const shown = hovered ?? latest;
   const first = points[0] ?? null;
   const change = latest && first ? BigInt(latest.zat) - BigInt(first.zat) : null;
+  const share = useQuantumShare<HTMLElement>('Post-quantum supply over time', 'pq-supply');
 
   return (
-    <section className="card card-static mb-8" aria-labelledby="pq-supply-heading">
+    <section ref={share.ref} id="pq-supply" className="card card-static mb-8 scroll-mt-28" aria-labelledby="pq-supply-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_SUPPLY</p>
@@ -74,8 +76,11 @@ function PostQuantumSupplyChartContent() {
             {!hovered && change !== null && change !== BigInt(0) && <> · <span className={change > BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange'}>{change > BigInt(0) ? '+' : '−'}{formatCompactZec(change > BigInt(0) ? change : -change)}</span> this range</>}
           </p>
         </div>
-        <PeriodPillTags options={RANGES.map(r => ({ key: r, label: r === 'all' ? 'All' : r.toUpperCase() }))} value={range}
-          onChange={r => { setRange(r); setHoveredDate(null); }} aria-label="Time range" />
+        <div className="flex items-center gap-2">
+          <PeriodPillTags options={RANGES.map(r => ({ key: r, label: r === 'all' ? 'All' : r.toUpperCase() }))} value={range}
+            onChange={r => { setRange(r); setHoveredDate(null); }} aria-label="Time range" />
+          {share.control}
+        </div>
       </div>
 
       <div className="mt-5 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none" onMouseLeave={() => setHoveredDate(null)}>
@@ -105,6 +110,7 @@ function PostQuantumSupplyChartContent() {
       <p className="mt-3 text-caption text-muted">
         Unspent {CURRENCY} in post-quantum Bonsai coins at the end of each UTC day, from indexed chain data. Bonsai coins are part of the transparent pool and stay public.
       </p>
+      {share.attribution}
     </section>
   );
 }

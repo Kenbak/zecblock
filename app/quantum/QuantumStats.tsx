@@ -10,6 +10,7 @@ import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
+import { useQuantumShare } from './QuantumShare';
 import { PoolFlowSankey } from '@/components/pools/PoolFlowSankey';
 import { groupColors, type Group, type PoolSourcesData, type SourceDetail } from '@/components/pools/pool-sources';
 
@@ -122,6 +123,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const t = flows?.totals;
+  const share = useQuantumShare<HTMLElement>('Flows in and out of post-quantum', 'pq-flows');
   const daily = useMemo(() => (flows?.daily ?? []).map(d => ({
     date: d.date,
     fromShielded: Number(d.fromShielded) / 1e8,
@@ -143,8 +145,8 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
   };
 
   return (
-    <section className="card card-static flex flex-col" aria-labelledby="pq-flows-heading">
-      <Eyebrow>POST_QUANTUM_FLOWS</Eyebrow>
+    <section ref={share.ref} id="pq-flows" className="card card-static flex flex-col scroll-mt-28" aria-labelledby="pq-flows-heading">
+      <div className="flex items-start justify-between gap-3"><Eyebrow>POST_QUANTUM_FLOWS</Eyebrow>{share.control}</div>
       <h2 id="pq-flows-heading" className="type-section text-primary font-sans">Flows in and out of post-quantum</h2>
       <p className="mt-2 text-sm text-secondary">
         Where {CURRENCY} entering post-quantum Bonsai coins came from, and where it went when it left.
@@ -188,6 +190,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
       <p className="mt-auto pt-4 text-caption text-muted">
         Each transaction&apos;s net change in Bonsai coins is attributed first to shielded pools, then to legacy transparent addresses, then to mining (in) or the fee (out), so the net equals the change in unspent Bonsai value. Bonsai-to-Bonsai transfers only lose their fee.
       </p>
+      {share.attribution}
     </section>
   );
 }
@@ -209,6 +212,7 @@ function QuantumStatsContent() {
   })), [data]);
 
   const s = data?.blockSpace.totals;
+  const spaceShare = useQuantumShare<HTMLElement>('Post-quantum share of block space', 'pq-space');
   const unavailable = !loading && (error || !data);
 
   return (
@@ -216,8 +220,8 @@ function QuantumStatsContent() {
       {/* Full width: the Sankey needs room for labels on both sides. */}
       <PostQuantumFlows flows={data?.flows} loading={loading} unavailable={!!unavailable} />
 
-      <section className="card card-static flex flex-col" aria-labelledby="pq-space-heading">
-        <Eyebrow>BLOCK_SPACE</Eyebrow>
+      <section ref={spaceShare.ref} id="pq-space" className="card card-static flex flex-col scroll-mt-28" aria-labelledby="pq-space-heading">
+        <div className="flex items-start justify-between gap-3"><Eyebrow>BLOCK_SPACE</Eyebrow>{spaceShare.control}</div>
         <h2 id="pq-space-heading" className="type-section text-primary font-sans">Post-quantum share of block space</h2>
         <p className="mt-2 text-sm text-secondary">
           Bonsai signatures are about 7.8 KB, so post-quantum transactions take far more space than ordinary ones.
@@ -252,6 +256,7 @@ function QuantumStatsContent() {
         <p className="mt-auto pt-4 text-caption text-muted">
           The last {data?.blockSpace.window ?? 200} blocks by height. Fees exclude coinbase transactions.
         </p>
+        {spaceShare.attribution}
       </section>
     </div>
   );

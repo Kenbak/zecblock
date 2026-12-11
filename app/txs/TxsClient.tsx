@@ -472,7 +472,11 @@ interface TrendDay {
   shielded: number;
   transparent: number;
   shieldedPercentage: number;
+  /** NU8 post-quantum (Bonsai) transactions that day; also counted in the two above. */
+  postQuantum?: number | null;
 }
+
+const PQ_COLOR = 'rgb(var(--color-pq-rgb))';
 
 type TrendPeriod = '7' | '30' | '365' | 'all';
 
@@ -520,9 +524,12 @@ function TrendsChart() {
       shielded: d.shielded,
       transparent: d.transparent,
       shieldedPct: d.shieldedPercentage,
+      postQuantum: d.postQuantum ?? null,
     })),
     [data],
   );
+  // The post-quantum line appears only once the range has any (NU8 onwards).
+  const hasPostQuantum = data.some(d => (d.postQuantum ?? 0) > 0);
 
   const derived = useMemo(() => {
     if (data.length === 0) return { totalTxs: 0, avgDaily: 0, peakDay: null, share: null };
@@ -554,8 +561,8 @@ function TrendsChart() {
               panelRef={panelRef}
               disabled={loading || data.length === 0}
               csv={() => data.length ? {
-                headers: ['Date (UTC)', 'Shielded transactions', 'Transparent transactions', 'Shielded share (%)'],
-                rows: [...data].reverse().map(d => [d.date, d.shielded, d.transparent, d.shieldedPercentage]),
+                headers: ['Date (UTC)', 'Shielded transactions', 'Transparent transactions', 'Shielded share (%)', ...(hasPostQuantum ? ['Post-quantum transactions (included above)'] : [])],
+                rows: [...data].reverse().map(d => [d.date, d.shielded, d.transparent, d.shieldedPercentage, ...(hasPostQuantum ? [d.postQuantum ?? ''] : [])]),
               } : null}
             />
           </div>
@@ -603,6 +610,7 @@ function TrendsChart() {
                   const v = Number(value);
                   const n = String(name);
                   if (n === 'shieldedPct') return [`${v.toFixed(1)}%`, 'Shielded %'];
+                  if (n === 'postQuantum') return [v.toLocaleString(), 'Post-quantum Txs'];
                   return [v.toLocaleString(), n === 'shielded' ? 'Shielded Txs' : 'Transparent Txs'];
                 }}
               />
@@ -612,7 +620,7 @@ function TrendsChart() {
                   if (key) setHidden(prev => ({ ...prev, [key]: !prev[key] }));
                 }}
                 formatter={(value: string) => {
-                  const labels: Record<string, string> = { shielded: 'Shielded Txs', transparent: 'Transparent Txs', shieldedPct: 'Shielded %' };
+                  const labels: Record<string, string> = { shielded: 'Shielded Txs', transparent: 'Transparent Txs', shieldedPct: 'Shielded %', postQuantum: 'Post-quantum Txs' };
                   return <span style={{ opacity: hidden[value] ? 0.4 : 1 }}>{labels[value] || value}</span>;
                 }}
               />
@@ -647,10 +655,22 @@ function TrendsChart() {
                 dot={false}
                 hide={!!hidden['shieldedPct']}
               />
+              {hasPostQuantum && <Line
+                yAxisId="left"
+                type="linear"
+                dataKey="postQuantum"
+                stroke={PQ_COLOR}
+                strokeWidth={2}
+                strokeDasharray="4 3"
+                dot={false}
+                connectNulls={false}
+                hide={!!hidden['postQuantum']}
+              />}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
         )}
+        {hasPostQuantum && <p className="mt-2 text-caption text-muted">Post-quantum (Bonsai) transactions are also counted as transparent or shielded. <Link href="/quantum" className="underline underline-offset-4 hover:text-primary">Post-quantum tracker →</Link></p>}
         <ChartWatermark />
       </div>
 

@@ -139,6 +139,25 @@ router.get('/api/privacy-stats', async (req, res) => {
       WHERE t.has_bonsai`).catch(() => null);
     const postQuantumTx = pqResult ? Number(pqResult.rows[0].n) : null;
 
+    // Post-quantum transactions per UTC day for the same dates, from the
+    // per-block counts the post-quantum flow job keeps (canonical blocks
+    // only). A subset of each day's transparent and shielded counts. null
+    // when the source is unavailable; 0 on a day with none.
+    const trendDates = trendsResult.rows.map(row => row.date);
+    let postQuantumDaily = null;
+    if (trendDates.length) {
+      const fromSeconds = Math.floor(Date.parse(`${trendDates[trendDates.length - 1]}T00:00:00Z`) / 1000);
+      const pqDaily = await pool.query(`
+        SELECT (s.block_time - s.block_time % 86400)::bigint AS day, SUM(s.bonsai_txs)::bigint AS txs
+        FROM post_quantum_flow_blocks s
+        JOIN blocks b ON b.height = s.height AND b.hash = s.block_hash
+        WHERE s.block_time >= $1
+        GROUP BY 1`, [fromSeconds]).catch(() => null);
+      if (pqDaily) {
+        postQuantumDaily = new Map(pqDaily.rows.map(r => [new Date(Number(r.day) * 1000).toISOString().slice(0, 10), Number(r.txs)]));
+      }
+    }
+
     // The headline and its breakdown must describe the same snapshot.
     // Daily scores belong only to the historical series.
 
@@ -181,6 +200,7 @@ router.get('/api/privacy-stats', async (req, res) => {
           shieldedPercentage: parseFloat(row.shielded_percentage),
           poolSize: parseInt(row.pool_size) / 100000000, // Convert to ZEC
           privacyScore: parseInt(row.privacy_score) || 0,
+          postQuantum: postQuantumDaily ? (postQuantumDaily.get(row.date) ?? 0) : null,
         })),
       },
       lastUpdated: stats.updated_at.toISOString(),

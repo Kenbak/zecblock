@@ -4,11 +4,16 @@ const express = require('express');
 const router = require('../api/routes/stats');
 const { calculatePrivacyScore } = require('../lib/privacy-score');
 
-async function requestStats(snapshot, rollingFails = false) {
+async function requestStats(snapshot, rollingFails = false, pqRows = null) {
   const app = express();
   app.locals.pool = { async query(sql) {
     if (sql.includes('FROM privacy_stats')) return { rows: [snapshot] };
-    if (sql.includes('FROM privacy_trends_daily')) return { rows: [{ date: '2026-09-05', privacy_score: 88, pool_size: 0 }] };
+    if (sql.includes('FROM privacy_trends_daily')) return { rows: [{ date: '2026-09-05', privacy_score: 88, pool_size: 0 }, { date: '2026-09-04', privacy_score: 80, pool_size: 0 }] };
+    if (sql.includes('FROM post_quantum_flow_blocks')) {
+      if (!pqRows) throw new Error('Post-quantum source unavailable');
+      assert.match(sql, /b\.hash = s\.block_hash/, 'canonical blocks only');
+      return { rows: pqRows };
+    }
     if (sql.includes('FROM transactions')) {
       if (rollingFails) throw new Error('Rolling inputs unavailable');
       return { rows: [{ shielded: 50, transparent: 50, fully_shielded: 25 }] };
@@ -53,4 +58,12 @@ test('failed fallback keeps unavailable breakdown and score distinct from zero',
   const result = await requestStats({ privacy_score: null, updated_at: timestamp }, true);
   assert.equal(result.metrics.privacyScore, null);
   assert.equal(result.metrics.scoreBreakdown, null);
+});
+
+test('daily trends carry post-quantum counts per UTC day, null when the source is unavailable', async () => {
+  const day = Date.parse('2026-09-05T00:00:00Z') / 1000;
+  const result = await requestStats({ privacy_score: 1, updated_at: timestamp }, false, [{ day: String(day), txs: '42' }]);
+  assert.deepEqual(result.trends.daily.map(d => d.postQuantum), [42, 0], 'a day with none is zero');
+  const missing = await requestStats({ privacy_score: 1, updated_at: timestamp });
+  assert.deepEqual(missing.trends.daily.map(d => d.postQuantum), [null, null], 'unknown, never a guessed zero');
 });

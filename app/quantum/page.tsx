@@ -125,7 +125,7 @@ export default async function QuantumPage() {
             <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
             <p className="type-prose text-secondary">
               {nu8Active
-                ? <>Bonsai is Zakura’s signature scheme for transparent ZEC. It went live on {networkNameInline} with NU8 at block <Link href={`/block/${nu8Height}`} className="text-primary hover:underline">#{nu8Height!.toLocaleString('en-US')}</Link>. It relies on BLAKE2 hash functions instead of elliptic curves.</>
+                ? <>Bonsai is Zakura’s signature scheme for transparent ZEC. It went live on {networkNameInline} with NU8 at block <Link href={`/block/${nu8Height}`} prefetch={false} className="text-primary hover:underline">#{nu8Height!.toLocaleString('en-US')}</Link>. It relies on BLAKE2 hash functions instead of elliptic curves.</>
                 : <>Bonsai is Zakura’s proposed signature scheme for transparent ZEC{isBonsaiTestnet() ? <>, live on this testnet for testing</> : null}. It relies on BLAKE2 hash functions instead of elliptic curves. It is at research stage, and Zakura’s stated goal is to ship it to Zcash within weeks.</>}
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">

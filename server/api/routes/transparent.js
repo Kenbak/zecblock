@@ -19,6 +19,7 @@ const { validate } = require('../validation');
 const { applyListCacheHeaders, createListCache } = require('../list-cache');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
+const { bonsaiSupply } = require('../lib/bonsai-supply');
 
 const disabledListCache = createListCache({ enabled: false });
 
@@ -266,16 +267,9 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
              FROM unspent_direct`
           ),
           // Post-quantum (Bonsai) coins, NU8: transparent and public, but locked
-          // to a hash-based key, so never part of the exposure above. The node
-          // reports no separate pool for them; migration 054 indexes this sum.
-          pool.query(
-            `SELECT COUNT(*) AS output_count,
-                    COUNT(DISTINCT address) AS address_count,
-                    COALESCE(SUM(value), 0) AS total_balance
-             FROM transaction_outputs
-             WHERE script_type = 'pq_bonsai'
-               AND spent = false`
-          ),
+          // to a hash-based key, so never part of the exposure above. The same
+          // per-block figure every endpoint reports (lib/bonsai-supply).
+          bonsaiSupply(pool, chainTip.height),
         ]));
 
         const { total_addresses, total_balance } = addressResult.rows[0];
@@ -299,9 +293,9 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
             multisig_balance: parseInt(direct.multisig_balance),
           },
           bonsai: {
-            output_count: parseInt(bonsaiResult.rows[0].output_count),
-            address_count: parseInt(bonsaiResult.rows[0].address_count),
-            total_balance: String(bonsaiResult.rows[0].total_balance),
+            output_count: bonsaiResult.outputs,
+            address_count: bonsaiResult.addresses,
+            total_balance: bonsaiResult.zat,
           },
           combined_total_balance: reusableBalance + directBalance,
           combined_total_balance_zec: (reusableBalance + directBalance) / 1e8,

@@ -11,7 +11,7 @@ import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { CURRENCY } from '@/lib/config';
-import { formatCompactZec } from '@/lib/quantum-readiness';
+import { BONSAI_REFRESH_MS, formatCompactZec } from '@/lib/quantum-readiness';
 import { useQuantumShare } from './QuantumShare';
 
 type Range = '30d' | '90d' | '1y' | 'all';
@@ -51,7 +51,7 @@ function PostQuantumSupplyChartContent() {
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
   const [width, setWidth] = useState(700);
   const { data, loading, error } = useApiQuery<{ postQuantum?: PostQuantumPoint[] | null }>(
-    '/v1/shielded-pools/history', { period: range }, { refreshInterval: 300_000 });
+    '/v1/shielded-pools/history', { period: range }, { refreshInterval: BONSAI_REFRESH_MS });
 
   const points = useMemo(() => (data?.postQuantum ?? []).map(p => ({ ...p, t: Date.parse(`${p.date}T00:00:00Z`) })), [data]);
   const axis = useMemo(() => poolDateAxis(points.map(p => p.date), width - 70), [points, width]);

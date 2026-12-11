@@ -182,7 +182,7 @@ test('exposed summary reports direct addressless UTXOs once and separately', asy
         };
       }
       if (/pq_bonsai/.test(sql)) {
-        return { rows: [{ output_count: '4', address_count: '3', total_balance: '250000000' }] };
+        return { rows: [{ outputs: '4', addresses: '3', zat: '250000000' }] };
       }
 
       assert.match(sql, /transparent_key_exposures/);

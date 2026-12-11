@@ -33,7 +33,7 @@ function ArrowIcon({ external = false }: { external?: boolean }) {
   </svg>;
 }
 const STATUS: Record<UpgradeTracker['status'], string> = {
-  active: 'Activated', scheduled: 'Scheduled', announced: 'Announced', historical: 'Recorded upgrade', unavailable: 'Schedule unavailable',
+  active: 'Activated', scheduled: 'Scheduled', announced: 'Announced', upcoming: 'Coming soon', historical: 'Recorded upgrade', unavailable: 'Schedule unavailable',
 };
 
 const HEADLINES: Record<string, string> = {
@@ -97,6 +97,7 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
             ? <Link href={`/block/${milestone.height}`} prefetch={false} className="font-mono hover:text-primary">Block #{milestone.height.toLocaleString('en-US')} ↗</Link>
             : <span className="font-mono">Block #{milestone.height.toLocaleString('en-US')}</span>)}
           {date && <span>Estimated {date}</span>}
+          {milestone.status === 'upcoming' && <span>Activation height not set yet. It appears here once the node schedules it.</span>}
           {tracker?.authority === 'node' && remaining != null && <span className="font-mono">{remaining > 0 ? `${remaining.toLocaleString('en-US')} blocks remaining` : 'Active on this network'}{stale ? ' · last available observation' : ''}</span>}
         </div>
       </div>
@@ -132,13 +133,14 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
 /** An ordered upgrade sequence; spacing represents milestones, not elapsed time. */
 export function UpgradeTimeline({ network, initialSnapshot }: { network: AppNetwork; initialSnapshot: UpgradeSnapshot | null }) {
   const rail = useRef<HTMLDivElement>(null);
-  // Defaults to the newest upgrade: NU8 where the node schedules it, else NU7.
+  // Defaults to the newest upgrade with a height: NU8 where the node schedules
+  // it, else NU7. An upcoming upgrade without a height is a click away.
   const [selectedId, setSelectedId] = useState('');
   const { data, error } = useApiQuery<unknown>('/v1/network/stats', {}, { refreshInterval: 15_000 });
   const snapshot = readUpgradeSnapshot(data, network) ?? initialSnapshot;
   const milestones = buildUpgradeHistory(snapshot, network);
   const trackers = buildUpgradeTrackers(snapshot, network);
-  const selected = milestones.find(item => item.id === selectedId) ?? milestones.at(-1);
+  const selected = milestones.find(item => item.id === selectedId) ?? milestones.findLast(item => item.status !== 'upcoming');
   const selectedIndex = milestones.findIndex(item => item.id === selected?.id);
   const lastIndex = milestones.length - 1;
   const currentIndex = snapshot ? milestones.findLastIndex(item => item.status === 'active') : -1;
@@ -211,7 +213,7 @@ export function UpgradeTimeline({ network, initialSnapshot }: { network: AppNetw
               <span className={`h-2 w-2 rounded-full ${item.status === 'active' ? 'bg-cipher-gold' : selected.id === item.id ? 'border border-cipher-gold' : 'bg-muted'}`} />
             </span>
             <span className={`mt-3 text-sm font-mono font-medium ${selected.id === item.id ? 'text-cipher-gold' : 'text-secondary group-hover:text-primary'}`}>{item.label}</span>
-            <span className="text-caption font-mono text-muted mt-1">{item.height != null ? `#${item.height.toLocaleString('en-US')}` : 'Unscheduled'}</span>
+            <span className="text-caption font-mono text-muted mt-1">{item.height != null ? `#${item.height.toLocaleString('en-US')}` : item.status === 'upcoming' ? 'Height TBD' : 'Unscheduled'}</span>
           </button>)}
         </div>
       </div>

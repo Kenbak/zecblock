@@ -16,7 +16,7 @@ const BOILERPLATE =
 
 /** Core ZecBlock brand colors — logo + wordmark */
 const COLORS = [
-  { name: 'ZecBlock Gold', hex: '#F8BC21', role: 'Logo / square brand mark' },
+  { name: 'ZecBlock Gold', hex: '#F8BC21', role: 'Logo / Z-Cut brand mark' },
   { name: 'Graphite', hex: '#0B0C0E', role: 'Dark canvas' },
   { name: 'Shielded gold', hex: '#F8BC21', role: 'Aggregate shielded privacy' },
   { name: 'Ironwood honey', hex: '#E8CF78', role: 'Ironwood pool identity' },
@@ -24,9 +24,11 @@ const COLORS = [
 ] as const;
 
 const DOWNLOADS = [
-  { label: 'ZecBlock logotype — dark backgrounds (PNG)', href: '/brand/zecblock-logotype.png', note: 'Supplied artwork, unmodified: gold block and "Zec", white "Block"' },
-  { label: 'ZecBlock logotype — light backgrounds (PNG)', href: '/brand/zecblock-logotype-light.png', note: 'Supplied artwork, unmodified: gold block and "Zec", black "Block"' },
-  { label: 'Square icon (SVG)', href: '/brand/zecblock-mark.svg', note: 'Small-format icon for favicons' },
+  { label: 'ZecBlock logotype — dark backgrounds (PNG)', href: '/brand/zecblock-logotype.png', note: 'Retina 844×196 PNG: gold Z-Cut mark and white "ZecBlock" wordmark' },
+  { label: 'ZecBlock logotype — light backgrounds (PNG)', href: '/brand/zecblock-logotype-light.png', note: 'Retina 844×196 PNG: gold Z-Cut mark and graphite "ZecBlock" wordmark' },
+  { label: 'Z-Cut mark — transparent (SVG)', href: '/brand/zecblock-mark.svg', note: 'Scalable vector mark for headers, embeds, and partner listings' },
+  { label: 'Favicon tile (SVG)', href: '/brand/zecblock-favicon.svg', note: 'Gold Z-Cut mark on graphite rounded tile for light and dark tabs' },
+  { label: 'Social avatar / profile picture (PNG)', href: '/brand/zecblock-avatar.png', note: '1024×1024 PNG sized cleanly for circular crops on X, GitHub, and Discord' },
 ] as const;
 
 const CONTACTS = [
@@ -224,10 +226,20 @@ export default function PressPage() {
           <WordmarkPreview variant="light" />
         </div>
 
-        <p className="mb-2 text-caption font-mono uppercase tracking-wider text-muted">Mark only</p>
+        <p className="mb-2 text-caption font-mono uppercase tracking-wider text-muted">Mark &amp; avatar</p>
         <div className="mb-5 flex flex-wrap items-center gap-4">
           <LogoPreview variant="dark" />
           <LogoPreview variant="light" />
+          <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full border border-cipher-border/30 bg-cipher-bg-dark">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/zecblock-avatar.png"
+              alt="ZecBlock social avatar"
+              className="h-full w-full object-cover"
+              width={128}
+              height={128}
+            />
+          </div>
         </div>
         <p className="mb-4 text-xs text-muted">
           Use the wordmark in headers and partner pages. Use the mark alone for favicons and small spaces.

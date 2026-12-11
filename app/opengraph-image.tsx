@@ -63,6 +63,15 @@ export default async function OpenGraphImage() {
             </svg>
           );
         }
+        if (isGold) {
+          return (
+            <svg key={i} width={CELL} height={CELL} viewBox="0 0 64 64"
+              style={{ position: 'absolute', left: GRID_LEFT + col * STEP, top: GRID_TOP + row * STEP }}>
+              <path d="M4 0H60A4 4 0 0 1 64 4V37H36.7L50.5 14.5H0V4A4 4 0 0 1 4 0Z" fill="#F8BC21" />
+              <path d="M60 64H4A4 4 0 0 1 0 60V27H27.3L13.5 49.5H64V60A4 4 0 0 1 60 64Z" fill="#F8BC21" />
+            </svg>
+          );
+        }
         return (
           <div
             key={i}
@@ -72,9 +81,8 @@ export default async function OpenGraphImage() {
               top: GRID_TOP + row * STEP,
               width: CELL,
               height: CELL,
-              ...(isGold
-                ? { background: '#F8BC21' }
-                : { border: '1.5px solid #484D54', opacity: cellOpacity(col, row) }),
+              border: '1.5px solid #484D54',
+              opacity: cellOpacity(col, row),
             }}
           />
         );

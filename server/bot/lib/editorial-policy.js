@@ -573,15 +573,16 @@ function exceptionalFlow(story) {
 
 // Whale migrations into Ironwood are breaking news: post them as they land.
 const BREAKING_MIGRATION_ZAT = 10000e8;
+const NU8_ONE_TIME = ['activation', 'countdown', 'first_tx'];
 function breakingMigration(story) {
   return typeOf(story) === 'migration' && Number(evidenceOf(story).amount_zat) >= BREAKING_MIGRATION_ZAT;
 }
 
 // Breaking stories still post during the short gap after a paced analysis
-// post: reorgs, NU7 activation, exceptional swaps and flows, whale migrations.
+// post: reorgs, NU7/NU8 activation, exceptional swaps and flows, whale migrations.
 function isBreaking(story) {
   const e = evidenceOf(story), type = typeOf(story);
-  return type === 'reorg' || (type === 'nu7' && e.nu7Kind === 'activation') || (type === 'swap' && !!e.exceptional)
+  return type === 'reorg' || (type === 'nu7' && e.nu7Kind === 'activation') || (type === 'nu8' && e.nu8Kind === 'activation') || (type === 'swap' && !!e.exceptional)
     || breakingMigration(story) || exceptionalFlow(story);
 }
 
@@ -631,8 +632,9 @@ function editorialRank(story, history, now) {
   } else significance = { activity_daily: 45, network_briefing: 60, pool_trend: 60, crosschain_daily: 30, migration: 35 }[type] || 0;
   significance = clamp(significance);
   const protectedLane = type === 'reorg' ? 1000 : type === 'nu7' && e.nu7Kind === 'activation' ? 950
+    : type === 'nu8' && e.nu8Kind === 'activation' ? 940
     : type === 'swap' && e.exceptional ? 900 : breakingMigration(story) ? 850 : exceptionalFlow(story) ? 800
-    : type === 'nu7' && e.nu7Kind === 'countdown' ? 700 : 0;
+    : type === 'nu7' && e.nu7Kind === 'countdown' ? 700 : type === 'nu8' && e.nu8Kind === 'countdown' ? 690 : 0;
   const topic = editorialTopic(story);
   const recent = history.filter(p => isEditorialHistory(p) && ['posted', 'posting', 'uncertain'].includes(p.status)
     && Number.isFinite(Date.parse(p.created_at)) && now - new Date(p.created_at) >= 0 && now - new Date(p.created_at) < 3 * DAY);
@@ -712,6 +714,9 @@ function select(candidates, history, now) {
     // One-time NU7 moments are deduplicated by key; routine NU7 milestones share two slots a day.
     if (!reason && c.type === 'nu7' && !['activation', 'countdown'].includes(c.evidence.nu7Kind)
       && dayPosts.filter(p => !['activation', 'countdown'].includes(p.metadata?.nu7Kind)).length >= 2) reason = 'nu7-daily-cap';
+    // Same for NU8; the first post-quantum transaction is a one-time moment too.
+    if (!reason && c.type === 'nu8' && !NU8_ONE_TIME.includes(c.evidence.nu8Kind)
+      && dayPosts.filter(p => !NU8_ONE_TIME.includes(p.metadata?.nu8Kind)).length >= 2) reason = 'nu8-daily-cap';
     if (reason) { skipped.push({ key: c.key, reason }); continue; }
     c.evidence.editorialSelection = rank;
     selected.push(c); used.add(c.key);

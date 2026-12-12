@@ -10,6 +10,7 @@ const { poolMilestoneStories } = require('./pool-activity-milestones');
 const { insightCandidates } = require('./editorial-insights');
 const nu7Source = require('./nu7-source');
 const nu7Stories = require('./nu7-stories');
+const nu8Source = require('./nu8-source');
 const exchangeFlows = require('./exchange-flows');
 
 // Flows already represent net movement across pools. Never subtract an
@@ -346,6 +347,15 @@ async function milestoneCandidates(pool, now) {
 
 // NU7 countdown, activation and post-activation milestones. Each builder gates
 // on its own freshness, so this runs on every tick like other live events.
+// NU8 countdown, activation and post-quantum milestones. Like NU7, each
+// builder gates on its own freshness, so this runs on every tick.
+async function nu8Candidates(pool, now) {
+  return snapshot(pool, async db => {
+    await assertMainnetFresh(db, now);
+    return nu8Source.nu8Candidates(db, now);
+  });
+}
+
 async function nu7Candidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
   const result = await snapshot(pool, async db => {
     await assertMainnetFresh(db, now);
@@ -502,4 +512,4 @@ async function poolActivityCandidates(pool, now, options) {
   return poolMilestoneStories(await readPoolActivity(pool, now), target, options);
 }
 
-module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, btcWeeklyCandidates, exchangeBalanceWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, eventContext };
+module.exports = { exchangeFlowCandidates, exchangeWeeklyCandidates, btcWeeklyCandidates, exchangeBalanceWeeklyCandidates, heatmapCandidates, venueSwapCandidates, VALID_FLOWS, VALID_SWAPS, VALID_VENUE_SWAPS, snapshot, assertMainnetFresh, liveCandidates, activityCandidates, hashrateCandidate, signalCandidates, crosschainDaily, reorgCandidates, milestoneCandidates, poolActivityCandidates, insightCandidates, nu7Candidates, nu8Candidates, eventContext };

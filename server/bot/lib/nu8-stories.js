@@ -25,6 +25,7 @@ const fresh = (timestamp, now) => { const age = nowSeconds(now) - timestamp; ret
 const ACTIVATION_CONFIRMATIONS = 3;
 const SUPPLY_LEVELS_ZEC = [10, 100, 1_000, 10_000, 100_000, 1_000_000];
 const TX_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
+const ADDRESS_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
 const BONSAI = 'Bonsai post-quantum signatures';
 
 const iso = seconds => new Date(seconds * 1000).toISOString();
@@ -47,7 +48,7 @@ function countdownStory({ nu8Height, tip, readiness }) {
   const content = `${MARK} NU8 activates on Zcash in about a day.\n\nBlock #${f.number(nu8Height)} is ${f.number(remaining)} blocks away. `
     + `After it, transparent ZEC can be held under ${BONSAI}.${readyLine}\n\n${BASE}/quantum`;
   const card = { kicker: 'NU8 · Countdown', title: 'NU8 activates in about a day.', hero: f.number(remaining), unit: 'blocks', tone: 'gold',
-    line: 'until NU8 activates.', qualifier: `Block #${f.number(nu8Height)}. Then Bonsai post-quantum signatures.`,
+    line: 'until NU8 activates.', qualifier: `At block #${f.number(nu8Height)}.`,
     source: 'zecblock.com/quantum', date: f.timeText(tip.timestamp),
     visual: ready ? { kind: 'bars', items: [
       { label: 'NU8-ready nodes', value: ready.latestCount, display: `${f.number(ready.latestCount)} (${ready.readinessPct}%)`, tone: 'gold' },
@@ -100,7 +101,7 @@ function firstDayStory({ nu8Height, activationTime, firstDay, supply, now }) {
   const content = `${MARK} NU8's first 24 hours on Zcash: ${txText}.\n\n`
     + `Each one created or spent coins under ${BONSAI}.${held}\n\n${BASE}/quantum`;
   const card = { kicker: 'NU8 · First 24 hours', title: 'NU8’s first 24 hours.', hero: f.number(firstDay.transactions), unit: 'transactions', tone: 'gold',
-    line: 'post-quantum transactions in NU8’s first day.', qualifier: held ? `${f.zecText(supplyZat.toString())} ZEC under Bonsai now.` : 'Bonsai post-quantum signatures.',
+    line: 'used Bonsai post-quantum signatures on NU8’s first day.', qualifier: held ? `${f.zecText(supplyZat.toString())} ZEC under Bonsai now.` : 'Bonsai post-quantum signatures.',
     source: 'zecblock.com/quantum', date: f.timeText(end), visual: null };
   return story('first_day', `nu8:first_day:${nu8Height}`, content,
     { nu8Height, activationTime, firstDay, supply: supply || null, card }, { significance: 88, eventAt: iso(end) });
@@ -134,11 +135,28 @@ function transactionMilestoneStory({ nu8Height, activationTime, total, crossing,
     + `Block #${f.number(crossing.height)} crossed it, ${duration(elapsed)} after activation. `
     + `Each one created or spent coins under ${BONSAI}.\n\n${BASE}/quantum`;
   const card = { kicker: 'NU8 · Post-quantum transactions', title: `${f.number(level)} post-quantum transactions.`, hero: f.number(level), unit: 'transactions', tone: 'gold',
-    line: 'post-quantum transactions since NU8.', qualifier: `Crossed at block #${f.number(crossing.height)}, ${duration(elapsed)} in.`,
+    line: 'used Bonsai post-quantum signatures since NU8.', qualifier: `Crossed at block #${f.number(crossing.height)}, ${duration(elapsed)} in.`,
     source: 'zecblock.com/quantum', date: f.timeText(crossing.timestamp), visual: null };
   return story('transactions', `nu8:transactions:${level}`, content,
     { nu8Height, level, total, crossing, card }, { significance: 72, eventAt: iso(crossing.timestamp) });
 }
 
+/** Round counts of distinct addresses holding unspent Bonsai outputs. Current state, dated at detection. */
+function addressMilestoneStory({ nu8Height, supply, now }) {
+  const count = supply?.addresses;
+  if (!Number.isSafeInteger(count) || !Number.isSafeInteger(supply.height) || supply.height < nu8Height) return null;
+  const level = [...ADDRESS_LEVELS].reverse().find(l => l <= count);
+  if (!level) return null;
+  const value = zat(supply.zat);
+  const held = value !== null && value > 0n ? ` Together they hold ${f.zecText(value.toString())} ZEC.` : '';
+  const content = `${MARK} Milestone: over ${f.number(level)} Zcash addresses now hold ZEC under ${BONSAI}.\n\n`
+    + `${f.number(count)} addresses had unspent Bonsai outputs at block #${f.number(supply.height)}.${held}\n\n${BASE}/quantum`;
+  const card = { kicker: 'NU8 · Post-quantum addresses', title: `${f.number(level)}+ Bonsai addresses.`, hero: `${f.number(level)}+`, unit: 'addresses', tone: 'gold',
+    line: 'hold ZEC under Bonsai post-quantum signatures.', qualifier: `${f.number(count)} addresses at block #${f.number(supply.height)}.`,
+    source: 'zecblock.com/quantum', date: f.timeText(nowSeconds(now)), visual: null };
+  return story('addresses', `nu8:addresses:${level}`, content,
+    { nu8Height, level, supply, card }, { significance: 70, eventAt: now.toISOString() });
+}
+
 module.exports = { countdownStory, activationStory, firstTransactionStory, firstDayStory, supplyMilestoneStory, transactionMilestoneStory,
-  COUNTDOWN_BLOCKS, SUPPLY_LEVELS_ZEC, TX_LEVELS };
+  addressMilestoneStory, COUNTDOWN_BLOCKS, SUPPLY_LEVELS_ZEC, TX_LEVELS, ADDRESS_LEVELS };

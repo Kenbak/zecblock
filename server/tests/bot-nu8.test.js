@@ -92,6 +92,18 @@ test('transaction milestones date the crossing block and skip stale or mismatche
   assert.equal(s.transactionMilestoneStory({ nu8Height: H, activationTime: T, total: 10_001, crossing, now: at(T + 5 * 86400) }), null, 'crossing for a lower level');
 });
 
+test('address milestones count distinct Bonsai holders after activation', () => {
+  const now = at(T + 2 * 86400);
+  const story = s.addressMilestoneStory({ nu8Height: H, supply: { zat: '123456000000', outputs: 2400, addresses: 1203, height: H + 7000 }, now });
+  assert.equal(story.key, 'nu8:addresses:1000');
+  assert.equal(story.evidence.nu8Kind, 'addresses');
+  assert.match(story.content, /over 1,000 Zcash addresses now hold ZEC under Bonsai post-quantum signatures\.\n\n1,203 addresses had unspent Bonsai outputs at block #4,107,000\. Together they hold 1,234\.56 ZEC\./);
+  short(story);
+  assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 99, addresses: 99, height: H + 1 }, now }), null, 'under 100');
+  assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 500, addresses: 500, height: H - 1 }, now }), null, 'before activation');
+  assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 500, height: H + 1 }, now }), null, 'count unavailable');
+});
+
 test('selection: NU8 activation is breaking, routine NU8 milestones share a daily cap', () => {
   const live = s.activationStory({ nu8Height: H, block, tip: { height: H + 3, timestamp: T + 75 }, now: at(T + 80) });
   assert.equal(isBreaking(live), true);
@@ -112,9 +124,12 @@ test('selection: NU8 activation is breaking, routine NU8 milestones share a dail
 test('NU8 publications keep one trailing link and render cards', async () => {
   const stories = [
     s.countdownStory({ nu8Height: H, tip: { height: H - 3000, timestamp: T } }),
+    s.countdownStory({ nu8Height: H, tip: { height: H - 3000, timestamp: T },
+      readiness: { referenceUpgrade: 'NU8', readinessPct: 64, totalActive: 250, latestCount: 160 } }),
     s.activationStory({ nu8Height: H, block, tip: { height: H + 3, timestamp: T + 75 }, now: at(T + 80) }),
     s.firstTransactionStory({ nu8Height: H, activationTime: T, first: { height: H + 40, timestamp: T + 1000, transactions: 1 }, tip: { height: H + 50 }, now: at(T + 1100) }),
     s.supplyMilestoneStory({ nu8Height: H, activationTime: T, supply: { zat: '100000000000', outputs: 3, height: H + 9000 }, now: at(T + 86400) }),
+    s.addressMilestoneStory({ nu8Height: H, supply: { zat: '100000000000', outputs: 300, addresses: 150, height: H + 9000 }, now: at(T + 86400) }),
   ];
   for (const story of stories) {
     const publication = preparePublication(story);

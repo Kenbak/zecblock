@@ -65,6 +65,8 @@ async function nu8Candidates(db, now, { chain = 'main' } = {}) {
   if (supply) {
     const milestone = s.supplyMilestoneStory({ nu8Height, activationTime, supply, now });
     if (milestone) candidates.push(milestone);
+    const holders = s.addressMilestoneStory({ nu8Height, supply, now });
+    if (holders) candidates.push(holders);
   }
 
   const flows = await optional(db, 'flows', decisions, () => flowContext(db, nu8Height, activationTime));

@@ -367,6 +367,9 @@ const POOL_BY_TAG = {
   // names it (blocks 3585906, 3587184, 3592285).
   minersscience: { name: 'miners.science', url: null, region: null, attribution: 'coinbase-tag' },
   pointsixpool: { name: 'PointSixPool', url: 'https://pointsixpool.com', region: 'EU', attribution: 'coinbase-tag' },
+  // Public testnet pool with shielded payouts, so only the tag names it
+  // (Zakura "🌸: tazminer.com", testnet blocks 4732690-4733104).
+  tazminer: { name: 'TazMiner', url: 'http://pool.tazminer.com:3000', region: null, attribution: 'coinbase-tag' },
 };
 // One ordered pattern registry keeps SQL filters and JS labels identical.
 // Match complete observed markers, not generic worker text or software emoji.
@@ -381,6 +384,7 @@ const TAG_PATTERNS = Object.entries({
   printcrypto: '/Print Crypto/',
   minersscience: '/miners.science/',
   pointsixpool: 'Mined by PointSixPool | pointsixpool.com',
+  tazminer: 'tazminer.com',
 }).map(([tag, marker]) => [tag, `^(?:[0-9a-f]{2})*${Buffer.from(marker).toString('hex')}(?:[0-9a-f]{2})*$`]);
 function getPoolTag(coinbaseHex) {
   if (typeof coinbaseHex !== 'string') return null;

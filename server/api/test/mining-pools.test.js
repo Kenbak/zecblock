@@ -64,3 +64,12 @@ test('both Luxor t3 payout addresses are payout-address matches', () => {
     assert.equal(getAddressPoolName(address), 'Luxor');
   }
 });
+
+test('attributes the shielded-payout TazMiner testnet tag', () => {
+  // Zakura v7 coinbaseData of testnet block 4732690: "🌸: tazminer.com".
+  const taz = 'f09f8cb83a2074617a6d696e65722e636f6d';
+  assert.equal(Buffer.from(taz, 'hex').toString(), '🌸: tazminer.com');
+  assert.equal(getPoolTag(taz), 'tazminer');
+  assert.equal(getPoolName(null, taz), 'TazMiner');
+  assert.equal(getPoolTag(hex('🌸: rotko')), null);
+});

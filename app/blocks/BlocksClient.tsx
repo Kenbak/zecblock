@@ -424,8 +424,8 @@ export default function BlocksClient({
           label="Avg Block Time"
           value={summary.avgBlockTime != null ? `${summary.avgBlockTime}s` : '—'}
           hint={isCrosslink
-            ? `Last ${isTestnet ? '500' : '1,000'} blocks · observed timestamps`
-            : <>Last {isTestnet ? '500' : '1,000'} blocks · <Link href="/network/block-speed" className="underline underline-offset-4 hover:text-primary">Block Speed →</Link></>}
+            ? 'Last 1,000 blocks · observed timestamps'
+            : <>{isTestnet ? 'Last 500 blocks' : 'Last 24h'} · <Link href="/network/block-speed" className="underline underline-offset-4 hover:text-primary">Block Speed →</Link></>}
         />
         <MetricCard size="compact"
           label="Avg Block Fee (24h)"

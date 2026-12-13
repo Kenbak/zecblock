@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
-const { isTestnet } = require('../api/lib/network-features');
+const { isTestnet, networkName } = require('../api/lib/network-features');
 
 async function requestStats(env) {
   const filename = path.resolve(__dirname, '../api/routes/network.js');
@@ -16,7 +16,7 @@ async function requestStats(env) {
     module: { exports: {} }, process: { env }, console,
     require(name) {
       if (name === 'express') return { Router: () => router };
-      if (name === '../lib/network-features') return { isTestnet: () => isTestnet(env) };
+      if (name === '../lib/network-features') return { isTestnet: () => isTestnet(env), isNonMainnet: () => networkName(env) !== 'mainnet', networkName: () => networkName(env) };
       if (name === './network-analytics') return { registerNetworkAnalyticsRoutes() {} };
       if (name === '../lib/hashrate') return {
         loadHashrateSnapshot: async () => ({ windows: { '24h': { hashrate: null } } }),
@@ -70,11 +70,20 @@ test('testnet averages its latest 500 blocks and bypasses cached 1000-block aver
   }
 });
 
-test('mainnet retains its 1000-block average and existing cache identity', async () => {
+test('mainnet averages the rolling 24 hours under a new cache identity', async () => {
   const result = await requestStats({ NETWORK: 'mainnet', DB_NAME: 'zcash_testnet' });
   assert.equal(result.status, 200);
-  assert.match(result.queried[0], /FROM \(SELECT timestamp FROM blocks ORDER BY height DESC LIMIT 1000\) sub/);
+  assert.match(result.queried[0], /rolling_block_time AS \(\s*SELECT \(MAX\(timestamp\) - MIN\(timestamp\)\)::float \/ NULLIF\(COUNT\(\*\) - 1, 0\) AS avg_secs\s*FROM blocks WHERE timestamp >= EXTRACT\(EPOCH FROM NOW\(\) - INTERVAL '24 hours'\)/);
+  assert.doesNotMatch(result.queried[0], /LIMIT 1000/);
   assert.equal(result.body.mining.avgBlockTime, 25);
-  assert.deepEqual(result.cacheReads, ['zcash:network_stats:nu7-v1']);
+  // The old key holds 1,000-block averages; a fresh key keeps them from being served.
+  assert.deepEqual(result.cacheReads, ['zcash:network_stats:nu7-v1:mainnet-24h']);
   assert.equal(result.cacheWrites[0][0], result.cacheReads[0]);
+});
+
+test('crosslink keeps its 1000-block average and existing cache identity', async () => {
+  const result = await requestStats({ NETWORK: 'crosslink' });
+  assert.equal(result.status, 200);
+  assert.match(result.queried[0], /FROM \(SELECT timestamp FROM blocks ORDER BY height DESC LIMIT 1000\) sub/);
+  assert.deepEqual(result.cacheReads, ['zcash:network_stats:nu7-v1']);
 });

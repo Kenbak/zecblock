@@ -48,10 +48,21 @@ router.use((req, res, next) => {
 // CACHE CONFIGURATION
 // ============================================================================
 
-const AVG_BLOCK_TIME_WINDOW = isTestnet() ? 500 : 1000;
+// Average block time = elapsed timestamp span / intervals in the window.
+// Mainnet uses the same rolling 24 hours as blocks24h (~3,450 blocks at 25 s),
+// which halves the chance noise of the old 1,000-block (~7 h) window. Testnet
+// keeps a short 500-block window so timing changes show up quickly; Crosslink
+// keeps its 1,000-block window.
+const AVG_BLOCK_TIME_SOURCE = isTestnet()
+  ? '(SELECT timestamp FROM blocks ORDER BY height DESC LIMIT 500) sub'
+  : networkName() === 'mainnet'
+    ? "blocks WHERE timestamp >= EXTRACT(EPOCH FROM NOW() - INTERVAL '24 hours')"
+    : '(SELECT timestamp FROM blocks ORDER BY height DESC LIMIT 1000) sub';
 const NETWORK_STATS_CACHE_KEY = isTestnet()
   ? 'zcash:network_stats:nu7-v1:testnet-500'
-  : 'zcash:network_stats:nu7-v1';
+  : networkName() === 'mainnet'
+    ? 'zcash:network_stats:nu7-v1:mainnet-24h'
+    : 'zcash:network_stats:nu7-v1';
 const NETWORK_STATS_CACHE_DURATION = 120; // 2 minutes — network stats don't change fast
 const NETWORK_HEALTH_CACHE_KEY = 'zcash:network_health';
 const NETWORK_HEALTH_CACHE_DURATION = 60;
@@ -138,7 +149,7 @@ async function fetchNetworkStatsOptimized() {
       ),
       rolling_block_time AS (
         SELECT (MAX(timestamp) - MIN(timestamp))::float / NULLIF(COUNT(*) - 1, 0) AS avg_secs
-        FROM (SELECT timestamp FROM blocks ORDER BY height DESC LIMIT ${AVG_BLOCK_TIME_WINDOW}) sub
+        FROM ${AVG_BLOCK_TIME_SOURCE}
       )
       SELECT
         latest.height,

@@ -122,8 +122,8 @@ export function formatShare(value: number | null): string {
  * Bonsai (ZPQ-B2SB-160, crate zpq-blake2-160 0.4) facts from the
  * valargroup/bonsai README and spec: BLAKE2s and BLAKE2b hashing (it replaced
  * SHA-2 in 0.4), 40-byte public key, 7,812-byte signature, 160-bit target. The
- * scheme is at research stage and its parameters changed during review, so the
- * page shows the date these were read. Ledger timing is the project's p90
+ * parameters changed during review before NU8, so the page shows the date these
+ * were read. Ledger timing is the project's p90
  * signing time on a physical Nano S Plus with the Thumb-2 streaming signer
  * (9.46 s; median 8.38 s).
  */
@@ -138,6 +138,33 @@ export const BONSAI = {
 } as const;
 
 export const TACHYON = { url: 'https://tachyon.z.cash' } as const;
+
+/** NU8 (Bonsai) activated on the public Zcash testnet at this block on 2026-12-11. */
+export const PUBLIC_TESTNET_NU8_HEIGHT = 4_726_000;
+
+export type BonsaiPhase = 'live' | 'scheduled' | 'testnet' | 'bonsai-testnet';
+
+/**
+ * Where Bonsai stands on the network being viewed, from the serving node's
+ * upgrade schedule: live once NU8 is active, scheduled once the node reports an
+ * NU8 height, otherwise live only on the public testnet. The separate Bonsai
+ * Testnet always runs it.
+ */
+export function bonsaiPhase({ nu8Height, height, bonsaiTestnet = false }:
+  { nu8Height: number | null; height: number | null; bonsaiTestnet?: boolean }): BonsaiPhase {
+  if (nu8Height !== null && height !== null && height >= nu8Height) return 'live';
+  if (bonsaiTestnet) return 'bonsai-testnet';
+  if (nu8Height !== null) return 'scheduled';
+  return 'testnet';
+}
+
+/** Short status for the roadmap and the Bonsai card. */
+export const BONSAI_PHASE_LABELS: Record<BonsaiPhase, string> = {
+  live: 'Live',
+  scheduled: 'Scheduled',
+  testnet: 'On testnet',
+  'bonsai-testnet': 'Testnet',
+};
 
 /**
  * How often every view of the post-quantum supply refreshes. The API serves

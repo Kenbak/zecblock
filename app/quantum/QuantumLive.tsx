@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from 'react';
 import { CURRENCY, isMainnet } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { BONSAI, BONSAI_REFRESH_MS, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, BONSAI_PHASE_LABELS, BONSAI_REFRESH_MS, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 import { Lattice } from './Lattice';
 import { useQuantumShare } from './QuantumShare';
 
@@ -152,7 +152,15 @@ function HashTree() {
   );
 }
 
-export function QuantumHero({ initial, bonsaiLive = isBonsaiTestnet() }: { initial: QuantumInitial; bonsaiLive?: boolean }) {
+// How the intro sentence describes Bonsai in each phase.
+const BONSAI_HERO_STATE: Record<BonsaiPhase, string> = {
+  live: isMainnet ? 'live' : 'live on this testnet',
+  scheduled: 'scheduled for NU8',
+  testnet: 'live on testnet and coming to mainnet with NU8',
+  'bonsai-testnet': 'live on this testnet',
+};
+
+export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai-testnet' : 'testnet' }: { initial: QuantumInitial; bonsaiPhase?: BonsaiPhase }) {
   const data = useQuantumReadiness(initial);
   const ironwoodKnown = data.pools.ironwood !== null;
   return (
@@ -170,7 +178,7 @@ export function QuantumHero({ initial, bonsaiLive = isBonsaiTestnet() }: { initi
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {bonsaiLive ? (isMainnet ? 'live' : 'live on this testnet') : 'proposed'}, and Tachyon is building toward post-quantum privacy.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Tachyon is building toward post-quantum privacy.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
@@ -180,7 +188,7 @@ export function QuantumHero({ initial, bonsaiLive = isBonsaiTestnet() }: { initi
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
-          <Stage step="02" name="Bonsai" status={bonsaiLive ? 'Live' : 'Proposed'} statusColor={bonsaiLive ? 'green' : 'gold'} href="#bonsai"
+          <Stage step="02" name="Bonsai" status={BONSAI_PHASE_LABELS[bonsaiPhase]} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
           <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"

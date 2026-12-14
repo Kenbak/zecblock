@@ -194,7 +194,7 @@ const columns: DataTableColumn<any>[] = [
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <TxTypeBadge category={poolLabelCategory(poolLabel)} label={poolLabel} />
-            <span className="text-caption text-muted">+ funding stream</span>
+            <span className="text-caption text-muted">+ transparent output</span>
           </span>
         );
       }

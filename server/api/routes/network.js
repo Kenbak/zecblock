@@ -1,5 +1,6 @@
 const { networkSchedule, targetSpacing } = require('../lib/network-schedule');
 const { subsidyZat, supplyZat } = require('../lib/network-issuance');
+const { lockboxSplitZat, valuePoolZat, zec } = require('../lib/lockbox-streams');
 /**
  * Network Routes
  * /api/network/stats, /api/network/fees, /api/network/health, /api/network/peers
@@ -195,6 +196,9 @@ async function fetchNetworkStatsOptimized() {
       const orchard = supplyZat(valuePools.find(p => p.id === 'orchard')?.chainValueZat);
       const ironwood = supplyZat(valuePools.find(p => p.id === 'ironwood')?.chainValueZat);
       const lockbox = supplyZat(valuePools.find(p => p.id === 'lockbox')?.chainValueZat);
+      // ZIP 1018 FDLDF lockbox (NU8). Null when the node does not report it;
+      // never folded into transparent or the ZIP 1015 lockbox.
+      const fdldf = valuePoolZat(valuePools, 'fdldf');
 
       const totalShielded = sprout + sapling + orchard + ironwood;
       const shieldedPercentage = chainSupplyZat > 0 ? (totalShielded / chainSupplyZat) * 100 : 0;
@@ -214,6 +218,9 @@ async function fetchNetworkStatsOptimized() {
         orchard: orchard / 100000000,
         ironwood: ironwood / 100000000,
         lockbox: lockbox / 100000000,
+        fdldf: zec(fdldf),
+        lockboxZat: String(lockbox),
+        fdldfZat: fdldf === null ? null : String(fdldf),
         totalShielded: totalShielded / 100000000,
         shieldedPercentage: shieldedPercentage,
         sizeOnDisk: blockchainInfo.size_on_disk || 0,
@@ -238,6 +245,9 @@ async function fetchNetworkStatsOptimized() {
     const minerReward = subsidyZat(blockSubsidy?.miner) === null ? null : blockSubsidy.miner;
     const fundingStreamsTotal = subsidyZat(blockSubsidy?.fundingstreamstotal) === null ? null : blockSubsidy.fundingstreamstotal;
     const lockboxTotal = subsidyZat(blockSubsidy?.lockboxtotal) === null ? null : blockSubsidy.lockboxtotal;
+    // lockboxtotal is the sum of the ZIP 1015 deferred lockbox and, from NU8,
+    // the ZIP 1018 FDLDF lockbox; split it by stream.
+    const lockboxSplit = lockboxSplitZat(blockSubsidy);
     const dailyRevenue = totalBlockSubsidy === null ? null : blocks24h * totalBlockSubsidy;
     const dailyMinerRevenue = minerReward === null ? null : blocks24h * minerReward;
 
@@ -258,6 +268,16 @@ async function fetchNetworkStatsOptimized() {
         minerReward,
         fundingStreams: fundingStreamsTotal,
         lockbox: lockboxTotal,
+        deferredLockbox: zec(lockboxSplit.deferredZat),
+        fdldfLockbox: zec(lockboxSplit.fdldfZat),
+        subsidyZat: {
+          total: subsidyZat(blockSubsidy?.totalblocksubsidy),
+          miner: subsidyZat(blockSubsidy?.miner),
+          fundingStreams: subsidyZat(blockSubsidy?.fundingstreamstotal),
+          lockbox: lockboxSplit.lockboxZat,
+          deferredLockbox: lockboxSplit.deferredZat,
+          fdldfLockbox: lockboxSplit.fdldfZat,
+        },
         dailyRevenue,
         dailyMinerRevenue,
       },
@@ -607,7 +627,8 @@ router.get('/api/supply/transparent-breakdown', async (req, res) => {
 
 /**
  * GET /api/supply
- * Get value pool breakdown (transparent, sprout, sapling, orchard, lockbox)
+ * Get value pool breakdown (transparent, sprout, sapling, orchard, lockbox,
+ * ironwood and, from NU8, the ZIP 1018 fdldf lockbox), as the node lists them
  * Compatible with zcashexplorer.app /api/v1/supply format
  */
 router.get('/api/supply', async (req, res) => {

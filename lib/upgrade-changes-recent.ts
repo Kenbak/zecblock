@@ -42,6 +42,17 @@ export function buildRecentUpgradeChanges(id: string, network: AppNetwork, activ
       sources: [zip(219)],
       links: [{ label: 'See shielded pool balances', href: '/pools#supply' }],
     },
+    // Mainnet only: testnet's Major Grants stream ended at its third halving
+    // (4,497,948), before NU8, so ZIP 1018 changes nothing there.
+    ...(network === 'mainnet' ? [{
+      id: 'nu8-fdldf', title: 'Future Dev and Legal Defense Fund lockbox', value: '8% → lockbox',
+      description: 'The 8% of each block subsidy that funded Zcash Community Grants goes instead to a second lockbox, separate from the 12% deferred development fund, until the third halving. It has no keys or addresses; a future upgrade must define how it can be spent.',
+      sources: [zip(1018)],
+      links: [
+        { label: 'See issuance per block', href: '/network#issuance', note: active ? undefined : 'Shown from activation' },
+        { label: 'See the lockbox balance', href: '/pools#supply', note: active ? undefined : 'Shown once it holds value' },
+      ],
+    }] : []),
   ];
 
   if (id === 'nu7') return [

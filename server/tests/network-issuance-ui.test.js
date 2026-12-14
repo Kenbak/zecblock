@@ -63,6 +63,44 @@ test('issuance copy describes the scheduled daily estimate and keeps missing all
   assert.doesNotMatch(html, /1,152|0 ZEC|NaN/);
 });
 
+function renderIssuance(halving) {
+  const { MiningIssuance } = load('components/network/MiningIssuance.tsx', {
+    '@/components/ui/Card': cards,
+    '@/components/ui/Skeleton': { Skeleton: () => null },
+    '@/components/ui/SectionHeader': { SectionHeader: () => null },
+    '@/components/icons/home-section': sectionIcons,
+    './HalvingPanel': { HalvingPanel: () => null },
+    './SupplyIssuanceChart': { SupplyIssuanceChart: () => null },
+    '@/lib/config': { CURRENCY: 'ZEC' },
+    '@/hooks/useApiQuery': { useApiQuery: path => ({ data: path.endsWith('/halving') ? halving : null, loading: false, error: null }) },
+  });
+  return renderToStaticMarkup(React.createElement(MiningIssuance));
+}
+
+// Mainnet node values at 3,684,999 (before NU8) and 3,685,000 (NU8, ZIP 1018).
+const mainnetIssuance = { ...unavailable, halvingStatus: 'available', halvingBlock: 6132390, currentSubsidy: 0.52083333,
+  nextSubsidy: 0.26041666, minerReward: 0.41666668, nextMinerReward: 0.26041666, nextFundingStreams: 0, nextLockbox: 0,
+  nextDeferredLockbox: 0, nextFdldfLockbox: 0 };
+
+test('issuance shows the FDLDF lockbox only once the node pays into it', () => {
+  const before = renderIssuance({ ...mainnetIssuance, fundingStreams: 0.04166666, lockbox: 0.06249999, deferredLockbox: 0.06249999, fdldfLockbox: 0 });
+  assert.match(before, /Funding streams/);
+  assert.match(before, /Dev fund lockbox/);
+  assert.doesNotMatch(before, /FDLDF|ZIP 1018/);
+
+  const after = renderIssuance({ ...mainnetIssuance, fundingStreams: 0, lockbox: 0.10416665, deferredLockbox: 0.06249999, fdldfLockbox: 0.04166666 });
+  assert.doesNotMatch(after, /Funding streams/);
+  assert.match(after, /FDLDF lockbox<\/th><td[^>]*>0\.04166666<\/td><td[^>]*>0<\/td>/);
+  assert.match(after, /Dev fund lockbox<\/th><td[^>]*>0\.06249999/);
+  assert.match(after, /href="https:\/\/zips\.z\.cash\/zip-1018"/);
+});
+
+test('an unsplit lockbox total is shown as one row with the split unavailable, never zero', () => {
+  const html = renderIssuance({ ...mainnetIssuance, fundingStreams: 0, lockbox: 0.10416665, deferredLockbox: null, fdldfLockbox: null });
+  assert.match(html, /Lockboxes<\/th><td[^>]*>0\.10416665<\/td><td[^>]*>—<\/td>/);
+  assert.doesNotMatch(html, /FDLDF lockbox|Dev fund lockbox/);
+});
+
 function renderAccounting(active, nsmBalanceZat) {
   const { NetworkAccounting } = load('components/network/NetworkAccounting.tsx', {
     'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },

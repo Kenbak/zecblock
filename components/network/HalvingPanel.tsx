@@ -13,6 +13,17 @@ export interface HalvingInfo {
   nextSubsidy: number | null;
   minerReward: number | null;
   nextMinerReward: number | null;
+  /** Funding streams paid as coinbase outputs (ZCG until NU8 on mainnet). */
+  fundingStreams?: number | null;
+  nextFundingStreams?: number | null;
+  /** ZIP 1015 deferred development fund lockbox share. */
+  deferredLockbox?: number | null;
+  nextDeferredLockbox?: number | null;
+  /** ZIP 1018 Future Dev and Legal Defense Fund lockbox share (from NU8). */
+  fdldfLockbox?: number | null;
+  nextFdldfLockbox?: number | null;
+  /** Node-reported lockbox total (both lockboxes). */
+  lockbox?: number | null;
   estimatedDate: string | null;
   estimatedSeconds: number | null;
   currentHeight?: number;

@@ -144,10 +144,16 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
     : topLevel;
   // The lockbox (deferred dev fund) is issued but not held by anyone yet; list
   // it under public like post-quantum, from the node's value pool.
+  // From NU8 the Future Dev and Legal Defense Fund (ZIP 1018) is a second
+  // lockbox with its own value pool; it appears only once it holds value.
   const lockboxZat = current.lockbox ?? 0;
-  const showLockbox = lockboxZat > 0 && topLevel.some(s => s.key === 'public' && s.zat >= lockboxZat + (showPq ? pqZat : 0));
-  const lockboxRow = { key: 'lockbox', label: 'Lockbox', zat: lockboxZat, color: 'var(--color-text-muted)' };
-  const nestedRows = [...(showPq ? [pqRow] : []), ...(showLockbox ? [lockboxRow] : [])];
+  const fdldfZat = current.fdldf ?? 0;
+  const publicZat = topLevel.find(s => s.key === 'public')?.zat ?? 0;
+  const showLockbox = lockboxZat > 0 && publicZat >= lockboxZat + (showPq ? pqZat : 0);
+  const showFdldf = fdldfZat > 0 && publicZat >= fdldfZat + (showLockbox ? lockboxZat : 0) + (showPq ? pqZat : 0);
+  const lockboxRow = { key: 'lockbox', label: showFdldf ? 'Dev fund lockbox' : 'Lockbox', zat: lockboxZat, color: 'var(--color-text-muted)' };
+  const fdldfRow = { key: 'fdldf', label: 'FDLDF lockbox', zat: fdldfZat, color: 'var(--color-text-muted)' };
+  const nestedRows = [...(showPq ? [pqRow] : []), ...(showLockbox ? [lockboxRow] : []), ...(showFdldf ? [fdldfRow] : [])];
   const listRows = topLevel.flatMap(s => s.key === 'public' ? [s, ...nestedRows] : [s]);
   const nsmBurnedZat = current.nsmBurned ?? 0;
 
@@ -281,10 +287,10 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
             {capRows.map(s => <span key={s.key} style={{ width: `${s.key === 'pq' ? Math.max(s.zat / MAX_SUPPLY_ZAT * 100, 0.6) : s.zat / MAX_SUPPLY_ZAT * 100}%`, background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} />)}
           </div>
           <dl className="mt-5 space-y-3">
-            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' || s.key === 'lockbox' ? ' -mt-1.5 pl-4' : ''}`}>
+            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' || s.key === 'lockbox' || s.key === 'fdldf' ? ' -mt-1.5 pl-4' : ''}`}>
               <dt className="flex items-center gap-2 text-caption font-mono text-muted">
                 <span className="h-2 w-2 rounded-full" style={{ background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} aria-hidden="true" />
-                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'lockbox' ? 'Lockbox' : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
+                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'lockbox' || s.key === 'fdldf' ? s.label : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
               </dt>
               <dd className="text-sm font-mono tabular-nums">
                 <span className={s.key === 'shielded' ? 'text-cipher-gold' : s.key === 'pq' ? 'text-cipher-pq' : 'text-primary'}>{formatSupplySegment(s)}</span>
@@ -292,7 +298,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
               </dd>
             </div>)}
           </dl>
-          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showLockbox ? ', the deferred development fund held by the protocol' : ''}{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}.{nsmBurnedZat > 0 ? <> The Network Sustainability Mechanism (ZIP 233) has removed {formatSupplySegment({ key: 'nsm', zat: nsmBurnedZat })} from circulation; it goes back to the unissued supply, so it counts as not yet issued.</> : null} Latest snapshot.</p>
+          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showLockbox ? ', the deferred development fund held by the protocol' : ''}{showFdldf ? <>. Since NU8 a second lockbox, the Future Dev and Legal Defense Fund (<a href="https://zips.z.cash/zip-1018" className="underline underline-offset-4 hover:text-primary" rel="noopener noreferrer">ZIP 1018</a>), receives the 8% that funded Zcash Community Grants; neither lockbox can be spent until a future upgrade defines how</> : null}{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}.{nsmBurnedZat > 0 ? <> The Network Sustainability Mechanism (ZIP 233) has removed {formatSupplySegment({ key: 'nsm', zat: nsmBurnedZat })} from circulation; it goes back to the unissued supply, so it counts as not yet issued.</> : null} Latest snapshot.</p>
         </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
       </section>
     </div>

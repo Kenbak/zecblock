@@ -171,6 +171,11 @@ function InfoRow({
   );
 }
 
+/** ZIP 248 lockbox identifiers: 0 = DEFERRED_POOL (ZIP 2001), 1 = FDLDF_POOL (ZIP 1018). */
+function lockboxName(id: number) {
+  return id === 0 ? 'Dev Fund Lockbox' : id === 1 ? 'FDLDF Lockbox' : `Lockbox ${id}`;
+}
+
 export default function DecodeClient() {
   const [rawHex, setRawHex] = useState('');
   const [result, setResult] = useState<ParsedTransaction | null>(null);
@@ -720,7 +725,7 @@ export default function DecodeClient() {
                       <InfoRow icon={Icons.Database} label="Coinbase Height" value={result.v7Coinbase.height.toLocaleString()} />
                       <InfoRow icon={Icons.Currency} label="Block Subsidy" value={formatZat(result.v7Coinbase.blockSubsidyZat)} />
                       {result.v7Coinbase.lockboxDeposits.map((d) => (
-                        <InfoRow key={d.lockboxId} icon={Icons.Currency} label={`Lockbox ${d.lockboxId} Deposit`} value={formatZat(d.valueZat)} />
+                        <InfoRow key={d.lockboxId} icon={Icons.Currency} label={`${lockboxName(d.lockboxId)} Deposit`} value={formatZat(d.valueZat)} />
                       ))}
                       {result.v7Coinbase.minerSignals.length > 0 && (
                         <InfoRow

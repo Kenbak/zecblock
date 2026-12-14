@@ -314,18 +314,26 @@ export function shieldedTransactionsCard(network: CardNetwork, payload: unknown,
 
 const MAX_SUPPLY_ZAT = BigInt(21_000_000) * ZAT;
 
-/** /v1/network/supply: every pool must be monitored for the sum to be the issued supply. */
+/**
+ * /v1/network/supply: every pool must be monitored for the sum to be the issued
+ * supply. Zakura reports `monitored: false` for any pool whose balance is zero
+ * (Ironwood and the ZIP 1018 `fdldf` lockbox before they hold value); that zero
+ * is still a measured balance. A non-zero unmonitored pool stays unknown.
+ */
 export function issuedSupplyCard(network: CardNetwork, payload: unknown): FactCard | null {
   const data = isRecord(payload) && Array.isArray(payload.data) ? payload.data : Array.isArray(payload) ? payload : null;
   if (!data?.length) return null;
   let total = BigInt(0);
   let lockbox: bigint | null = null;
+  let fdldf = BigInt(0);
   for (const pool of data) {
-    if (!isRecord(pool) || pool.monitored !== true) return null;
+    if (!isRecord(pool)) return null;
     const zat = toZat(pool.chainValueZat);
     if (zat == null) return null;
+    if (pool.monitored !== true && zat !== BigInt(0)) return null;
     total += zat;
     if (pool.id === 'lockbox') lockbox = zat;
+    if (pool.id === 'fdldf') fdldf = zat;
   }
   const percent = zatPercent(total, MAX_SUPPLY_ZAT);
   if (percent == null) return null;
@@ -334,7 +342,9 @@ export function issuedSupplyCard(network: CardNetwork, payload: unknown): FactCa
     eyebrow: `Supply · ${chainLabel(network)}`,
     headline: formatWholeCoins(total, unit),
     caption: `issued, of a 21 million ${unit} cap`,
-    detail: lockbox != null ? `${formatWholeCoins(lockbox, unit)} of it sits in the development lockbox.` : '',
+    detail: lockbox == null ? ''
+      : fdldf > BigInt(0) ? `${formatWholeCoins(lockbox + fdldf, unit)} of it sits in the two development lockboxes.`
+      : `${formatWholeCoins(lockbox, unit)} of it sits in the development lockbox.`,
     visual: { kind: 'progress', percent: Math.min(100, percent), from: 'Genesis', to: `21M ${unit}` },
     source: 'Pool balances from chain state',
   };

@@ -89,6 +89,9 @@ test('watcher-approved events: Dev Fund poll, ZIP 2009 fee change and NSM reissu
   assert.equal(open.dateOnly, true);
   assert.equal(open.external, true);
   assert.equal(byId('devfund-poll-close').time, Date.parse('2026-11-30T23:59:00Z'));
+  assert.equal(byId('zcg-election-2026-12-open').kind, 'vote');
+  assert.equal(byId('zcg-election-2026-12-close').time, Date.parse('2026-12-17T20:00:00Z'));
+  assert.ok(byId('zcg-election-2026-12-close').external);
   assert.equal(byId('devfund-poll-proposals').height, 3_553_223);
   const fee = byId('zip2009-fee');
   assert.equal(fee.height, 3_590_000);

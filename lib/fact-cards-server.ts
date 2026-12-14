@@ -8,6 +8,7 @@ import {
   type CardNetwork, type FactCard, type SwapVenue,
 } from '@/lib/fact-cards';
 import { blocksCard, countdownCard, nsmCard, readinessCard, type Nu7Card } from '@/lib/nu7-cards';
+import { bonsaiSupplyCard, nu8CountdownCard, nu8ReadinessCard, pqTransactionsCard } from '@/lib/nu8-cards';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { loadUpgradeTrackers } from '@/lib/upgrade-trackers-server';
 import { loadCalendar } from '@/lib/zcash-calendar-server';
@@ -76,6 +77,13 @@ export async function loadFactCard(id: string, network: CardNetwork): Promise<Fa
     case 'nu7-confirmations': return nu7ConfirmationsCard((await loadBlockSpeedSnapshot(network)).story);
     case 'nu7-nsm': return fromNu7(nsmCard(network, inner(await api(network, '/v1/network/accounting/history?period=all')) as Parameters<typeof nsmCard>[1]));
     case 'nu7-readiness': return fromNu7(readinessCard(network, inner(await api(network, '/v1/network/nodes/upgrade-readiness')) as Parameters<typeof readinessCard>[1]));
+    case 'nu8-countdown': return fromNu7(nu8CountdownCard(network, (await loadUpgradeTrackers(network)).snapshot));
+    case 'nu8-readiness': return fromNu7(nu8ReadinessCard(network, inner(await api(network, '/v1/network/nodes/upgrade-readiness')) as Parameters<typeof nu8ReadinessCard>[1]));
+    case 'nu8-supply': {
+      const [{ snapshot }, overview] = await Promise.all([loadUpgradeTrackers(network), api(network, '/v1/shielded-pools/overview')]);
+      return fromNu7(bonsaiSupplyCard(network, snapshot?.schedule.nu8Height ?? null, inner(overview) as Parameters<typeof bonsaiSupplyCard>[2]));
+    }
+    case 'nu8-transactions': return fromNu7(pqTransactionsCard(network, inner(await api(network, '/v1/quantum/stats')) as Parameters<typeof pqTransactionsCard>[1]));
     case 'calendar': return calendarCard((await loadCalendar()).events);
     default: return null;
   }

@@ -29,7 +29,7 @@ test('migration 040 restores testnet node-intelligence routes on a schema withou
     await db.query(`ALTER TABLE nodes ADD COLUMN last_verified_at timestamptz, ADD COLUMN last_peer_seen_at timestamptz,
       ADD COLUMN last_chain_verified_at timestamptz, ADD COLUMN chain_block_hash text, ADD COLUMN chain_proof text`);
     await db.query(`INSERT INTO nodes(id, ip, port, observed_via, is_active, client_impl, protocol_version, country_code, isp, last_peer_seen_at)
-      VALUES (1,'192.0.2.1',18233,'peer',true,'Zakura',170180,'JP','Example',now()),
+      VALUES (1,'192.0.2.1',18233,'peer',true,'Zakura',170200,'JP','Example',now()),
              (2,'192.0.2.2',18233,'peer',true,'Zebra',170160,'FI','Example',now())`);
     const router = require('../api/routes/network');
     const req = { app: { locals: { pool: db, redisClient: null } }, query: {}, headers: {} };
@@ -52,8 +52,8 @@ test('migration 040 restores testnet node-intelligence routes on a schema withou
     await db.query(migration); // re-runnable
     for (const route of ROUTES) assert.equal((await call(route)).status, 200, route);
     const readiness = (await call('/api/network/nodes/upgrade-readiness')).body;
-    assert.equal(readiness.referenceUpgrade, 'NU7');
-    assert.equal(readiness.latestProtocol, 170180);
+    assert.equal(readiness.referenceUpgrade, 'NU8');
+    assert.equal(readiness.latestProtocol, 170200);
     assert.equal(readiness.latestCount, 1);
     assert.equal(readiness.readinessPct, 50);
   } finally {

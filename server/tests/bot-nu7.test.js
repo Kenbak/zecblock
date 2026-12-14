@@ -160,7 +160,7 @@ test('NU7 reader: node schedule, canonical joins, exact NSM and countdown readin
   skip: process.env.ACTIVITY_TEST_POSTGRES !== '1' && !process.env.TEST_ACTIVITY_DATABASE_URL,
 }, async t => {
   const { Client } = require('pg');
-  const { nu7Candidates } = require('../bot/lib/nu7-source');
+  const { nu7Candidates, nodeReadiness } = require('../bot/lib/nu7-source');
   process.env.NODE_SOURCE = 'peer'; // fixture nodes use the peer census
   const db = new Client(process.env.TEST_ACTIVITY_DATABASE_URL ? { connectionString: process.env.TEST_ACTIVITY_DATABASE_URL } : { host: '/tmp', database: 'postgres' });
   await db.connect();
@@ -173,7 +173,7 @@ test('NU7 reader: node schedule, canonical joins, exact NSM and countdown readin
     CREATE TEMP TABLE node_accounting_observations(hash text PRIMARY KEY, height bigint, observed_at timestamptz, chain text,
       nsm_balance_zat bigint, upgrades jsonb);
     CREATE TEMP TABLE nodes(protocol_version integer, is_active boolean);
-    INSERT INTO nodes SELECT CASE WHEN i < 6 THEN 170190 ELSE 170160 END, i <> 9 FROM generate_series(0, 9) i;`);
+    INSERT INTO nodes SELECT CASE WHEN i < 6 THEN 170210 ELSE 170190 END, i <> 9 FROM generate_series(0, 9) i;`);
   // Recent canonical history only: every query is bounded by height.
   const fill = async (tip, nsmPerBlock) => {
     await db.query('TRUNCATE blocks, node_accounting_observations');
@@ -188,7 +188,10 @@ test('NU7 reader: node schedule, canonical joins, exact NSM and countdown readin
   await fill(h - 1000, '0');
   let result = await nu7Candidates(db, at(t0 + 200 * 75 + 60));
   assert.deepEqual(result.candidates.map(c => c.key), [`nu7:countdown:${h}`]);
-  assert.match(result.candidates[0].content, /66\.7% of observed nodes/, '6 of 9 active nodes');
+  // Readiness now measures the NU8 protocol, so the NU7 countdown no longer quotes it.
+  assert.doesNotMatch(result.candidates[0].content, /observed nodes/);
+  assert.deepEqual(await nodeReadiness(db), { referenceUpgrade: 'NU8', latestProtocol: 170210, latestCount: 6, totalActive: 9, readinessPct: 66.7 },
+    '6 of 9 active nodes advertise the NU8 protocol; NU7-only nodes do not count');
 
   await fill(h + 4, '50000000');
   const tipTime = t0 + 1200 * 75 + 4 * 25;

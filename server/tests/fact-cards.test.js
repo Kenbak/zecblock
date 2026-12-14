@@ -306,3 +306,46 @@ test('NU7 confirmations card compares 10-block waits before and with NU7 on main
   assert.equal(cards.nu7ConfirmationsCard({ ...story, before: null }), null);
   assert.equal(cards.nu7ConfirmationsCard(null), null);
 });
+
+test('NU8 cards state one fact each and return null without authoritative data', () => {
+  const nu8 = load('lib/nu8-cards.ts');
+  const snap = (height, nu8Height) => ({ height, observedBlockTime: 25, tipTimestamp: Date.parse('2026-12-14T08:00:00Z') / 1000,
+    schedule: { eras: [{ height: 0, seconds: 150 }, { height: 653600, seconds: 75 }, { height: 3543405, seconds: 25 }], nu7Height: 3543405, nu8Height } });
+  const pending = nu8.nu8CountdownCard('mainnet', snap(3675000, 3685000));
+  assert.equal(pending.caption, 'until NU8 activates (estimated)');
+  assert.match(pending.detail, /^10,000 blocks to go · block #3,685,000/);
+  assert.deepEqual([pending.visual.kind, pending.visual.from, pending.visual.to], ['progress', 'NU7', 'NU8']);
+  const live = nu8.nu8CountdownCard('testnet', { ...snap(4743659, 4726000), schedule: { ...snap(0, 4726000).schedule, nu7Height: 4465026 } });
+  assert.equal(live.headline, 'NU8 is live');
+  assert.equal(live.caption, 'Active since block #4,726,000');
+  assert.equal(nu8.nu8CountdownCard('mainnet', snap(3675000, null)), null, 'unscheduled');
+
+  const ready = nu8.nu8ReadinessCard('mainnet', { referenceUpgrade: 'NU8', latestProtocol: 170210, readinessPct: 2.4, latestCount: 7, totalActive: 297 });
+  assert.equal(ready.headline, '2.4%');
+  assert.match(ready.detail, /7 of 297 nodes report protocol 170210 or newer/);
+  assert.equal(nu8.nu8ReadinessCard('mainnet', { referenceUpgrade: 'NU7', latestProtocol: 170190, readinessPct: 100, latestCount: 297, totalActive: 297 }), null, 'NU7 readiness is never shown as NU8');
+  assert.equal(nu8.nu8ReadinessCard('mainnet', { referenceUpgrade: 'NU8', latestProtocol: 170210, readinessPct: null, totalActive: 0 }), null);
+
+  const supply = nu8.bonsaiSupplyCard('testnet', 4726000, { current: { bonsai: 126091958304, bonsaiHeight: 4743659 } });
+  assert.equal(supply.headline, '1,260.91 TAZ', 'exact zatoshis, truncated');
+  assert.equal(supply.caption, 'in post-quantum Bonsai coins');
+  assert.equal(nu8.bonsaiSupplyCard('mainnet', 3685000, { current: { bonsai: 0, bonsaiHeight: 3675341 } }), null, 'before activation');
+  assert.equal(nu8.bonsaiSupplyCard('mainnet', 3685000, { current: { bonsai: 0, bonsaiHeight: 3685010 } }), null, 'no Bonsai coin yet');
+  assert.equal(nu8.bonsaiSupplyCard('mainnet', null, { current: { bonsai: 5, bonsaiHeight: 3685010 } }), null, 'unscheduled');
+  assert.equal(nu8.bonsaiSupplyCard('mainnet', 3685000, { current: { bonsai: 1.5, bonsaiHeight: 3685010 } }), null, 'not integer zatoshis');
+  assert.equal(nu8.bonsaiSupplyCard('mainnet', 3685000, null), null);
+
+  const daily = [['2026-12-11', 59291], ['2026-12-12', 35933], ['2026-12-13', 1528], ['2026-12-14', 90]].map(([date, transactions]) => ({ date, transactions }));
+  const stats = { flows: {}, network: { activity: { daysCovered: 4, daily } } };
+  const txs = nu8.pqTransactionsCard('testnet', stats, new Date('2026-12-14T09:00:00Z'));
+  assert.equal(txs.headline, '96,842');
+  assert.equal(txs.caption, 'post-quantum transactions since NU8');
+  assert.deepEqual(txs.visual.bars.map(b => b.projected), [false, false, false, true], 'today is a partial, outlined day');
+  assert.equal(nu8.pqTransactionsCard('testnet', { ...stats, network: { activity: { daysCovered: 30, daily } } }).caption, 'post-quantum transactions in 30 days');
+  assert.equal(nu8.pqTransactionsCard('testnet', { network: stats.network }), null, 'summary still building');
+  assert.equal(nu8.pqTransactionsCard('mainnet', { flows: {}, network: { activity: { daysCovered: 1, daily: [] } } }), null, 'none yet');
+  assert.equal(nu8.pqTransactionsCard('mainnet', { flows: {}, network: null }), null);
+
+  const defs = ['nu8-countdown', 'nu8-readiness', 'nu8-supply', 'nu8-transactions'].map(cards.findFactCard);
+  assert.ok(defs.every(def => def && def.category === 'Upgrades'));
+});

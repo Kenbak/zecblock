@@ -624,7 +624,7 @@ test('NU8 joins the timeline only when the serving node schedules it, with live 
   });
   const html = renderToStaticMarkup(React.createElement(UpgradeTimeline, { network: 'testnet', initialSnapshot: withNu8(nu8 - 874, nu8) }));
   assert.match(html, /874 blocks remaining/);
-  assert.match(html, /href="\/quantum"/, 'the post-quantum tracker is linked from NU8');
+  assert.match(html, /href="\/quantum(?:#bonsai)?"/, 'the post-quantum tracker is linked from NU8');
   assert.match(html, /href="https:\/\/zakura\.com\/nu8\/" target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /Post-quantum transparent payments and version 7 transactions/);
   assert.match(html, /aria-pressed="true"[^>]*>(?:(?!<\/button>)[\s\S])*NU8/);
@@ -633,4 +633,79 @@ test('NU8 joins the timeline only when the serving node schedules it, with live 
   assert.match(mainHtml, /id="nu8"[^>]*aria-pressed="false"(?:(?!<\/button>)[\s\S])*Height TBD/, 'mainnet shows NU8 without a height and keeps NU7 selected');
   assert.match(mainHtml, /id="nu7"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(mainHtml, /blocks remaining/);
+});
+
+const nu8Stats = (network, height, nu7Height, nu8Height) => {
+  const s = stats(network, height, nu7Height);
+  s.mining.schedule.nu8Height = nu8Height;
+  return s;
+};
+
+test('NU8 preview shows NU8-only readiness before activation and never reads missing data as zero', () => {
+  const nu8 = 3685000;
+  const base = { '/v1/network/stats': { data: nu8Stats('mainnet', nu8 - 9000, mainActivation, nu8), error: null } };
+  const ready = { referenceUpgrade: 'NU8', latestProtocol: 170210, readinessPct: 2.4, latestCount: 7, totalActive: 297 };
+  const pending = renderImpact('nu8', 'mainnet', { ...base, '/v1/network/nodes/upgrade-readiness': { data: ready, error: null } });
+  assert.match(pending.html, /Nodes ready for NU8/);
+  assert.match(pending.html, />2\.4%</);
+  assert.match(pending.html, /7 of 297 advertise protocol 170210\+ · self-reported/);
+  assert.match(pending.html, /ZEC under Bonsai/);
+  assert.match(pending.html, />At NU8</);
+  assert.match(pending.html, /Bonsai coins begin at activation/);
+  assertAction(pending.html, '/quantum#bonsai', 'Post-quantum tracker');
+  assertAction(pending.html, '/network/nodes', 'View node census');
+  const enabled = route => pending.calls.find(call => call.route === route).options.enabled;
+  assert.equal(enabled('/v1/network/nodes/upgrade-readiness'), true);
+  assert.equal(enabled('/v1/shielded-pools/overview'), false, 'no pool reads before activation');
+  assert.equal(enabled('/v1/quantum/stats'), false);
+  // A census still measuring NU7 says nothing about NU8.
+  const nu7 = renderImpact('nu8', 'mainnet', { ...base, '/v1/network/nodes/upgrade-readiness': { data: { ...ready, referenceUpgrade: 'NU7', readinessPct: 100 }, error: null } });
+  assert.match(nu7.html, /Nodes ready for NU8<\/dt><dd class="mt-1"><span[^>]*>Unavailable</);
+  assert.doesNotMatch(nu7.html, /100\.0%/);
+  assert.match(renderImpact('nu8', 'mainnet', base).html, /Unavailable/);
+});
+
+test('NU8 preview shows the exact Bonsai balance and address count after verified activation', () => {
+  const nu8 = 4726000;
+  const tip = nu8 + 17659;
+  const base = { '/v1/network/stats': { data: nu8Stats('testnet', tip, testActivation, nu8), error: null } };
+  const overview = { current: { bonsai: 126091958304, bonsaiHeight: tip } };
+  const quantum = { network: { addresses: { total: 156224 } } };
+  const live = renderImpact('nu8', 'testnet', { ...base, '/v1/shielded-pools/overview': { data: overview, error: null }, '/v1/quantum/stats': { data: quantum, error: null } }, true);
+  assert.match(live.html, /TAZ under Bonsai/);
+  assert.match(live.html, /title="1,260\.91958304 TAZ"[^>]*>1\.3K TAZ</, 'compact value with full zatoshi precision on hover');
+  assert.match(live.html, /Bonsai addresses/);
+  assert.match(live.html, />156,224</);
+  assert.doesNotMatch(live.html, /At NU8|Nodes ready/);
+  assertAction(live.html, '/quantum', 'Post-quantum tracker');
+  assertAction(live.html, '/quantum#bonsai', 'View Bonsai supply');
+  assert.equal(live.calls.find(call => call.route === '/v1/network/nodes/upgrade-readiness').options.enabled, false);
+  // Dust keeps its exact value instead of rounding to zero.
+  const dust = renderImpact('nu8', 'testnet', { ...base, '/v1/shielded-pools/overview': { data: { current: { bonsai: 1000, bonsaiHeight: tip } }, error: null } }, true);
+  assert.match(dust.html, />0\.00001000 TAZ</);
+  for (const [why, responses] of [
+    ['missing data', base],
+    ['snapshot from before activation', { ...base, '/v1/shielded-pools/overview': { data: { current: { bonsai: 0, bonsaiHeight: nu8 - 1 } }, error: null } }],
+    ['unsafe amount', { ...base, '/v1/shielded-pools/overview': { data: { current: { bonsai: 1.5, bonsaiHeight: tip } }, error: null } }],
+    ['node below activation', { ...base, '/v1/network/stats': { data: nu8Stats('testnet', nu8 - 1, testActivation, nu8), error: null } }],
+  ]) {
+    const html = renderImpact('nu8', 'testnet', { ...responses, '/v1/quantum/stats': why === 'missing data' ? { data: null, error: null } : { data: quantum, error: null } }, true).html;
+    assert.match(html, /TAZ under Bonsai<\/dt><dd class="mt-1"><span[^>]*>Unavailable</, why);
+    assert.doesNotMatch(html, />0(?:\.0+)? TAZ</, why);
+  }
+  assert.match(renderImpact('nu8', 'testnet', base, true).html, /Bonsai addresses<\/dt><dd class="mt-1"><span[^>]*>Unavailable</);
+});
+
+test('NU8 share cards follow the upgrade phase and are hidden until NU8 is scheduled', () => {
+  const nu8 = 4726000;
+  const { UpgradeTimeline } = load('components/network/UpgradeTimeline.tsx', {
+    '@/hooks/useApiQuery': { useApiQuery: () => ({ data: null, error: null }) },
+  });
+  const render = (network, height, nu7Height, nu8Height) => renderToStaticMarkup(React.createElement(UpgradeTimeline,
+    { network, initialSnapshot: readUpgradeSnapshot(nu8Stats(network, height, nu7Height, nu8Height), network) }));
+  const srcs = html => [...html.matchAll(/<img[^>]*src="(\/network\/upgrades\/card\/[^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(srcs(render('mainnet', 3684000, mainActivation, 3685000)), ['/network/upgrades/card/nu8-countdown', '/network/upgrades/card/nu8-readiness']);
+  assert.deepEqual(srcs(render('testnet', nu8 + 100, testActivation, nu8)),
+    ['/network/upgrades/card/nu8-countdown', '/network/upgrades/card/nu8-supply', '/network/upgrades/card/nu8-transactions']);
+  assert.match(render('testnet', nu8 + 100, testActivation, nu8), /Share NU8/);
 });

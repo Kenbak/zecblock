@@ -85,10 +85,14 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
   ];
   // ZCG / Dev Fund poll, announced by the five organizations that coordinate the voting chain.
   const devFund = 'https://forum.zcashcommunity.com/t/zcg-and-the-dev-fund-timeline-for-proposals-and-polling/58906';
+  const zcgElection = 'https://forum.zcashcommunity.com/t/zcash-community-grants-zcg-december-election-2026-call-for-candidates/59350';
   sources.push(
     { id: 'devfund-poll-proposals', kind: 'deadline', title: 'Dev Fund poll: proposals close', detail: 'Deadline for proposals on ZCG’s share of the Dev Fund (23:59 UTC).', anchor: { at: '2026-11-08T23:59:00Z' }, href: devFund, external: true },
     { id: 'devfund-poll-open', kind: 'vote', title: 'Dev Fund poll: voting opens', detail: 'Coinholder and community-panel polls on ZCG’s share of the Dev Fund. Rough consensus would lead to NU7.1.', anchor: { at: '2026-11-16' }, href: devFund, external: true },
     { id: 'devfund-poll-close', kind: 'vote', title: 'Dev Fund poll: voting closes', detail: 'Polls close at 23:59 UTC; results follow shortly after.', anchor: { at: '2026-11-30T23:59:00Z' }, href: devFund, external: true },
+    // ZCG December 2026 election: ZCAP SIV poll for the three seats whose terms end in December.
+    { id: 'zcg-election-2026-12-open', kind: 'vote', title: 'ZCG election: voting opens', detail: 'The Zcash Community Advisory Panel votes on three Zcash Community Grants committee seats.', anchor: { at: '2026-12-03' }, href: zcgElection, external: true },
+    { id: 'zcg-election-2026-12-close', kind: 'vote', title: 'ZCG election: voting closes', detail: 'Panel voting ends at 20:00 UTC; results are announced shortly after.', anchor: { at: '2026-12-17T20:00:00Z' }, href: zcgElection, external: true },
     // NU7.1 miner sentiment poll (Zcash Foundation pilot). Heights are authoritative.
     { id: 'miner-poll-open', kind: 'poll', title: 'NU7.1 miner poll: voting opens', detail: 'Miners signal on the five NU7.1 questions with a ballot in each block they mine.', anchor: { height: 3_591_200 }, href: '/governance/nu7-1-miner-poll' },
     { id: 'miner-poll-close', kind: 'poll', title: 'NU7.1 miner poll: voting closes', detail: 'Last block that counts; the result is final 100 blocks later.', anchor: { height: 3_629_650 }, href: '/governance/nu7-1-miner-poll' },
@@ -97,7 +101,7 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
     // ZIP 237 / ZIP 259: NSM begins reissuing part of the reserve on top of block rewards.
     { id: 'nsm-reissuance', kind: 'milestone', title: 'NSM reissuance begins', detail: 'Blocks start reissuing a small, predictable part of the NSM reserve on top of the normal reward (ZIP 237).', anchor: { height: 8_939_664 }, href: '/network#nu7-accounting' },
   );
-  if (options.nu8Height) sources.push({ id: 'nu8', kind: 'upgrade', title: 'NU8', detail: 'Post-quantum transparent payments, version 7 transactions and sender-chosen removal to the NSM.', anchor: { height: options.nu8Height }, href: '/network/upgrades#nu8' });
+  if (options.nu8Height) sources.push({ id: 'nu8', kind: 'upgrade', title: 'NU8', detail: 'Post-quantum transparent payments, version 7 transactions and sender-chosen removal to the NSM. The ZCG funding stream ends and its share goes to the new FDLDF lockbox (ZIP 1018).', anchor: { height: options.nu8Height }, href: '/network/upgrades#nu8' });
   if (options.nu7Height) sources.push({ id: 'nu7', kind: 'upgrade', title: 'NU7', detail: '25-second blocks, the Network Sustainability Mechanism and updated transaction rules.', anchor: { height: options.nu7Height, ...(options.nu7Height === 3_543_405 ? { time: 1793932442 } : {}) }, href: '/network/upgrades#nu7' });
   if (options.halvingHeight) sources.push({ id: 'halving-3', kind: 'halving', title: 'Third halving', detail: 'Block subsidy halves again. Height from the serving node’s current upgrade schedule.', anchor: { height: options.halvingHeight, ...(options.halvingEstimatedAt ? { estimatedTime: options.halvingEstimatedAt } : {}) }, href: `/block/${options.halvingHeight}` });
 

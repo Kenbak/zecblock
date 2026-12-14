@@ -21,6 +21,9 @@ type Turnstile = {
   since?: string;
   summary?: { totalDeshielded?: number; heldPercent?: number; reshieldedPercent?: number };
 };
+type Readiness = { referenceUpgrade?: string; latestProtocol?: number; readinessPct?: number | null; latestCount?: number; totalActive?: number };
+type PoolOverview = { current?: { bonsai?: number | string | null; bonsaiHeight?: number | null } | null };
+type QuantumStats = { network?: { addresses?: { total?: number | null } | null } | null };
 type ImpactMetric = { label: string; value: string; href: string; actionLabel: string; note: string; title?: string };
 
 function ArrowRight() {
@@ -58,10 +61,14 @@ export function UpgradeImpact({ upgradeId, network, active }: {
   upgradeId: string; network: AppNetwork; active: boolean;
 }) {
   const supported = network !== 'crosslink-testnet';
-  const usesStats = supported && ['nu7', 'nu62', 'sapling', 'nu5', 'blossom'].includes(upgradeId);
+  const usesStats = supported && ['nu8', 'nu7', 'nu62', 'sapling', 'nu5', 'blossom'].includes(upgradeId);
   const stats = useApiQuery<Stats>('/v1/network/stats', undefined, { enabled: usesStats, refreshInterval: 30_000 });
   const accounting = useApiQuery<Accounting>('/v1/network/accounting', undefined, { enabled: supported && upgradeId === 'nu7' && active, refreshInterval: 30_000 });
   const migration = useApiQuery<Overview>('/v1/migration/overview', undefined, { enabled: supported && upgradeId === 'nu63', refreshInterval: 30_000 });
+  const nu8 = supported && upgradeId === 'nu8';
+  const readiness = useApiQuery<Readiness>('/v1/network/nodes/upgrade-readiness', undefined, { enabled: nu8 && !active, refreshInterval: 60_000 });
+  const pools = useApiQuery<PoolOverview>('/v1/shielded-pools/overview', undefined, { enabled: nu8 && active, refreshInterval: 60_000 });
+  const quantum = useApiQuery<QuantumStats>('/v1/quantum/stats', undefined, { enabled: nu8 && active, refreshInterval: 60_000 });
   const turnstile = useApiQuery<Turnstile>('/v1/shielded-pools/turnstile', { since: '2026-06-01' }, { enabled: supported && upgradeId === 'nu62', refreshInterval: 60_000 });
 
   if (!supported) return null;
@@ -74,7 +81,37 @@ export function UpgradeImpact({ upgradeId, network, active }: {
   const observedNote = stats.error ? 'Last available observation' : 'Observed block interval';
   let metrics: ImpactMetric[] = [];
 
-  if (upgradeId === 'nu7') {
+  if (upgradeId === 'nu8') {
+    const activation = statsMatch ? node.schedule.nu8Height : null;
+    if (active) {
+      // Bonsai figures need the node's activation height, and a pool snapshot taken at or after it.
+      const verified = validHeight(activation) && activation > 0 && node!.height >= activation;
+      const pool = pools.data?.current;
+      const covered = verified && validHeight(pool?.bonsaiHeight) && pool.bonsaiHeight >= activation;
+      const balance = covered ? reserveAmount(pool?.bonsai, currency) : null;
+      const zec = balance != null ? Number(pool!.bonsai) / 100_000_000 : null;
+      // Dust below the compact format's last place keeps its exact value rather than reading as zero.
+      const compact = zec == null ? null : zec > 0 && zec < 0.0001 ? balance : `${formatZecCompact(zec)} ${currency}`;
+      const holders = quantum.data?.network?.addresses?.total;
+      metrics = [
+        { label: `${currency} under Bonsai`, value: compact ?? 'Unavailable', href: '/quantum#bonsai', actionLabel: 'View Bonsai supply',
+          note: `${pools.error ? 'Last available · ' : ''}Transparent ${currency} in post-quantum Bonsai coins`, title: balance ?? undefined },
+        { label: 'Bonsai addresses', value: verified && Number.isSafeInteger(holders) && holders! >= 0 ? holders!.toLocaleString('en-US') : 'Unavailable',
+          href: '/quantum', actionLabel: 'Post-quantum tracker', note: `${quantum.error ? 'Last available · ' : ''}Addresses that have held a Bonsai coin` },
+      ];
+    } else {
+      // Readiness is shown only once the census measures the NU8 protocol.
+      const r = readiness.data?.referenceUpgrade === 'NU8' ? readiness.data : null;
+      const measured = r != null && finiteAmount(r.readinessPct) && r.readinessPct <= 100 && Number.isSafeInteger(r.totalActive) && r.totalActive! > 0;
+      metrics = [
+        { label: 'Nodes ready for NU8', value: measured ? percent(r!.readinessPct) : 'Unavailable', href: '/network/nodes', actionLabel: 'View node census',
+          note: measured
+            ? `${readiness.error ? 'Last available · ' : ''}${(r!.latestCount ?? 0).toLocaleString('en-US')} of ${r!.totalActive!.toLocaleString('en-US')} advertise protocol ${r!.latestProtocol}+ · self-reported`
+            : 'Advertised NU8 protocol support' },
+        { label: `${currency} under Bonsai`, value: 'At NU8', href: '/quantum#bonsai', actionLabel: 'Post-quantum tracker', note: 'Bonsai coins begin at activation' },
+      ];
+    }
+  } else if (upgradeId === 'nu7') {
     const activation = accounting.data?.schedule?.nu7Height;
     const verifiedActive = active && !accounting.error && accounting.data?.schedule?.network === chain
       && validHeight(activation) && activation > 0 && validHeight(accounting.data.nodeHeight)

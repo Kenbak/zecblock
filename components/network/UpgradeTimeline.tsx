@@ -6,7 +6,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { UpgradeImpact } from './UpgradeImpact';
-import { Nu7ShareCards } from './Nu7ShareCards';
+import { UpgradeShareCards } from './UpgradeShareCards';
 import { buildUpgradeChanges } from '@/lib/upgrade-changes';
 import type { AppNetwork } from '@/lib/network';
 import { readUpgradeSnapshot, type UpgradeSnapshot } from '@/lib/network-upgrades';
@@ -70,6 +70,7 @@ function toolKey(href: string) {
 }
 
 const PREVIEW_TOOLS: Record<string, string[]> = {
+  nu8: ['/quantum'],
   nu7: ['/network/block-speed', '/network#nu7-accounting'],
   nu63: ['/ironwood'], nu62: ['/turnstile'],
   sapling: ['/pools'], nu5: ['/pools'], blossom: ['/network/block-speed'],
@@ -116,7 +117,8 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
     </div>
     <p className="text-sm text-secondary leading-relaxed mt-3 max-w-3xl">{HEADLINES[milestone.id] ?? milestone.summary}</p>
     <UpgradeImpact upgradeId={milestone.id} network={network} active={milestone.status === 'active'} />
-    {milestone.id === 'nu7' && <Nu7ShareCards cards={milestone.status === 'active' ? ['countdown', 'blocks', 'nsm'] : ['countdown', 'blocks', 'readiness']} />}
+    {milestone.id === 'nu7' && <UpgradeShareCards upgrade="nu7" cards={milestone.status === 'active' ? ['countdown', 'blocks', 'nsm'] : ['countdown', 'blocks', 'readiness']} />}
+    {milestone.id === 'nu8' && milestone.status !== 'upcoming' && <UpgradeShareCards upgrade="nu8" cards={milestone.status === 'active' ? ['countdown', 'supply', 'transactions'] : ['countdown', 'readiness']} />}
     <div role="group" aria-label={`${milestone.label} major changes`} className="mt-7">
       <div className="flex items-center justify-between gap-3 mb-2">
         <h3 className="text-sm font-medium text-primary">Improvements</h3>

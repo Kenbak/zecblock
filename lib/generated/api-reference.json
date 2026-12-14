@@ -2032,7 +2032,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "readinessPct is the share of active census nodes advertising latestProtocol or newer. referenceUpgrade names the upgrade that protocol follows: NU7 uses the ZIP 204 peer protocol 170190 on mainnet and 170180 on testnet; Crosslink keeps NU6.3 (170160). Protocol versions are self-reported and do not prove a node carries the activation height.",
+    "note": "readinessPct is the share of active census nodes advertising latestProtocol or newer. referenceUpgrade names the upgrade that protocol follows: NU8 uses peer protocol 170210 on mainnet and 170200 on testnet (Zakura v1.10.0); NU7 used 170190 and 170180; Crosslink keeps NU6.3 (170160). Protocol versions are self-reported and do not prove a node carries the activation height.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],

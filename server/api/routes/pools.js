@@ -10,6 +10,7 @@
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
 const { bonsaiSupply } = require('../lib/bonsai-supply');
+const { valuePoolZat } = require('../lib/lockbox-streams');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityResponse } = require('../lib/pool-activity');
 const router = express.Router();
 
@@ -90,11 +91,15 @@ router.get('/api/pools/overview', async (req, res) => {
       // (ZIP 233, NU8: burned ZEC returned to future issuance) come from the
       // node's value pools. Null if the node is unreachable.
       let lockbox = null;
+      // ZIP 1018 Future Dev and Legal Defense Fund lockbox (NU8), its own
+      // value pool. Null when the node is unreachable or does not report it.
+      let fdldf = null;
       let nsmBurned = null;
       try {
         const info = await callZebraRPC('getblockchaininfo');
         const lockboxPool = (info?.valuePools || []).find(p => p.id === 'lockbox');
         if (lockboxPool && Number.isSafeInteger(lockboxPool.chainValueZat)) lockbox = lockboxPool.chainValueZat;
+        fdldf = valuePoolZat(info?.valuePools, 'fdldf');
         if (Number.isSafeInteger(info?.nsmValueBalance?.chainValueZat)) nsmBurned = info.nsmValueBalance.chainValueZat;
       } catch (err) {
         logSafeError('pools/overview value pools error:', err);
@@ -134,6 +139,8 @@ router.get('/api/pools/overview', async (req, res) => {
           transparent: Number(s.transparent_pool_size) || 0,
           /** Deferred dev fund lockbox, a subset of public (non-shielded) supply. */
           lockbox,
+          /** ZIP 1018 FDLDF lockbox (NU8), also issued but not circulating; null when unknown. */
+          fdldf,
           /** ZEC removed by the NU8 Network Sustainability Mechanism (ZIP 233). */
           nsmBurned,
           shielded: Number(s.shielded_pool_size) || 0,

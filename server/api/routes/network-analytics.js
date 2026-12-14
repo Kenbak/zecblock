@@ -6,6 +6,7 @@ const { logSafeError } = require('../lib/safe-log');
 const { readPostQuantumHistory } = require('../lib/post-quantum-history');
 const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { subsidyZat, supplyZat, supplyHistory, mergedSupplyHistory, dailyNetSupplyChanges, observedBlockCadence } = require('../lib/network-issuance');
+const { lockboxSplitZat, zec } = require('../lib/lockbox-streams');
 /**
  * Network analytics routes — halving, mining history, pool trends, emission, chain size.
  * Requires chain_snapshots table for size history (see docs/network-analytics-setup.md).
@@ -98,17 +99,35 @@ function miningNumber(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Exact integer zatoshis of each subsidy allocation; null when unknown. */
+function allocationsZat(subsidy) {
+  const lockbox = lockboxSplitZat(subsidy);
+  return {
+    total: subsidyZat(subsidy?.totalblocksubsidy),
+    miner: subsidyZat(subsidy?.miner),
+    founders: subsidyZat(subsidy?.founders),
+    fundingStreams: subsidyZat(subsidy?.fundingstreamstotal),
+    lockbox: lockbox.lockboxZat,
+    deferredLockbox: lockbox.deferredZat,
+    fdldfLockbox: lockbox.fdldfZat,
+  };
+}
+
 async function discoverNextHalving(callZebraRPC, currentHeight, chainInfo) {
   if (!Number.isSafeInteger(currentHeight) || currentHeight < 1) throw new Error('Invalid chain height');
   const info = chainInfo ?? await callZebraRPC('getblockchaininfo');
   const schedule = networkSchedule(info);
   const current = await callZebraRPC('getblocksubsidy', [currentHeight]);
   if (subsidyZat(current?.totalblocksubsidy) === null) throw new Error('Could not read current block subsidy');
+  const currentLockbox = lockboxSplitZat(current);
   const fields = {
     currentSubsidy: current.totalblocksubsidy,
     minerReward: subsidyZat(current.miner) === null ? null : current.miner,
     fundingStreams: subsidyZat(current.fundingstreamstotal) === null ? null : current.fundingstreamstotal,
     lockbox: subsidyZat(current.lockboxtotal) === null ? null : current.lockboxtotal,
+    // lockboxtotal = ZIP 1015 deferred lockbox + (from NU8) ZIP 1018 FDLDF lockbox.
+    deferredLockbox: zec(currentLockbox.deferredZat),
+    fdldfLockbox: zec(currentLockbox.fdldfZat),
     schedule,
     scheduleAssumption: 'Current node activation schedule; future unscheduled upgrades can change these estimates.',
   };
@@ -116,7 +135,8 @@ async function discoverNextHalving(callZebraRPC, currentHeight, chainInfo) {
   const nextHeight = index === null ? null : halvingHeight(schedule, index + 1);
   if (nextHeight === null) return { ...fields, halvingStatus: 'unavailable',
     halvingUnavailableReason: 'unsupported-node-schedule', halvingBlock: null, blocksRemaining: null,
-    nextSubsidy: null, nextMinerReward: null, eraStartBlock: null, eraProgress: null, targetSecondsRemaining: null };
+    nextSubsidy: null, nextMinerReward: null, nextFundingStreams: null, nextLockbox: null,
+    nextDeferredLockbox: null, nextFdldfLockbox: null, allocationsZat: { current: allocationsZat(current), next: null }, eraStartBlock: null, eraProgress: null, targetSecondsRemaining: null };
   const eraStart = index === 0 ? 0 : halvingHeight(schedule, index);
   // Future state-dependent NSM payouts may not be known. The halving clock is
   // still known; unavailable future rewards must not erase its boundary.
@@ -126,6 +146,11 @@ async function discoverNextHalving(callZebraRPC, currentHeight, chainInfo) {
     eraProgress: 100 * targetSeconds(schedule, eraStart, currentHeight) / targetSeconds(schedule, eraStart, nextHeight),
     nextSubsidy: subsidyZat(next?.totalblocksubsidy) === null ? null : next.totalblocksubsidy,
     nextMinerReward: subsidyZat(next?.miner) === null ? null : next.miner,
+    nextFundingStreams: subsidyZat(next?.fundingstreamstotal) === null ? null : next.fundingstreamstotal,
+    nextLockbox: subsidyZat(next?.lockboxtotal) === null ? null : next.lockboxtotal,
+    nextDeferredLockbox: zec(next ? lockboxSplitZat(next).deferredZat : null),
+    nextFdldfLockbox: zec(next ? lockboxSplitZat(next).fdldfZat : null),
+    allocationsZat: { current: allocationsZat(current), next: next ? allocationsZat(next) : null },
     targetSecondsRemaining: targetSeconds(schedule, currentHeight, nextHeight),
   };
 }

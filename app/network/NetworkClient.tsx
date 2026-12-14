@@ -39,6 +39,10 @@ export interface NetworkStats {
     minerReward: number | null;
     fundingStreams: number;
     lockbox: number;
+    /** ZIP 1015 deferred lockbox share of lockbox; null when not split. */
+    deferredLockbox?: number | null;
+    /** ZIP 1018 FDLDF lockbox share (mainnet from NU8); null when not split. */
+    fdldfLockbox?: number | null;
     dailyRevenue: number | null;
     dailyMinerRevenue: number | null;
   };
@@ -65,6 +69,8 @@ export interface NetworkStats {
     orchard: number;
     ironwood: number;
     lockbox: number;
+    /** ZIP 1018 FDLDF lockbox value pool; null when the node does not report it. */
+    fdldf?: number | null;
     totalShielded: number;
     shieldedPercentage: number;
     sizeOnDisk: number;

@@ -10,6 +10,7 @@ import { CoinbaseMessage } from '@/components/CoinbaseMessage';
 import { CopyButton } from '@/components/CopyButton';
 import { PoolLogo } from '@/components/PoolLogo';
 import { BlockSeenLine } from '@/components/BlockFirstSeen';
+import { coinbaseRecipientLabel } from '@/lib/funding-stream-recipients';
 
 interface RewardRecipient {
   address: string | null;
@@ -19,8 +20,9 @@ interface RewardRecipient {
 
 /**
  * The coinbase transaction's visible outputs — transparent recipients and
- * shielded coinbase value. This deliberately excludes deferred-lockbox
- * accrual: that is part of the block subsidy but not a transaction output.
+ * shielded coinbase value. This deliberately excludes lockbox deposits
+ * (ZIP 1015 deferred fund; ZIP 1018 FDLDF from NU8): they are part of the
+ * block subsidy but not transaction outputs.
  * Previously only the first transparent recipient was shown, silently hiding
  * the rest of the coinbase distribution.
  */
@@ -39,7 +41,7 @@ function getRewardRecipients(data: BlockData): RewardRecipient[] {
     .filter((o: any) => o.address && o.valueZec > 0)
     .map((o: any) => ({
       address: o.address,
-      label: o.address === data.minerAddress && minerAddressIsRealMiner ? 'Miner' : 'Funding stream',
+      label: o.address === data.minerAddress && minerAddressIsRealMiner ? 'Miner' : coinbaseRecipientLabel(o.address),
       valueZec: o.valueZec,
     }));
 
@@ -76,7 +78,7 @@ function BlockRewardBreakdown({
   const tagClaim = data.minerPoolAttribution === 'coinbase-tag';
 
   return (
-    <FactBox label="Coinbase Outputs" tooltip="The visible outputs created by this block's coinbase transaction. Deferred-development-lockbox accrual is part of the subsidy but is not a transaction output.">
+    <FactBox label="Coinbase Outputs" tooltip="The visible outputs created by this block's coinbase transaction. Lockbox deposits (the deferred development fund and, from NU8 on mainnet, the Future Dev and Legal Defense Fund) are part of the subsidy but are not transaction outputs.">
       {minerPool && (tagClaim || !data.minerAddress) && (
         <p className="mb-2 flex flex-wrap items-center gap-1.5 text-caption text-muted" title="Pool named by the public coinbase tag, which the miner writes; the payout address does not confirm it">
           <span>Pool ·</span>

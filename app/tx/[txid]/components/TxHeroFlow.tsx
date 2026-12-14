@@ -228,10 +228,10 @@ export function TxHeroFlow({
 
   if (isCoinbase) {
     const toAddr = firstOutputAddress(data.outputs);
-    // valueBalance < 0 here means part of the subsidy went straight into the
-    // shielded pool as a lockbox/funding-stream output — public and consensus-
-    // enforced, not a private spend, so it belongs in "total reward" the same
-    // way the transparent output does.
+    // valueBalance < 0 here means part of the coinbase went straight into the
+    // shielded pool (usually the miner's own payout). Lockbox deposits are not
+    // outputs and are not in valueBalance. It is public coinbase value, not a
+    // private spend, so it belongs in "total reward" like the transparent output.
     const shieldedPortion = valueBalance < 0 ? Math.abs(valueBalance) : 0;
     const totalReward = data.totalOutput + shieldedPortion;
     const destinations: FlowNode[] = [];

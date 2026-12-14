@@ -55,12 +55,20 @@ export function SupplyVerification({
 
   const totalSupply = pools.chainSupplyZat;
 
-  // Fold deferred/lockbox into transparent (not a separate pool)
-  const transparentZat = (pools.transparentZat ?? 0) + (pools.deferredZat ?? 0);
+  // The node reports the lockboxes as their own value pools, outside the
+  // transparent pool: the ZIP 1015 deferred development fund and, from NU8,
+  // the ZIP 1018 Future Dev and Legal Defense Fund. List each one it holds.
+  const transparentZat = pools.transparentZat ?? 0;
 
   const poolRows: PoolRow[] = [];
   if (transparentZat > 0) {
     poolRows.push({ name: 'Transparent', zat: transparentZat, pct: 0, color: colors.transparent, category: 'transparent' });
+  }
+  if ((pools.deferredZat ?? 0) > 0) {
+    poolRows.push({ name: 'Dev fund lockbox', zat: pools.deferredZat as number, pct: 0, color: colors.residual, category: 'transparent' });
+  }
+  if ((pools.fdldfZat ?? 0) > 0) {
+    poolRows.push({ name: 'FDLDF lockbox', zat: pools.fdldfZat as number, pct: 0, color: colors.residual, category: 'transparent' });
   }
   if (pools.sproutZat > 0) {
     poolRows.push({ name: 'Sprout', zat: pools.sproutZat, pct: 0, color: colors.sprout, category: 'shielded' });

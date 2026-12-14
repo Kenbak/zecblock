@@ -1,0 +1,283 @@
+{
+ "source": "Mainnet zakurad 1.10.0 (zcash-standby) JSON-RPC, read 2026-12-14; NU8 activates at 3,685,000. Lockbox split exercised on no indexed network yet; post-NU8 pool balances below are constructed for tests.",
+ "getblocksubsidy": {
+  "3684999": {
+   "fundingstreams": [
+    {
+     "recipient": "Zcash Community Grants NU6",
+     "specification": "https://zips.z.cash/zip-1015",
+     "value": 0.04166666,
+     "valueZat": 4166666,
+     "address": "t1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG"
+    }
+   ],
+   "lockboxstreams": [
+    {
+     "recipient": "Lockbox NU6",
+     "specification": "https://zips.z.cash/zip-1015",
+     "value": 0.06249999,
+     "valueZat": 6249999
+    }
+   ],
+   "miner": 0.41666668,
+   "founders": 0.0,
+   "fundingstreamstotal": 0.04166666,
+   "lockboxtotal": 0.06249999,
+   "totalblocksubsidy": 0.52083333
+  },
+  "3685000": {
+   "fundingstreams": [],
+   "lockboxstreams": [
+    {
+     "recipient": "Lockbox NU6",
+     "specification": "https://zips.z.cash/zip-1015",
+     "value": 0.06249999,
+     "valueZat": 6249999
+    },
+    {
+     "recipient": "Future Dev and Legal Defense Fund Lockbox",
+     "specification": "https://zips.z.cash/zip-1018",
+     "value": 0.04166666,
+     "valueZat": 4166666
+    }
+   ],
+   "miner": 0.41666668,
+   "founders": 0.0,
+   "fundingstreamstotal": 0.0,
+   "lockboxtotal": 0.10416665,
+   "totalblocksubsidy": 0.52083333
+  },
+  "6132389": {
+   "fundingstreams": [],
+   "lockboxstreams": [
+    {
+     "recipient": "Lockbox NU6",
+     "specification": "https://zips.z.cash/zip-1015",
+     "value": 0.06249999,
+     "valueZat": 6249999
+    },
+    {
+     "recipient": "Future Dev and Legal Defense Fund Lockbox",
+     "specification": "https://zips.z.cash/zip-1018",
+     "value": 0.04166666,
+     "valueZat": 4166666
+    }
+   ],
+   "miner": 0.41666668,
+   "founders": 0.0,
+   "fundingstreamstotal": 0.0,
+   "lockboxtotal": 0.10416665,
+   "totalblocksubsidy": 0.52083333
+  },
+  "6132390": {
+   "fundingstreams": [],
+   "miner": 0.26041666,
+   "founders": 0.0,
+   "fundingstreamstotal": 0.0,
+   "lockboxtotal": 0.0,
+   "totalblocksubsidy": 0.26041666
+  }
+ },
+ "valuePoolsBeforeNu8": {
+  "height": 3675534,
+  "chainSupply": {
+   "chainValue": 17094973.82726394,
+   "chainValueZat": 1709497382726394,
+   "monitored": true
+  },
+  "valuePools": [
+   {
+    "id": "transparent",
+    "chainValue": 12079935.17708722,
+    "chainValueZat": 1207993517708722,
+    "monitored": true
+   },
+   {
+    "id": "sprout",
+    "chainValue": 12224.21094946,
+    "chainValueZat": 1222421094946,
+    "monitored": true
+   },
+   {
+    "id": "sapling",
+    "chainValue": 256104.84964941,
+    "chainValueZat": 25610484964941,
+    "monitored": true
+   },
+   {
+    "id": "orchard",
+    "chainValue": 243828.63778559,
+    "chainValueZat": 24382863778559,
+    "monitored": true
+   },
+   {
+    "id": "lockbox",
+    "chainValue": 82696.5611787,
+    "chainValueZat": 8269656117870,
+    "monitored": true
+   },
+   {
+    "id": "ironwood",
+    "chainValue": 4420184.39061356,
+    "chainValueZat": 442018439061356,
+    "monitored": true
+   },
+   {
+    "id": "fdldf",
+    "chainValue": 0.0,
+    "chainValueZat": 0,
+    "monitored": false
+   }
+  ],
+  "chain": "main",
+  "upgrades": {
+   "5ba81b19": {
+    "name": "Overwinter",
+    "activationheight": 347500,
+    "status": "active"
+   },
+   "76b809bb": {
+    "name": "Sapling",
+    "activationheight": 419200,
+    "status": "active"
+   },
+   "2bb40e60": {
+    "name": "Blossom",
+    "activationheight": 653600,
+    "status": "active"
+   },
+   "f5b9230b": {
+    "name": "Heartwood",
+    "activationheight": 903000,
+    "status": "active"
+   },
+   "e9ff75a6": {
+    "name": "Canopy",
+    "activationheight": 1046400,
+    "status": "active"
+   },
+   "c2d6d0b4": {
+    "name": "NU5",
+    "activationheight": 1687104,
+    "status": "active"
+   },
+   "c8e71055": {
+    "name": "NU6",
+    "activationheight": 2726400,
+    "status": "active"
+   },
+   "4dec4df0": {
+    "name": "NU6.1",
+    "activationheight": 3146400,
+    "status": "active"
+   },
+   "5437f330": {
+    "name": "NU6.2",
+    "activationheight": 3364600,
+    "status": "active"
+   },
+   "37a5165b": {
+    "name": "NU6.3",
+    "activationheight": 3428143,
+    "status": "active"
+   },
+   "77190ad9": {
+    "name": "NU7",
+    "activationheight": 3543405,
+    "status": "active"
+   },
+   "42e13092": {
+    "name": "NU8",
+    "activationheight": 3685000,
+    "status": "pending"
+   }
+  }
+ },
+ "valuePoolsAfterNu8Constructed": {
+  "valuePools": [
+   {
+    "id": "transparent",
+    "chainValue": 12079935.17708722,
+    "chainValueZat": 1207993517708722,
+    "monitored": true
+   },
+   {
+    "id": "sprout",
+    "chainValue": 12224.21094946,
+    "chainValueZat": 1222421094946,
+    "monitored": true
+   },
+   {
+    "id": "sapling",
+    "chainValue": 256104.84964941,
+    "chainValueZat": 25610484964941,
+    "monitored": true
+   },
+   {
+    "id": "orchard",
+    "chainValue": 243828.63778559,
+    "chainValueZat": 24382863778559,
+    "monitored": true
+   },
+   {
+    "id": "lockbox",
+    "chainValue": 82696.62367869,
+    "chainValueZat": 8269662367869,
+    "monitored": true
+   },
+   {
+    "id": "ironwood",
+    "chainValue": 4420184.39061356,
+    "chainValueZat": 442018439061356,
+    "monitored": true
+   },
+   {
+    "id": "fdldf",
+    "chainValue": 0.04166666,
+    "chainValueZat": 4166666,
+    "monitored": true
+   }
+  ],
+  "chainSupplyZat": 1709497393143059
+ },
+ "valuePoolsWithoutFdldf": {
+  "valuePools": [
+   {
+    "id": "transparent",
+    "chainValue": 12079935.17708722,
+    "chainValueZat": 1207993517708722,
+    "monitored": true
+   },
+   {
+    "id": "sprout",
+    "chainValue": 12224.21094946,
+    "chainValueZat": 1222421094946,
+    "monitored": true
+   },
+   {
+    "id": "sapling",
+    "chainValue": 256104.84964941,
+    "chainValueZat": 25610484964941,
+    "monitored": true
+   },
+   {
+    "id": "orchard",
+    "chainValue": 243828.63778559,
+    "chainValueZat": 24382863778559,
+    "monitored": true
+   },
+   {
+    "id": "lockbox",
+    "chainValue": 82696.5611787,
+    "chainValueZat": 8269656117870,
+    "monitored": true
+   },
+   {
+    "id": "ironwood",
+    "chainValue": 4420184.39061356,
+    "chainValueZat": 442018439061356,
+    "monitored": true
+   }
+  ]
+ }
+}

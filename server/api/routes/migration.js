@@ -209,17 +209,24 @@ function extractZebraPoolSnapshot(blockchainInfo) {
 
   const sproutZat = parsePoolZat(pools.get('sprout')?.chainValueZat) ?? 0;
   const saplingZat = parsePoolZat(pools.get('sapling')?.chainValueZat) ?? 0;
-  const deferredZat = parsePoolZat(pools.get('deferred')?.chainValueZat) ?? 0;
+  // The node names the ZIP 1015 deferred lockbox pool `lockbox`; the ZIP 1018
+  // FDLDF lockbox (NU8) is its own `fdldf` pool. Neither is transparent.
+  const deferredZat = parsePoolZat(pools.get('lockbox')?.chainValueZat);
+  const fdldfZat = parsePoolZat(pools.get('fdldf')?.chainValueZat);
 
   const shieldedTotalZat = sproutZat + saplingZat + orchardZat + ironwoodZat;
 
-  // chainSupply from Zebra gives total minted supply; transparent = total - shielded - lockbox
   const chainSupplyZat = blockchainInfo.chainSupply?.chainValueZat != null
     ? parsePoolZat(blockchainInfo.chainSupply.chainValueZat)
     : null;
-  const transparentZat = chainSupplyZat != null
-    ? chainSupplyZat - shieldedTotalZat - deferredZat
-    : null;
+  // Prefer the node's own transparent pool. Otherwise derive it from chain
+  // supply only when every non-transparent pool is known.
+  const nodeTransparentZat = parsePoolZat(pools.get('transparent')?.chainValueZat);
+  const transparentZat = nodeTransparentZat !== null
+    ? nodeTransparentZat
+    : chainSupplyZat !== null && deferredZat !== null && (fdldfZat !== null || !pools.has('fdldf'))
+      ? chainSupplyZat - shieldedTotalZat - deferredZat - (fdldfZat ?? 0)
+      : null;
 
   return {
     orchardZat,
@@ -227,6 +234,7 @@ function extractZebraPoolSnapshot(blockchainInfo) {
     sproutZat,
     saplingZat,
     deferredZat,
+    fdldfZat,
     transparentZat,
     shieldedTotalZat,
     chainSupplyZat,
@@ -313,7 +321,9 @@ router.get('/api/migration/overview', async (req, res) => {
               ironwoodZat,
               sproutZat,
               saplingZat,
-              deferredZat: 0,
+              // privacy_stats stores no lockbox balances: unknown, not zero.
+              deferredZat: null,
+              fdldfZat: null,
               transparentZat,
               shieldedTotalZat: sproutZat + saplingZat + orchardZat + ironwoodZat,
               chainSupplyZat: chainSupply,
@@ -462,6 +472,7 @@ router.get('/api/migration/overview', async (req, res) => {
           sproutZat: poolSnapshot.sproutZat,
           saplingZat: poolSnapshot.saplingZat,
           deferredZat: poolSnapshot.deferredZat,
+          fdldfZat: poolSnapshot.fdldfZat,
           transparentZat: poolSnapshot.transparentZat,
           shieldedTotalZat: poolSnapshot.shieldedTotalZat,
           chainSupplyZat: poolSnapshot.chainSupplyZat,
@@ -1349,3 +1360,4 @@ router._fetchReferenceHeight = fetchReferenceHeight;
 router._resetReferenceHeightCache = resetReferenceHeightCache;
 
 module.exports = router;
+module.exports.extractZebraPoolSnapshot = extractZebraPoolSnapshot;

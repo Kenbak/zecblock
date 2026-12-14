@@ -72,9 +72,9 @@ export function generateTxSummary(
   if (classification.isCoinbase) {
     const recipient = firstOutputAddress(data.outputs);
     // Coinbase outputs can go to transparent addresses, the shielded pool,
-    // or both. We can't reliably distinguish whether the shielded portion
-    // is the miner's reward (mining to a shielded address) or a protocol-
-    // level lockbox deposit from the tx alone — describe the facts neutrally.
+    // or both. Lockbox deposits (ZIP 1015, and ZIP 1018 FDLDF from NU8) are
+    // not outputs, so they are in neither. Who owns a shielded output is not
+    // visible from the tx alone — describe the facts neutrally.
     const shieldedPortion = valueBalance < 0 ? Math.abs(valueBalance) : 0;
     if (shieldedPortion > 0) {
       const transparentPortion = data.totalOutput;

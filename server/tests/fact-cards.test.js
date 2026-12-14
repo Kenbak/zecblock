@@ -73,6 +73,23 @@ test('issued supply requires every monitored pool', () => {
   assert.equal(cards.issuedSupplyCard('mainnet', { data: [{ ...pools[0], monitored: false }] }), null);
 });
 
+test('issued supply counts a zero unmonitored fdldf pool and names both lockboxes after NU8', () => {
+  // Zakura 1.10.0 mainnet before NU8: fdldf listed at zero with monitored false.
+  const before = [
+    { id: 'transparent', chainValueZat: 1207991303490905, monitored: true },
+    { id: 'lockbox', chainValueZat: 8269543617888, monitored: true },
+    { id: 'fdldf', chainValueZat: 0, monitored: false },
+  ];
+  const card = cards.issuedSupplyCard('mainnet', { data: before });
+  assert.notEqual(card, null);
+  assert.equal(card.detail, '82,695 ZEC of it sits in the development lockbox.');
+  // After NU8 the FDLDF lockbox holds value and is monitored.
+  const after = [before[0], before[1], { id: 'fdldf', chainValueZat: 416666600, monitored: true }];
+  assert.equal(cards.issuedSupplyCard('mainnet', { data: after }).detail, '82,700 ZEC of it sits in the two development lockboxes.');
+  // A non-zero pool the node does not monitor is unknown, not counted.
+  assert.equal(cards.issuedSupplyCard('mainnet', { data: [before[0], { id: 'fdldf', chainValueZat: 5, monitored: false }] }), null);
+});
+
 test('fees state only a closed day and convert with the spot price', () => {
   const fees = { data: { daily: [{ date: '2026-11-02T23:00:00Z', median: 10000, txCount: 9000 }, { date: '2026-11-03T23:00:00Z', median: 50000, txCount: 10 }] } };
   const card = cards.feesCard('mainnet', fees, { data: { price: 1286.07 } });

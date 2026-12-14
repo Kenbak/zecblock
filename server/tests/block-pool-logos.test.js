@@ -29,6 +29,7 @@ function load(file) {
     if (name === '@/components/ui/HashLink') return { HashLink: ({ value }) => React.createElement('span', {}, value) };
     if (name === 'next/link') return { default: box };
     if (name === '@/components/Tooltip') return { Tooltip: () => null };
+    if (name === '@/lib/funding-stream-recipients') return load('lib/funding-stream-recipients.ts');
     throw new Error(`Unexpected import ${name}`);
   } });
   return exports;
@@ -37,7 +38,7 @@ function load(file) {
 const { BlockFactsCard } = load('app/block/[height]/components/BlockFactsCard.tsx');
 const { OrphanedBlockBanner } = load('app/block/[height]/components/OrphanedBlockBanner.tsx');
 const miner = 't1MinerReward';
-const fund = 't3FundingStream';
+const fund = 't1MkHnkxVjNpNbCrSs3AJ8J7ZSp6NTYiUcG'; // mainnet ZCG stream until NU8
 const base = {
   height: 100, hash: 'blockhash', timestamp: 1000, transactionCount: 1, size: 1000,
   difficulty: 1, confirmations: 2, minerAddress: miner, minerPool: 'Luxor',
@@ -71,6 +72,18 @@ test('block reward logos follow the identified miner, not every coinbase recipie
   assert.match(funded, /Funding stream/);
   assert.match(funded, /Shielded coinbase output/);
   assert.doesNotMatch(funded, />Miner</);
+});
+
+test('after NU8 a non-miner coinbase output is a recipient, not a funding stream', () => {
+  // Mainnet ZCG funding ends at 3,685,000 (ZIP 1018 moves it into the FDLDF
+  // lockbox, which has no output), so an unknown extra output is not labelled.
+  const split = facts({ ...base, transactions: [{ vout: [
+    { value: 0.4, scriptPubKey: { addresses: [miner] } },
+    { value: 0.0166, scriptPubKey: { addresses: ['t1SomeOtherPayoutAddressxxxxxxxxxx'] } },
+  ] }] });
+  assert.match(split, />Miner</);
+  assert.match(split, />Recipient</);
+  assert.doesNotMatch(split, /Funding stream/);
 });
 
 test('tag-only attribution retains its qualifier and unknown payouts do not acquire a pool identity', () => {

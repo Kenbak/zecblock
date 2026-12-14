@@ -15,7 +15,10 @@ export interface Overview {
     ironwoodZat: number;
     sproutZat: number;
     saplingZat: number;
-    deferredZat: number;
+    /** ZIP 1015 deferred development fund lockbox; null when unknown. */
+    deferredZat: number | null;
+    /** ZIP 1018 FDLDF lockbox (NU8); null when unknown or not reported. */
+    fdldfZat?: number | null;
     transparentZat: number | null;
     shieldedTotalZat: number;
     chainSupplyZat: number | null;

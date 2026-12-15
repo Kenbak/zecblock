@@ -58,6 +58,8 @@ test('official SDK initializes the stateless endpoint and discovers only curated
   assert.equal(tools.some(tool => /sql|broadcast|scan|private|ask/.test(tool.name)), false);
   for (const tool of tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
+    assert.ok(tool.title && tool.annotations.title === tool.title, `${tool.name} has a title`);
+    assert.ok(Object.hasOwn(require('../../v1/mcp/titles').TOOL_TITLES, tool.name), `${tool.name} has a written title`);
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.inputSchema.additionalProperties, false);
   }

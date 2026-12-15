@@ -23,7 +23,12 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    const rules = [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    const rules = [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      // Public key proving zecblock.com owns the com.zecblock namespace in the
+      // official MCP Registry (registry.modelcontextprotocol.io).
+      { source: '/.well-known/mcp-registry-auth', headers: [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }] },
+    ];
     // The embeddable post-quantum card (packages/bonsai) is loaded by other
     // websites as a module script, with its WebAssembly: both need CORS. Only
     // where it runs: Bonsai Testnet and private devnets (same rule as

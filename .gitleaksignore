@@ -34,5 +34,5 @@ e9729abf716d06b1d0a222a424dca294ffa3fb26:packages/zcash-decoder/test/fixtures/sy
 # Public Monad logo attribution: the flagged text describes SVG dimensions,
 # not a credential. Acknowledge only this historical prose addition.
 a8b40be4ceb623c7ed0c0b0e8229a9f4a2d6d9c6:public/brands/README.md:generic-api-key:153
-9f0796a8226bbd46e7b698816f82cc0dc68b11efst/legacy-host.test.js:generic-api-key:45
-9f0796a8226bbd46e7b698816f82cc0dc68b11efst/legacy-host.test.js:generic-api-key:55
+9f0796a8226bbd46e7b698816f82cc0dc68b11ef:server/api/test/legacy-host.test.js:generic-api-key:45
+9f0796a8226bbd46e7b698816f82cc0dc68b11ef:server/api/test/legacy-host.test.js:generic-api-key:55

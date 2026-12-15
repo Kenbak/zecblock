@@ -19,6 +19,10 @@
 -- batch. Any other row UPDATE trigger, or one not enabled ALWAYS, makes it refuse.
 BEGIN;
 SET LOCAL lock_timeout='500ms';SET LOCAL statement_timeout='20s';
+-- Walk the staged range and look each row up by primary key. Left to itself the
+-- planner hash-joins or seq-scans all of public.transactions per batch, which
+-- spills past temp_file_limit or times out on dense (2022) ranges.
+SET LOCAL enable_hashjoin=off;SET LOCAL enable_mergejoin=off;SET LOCAL enable_seqscan=off;
 DO $$BEGIN
  IF current_database()<>'ask_analytics' OR pg_is_in_recovery()
  OR NOT EXISTS(SELECT FROM pg_roles WHERE rolname=current_user AND rolsuper)

@@ -10,13 +10,12 @@ const POLL_INTERVAL_MS = 60_000;
 const GRPC_DEADLINE_MS = 5_000;
 const { logSafeError } = require('./lib/safe-log');
 const { readNodeSnapshot } = require('./lib/zakura-dashboard');
+const { operatorsFor } = require('../lib/wallet-servers');
+const fastzDirectory = require('../lib/fastz-directory');
 
-const MAINNET_NODES = [
-  { name: 'fastz.cash Global', host: 'rpc.fastz.cash', port: 443, tls: true },
-  { name: 'fastz.cash NA', host: 'na.fastz.cash', port: 443, tls: true },
-  { name: 'fastz.cash EU', host: 'eu.fastz.cash', port: 443, tls: true },
-  { name: 'fastz.cash AP', host: 'ap.fastz.cash', port: 443, tls: true },
-  { name: 'fastz.cash SA', host: 'sa.fastz.cash', port: 443, tls: true },
+// fastz.cash names follow its published directory (see server/lib/fastz-directory.js),
+// so regions it adds or retires are picked up without a code change.
+const OTHER_MAINNET_NODES = [
   { name: 'zec.rocks Global', host: 'zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks NA', host: 'na.zec.rocks', port: 443, tls: true },
   { name: 'zec.rocks SA', host: 'sa.zec.rocks', port: 443, tls: true },
@@ -30,6 +29,30 @@ const MAINNET_NODES = [
   { name: 'Zakura europe-west-0 (dashboard)', displayName: 'Zakura europe-west-0', host: '159.65.183.89', port: 8090, dashboard: 'europe-west-0' },
 ];
 
+// The report identity (`name`, stored in tip_reports as `monitor:<name>`) is
+// derived from the stable short id, e.g. `fastz.cash SA`; the label shown on
+// the page can follow the operator's wording.
+function fastzNodes(endpoints) {
+  return endpoints.map((endpoint) => {
+    const short = endpoint.id.replace(/^fastz-/, '');
+    return {
+      name: short === 'rpc' ? 'fastz.cash Global' : `fastz.cash ${short.toUpperCase()}`,
+      displayName: `fastz.cash ${endpoint.label}`,
+      host: endpoint.host,
+      port: endpoint.port,
+      tls: true,
+    };
+  });
+}
+
+function mainnetNodes(directory = fastzDirectory.shared) {
+  const fastz = operatorsFor('mainnet', { directory }).find((operator) => operator.id === 'fastz');
+  return [...fastzNodes(fastz?.endpoints ?? []), ...OTHER_MAINNET_NODES];
+}
+
+// The bundled list, without the live directory.
+const MAINNET_NODES = mainnetNodes(null);
+
 const TESTNET_NODES = [
   { name: 'zec.rocks testnet', host: 'testnet.zec.rocks', port: 443, tls: true },
   { name: 'TazMiner LWD', host: 'lwd.tazminer.com', port: 9067, tls: true },
@@ -37,35 +60,74 @@ const TESTNET_NODES = [
 ];
 
 const network = (process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase();
-const MONITORED_NODES = network === 'testnet' ? TESTNET_NODES : MAINNET_NODES;
+
+function emptyStatus(node) {
+  return {
+    name: node.displayName || node.name,
+    host: `${node.host}:${node.port}`,
+    nodeImpl: null,
+    version: null,
+    lightwalletdVersion: null,
+    height: null,
+    hash: null,
+    ourHash: null,
+    status: 'pending',
+    lastChecked: null,
+    error: null,
+    forkHeight: null,
+    commonAncestor: null,
+    ...(node.dashboard ? { source: 'zakura-dashboard', observedAt: null } : {}),
+  };
+}
 
 class ForkMonitor {
-  constructor({ pool, grpc, CompactTxStreamer }) {
+  constructor({ pool, grpc, CompactTxStreamer, network: monitorNetwork = network, directory = fastzDirectory.shared }) {
     this.pool = pool;
     this.grpc = grpc;
     this.CompactTxStreamer = CompactTxStreamer;
+    this.network = monitorNetwork;
+    this.directory = directory;
     this.interval = null;
+    this.started = false;
+    this.nodes = [];
     this.clients = new Map();
     this.nodeStatus = new Map();
+    this._setNodes(this._nodeList());
+  }
 
-    for (const node of MONITORED_NODES) {
-      this.nodeStatus.set(node.name, {
-        name: node.displayName || node.name,
-        host: `${node.host}:${node.port}`,
-        nodeImpl: null,
-        version: null,
-        lightwalletdVersion: null,
-        height: null,
-        hash: null,
-        ourHash: null,
-        status: 'pending',
-        lastChecked: null,
-        error: null,
-        forkHeight: null,
-        commonAncestor: null,
-        ...(node.dashboard ? { source: 'zakura-dashboard', observedAt: null } : {}),
-      });
+  _nodeList() {
+    return this.network === 'testnet' ? TESTNET_NODES : mainnetNodes(this.directory);
+  }
+
+  // Adopt a new node list: keep the state of names still listed, add new
+  // names as pending, and close clients of names no longer listed.
+  _setNodes(nodes) {
+    const previous = new Map(this.nodes.map((node) => [node.name, node]));
+    const status = new Map();
+    for (const node of nodes) {
+      const before = previous.get(node.name);
+      const same = before && before.host === node.host && before.port === node.port;
+      if (before && !same) this._closeClient(node.name);
+      const current = same ? this.nodeStatus.get(node.name) : null;
+      status.set(node.name, current
+        ? Object.assign(current, { name: node.displayName || node.name })
+        : emptyStatus(node));
+      if (this.started && !this.clients.has(node.name)) this._createClient(node);
     }
+    const removed = [...previous.keys()].filter((name) => !status.has(name));
+    for (const name of removed) this._closeClient(name);
+    const added = nodes.filter((node) => !previous.has(node.name)).length;
+    if (this.started && (added || removed.length)) {
+      console.log(`   [ForkMonitor] Node list changed: +${added} -${removed.length} (${nodes.length} monitored)`);
+    }
+    this.nodes = nodes;
+    this.nodeStatus = status;
+  }
+
+  _closeClient(name) {
+    const client = this.clients.get(name);
+    if (client) { try { client.close(); } catch { /* already closed */ } }
+    this.clients.delete(name);
   }
 
   start() {
@@ -74,8 +136,13 @@ class ForkMonitor {
       return;
     }
 
-    console.log(`   [ForkMonitor] Monitoring ${MONITORED_NODES.length} external nodes`);
-    this._createClients();
+    this.started = true;
+    for (const node of this.nodes) this._createClient(node);
+    console.log(`   [ForkMonitor] Monitoring ${this.nodes.length} external nodes`);
+    if (this.network !== 'testnet') {
+      // Pick up the published fastz.cash list as soon as it has been read.
+      Promise.resolve(this.directory?.current?.()).then(() => this._setNodes(this._nodeList()), () => {});
+    }
 
     setTimeout(() => {
       this._fetchNodeInfo();
@@ -95,7 +162,7 @@ class ForkMonitor {
       this._infoInterval = null;
     }
     for (const [, client] of this.clients) {
-      try { client.close(); } catch (_) {}
+      try { client.close(); } catch { /* already closed */ }
     }
     this.clients.clear();
   }
@@ -104,24 +171,22 @@ class ForkMonitor {
     return Array.from(this.nodeStatus.values());
   }
 
-  _createClients() {
-    for (const node of MONITORED_NODES) {
-      if (node.rpc || node.dashboard) continue;
-      try {
-        const address = `${node.host}:${node.port}`;
-        const creds = node.tls
-          ? this.grpc.credentials.createSsl()
-          : this.grpc.credentials.createInsecure();
+  _createClient(node) {
+    if (node.rpc || node.dashboard) return;
+    try {
+      const address = `${node.host}:${node.port}`;
+      const creds = node.tls
+        ? this.grpc.credentials.createSsl()
+        : this.grpc.credentials.createInsecure();
 
-        const client = new this.CompactTxStreamer(address, creds, {
-          'grpc.keepalive_time_ms': 60_000,
-          'grpc.keepalive_timeout_ms': 10_000,
-        });
+      const client = new this.CompactTxStreamer(address, creds, {
+        'grpc.keepalive_time_ms': 60_000,
+        'grpc.keepalive_timeout_ms': 10_000,
+      });
 
-        this.clients.set(node.name, client);
-      } catch (err) {
-        logSafeError('[ForkMonitor] Failed to create client:', err, { node: node.name });
-      }
+      this.clients.set(node.name, client);
+    } catch (err) {
+      logSafeError('[ForkMonitor] Failed to create client:', err, { node: node.name });
     }
   }
 
@@ -137,7 +202,8 @@ class ForkMonitor {
         hash: tipResult.rows[0].hash,
       };
 
-      const checks = MONITORED_NODES.map(node => this._checkNode(node, ourTip));
+      this._setNodes(this._nodeList());
+      const checks = this.nodes.map(node => this._checkNode(node, ourTip));
       await Promise.allSettled(checks);
     } catch (err) {
       logSafeError('[ForkMonitor] Poll error:', err);
@@ -267,7 +333,7 @@ class ForkMonitor {
   }
 
   async _fetchNodeInfo() {
-    const checks = MONITORED_NODES.map(async (node) => {
+    const checks = this.nodes.map(async (node) => {
       if (node.dashboard) return; // Metadata arrives with the validated tip snapshot.
       if (node.rpc) return this._fetchRpcNodeInfo(node);
       const client = this.clients.get(node.name);
@@ -456,4 +522,4 @@ class ForkMonitor {
   }
 }
 
-module.exports = { ForkMonitor, MAINNET_NODES, TESTNET_NODES };
+module.exports = { ForkMonitor, MAINNET_NODES, TESTNET_NODES, fastzNodes, mainnetNodes };

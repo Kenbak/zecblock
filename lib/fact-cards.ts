@@ -788,7 +788,7 @@ export function chainSizeCard(network: CardNetwork, payload: unknown, now = new 
   };
 }
 
-type CalendarCardEvent = { id: string; kind: string; title: string; time: number | null; dateOnly: boolean; timeEstimated: boolean; height: number | null; heightEstimated: boolean; status: string };
+type CalendarCardEvent = { id: string; kind: string; title: string; time: number | null; dateOnly: boolean; monthOnly?: boolean; timeEstimated: boolean; height: number | null; heightEstimated: boolean; status: string };
 const CALENDAR_COLORS: Record<string, CardColor> = { upgrade: 'gold', halving: 'purple', vote: 'shielded', snapshot: 'shielded', deadline: 'muted', milestone: 'muted' };
 const shortEvent = (title: string) => title.replace(/^(Q\d) \d{4} grants: /, '$1 grants · ').replace(/^(NU7 vote|Dev Fund poll): /, '$1 · ');
 const eventDay = (time: number) => new Date(time).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -801,7 +801,8 @@ export function calendarCard(events: readonly CalendarCardEvent[], now = Date.no
   const ms = next.time! - now;
   const days = Math.ceil(ms / 86_400_000);
   // Date-only events never get an invented hour.
-  const headline = next.dateOnly
+  const month = (e: CalendarCardEvent) => new Date(e.time!).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  const headline = next.monthOnly ? month(next).split(' ')[0] : next.dateOnly
     ? (ms <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`)
     : ms >= 2 * 86_400_000 ? `${Math.floor(ms / 86_400_000)} days` : formatUpgradeDuration(Math.max(60, ms / 1000));
   const block = (e: CalendarCardEvent) => e.height === null ? '' : `${e.heightEstimated ? '≈' : ''}#${count(e.height)}`;
@@ -809,8 +810,8 @@ export function calendarCard(events: readonly CalendarCardEvent[], now = Date.no
     eyebrow: 'Calendar · Mainnet',
     headline,
     caption: next.dateOnly ? shortEvent(next.title) : `until ${shortEvent(next.title)}`,
-    detail: `${eventDay(next.time!)}${next.dateOnly ? '' : ` · ${new Date(next.time!).toISOString().slice(11, 16)} UTC`}${next.height !== null ? ` · block ${block(next)}` : ''}`,
-    visual: upcoming.length < 2 ? null : { kind: 'agenda', rows: upcoming.slice(1, 5).map(e => ({ when: `${e.timeEstimated ? '≈' : ''}${eventDay(e.time!)}`, label: shortEvent(e.title), block: block(e), color: CALENDAR_COLORS[e.kind] ?? 'muted' })) },
+    detail: next.monthOnly ? `Target month: ${month(next)}` : `${eventDay(next.time!)}${next.dateOnly ? '' : ` · ${new Date(next.time!).toISOString().slice(11, 16)} UTC`}${next.height !== null ? ` · block ${block(next)}` : ''}`,
+    visual: upcoming.length < 2 ? null : { kind: 'agenda', rows: upcoming.slice(1, 5).map(e => ({ when: e.monthOnly ? month(e) : `${e.timeEstimated ? '≈' : ''}${eventDay(e.time!)}`, label: shortEvent(e.title), block: block(e), color: CALENDAR_COLORS[e.kind] ?? 'muted' })) },
     source: 'Official schedules, the voting chain and the serving node',
   };
 }

@@ -715,7 +715,7 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    assert.ok((await target.query('SELECT count(*)::int AS n FROM analytics_meta.dirty_heights')).rows[0].n>0);
    await refreshed();
    // The verification query matches between source and store.
-   const verify=async c=>{const results=await c.query(read('transaction-actions-verify.sql').replaceAll(':through','1000'));const row={...[].concat(results).find(r=>r.rows?.[0]?.orchard_txs!==undefined).rows[0]};assert.equal(row.database,(await c.query('SELECT current_database() AS d')).rows[0].d);delete row.database;return row;};
+   const verify=async c=>{const results=await c.query(fixtureSource('transaction-actions-verify.sql').replaceAll(':through','1000'));const row={...[].concat(results).find(r=>r.rows?.[0]?.orchard_txs!==undefined).rows[0]};assert.equal(row.database,(await c.query('SELECT current_database() AS d')).rows[0].d);delete row.database;return row;};
    const sourceCheck=await verify(source);
    assert.deepEqual(await verify(target),sourceCheck);
    assert.deepEqual(sourceCheck,{through:'1000',orchard_txs:'3',orchard_txs_with_actions:'3',ironwood_txs:'1',ironwood_txs_with_actions:'1',first_ironwood_height:'1',flagged_missing:'0',unflagged_nonzero:'0',orchard_actions:'9',ironwood_actions:'3'});

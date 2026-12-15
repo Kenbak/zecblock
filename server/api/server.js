@@ -9,7 +9,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
-const { legacyHostHeaders } = require('./legacy-host');
+const { createLegacyHostHeaders } = require('./legacy-host');
 const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -427,7 +427,7 @@ installAbuseGuards(app, {
 });
 
 // Old CipherScan API host: point clients at api.zecblock.com, /v1 and the docs.
-app.use(legacyHostHeaders);
+app.use(createLegacyHostHeaders({ serviceKeys: SERVICE_API_KEYS }));
 app.use(limiter);
 
 // Body parser

@@ -4678,6 +4678,32 @@
   },
   {
     "method": "GET",
+    "path": "/v1/quantum/moves",
+    "description": "Latest transactions moving value into post-quantum (Bonsai) coins, with source and the part from already-exposed public keys.",
+    "category": "shielded-pools",
+    "query": [
+      "limit"
+    ],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/shielded-pools/overview",
     "description": "Shielded pool balances and observed changes.",
     "category": "shielded-pools",

@@ -13,6 +13,8 @@ import { BalancesNote, BonsaiSupplyFact, Fact, QuantumHero, QuantumPanels, type 
 import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { QuantumStats } from './QuantumStats';
 import { PostQuantumNetwork } from './PostQuantumNetwork';
+import { ExposedHolders } from './ExposedHolders';
+import { BonsaiMoves } from './BonsaiMoves';
 import { BONSAI, BONSAI_PHASE_LABELS, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
@@ -106,6 +108,10 @@ export default async function QuantumPage() {
         <QuantumHero initial={initial} bonsaiPhase={phase} />
 
         <QuantumPanels initial={initial} />
+
+        <ExposedHolders />
+
+        <BonsaiMoves />
 
         <PostQuantumSupplyChart />
 

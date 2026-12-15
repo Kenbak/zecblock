@@ -211,7 +211,10 @@ test('all-route noindex and no-store headers require the server preview gate, ne
     assert.doesNotMatch(baseline['content-security-policy'], /script-src|connect-src|img-src/, 'no source allowlists that could break WASM, workers or API hosts');
     assert.equal(baseline['x-frame-options'], 'DENY');
     assert.equal(baseline['x-content-type-options'], 'nosniff');
-    const rules = allRules.filter(rule => !security.includes(rule));
+    const registry = allRules.filter(rule => rule.source === '/.well-known/mcp-registry-auth');
+    assert.equal(registry.length, 1, 'MCP Registry proof is served as plain text in every environment');
+    assert.deepEqual(registry[0].headers, [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }]);
+    const rules = allRules.filter(rule => !security.includes(rule) && !registry.includes(rule));
     assert.equal(rules.length, active ? 1 : 0);
     if (active) { assert.equal(rules[0].source, '/:path*'); const headers = Object.fromEntries(rules[0].headers.map(({ key, value }) => [key.toLowerCase(), value])); assert.match(headers['x-robots-tag'], /noindex/); assert.match(headers['cache-control'], /no-store/); }
     const metadata = seo.buildPageMetadata({ title: 'Ask ZecBlock', description: 'Public analytics.', path: '/ask', index: true });

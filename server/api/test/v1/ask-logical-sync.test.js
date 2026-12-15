@@ -659,6 +659,91 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    assert.equal(await errors(),errorsBefore);
    assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
   });
+  await admission.test('transaction action counts re-publish transactions in place, backfill without dirtying admission and roll back in order',async()=>{
+   const strip=text=>text.replace(/^\\set.*$/gm,''),read=name=>strip(fs.readFileSync(path.join(__dirname,'../../../deploy/ask-analytics',name),'utf8'));
+   const fixtureSource=name=>read(name).replaceAll("'zcash_explorer_mainnet'","'ask_logical_fixture'").replaceAll('ask_core_replicator','ask_fixture_replicator');
+   const errors=async()=>(await target.query("SELECT apply_error_count::int+sync_error_count::int AS n FROM pg_stat_subscription_stats WHERE subname='ask_public_core_v1'")).rows[0].n;
+   const fresh=async()=>{await signal();await wait(async()=>(await target.query("SELECT sampled_at>clock_timestamp()-interval '120 seconds' AS fresh FROM analytics_feed_meta.signal")).rows[0].fresh);};
+   const refreshed=async()=>{await fresh();assert.equal((await refreshAdmission(target)).state,'verified');};
+   const relation=async()=>(await target.query("SELECT srsubstate,srsublsn::text AS lsn FROM pg_subscription_rel WHERE srrelid='public.transactions'::regclass")).rows[0];
+   const columns=async name=>(await target.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum",[name])).rows.map(r=>r.attname);
+   const actions=async()=>(await reader.query('SELECT txid,orchard_actions,ironwood_actions FROM analytics_public.transactions_query ORDER BY txid')).rows;
+   const caughtUp=async()=>{const lsn=(await source.query('SELECT pg_current_wal_lsn()::text AS lsn')).rows[0].lsn;await fresh();await wait(async()=>(await target.query("SELECT bool_or(o.remote_lsn>=$1::pg_lsn) AS done FROM pg_subscription s JOIN pg_replication_origin_status o ON o.external_id='pg_'||s.oid WHERE s.subname='ask_public_core_v1'",[lsn])).rows[0].done);return lsn;};
+   // The indexer's columns: integer, default 0; has_orchard/has_ironwood mean actions>0.
+   await source.query('ALTER TABLE transactions ADD COLUMN orchard_actions integer DEFAULT 0,ADD COLUMN ironwood_actions integer NOT NULL DEFAULT 0');
+   await source.query("UPDATE transactions SET orchard_actions=CASE WHEN has_orchard THEN 2 ELSE 0 END;UPDATE transactions SET has_ironwood=true,ironwood_actions=3 WHERE txid='b1-tx'");
+   await caughtUp();await refreshed();
+   const errorsBefore=await errors(),rows=(await target.query('SELECT count(*)::int AS n FROM public.transactions')).rows[0].n;
+   // Destination first; the source step refuses to run twice and the destination step refuses reruns.
+   await target.query(read('transaction-actions-v1.sql'));
+   await assert.rejects(target.query(read('transaction-actions-v1.sql')),/no action columns required/);await target.query('ROLLBACK');
+   assert.deepEqual((await columns('analytics_public.transactions')).slice(-3),['value_balance_ironwood','orchard_actions','ironwood_actions']);
+   assert.deepEqual(await columns('analytics_public.transactions_query'),['txid','height','timestamp','miner','shielded','orchard','ironwood','sapling','bytes','fees','orchard_actions','ironwood_actions']);
+   // Before the source step: flagged rows are unknown (NULL), unflagged rows 0.
+   assert.deepEqual(await actions(),[{txid:'b1-tx',orchard_actions:null,ironwood_actions:null},{txid:'parent-tx',orchard_actions:null,ironwood_actions:0},{txid:'replacement-b2-tx',orchard_actions:null,ironwood_actions:0}]);
+   for(const sql of ['SELECT orchard_actions FROM public.transactions']){const attack=await reader.connect();try{await assert.rejects(attack.query(sql),/permission/);}finally{attack.release();}}
+   const before=await relation();assert.equal(before.srsubstate,'r');
+   await source.query(fixtureSource('transaction-actions-source-v1.sql'));
+   await assert.rejects(source.query(fixtureSource('transaction-actions-source-v1.sql')),/original transaction columns required/);await source.query('ROLLBACK');
+   assert.deepEqual((await source.query("SELECT array_agg(a::text ORDER BY a) AS cols FROM pg_publication_tables p CROSS JOIN unnest(p.attnames) a WHERE p.pubname='ask_public_core_v1' AND p.tablename='transactions'")).rows[0].cols.filter(c=>c.endsWith('_actions')),['ironwood_actions','orchard_actions']);
+   // A new row (reinserted in place) and an update both carry the values; no REFRESH PUBLICATION.
+   await source.query("BEGIN;CREATE TEMP TABLE moved ON COMMIT DROP AS SELECT * FROM transactions WHERE txid='replacement-b2-tx';UPDATE moved SET orchard_actions=5;DELETE FROM transactions WHERE txid='replacement-b2-tx';INSERT INTO transactions SELECT * FROM moved;COMMIT");
+   await source.query("UPDATE transactions SET orchard_actions=orchard_actions WHERE txid='parent-tx'");
+   await caughtUp();await refreshed();
+   assert.deepEqual(await relation(),before,'still r at the same LSN: not re-copied');
+   assert.equal((await target.query('SELECT count(*)::int AS n FROM public.transactions')).rows[0].n,rows,'not truncated');
+   assert.equal(await errors(),errorsBefore);
+   assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
+   assert.deepEqual(await actions(),[{txid:'b1-tx',orchard_actions:null,ironwood_actions:null},{txid:'parent-tx',orchard_actions:2,ironwood_actions:0},{txid:'replacement-b2-tx',orchard_actions:5,ironwood_actions:0}]);
+   // Backfill: stage the export, then bounded batches; a live value wins over a stale export.
+   await target.query('CREATE UNLOGGED TABLE analytics_meta.transaction_actions_backfill(txid text PRIMARY KEY,block_height bigint NOT NULL,orchard_actions integer,ironwood_actions integer)');
+   for(const row of (await source.query('SELECT txid,block_height,orchard_actions,ironwood_actions FROM transactions WHERE has_orchard OR has_ironwood ORDER BY block_height,txid')).rows)
+    await target.query('INSERT INTO analytics_meta.transaction_actions_backfill VALUES($1,$2,$3,$4)',[row.txid,row.block_height,row.txid==='replacement-b2-tx'?99:row.orchard_actions,row.ironwood_actions]);
+   const batch=(lo,hi)=>read('transaction-actions-backfill-v1.sql').replace(':lo',String(lo)).replace(':hi',String(hi));
+   await target.query("CREATE FUNCTION public.fixture_extra() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NULL;END$$;CREATE TRIGGER fixture_extra AFTER UPDATE ON public.transactions FOR EACH ROW EXECUTE FUNCTION public.fixture_extra()");
+   await assert.rejects(target.query(batch(0,1000)),/Unexpected row UPDATE trigger/);await target.query('ROLLBACK');
+   await target.query('DROP TRIGGER fixture_extra ON public.transactions;DROP FUNCTION public.fixture_extra()');
+   const marks=async()=>(await target.query("SELECT (SELECT count(*) FROM analytics_meta.dirty_heights)::int AS heights,(SELECT coalesce(sum(revision),0) FROM analytics_meta.summary_dirty_days)::int AS days,(SELECT string_agg(tgname||':'||tgenabled::text,',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid='public.transactions'::regclass AND NOT tgisinternal) AS triggers")).rows[0];
+   // Earlier replicated edits may leave their own marks; the backfill must add none.
+   const marked=await marks();assert.match(marked.triggers,/ask_track_change:A/);
+   for(const [lo,hi] of [[0,1],[2,1000],[0,1000]])await target.query(batch(lo,hi));
+   assert.deepEqual(await marks(),marked,'no dirty height or summary day; triggers back to ALWAYS');
+   assert.equal((await refreshAdmission(target)).state,'verified');
+   assert.deepEqual(await actions(),[{txid:'b1-tx',orchard_actions:2,ironwood_actions:3},{txid:'parent-tx',orchard_actions:2,ironwood_actions:0},{txid:'replacement-b2-tx',orchard_actions:5,ironwood_actions:0}]);
+   // Triggers still track ordinary replicated changes after the backfill.
+   await source.query("UPDATE transactions SET size=size WHERE txid='parent-tx'");await caughtUp();
+   assert.ok((await target.query('SELECT count(*)::int AS n FROM analytics_meta.dirty_heights')).rows[0].n>0);
+   await refreshed();
+   // The verification query matches between source and store.
+   const verify=async c=>{const results=await c.query(fixtureSource('transaction-actions-verify.sql').replaceAll(':through','1000'));const row={...[].concat(results).find(r=>r.rows?.[0]?.orchard_txs!==undefined).rows[0]};assert.equal(row.database,(await c.query('SELECT current_database() AS d')).rows[0].d);delete row.database;return row;};
+   const sourceCheck=await verify(source);
+   assert.deepEqual(await verify(target),sourceCheck);
+   assert.deepEqual(sourceCheck,{through:'1000',orchard_txs:'3',orchard_txs_with_actions:'3',ironwood_txs:'1',ironwood_txs_with_actions:'1',first_ironwood_height:'1',flagged_missing:'0',unflagged_nonzero:'0',orchard_actions:'9',ironwood_actions:'3'});
+   assert.deepEqual((await reader.query("SELECT (timestamp/86400)::int AS utc_day,sum(ironwood_actions)::int AS ironwood_actions FROM analytics_public.transactions_query WHERE height>=1 GROUP BY 1 ORDER BY 1")).rows,[{utc_day:19675,ironwood_actions:3}]);
+   assert.deepEqual((await reader.query("SELECT count(*)::int AS n FROM analytics_public.transactions WHERE orchard_actions IS NULL OR ironwood_actions IS NULL")).rows[0].n,0);
+   await target.query('DROP TABLE analytics_meta.transaction_actions_backfill');
+   // Rollback: destination refuses until apply has passed the source rollback LSN.
+   const withLsn=async lsn=>{const c=await target.connect();try{if(lsn)await c.query("SELECT set_config('zecblock.actions_source_rollback_lsn',$1,false)",[lsn]);await c.query(read('transaction-actions-v1-rollback.sql'));}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release(true);}};
+   await assert.rejects(withLsn(null),/Source rollback LSN required/);
+   await source.query(fixtureSource('transaction-actions-source-v1-rollback.sql'));
+   await assert.rejects(withLsn('FFFFFFFF/0'),/not passed the source rollback LSN/);
+   const rollbackLsn=await caughtUp();
+   await withLsn(rollbackLsn);
+   assert.deepEqual(await columns('analytics_public.transactions_query'),['txid','height','timestamp','miner','shielded','orchard','ironwood','sapling','bytes','fees']);
+   assert.equal((await target.query("SELECT count(*)::int AS n FROM pg_attribute WHERE attrelid='public.transactions'::regclass AND attname LIKE '%_actions' AND NOT attisdropped")).rows[0].n,0);
+   // After rollback the original columns keep replicating and the reader keeps its views.
+   await source.query("UPDATE transactions SET size=51 WHERE txid='parent-tx'");
+   await wait(async()=>(await target.query("SELECT size FROM public.transactions WHERE txid='parent-tx'")).rows[0].size===51);
+   await refreshed();
+   assert.equal((await reader.query('SELECT count(*)::int AS n FROM analytics_public.transactions_query')).rows[0].n,3);
+   assert.ok((await reader.query('SELECT count(*)::int AS n FROM analytics_public.flows')).rows[0].n>=0);
+   assert.equal((await reader.query("SELECT bytes::int FROM analytics_public.transactions_query WHERE txid='parent-tx'")).rows[0].bytes,51);
+   assert.equal(await errors(),errorsBefore);
+   assert.deepEqual(await relation(),before);
+   assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
+   await source.query("UPDATE transactions SET size=50 WHERE txid='parent-tx'");
+   await wait(async()=>(await target.query("SELECT size FROM public.transactions WHERE txid='parent-tx'")).rows[0].size===50);
+  });
   await source.query('UPDATE blocks SET transaction_count=3 WHERE height=1');
   await wait(async()=>(await target.query('SELECT transaction_count FROM blocks WHERE height=1')).rows[0].transaction_count===3);
   assert.equal((await refreshAdmission(target)).state,'quarantined');

@@ -9,7 +9,12 @@ test('dedicated worker requires its peer socket and exactly three reviewed datas
  for(const change of [{ASK_ANALYTICS_SOCKET:'/run/ask-source-transport'},{ASK_ANALYTICS_DATABASE_URL:'postgres://postgres@primary/db'},{ASK_ANALYTICS_STORE:'primary'},{ASK_ANALYTICS_DAILY_QUERY_LIMIT:'10001'}])assert.equal(analyticsConfig({...env,...change}),null);
  assert.deepEqual(coreCatalogue.map(x=>x.dataset),['blocks','transactions','flows']);
  assert.match(compileCorePlan(plan).text,/analytics_public\.transactions_query/);
- for(const change of [{dataset:'daily'},{dataset:'swaps'},{sql:'DELETE FROM blocks'},{measures:[{field:'orchard_actions',operation:'sum',filters:[]}]}])assert.throws(()=>compileCorePlan({...plan,...change}));
+ for(const change of [{dataset:'daily'},{dataset:'swaps'},{sql:'DELETE FROM blocks'},{measures:[{field:'orchard_actions',operation:'count',filters:[]}]},{dimensions:['ironwood_actions']}])assert.throws(()=>compileCorePlan({...plan,...change}));
+ // transaction-actions-v1.sql adds the action counts to transactions_query.
+ const actions=compileCorePlan({...plan,measures:[{field:'ironwood_actions',operation:'sum',filters:[]},{field:'orchard_actions',operation:'sum',filters:[]}],order:{column:1,direction:'desc'}});
+ assert.match(actions.text,/sum\(ironwood_actions::numeric\)[^]*sum\(orchard_actions::numeric\)[^]*FROM analytics_public\.transactions_query/);
+ assert.deepEqual(actions.columns.slice(1).map(c=>c.unit),['actions','actions']);
+ assert.deepEqual(['orchard_actions','ironwood_actions'].map(f=>coreCatalogue.find(x=>x.dataset==='transactions').fields[f].unit),['actions','actions']);
 });
 test('every dedicated database privilege boundary is mandatory',()=>{
  const row=Object.fromEntries(['dedicated','identity','restricted','disk_bounded','no_memberships','no_create','only_public_view','no_sequences','no_definers'].map(x=>[x,true]));

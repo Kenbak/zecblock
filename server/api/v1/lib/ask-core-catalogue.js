@@ -1,9 +1,8 @@
 'use strict';
 const {datasets,compileQuery}=require('./ask-query-plan');
-const transactionFields={...datasets.transactions.fields};delete transactionFields.orchard_actions;delete transactionFields.ironwood_actions;
 const coreDatasets=Object.freeze({
  blocks:Object.freeze({...datasets.blocks,view:'blocks_query'}),
- transactions:Object.freeze({...datasets.transactions,view:'transactions_query',fields:Object.freeze(transactionFields)}),
+ transactions:Object.freeze({...datasets.transactions,view:'transactions_query'}),
  flows:Object.freeze({...datasets.flows,view:'flows_query'}),
 });
 const coreCatalogue=Object.entries(coreDatasets).map(([dataset,d])=>({dataset,label:d.label,fields:d.fields,notes:d.notes}));

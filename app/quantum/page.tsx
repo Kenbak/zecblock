@@ -13,13 +13,13 @@ import { BalancesNote, BonsaiSupplyFact, Fact, QuantumHero, QuantumPanels, type 
 import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { QuantumStats } from './QuantumStats';
 import { PostQuantumNetwork } from './PostQuantumNetwork';
-import { BONSAI, BONSAI_PHASE_LABELS, PUBLIC_TESTNET_NU8_HEIGHT, TACHYON, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, BONSAI_PHASE_LABELS, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
 export const revalidate = 300;
 
 const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
-const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Tachyon’s path to post-quantum privacy.';
+const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Ironwood’s in-place post-quantum upgrade planned for January.';
 
 export function generateMetadata() {
   return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet', 'testnet'] });
@@ -150,23 +150,23 @@ export default async function QuantumPage() {
             </div>
           </section>
 
-          <section id="tachyon" className="card card-static flex flex-col scroll-mt-28">
+          <section id="ironwood-pq" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <svg viewBox="0 0 32 32" className="w-8 h-8" aria-hidden="true">
                 <rect width="32" height="32" rx="6" fill="rgb(var(--color-ironwood-rgb) / 0.12)" />
                 <path d="M8 11h9M6 16h13M10 21h7" stroke={ironwood} strokeWidth="2" strokeLinecap="round" />
                 <path d="M21 11l5 5-5 5" stroke={ironwood} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <Badge color="gold" variant="subtle">In development</Badge>
+              <Badge color="gold" variant="subtle">Target: {IRONWOOD_PQ.soundTarget}</Badge>
             </div>
-            <h2 className="type-section text-primary font-sans mb-3">Tachyon: post-quantum privacy</h2>
+            <h2 className="type-section text-primary font-sans mb-3">Ironwood: post-quantum soundness</h2>
             <p className="type-prose text-secondary">
-              Tachyon is the scaling upgrade for shielded Zcash, now in development. It separates how wallets deliver payments from what goes on-chain, which the project says removes quantum-vulnerable privacy assumptions from the chain. It is now replacing its one elliptic-curve commitment component with a hash-based scheme, so the new pool is post-quantum sound.
+              Zcash Labs plans an in-place upgrade in January that makes Ironwood post-quantum sound: a quantum computer could not counterfeit shielded ZEC. There is no new pool, so Ironwood holders do not need to move their coins.
             </p>
             <ul className="mt-5 space-y-3">
               {[
-                'Designed so its cryptography can be swapped, which makes the hash-based change a substitution, not a redesign.',
-                'The team is also helping harden the Ironwood and transparent pools in parallel.',
+                'No activation block is set yet. ZecBlock will count down once nodes carry the height.',
+                'Post-quantum privacy is a separate step. A draft ZIP adds ML-KEM encryption to payments; its design and date are still being discussed.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -175,7 +175,7 @@ export default async function QuantumPage() {
               ))}
             </ul>
             <div className="flex flex-wrap gap-4 mt-auto pt-5 text-caption">
-              <a href={TACHYON.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">tachyon.z.cash ↗</a>
+              <a href={IRONWOOD_PQ.privacyDraftZipUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy draft ZIP ↗</a>
             </div>
           </section>
         </div>
@@ -186,10 +186,10 @@ export default async function QuantumPage() {
             {[
               { n: '1', title: 'Move ZEC into Ironwood', body: 'ZIP 2005 asks wallets to move funds, transparent included, into recoverable Ironwood notes.', href: '/ironwood', cta: 'Ironwood tracker' },
               { n: '2', title: 'Avoid reusing transparent addresses', body: 'An address that has never spent keeps its public key behind a hash.', href: '/learn', cta: 'Learn Zcash' },
-              { n: '3', title: 'Follow Bonsai and Tachyon', body: phase === 'live' ? `Bonsai is live on ${networkNameInline} with NU8, and Tachyon is in development.`
-                : phase === 'scheduled' ? `Bonsai activates with NU8 at block #${nu8Height!.toLocaleString('en-US')}, and Tachyon is in development.`
-                : phase === 'testnet' ? 'Bonsai is live on testnet and comes to mainnet with NU8. Tachyon is in development.'
-                : 'Bonsai is live on this testnet, and Tachyon is in development. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
+              { n: '3', title: 'Follow Bonsai and Ironwood', body: phase === 'live' ? `Bonsai is live on ${networkNameInline} with NU8, and Ironwood becomes post-quantum sound in January.`
+                : phase === 'scheduled' ? `Bonsai activates with NU8 at block #${nu8Height!.toLocaleString('en-US')}, and Ironwood becomes post-quantum sound in January.`
+                : phase === 'testnet' ? 'Bonsai is live on testnet and comes to mainnet with NU8. Ironwood becomes post-quantum sound in January.'
+                : 'Bonsai is live on this testnet, and Ironwood becomes post-quantum sound in January. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
             ].map(step => (
               <li key={step.n} className="card card-compact card-static flex flex-col">
                 <span className="w-7 h-7 rounded-full grid place-items-center font-mono text-sm mb-4"

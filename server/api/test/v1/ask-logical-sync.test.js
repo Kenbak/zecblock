@@ -703,7 +703,7 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    await target.query("CREATE FUNCTION public.fixture_extra() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NULL;END$$;CREATE TRIGGER fixture_extra AFTER UPDATE ON public.transactions FOR EACH ROW EXECUTE FUNCTION public.fixture_extra()");
    await assert.rejects(target.query(batch(0,1000)),/Unexpected row UPDATE trigger/);await target.query('ROLLBACK');
    await target.query('DROP TRIGGER fixture_extra ON public.transactions;DROP FUNCTION public.fixture_extra()');
-   const marks=async()=>(await target.query("SELECT (SELECT count(*) FROM analytics_meta.dirty_heights)::int AS heights,(SELECT coalesce(sum(revision),0) FROM analytics_meta.summary_dirty_days)::int AS days,(SELECT string_agg(tgname||':'||tgenabled,',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid='public.transactions'::regclass AND NOT tgisinternal) AS triggers")).rows[0];
+   const marks=async()=>(await target.query("SELECT (SELECT count(*) FROM analytics_meta.dirty_heights)::int AS heights,(SELECT coalesce(sum(revision),0) FROM analytics_meta.summary_dirty_days)::int AS days,(SELECT string_agg(tgname||':'||tgenabled::text,',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid='public.transactions'::regclass AND NOT tgisinternal) AS triggers")).rows[0];
    const marked=await marks();assert.equal(marked.heights,0);assert.match(marked.triggers,/ask_track_change:A/);
    for(const [lo,hi] of [[0,1],[2,1000],[0,1000]])await target.query(batch(lo,hi));
    assert.deepEqual(await marks(),marked,'no dirty height or summary day; triggers back to ALWAYS');

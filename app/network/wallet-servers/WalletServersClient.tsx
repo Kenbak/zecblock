@@ -26,6 +26,54 @@ const SCOPES: Record<WalletServerEndpoint['scope'], string> = { global: 'Global'
 // The band of the world map that holds every inhabited region: no polar rows.
 const MAP_TOP = 40;
 const MAP_BAND = 380;
+const LABEL_SIZE = 13;
+// Geist Mono advances about 0.6em per character.
+const LABEL_CHAR_WIDTH = LABEL_SIZE * 0.62;
+const LABEL_GAP = 14;
+const MARKER_CLEARANCE = 9;
+
+type Box = { left: number; right: number; top: number; bottom: number };
+const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+type MapLabel = { x: number; y: number; anchor: 'start' | 'end' | 'middle' };
+
+/**
+ * Puts each map label east of its marker, else west, so no label covers
+ * another label or marker. Priority labels (an operator's only markers) are
+ * placed first and may also sit above or below their marker. A label with no free side is left off; its
+ * marker keeps its name in the tooltip and the list below.
+ */
+function placeMapLabels(points: ReadonlyArray<{ x: number; y: number; text: string; priority: boolean }>): Array<MapLabel | null> {
+  const markers = points.map(({ x, y }) => ({ left: x - MARKER_CLEARANCE, right: x + MARKER_CLEARANCE, top: y - MARKER_CLEARANCE, bottom: y + MARKER_CLEARANCE }));
+  const taken: Box[] = [];
+  const placed: Array<MapLabel | null> = points.map(() => null);
+  const order = points.map((_, index) => index).sort((a, b) => Number(points[b].priority) - Number(points[a].priority) || a - b);
+  for (const index of order) placed[index] = place(index);
+  return placed;
+
+  function place(index: number) {
+    const { x, y, text, priority } = points[index];
+    const width = text.length * LABEL_CHAR_WIDTH;
+    const half = LABEL_SIZE * 0.6;
+    const candidates: MapLabel[] = [
+      { x: x + LABEL_GAP, y, anchor: 'start' },
+      { x: x - LABEL_GAP, y, anchor: 'end' },
+      ...(priority ? [0, LABEL_SIZE].flatMap((extra): MapLabel[] => [
+        { x, y: y - LABEL_GAP - half - extra, anchor: 'middle' },
+        { x, y: y + LABEL_GAP + half + extra, anchor: 'middle' },
+      ]) : []),
+    ];
+    for (const label of candidates) {
+      const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - width : label.x - width / 2;
+      const box = { left, right: left + width, top: label.y - half, bottom: label.y + half };
+      if (box.left < 0 || box.right > MAP_WIDTH) continue;
+      if (taken.some((other) => overlaps(box, other)) || markers.some((marker, other) => other !== index && overlaps(box, marker))) continue;
+      taken.push(box);
+      return label;
+    }
+    return null;
+  }
+}
 
 function timestamp(value: string | null | undefined) {
   const time = value ? new Date(value) : null;
@@ -51,6 +99,11 @@ function RegionMap({ data, now }: { data: WalletServerData; now: number }) {
   const markers = data.operators.flatMap((operator) => operator.endpoints.flatMap((endpoint) => endpoint.location
     ? [{ endpoint, operator, ...project(endpoint.location.lat, endpoint.location.lon), status: walletServerStatus(endpoint.latest, data, now) }] : []));
   if (!markers.length) return null;
+  const labels = placeMapLabels(markers.map(({ endpoint, operator, x, y }) => ({
+    x, y,
+    text: endpoint.location?.approximate === true ? `${operator.name} · ${endpoint.label}` : endpoint.label,
+    priority: endpoint.location?.approximate === true,
+  })));
   return <section aria-labelledby="server-map-heading" id="server-map" className="card card-static p-0! overflow-hidden mb-6 scroll-mt-36">
     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 p-5 sm:p-6">
       <div>
@@ -74,10 +127,9 @@ function RegionMap({ data, now }: { data: WalletServerData; now: number }) {
     </div>
     <svg viewBox={`0 ${MAP_TOP} ${MAP_WIDTH} ${MAP_BAND}`} className="block w-full h-auto" role="group" aria-label="World map of wallet server locations and areas, coloured by the latest check">
       {worldDots.filter((dot) => dot.y >= MAP_TOP && dot.y <= MAP_TOP + MAP_BAND).map((dot, i) => <circle key={i} cx={dot.x} cy={dot.y} r={DOT_RADIUS} fill="var(--color-map-dot)" />)}
-      {markers.map(({ endpoint, operator, x, y, status }) => {
+      {markers.map(({ endpoint, operator, x, y, status }, index) => {
         const answer = currentAnswer(endpoint, status);
-        // A label reads away from a neighbour to its east: London clears Frankfurt, the US west coast clears Virginia.
-        const crowded = markers.some((other) => other.endpoint !== endpoint && other.x > x && other.x - x < 160 && Math.abs(other.y - y) < 24);
+        const label = labels[index];
         const area = endpoint.location?.approximate === true;
         const summary = `${endpoint.label}${area ? ' area' : ''}, ${operator.name}: ${STATES[status].label}${answer?.height != null ? `, height ${answer.height.toLocaleString('en-US')}` : ''}`;
         return <a key={endpoint.id} href={`#${endpoint.id}`} aria-label={summary} className={`${STATES[status].color} focus-visible:outline-none group`}>
@@ -87,8 +139,8 @@ function RegionMap({ data, now }: { data: WalletServerData; now: number }) {
             // A ring: this name serves an area, and its position is only the middle of that area.
             ? <circle cx={x} cy={y} r={7} fill="none" stroke="currentColor" strokeWidth={3} className="group-hover:stroke-[5] group-focus-visible:stroke-[5]" />
             : <circle cx={x} cy={y} r={6} fill="currentColor" stroke="var(--color-text-primary)" strokeWidth={1.5} className="group-hover:stroke-[3] group-focus-visible:stroke-[3]" />}
-          <text x={crowded ? x - 14 : x + 14} y={y} textAnchor={crowded ? 'end' : 'start'} dominantBaseline="central" fontSize={13}
-            fontFamily="var(--font-geist-mono), monospace" fill="var(--color-text-secondary)" className="hidden md:block select-none">{area ? `${operator.name} · ${endpoint.label}` : endpoint.label}</text>
+          {label && <text x={label.x} y={label.y} textAnchor={label.anchor} dominantBaseline="central" fontSize={LABEL_SIZE}
+            fontFamily="var(--font-geist-mono), monospace" fill="var(--color-text-secondary)" className="hidden md:block select-none">{area ? `${operator.name} · ${endpoint.label}` : endpoint.label}</text>}
         </a>;
       })}
     </svg>

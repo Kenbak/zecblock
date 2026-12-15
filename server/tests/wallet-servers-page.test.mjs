@@ -118,7 +118,7 @@ test('each state is labelled from the observation, and unknown is never shown as
   const html = render(observed(now, {
     'fastz-usw': { reachable: false, error: 'timeout', height: undefined, hash: undefined, chain: undefined, tipDelta: undefined, vendor: undefined },
     'fastz-la': { tipDelta: -3, height: 3591211 },
-    'fastz-use': { chain: 'different' },
+    'fastz-iad': { chain: 'different' },
     'fastz-sa': { chain: 'unknown', tipDelta: 1, height: 3591215 },
     'fastz-lon': { chainName: 'test' },
     'fastz-de': { tipDelta: -2, height: 3591212 },
@@ -127,16 +127,16 @@ test('each state is labelled from the observation, and unknown is never shown as
   assert.match(tile('fastz-rpc'), /Answering Global Global rpc\.fastz\.cash:443 Height 3,591,214 Our index Same tip block From our server 42 ms\s*$/);
   assert.match(tile('fastz-usw'), /No answer Region Hillsboro, Oregon usw\.fastz\.cash:443 No reply within 5 seconds\s*$/);
   assert.match(tile('fastz-la'), /Behind the tip .* Height 3,591,211 Our index 3 blocks behind, same chain/);
-  assert.match(tile('fastz-use'), /Different tip block .* Our index Different block at this height/);
+  assert.match(tile('fastz-iad'), /Different tip block .* Our index Different block at this height/);
   assert.match(tile('fastz-sa'), /Answering .* Height 3,591,215 Our index 1 block ahead, not compared yet/);
   assert.ok(!html.includes('href="/block/3591215"'), 'a height missing from our index is not linked');
   assert.match(tile('fastz-lon'), /Unexpected network/);
   assert.match(tile('fastz-de'), /Answering .* Height 3,591,212 Our index 2 blocks behind, same chain/);
   assert.match(text(html), /Operated by Zcash Labs · Reports Ztreamer 0\.1\.0 on \/Zakura:1\.8\.9\//);
   const summary = text(html.match(/<dl.*?<\/dl>/)[0]);
-  assert.match(summary, /Server names checked 17 2 operators/);
-  assert.match(summary, /Answering now 13 /);
-  assert.match(summary, /Tip matches our index 14 Index height 3,591,214/);
+  assert.match(summary, /Server names checked 32 2 operators/);
+  assert.match(summary, /Answering now 28 /);
+  assert.match(summary, /Tip matches our index 29 Index height 3,591,214/);
 });
 
 test('expired checks never render as current, on the map, in the tiles or the summary', () => {
@@ -164,7 +164,9 @@ test('the map plots fixed locations as dots and area names as rings, each linked
   const map = html.match(/<section[^>]*id="server-map".*?<\/section>/)[0];
   const markers = [...map.matchAll(/<a href="#([a-z-]+)" aria-label="([^"]*)" class="([^"]*)">(.*?)<\/a>/g)].map(([, id, label, cls, body]) => ({ id, label, cls, ring: body.includes('fill="none"') }));
   assert.deepEqual(markers.map((marker) => marker.id), [
-    'fastz-usw', 'fastz-la', 'fastz-use', 'fastz-sa', 'fastz-lon', 'fastz-de', 'fastz-sg', 'fastz-jp',
+    'fastz-usw', 'fastz-la', 'fastz-chi', 'fastz-dfw', 'fastz-iad', 'fastz-ewr', 'fastz-yto', 'fastz-sa',
+    'fastz-lon', 'fastz-de', 'fastz-ams', 'fastz-cdg', 'fastz-sto', 'fastz-sg', 'fastz-jp', 'fastz-tyo',
+    'fastz-sel', 'fastz-hkg', 'fastz-syd', 'fastz-jnb', 'fastz-tlv', 'fastz-bom', 'fastz-mex',
     'zecrocks-na', 'zecrocks-sa', 'zecrocks-eu', 'zecrocks-ap',
   ]);
   for (const marker of markers) {
@@ -174,6 +176,18 @@ test('the map plots fixed locations as dots and area names as rings, each linked
   assert.equal(markers.find((marker) => marker.id === 'fastz-jp').label, 'Osaka, fastz.cash: Answering, height 3,591,214');
   assert.equal(markers.find((marker) => marker.id === 'zecrocks-eu').label, 'Europe area, zec.rocks: Answering, height 3,591,214');
   assert.match(map, />zec\.rocks · Europe<\/text>/);
+  // Area rings are an operator's only markers, so each keeps a label; crowded
+  // city labels give way instead of overlapping.
+  for (const area of ['North America', 'South America', 'Europe', 'Asia Pacific']) assert.match(map, new RegExp(`>zec\\.rocks · ${area}</text>`), area);
+  const boxes = [...map.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)" text-anchor="(start|end|middle)"[^>]*>([^<]*)<\/text>/g)].map(([, x, y, anchor, label]) => {
+    const width = label.length * 13 * 0.62;
+    const left = anchor === 'start' ? Number(x) : anchor === 'end' ? Number(x) - width : Number(x) - width / 2;
+    return { left, right: left + width, top: Number(y) - 7.8, bottom: Number(y) + 7.8, label };
+  });
+  assert.ok(boxes.length >= 15, `${boxes.length} labels`);
+  for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+    assert.ok(!(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom), `${a.label} overlaps ${b.label}`);
+  }
   const down = markers.find((marker) => marker.id === 'fastz-sa');
   assert.equal(down.label, 'São Paulo, fastz.cash: No answer');
   assert.match(down.cls, /text-danger/);

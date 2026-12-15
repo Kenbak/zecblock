@@ -1,9 +1,12 @@
 'use strict';
 
 // Independent observations of public Zcash wallet servers (lightwalletd-
-// compatible gRPC). Hosts come only from the reviewed registry, never from a
-// request. Everything a server returns is untrusted and bounded before use.
+// compatible gRPC). Hosts come only from the reviewed registry or, for
+// fastz.cash, its validated status directory (only `<id>.fastz.cash:443`);
+// never from a request. Everything a server returns is untrusted and bounded
+// before use.
 const registry = require('../data/wallet-servers.json');
+const fastzDirectory = require('./fastz-directory');
 
 const REFRESH_MS = 60_000;
 const STALE_MS = 5 * 60_000;
@@ -11,8 +14,13 @@ const PROBE_DEADLINE_MS = 5_000;
 const LAG_THRESHOLD_BLOCKS = 3;
 const EXPECTED_CHAIN = { mainnet: 'main' };
 
-function operatorsFor(network) {
-  return Array.isArray(registry[network]) ? registry[network] : [];
+// The fastz.cash names come from its published directory once it has been
+// read; until then, or if it never validates, the bundled list stands.
+function operatorsFor(network, { directory = fastzDirectory.shared } = {}) {
+  const operators = Array.isArray(registry[network]) ? registry[network] : [];
+  if (network !== 'mainnet') return operators;
+  const live = directory?.endpoints?.();
+  return live ? operators.map((operator) => (operator.id === 'fastz' ? { ...operator, endpoints: live } : operator)) : operators;
 }
 
 function cleanText(value, max = 64) {
@@ -88,12 +96,19 @@ async function readChain(pool, heights) {
   };
 }
 
-function createWalletServerMonitor({ network, probe, readChain: chain, now = Date.now, refreshMs = REFRESH_MS, staleMs = STALE_MS, operators = operatorsFor(network) }) {
-  const endpoints = operators.flatMap((operator) => operator.endpoints);
+function createWalletServerMonitor({ network, probe, readChain: chain, now = Date.now, refreshMs = REFRESH_MS, staleMs = STALE_MS, operators = null, directory = fastzDirectory.shared }) {
+  // The list is read on every refresh, so a name the operator adds or retires
+  // is probed, or dropped, from the next check on.
+  const listed = () => (operators ?? operatorsFor(network, { directory })).flatMap((operator) => operator.endpoints);
+  const currentEndpoints = async () => {
+    if (!operators && network === 'mainnet') await directory?.current?.();
+    return listed();
+  };
   let snapshot = null;
   let inflight = null;
 
   async function refresh() {
+    const endpoints = await currentEndpoints();
     const results = await Promise.all(endpoints.map((endpoint) => Promise.resolve()
       .then(() => probe(endpoint))
       .catch(() => ({ reachable: false, error: 'invalid_response' }))));
@@ -124,7 +139,7 @@ function createWalletServerMonitor({ network, probe, readChain: chain, now = Dat
   }
 
   async function read() {
-    if (!endpoints.length) return null;
+    if (!listed().length) return null;
     const fresh = snapshot && now() - snapshot.checkedAtMs < refreshMs;
     if (!fresh && !inflight) {
       inflight = refresh().catch(() => {}).finally(() => { inflight = null; });
@@ -140,8 +155,8 @@ function createWalletServerMonitor({ network, probe, readChain: chain, now = Dat
   return { read };
 }
 
-function publicSnapshot(snapshot, network) {
-  const operators = operatorsFor(network);
+function publicSnapshot(snapshot, network, { directory = fastzDirectory.shared } = {}) {
+  const operators = operatorsFor(network, { directory });
   return {
     network,
     available: Boolean(snapshot),

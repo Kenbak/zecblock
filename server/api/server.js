@@ -889,6 +889,12 @@ const zebraGrpc = new ZebraGrpcClient(
 
 zebraGrpc.start();
 
+// fastz.cash publishes its current wallet-server names; the wallet-servers
+// page and the fork monitor follow that list (server-side fetch only).
+if ((process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase() === 'mainnet') {
+  require('../lib/fastz-directory').shared.start();
+}
+
 // Fork Monitor: poll external lightwalletd nodes for chain tip comparison
 const forkMonitor = new ForkMonitor({ pool, grpc, CompactTxStreamer });
 forkMonitor.start();

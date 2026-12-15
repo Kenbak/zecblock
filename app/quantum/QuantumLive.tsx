@@ -178,7 +178,7 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Tachyon is building toward post-quantum privacy.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Ironwood becomes post-quantum sound in January without anyone moving coins.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
@@ -191,9 +191,9 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
           <Stage step="02" name="Bonsai" status={BONSAI_PHASE_LABELS[bonsaiPhase]} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
             title="Hash-based signatures for transparent ZEC"
             value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
-          <Stage step="03" name="Tachyon" status="Building" statusColor="gold" href="#tachyon"
-            title="A new shielded pool, moving to hash-based cryptography"
-            value="PQ sound" caption="Post-quantum privacy by design" />
+          <Stage step="03" name="Ironwood PQ" status="Jan" statusColor="gold" href="#ironwood-pq"
+            title="Ironwood becomes post-quantum sound in place"
+            value="No move" caption="Holders keep their coins where they are" />
         </div>
       </div>
     </section>

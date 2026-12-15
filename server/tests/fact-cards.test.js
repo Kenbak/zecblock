@@ -303,6 +303,12 @@ test('calendar card counts down to the next milestone without inventing an hour,
   assert.match(exact.detail, /14:15 UTC · block #3,590,000/);
   assert.equal(cards.calendarCard([events[3]], now), null);
   assert.equal(cards.findFactCard('calendar').networks.join(), 'mainnet');
+  const month = ev('m', 'upgrade', 'Ironwood becomes post-quantum sound', '2027-01-01', { monthOnly: true, height: null, heightEstimated: false });
+  const target = cards.calendarCard([month, events[2]], Date.parse('2026-12-20T00:00:00Z'));
+  assert.equal(target.headline, 'January');
+  assert.equal(target.detail, 'Target month: January 2027');
+  const listed = cards.calendarCard([events[2], month], Date.parse('2026-12-15T00:00:00Z'));
+  assert.equal(listed.visual.rows[0].when, 'January 2027');
 });
 
 test('NU7 confirmations card compares 10-block waits before and with NU7 on mainnet only', () => {

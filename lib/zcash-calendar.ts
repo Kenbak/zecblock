@@ -25,7 +25,7 @@ export const CALENDAR_KINDS: Record<CalendarKind, { label: string; plural: strin
 type Anchor =
   /** Consensus or chain-observed height; `time` is the mined header time when known (seconds). */
   | { height: number; time?: number; estimatedTime?: number }
-  /** Official UTC instant (ISO with time) or a date-only official day (YYYY-MM-DD). */
+  /** Official UTC instant (ISO with time), a date-only official day (YYYY-MM-DD), or an announced target month (YYYY-MM). */
   | { at: string; height?: number };
 
 export type CalendarSource = {
@@ -41,6 +41,8 @@ export type CalendarEvent = CalendarSource & {
   timeEstimated: boolean;
   /** A date-only official day: no hour is claimed. */
   dateOnly: boolean;
+  /** An announced target month: no day, hour or block is claimed. */
+  monthOnly?: boolean;
   status: 'past' | 'upcoming';
   /** 'block': defined by a height. 'dated': defined by an official date or UTC time. */
   anchorKind: 'block' | 'dated';
@@ -92,6 +94,8 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
     { id: 'devfund-poll-close', kind: 'vote', title: 'Dev Fund poll: voting closes', detail: 'Polls close at 23:59 UTC; results follow shortly after.', anchor: { at: '2026-11-30T23:59:00Z' }, href: devFund, external: true },
     // ZCG December 2026 election: ZCAP SIV poll for the three seats whose terms end in December.
     { id: 'zcg-election-2026-12-open', kind: 'vote', title: 'ZCG election: voting opens', detail: 'The Zcash Community Advisory Panel votes on three Zcash Community Grants committee seats.', anchor: { at: '2026-12-03' }, href: zcgElection, external: true },
+    // Zcash Labs (2026-12-15): Ironwood becomes post-quantum sound in January with an in-place upgrade. Month only; no height yet.
+    { id: 'ironwood-pq-sound', kind: 'upgrade', title: 'Ironwood becomes post-quantum sound', detail: 'Announced target: an in-place upgrade so Ironwood holders don’t need to move their coins. No activation block is set yet.', anchor: { at: '2027-01' }, href: '/quantum#ironwood-pq' },
     { id: 'zcg-election-2026-12-close', kind: 'vote', title: 'ZCG election: voting closes', detail: 'Panel voting ends at 20:00 UTC; results are announced shortly after.', anchor: { at: '2026-12-17T20:00:00Z' }, href: zcgElection, external: true },
     // NU7.1 miner sentiment poll (Zcash Foundation pilot). Heights are authoritative.
     { id: 'miner-poll-open', kind: 'poll', title: 'NU7.1 miner poll: voting opens', detail: 'Miners signal on the five NU7.1 questions with a ballot in each block they mine.', anchor: { height: 3_591_200 }, href: '/governance/nu7-1-miner-poll' },
@@ -154,6 +158,12 @@ export function resolveCalendar(sources: CalendarSource[], snapshot: UpgradeSnap
       return { ...source, anchorKind: 'block', height, heightEstimated: false, time: reached ? null : estimatedMs, timeEstimated: true, dateOnly: false, status: reached ? 'past' : 'upcoming' };
     }
     const { at, height } = source.anchor as { at: string; height?: number };
+    if (at.length === 7) {
+      // Target month: placed at the month's start for ordering, past once the month ends.
+      const time = Date.parse(`${at}-01T00:00:00Z`);
+      const end = new Date(time); end.setUTCMonth(end.getUTCMonth() + 1);
+      return { ...source, anchorKind: 'dated', height: null, heightEstimated: false, time, timeEstimated: false, dateOnly: true, monthOnly: true, status: now >= end.getTime() ? 'past' : 'upcoming' };
+    }
     const dateOnly = at.length === 10;
     const time = Date.parse(dateOnly ? `${at}T00:00:00Z` : at);
     const past = dateOnly ? now >= time + DAY : now >= time;
@@ -171,9 +181,10 @@ export function eventsNearBlock(events: CalendarEvent[], height: number, window:
     && (event.heightEstimated ? Math.abs(event.height - height) <= window : event.height === height));
 }
 
-export function formatCalendarDate(event: Pick<CalendarEvent, 'time' | 'dateOnly' | 'timeEstimated'>, withTime = true): string {
+export function formatCalendarDate(event: Pick<CalendarEvent, 'time' | 'dateOnly' | 'timeEstimated' | 'monthOnly'>, withTime = true): string {
   if (event.time === null) return 'Date to be estimated';
   const date = new Date(event.time);
+  if (event.monthOnly) return `${date.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' })} · target`;
   const day = date.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
   if (event.dateOnly || !withTime) return `${event.timeEstimated ? '≈ ' : ''}${day}`;
   const time = date.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

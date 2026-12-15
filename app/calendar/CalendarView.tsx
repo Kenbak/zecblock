@@ -70,7 +70,7 @@ export function CalendarView({ events, tip, tipTime, spacing, eras, generatedAt 
           <div className="flex items-center justify-between gap-2"><KindTag kind={event.kind} /><span className="font-mono text-caption text-muted"><HeightLink event={event} /></span></div>
           <h3 className="mt-3 text-sm font-semibold text-primary"><EventTitle event={event} /></h3>
           <p className="mt-1 flex-1 text-xs leading-relaxed text-secondary">{event.detail}</p>
-          <p className="mt-3 text-2xl font-semibold tabular-nums text-primary">{event.time === null ? '—' : event.dateOnly ? daysUntilLabel(event.time, now) : relative(event.time - now)}</p>
+          <p className="mt-3 text-2xl font-semibold tabular-nums text-primary">{event.time === null ? '—' : event.monthOnly ? new Date(event.time).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long' }) : event.dateOnly ? daysUntilLabel(event.time, now) : relative(event.time - now)}</p>
           <p className="mt-1 font-mono text-caption text-muted">{formatCalendarDate(event)}</p>
         </li>)}</ol>}
     </section>
@@ -214,8 +214,8 @@ function MonthGroup({ label, items, now }: { label: string; items: CalendarEvent
       const date = new Date(event.time!);
       return <li key={event.id} id={event.id} className="grid scroll-mt-40 grid-cols-[3.25rem_minmax(0,1fr)] gap-3 border-b border-cipher-border-subtle px-4 py-3 sm:grid-cols-[3.75rem_minmax(0,1fr)_11rem] sm:items-center">
         <div className="text-center">
-          <p className="font-mono text-caption uppercase text-muted">{date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' })}</p>
-          <p className={`text-xl font-semibold tabular-nums ${event.status === 'upcoming' ? 'text-primary' : 'text-secondary'}`}>{event.timeEstimated ? '≈' : ''}{date.getUTCDate()}</p>
+          <p className="font-mono text-caption uppercase text-muted">{event.monthOnly ? 'Target' : date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' })}</p>
+          <p className={`text-xl font-semibold tabular-nums ${event.status === 'upcoming' ? 'text-primary' : 'text-secondary'}`}>{event.monthOnly ? date.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' }) : `${event.timeEstimated ? '≈' : ''}${date.getUTCDate()}`}</p>
         </div>
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-sm font-medium text-primary">
@@ -234,6 +234,7 @@ function MonthGroup({ label, items, now }: { label: string; items: CalendarEvent
 }
 
 function agendaWhen(event: CalendarEvent, now: number) {
+  if (event.monthOnly) return 'target month';
   const time = event.dateOnly || event.timeEstimated ? '' : `${new Date(event.time!).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} UTC`;
   if (event.status === 'upcoming' && event.time !== null) {
     const days = event.dateOnly ? daysUntilLabel(event.time, now) : null;

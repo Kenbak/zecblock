@@ -139,7 +139,7 @@ test('buildProblem: uses the registered default title/status for a known type', 
   assert.equal(doc.status, PROBLEM_TYPES['not-found'].status);
   assert.equal(doc.title, PROBLEM_TYPES['not-found'].title);
   assert.equal(doc.instance, '/v1/blocks/999999999');
-  assert.match(doc.type, /\/not-found$/);
+  assert.equal(doc.type, 'https://zecblock.com/docs#error-not-found');
 });
 
 test('buildProblem: includes field-level errors when provided', () => {

@@ -83,9 +83,7 @@ test('every sitemap page, chart, newsletter issue and data page type has a Markd
 const NO_MARKDOWN = {
   '/blocks/latest': 'rewrite target of /blocks',
   '/txs/latest': 'rewrite target of /txs',
-  '/bootstrap': 'Crosslink feature network only',
   '/chain': 'Crosslink feature network only',
-  '/fork-monitor': 'Crosslink feature network only',
   '/validators': 'Crosslink feature network only',
   '/finalizer/[pubkey]': 'Crosslink feature network only',
   '/learn/crosslink': 'noindex Crosslink guide',

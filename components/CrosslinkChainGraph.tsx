@@ -21,8 +21,9 @@ import '@xyflow/react/dist/style.css';
 import { getApiUrl } from '@/lib/api-config';
 import { CURRENCY } from '@/lib/config';
 import { displayPubkey } from '@/lib/utils';
+import { formatBytesCompact, formatRelativeTime } from '@/lib/format-numbers';
 import { getFinalizerLabel } from '@/lib/finalizer-labels';
-import { Tooltip } from '@/components/Tooltip';
+import { MetricCard } from '@/components/ui/MetricCard';
 import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import { powFinality, tipDecisionIndex, tipTfcHash, type TfcDecision, type TfcTip } from '@/lib/crosslink-tfc';
 import styles from './CrosslinkChainGraph.module.css';
@@ -69,31 +70,13 @@ const BFT_NODE_WIDTH = 260;
 // The top row is kept for the node's latest TFC when no indexed block references it yet.
 const TOP_ROW = ROW_HEIGHT;
 
-// Brand palette
-const COLOR_POW_DIM = 'rgba(232, 184, 75, 0.65)';
-const COLOR_BFT = 'rgba(239, 108, 96, 0.95)';
-const COLOR_BFT_EDGE = 'rgba(239, 108, 96, 0.7)';
+// Palette: theme-aware variables set by styles.palette (CrosslinkChainGraph.module.css).
+const COLOR_POW_DIM = 'var(--crosslink-pow)';
+const COLOR_BFT = 'var(--crosslink-tfc)';
+const COLOR_BFT_EDGE = 'var(--crosslink-tfc-edge)';
 // Clay, matching the text-cipher-orange labels these nodes carry.
-const COLOR_VOTING = 'rgba(226, 166, 110, 1)';
-const COLOR_FINALIZE = 'var(--color-green)'; // Finality status follows the shared success color.
-
-// ---------------------------------------------------------------------------
-// Formatters
-// ---------------------------------------------------------------------------
-
-function fmtBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function fmtAge(epoch: number): string {
-  const diff = Math.max(0, Math.floor(Date.now() / 1000 - epoch));
-  if (diff < 60) return `${diff}s`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  return `${Math.floor(diff / 86400)}d`;
-}
+const COLOR_VOTING = 'var(--crosslink-voting)';
+const COLOR_FINALIZE = 'var(--crosslink-finalize)'; // Finality status follows the shared success color.
 
 // ---------------------------------------------------------------------------
 // PoW node
@@ -122,7 +105,7 @@ function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
     borderClass = 'border-cipher-gold/50';
   } else if (state === 'finalized') {
     badgeLabel = 'FINAL';
-    badgeClass = 'text-cipher-gold-muted bg-[rgba(94,187,206,0.08)] border-[rgba(94,187,206,0.3)]';
+    badgeClass = 'text-cipher-gold-muted bg-cipher-gold-muted/10 border-cipher-gold-muted/30';
     accentClass = 'bg-cipher-gold-muted';
     borderClass = 'border-cipher-border';
   } else {
@@ -156,13 +139,13 @@ function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
 
       <Link
         href={`/block/${block.height}`} prefetch={false}
-        className={`group absolute inset-0 flex items-stretch rounded-lg border ${borderClass} bg-white dark:bg-white/[0.03] overflow-hidden hover:border-cipher-gold/60 hover:shadow-[0_0_20px_rgba(248,188,33,0.12)] transition`}
+        className={`group absolute inset-0 flex items-stretch rounded-lg border ${borderClass} bg-cipher-surface-solid overflow-hidden hover:border-cipher-gold/60 transition`}
       >
         <span className={`block w-1 shrink-0 ${accentClass}`} />
 
         <div className="flex-1 min-w-0 px-3.5 py-2.5 flex flex-col justify-between gap-1">
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="font-mono text-body font-semibold tabular-nums shrink-0 text-black dark:text-white group-hover:text-primary transition-colors">
+            <span className="font-mono text-body font-semibold tabular-nums shrink-0 text-primary">
               #{block.height.toLocaleString()}
             </span>
             <span
@@ -177,18 +160,18 @@ function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
           </code>
 
           <div className="font-mono text-caption flex items-center gap-1.5 text-muted">
-            <span className="tabular-nums text-black dark:text-white">
-              {fmtAge(block.timestamp)}
+            <span className="tabular-nums text-primary">
+              {formatRelativeTime(block.timestamp)}
             </span>
             <span>·</span>
             <span className="tabular-nums">
-              <span className="text-black dark:text-white">
+              <span className="text-primary">
                 {block.transaction_count}
               </span>{' '}
               {block.transaction_count === 1 ? 'tx' : 'txs'}
             </span>
             <span>·</span>
-            <span className="tabular-nums">{fmtBytes(block.size || 0)}</span>
+            <span className="tabular-nums">{formatBytesCompact(block.size || 0)}</span>
           </div>
         </div>
       </Link>
@@ -214,16 +197,11 @@ interface BftNodeData extends Record<string, unknown> {
 function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
   const { decision, isVoting, unreferenced, selected, onSelect } = data;
 
-  const circleBg = isVoting
-    ? 'bg-cipher-orange/20'
-    : 'bg-[rgba(239,108,96,0.15)]';
-  const circleBorder = isVoting
-    ? 'border-cipher-orange/70'
-    : 'border-[rgba(239,108,96,0.7)]';
-  const numColor = isVoting ? 'text-cipher-orange' : 'text-cipher-coral';
-  const glow = isVoting
-    ? 'shadow-[0_0_22px_rgba(226,166,110,0.45)]'
-    : 'shadow-[0_0_16px_rgba(239,108,96,0.3)]';
+  // No coloured glow: the design system keeps shadows to ambient occlusion.
+  const circleClass = isVoting
+    ? 'bg-cipher-orange/20 border-cipher-orange/70'
+    : styles.tfc;
+  const numColor = isVoting ? 'text-cipher-orange' : styles.tfcValue;
 
   return (
     <div
@@ -250,7 +228,7 @@ function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
       />
 
       <div
-        className={`relative flex items-center justify-center rounded-full border-2 shrink-0 ${circleBg} ${circleBorder} ${glow} transition-shadow hover:shadow-[0_0_28px_rgba(239,108,96,0.5)]`}
+        className={`relative flex items-center justify-center rounded-full border-2 shrink-0 ${circleClass}`}
         style={{ width: BFT_SIZE, height: BFT_SIZE }}
       >
         {isVoting && (
@@ -267,7 +245,7 @@ function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
         <div className="font-mono text-caption uppercase tracking-wider text-muted">
           {isVoting ? 'Latest TFC' : 'TFC'}
         </div>
-        <div className="text-caption font-medium text-black dark:text-white">
+        <div className="text-caption font-medium text-primary">
           <span className="tabular-nums">{decision.signature_count}</span>
           <span className="text-muted"> signatures observed</span>
         </div>
@@ -610,42 +588,42 @@ export function CrosslinkChainGraph({
   const atHistoryMax = limit >= CHAIN_HISTORY_MAX;
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${styles.palette}`}>
       {/* Stats + explanation — part of the page, not a floating overlay */}
       {!isEmbedded && stats && (
-        <div className="card p-0 overflow-hidden">
-          <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-cipher-border-alpha/60">
-            <HeaderStat
-              label="PoW tip"
-              value={`#${stats.tipHeight.toLocaleString()}`}
-              tooltip="Latest block mined by PoW miners."
-            />
-            <HeaderStat
-              label="Finalized"
-              value={stats.finalizedHeight == null ? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable') : `#${stats.finalizedHeight.toLocaleString()}`}
-              valueClass="text-cipher-green"
-              tooltip="Highest block made final by a Trailing Finality Certificate (TFC)."
-            />
-            <HeaderStat
-              label="Finality gap"
-              value={stats.finalityGap == null ? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable') : `${stats.finalityGap}`}
-              sub="blocks"
-              valueClass={
-                openDivergence ? 'text-cipher-orange' : 'text-primary'
-              }
-              tooltip="Blocks between PoW tip and last finalized block. Healthy: 0–10."
-            />
-            <HeaderStat
-              label="Finalizers"
-              value={`${stats.finalizerCount}`}
-              sub={
-                stats.totalStakeZec > 0
-                  ? `${stats.totalStakeZec.toFixed(0)} ${CURRENCY}`
-                  : undefined
-              }
-              tooltip="Finalizers in the voting roster. A TFC needs signatures from 2/3+ of voting stake."
-            />
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          <MetricCard
+            size="compact"
+            label="PoW tip"
+            value={`#${stats.tipHeight.toLocaleString()}`}
+            tooltip="Latest block mined by PoW miners."
+          />
+          <MetricCard
+            size="compact"
+            label="Finalized"
+            value={stats.finalizedHeight == null ? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable') : `#${stats.finalizedHeight.toLocaleString()}`}
+            accent="green"
+            tooltip="Highest block made final by a Trailing Finality Certificate (TFC)."
+          />
+          <MetricCard
+            size="compact"
+            label="Finality gap"
+            value={stats.finalityGap == null ? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable') : `${stats.finalityGap}`}
+            hint="blocks"
+            accent={openDivergence ? 'orange' : 'default'}
+            tooltip="Blocks between PoW tip and last finalized block. Healthy: 0–10."
+          />
+          <MetricCard
+            size="compact"
+            label="Finalizers"
+            value={`${stats.finalizerCount}`}
+            hint={
+              stats.totalStakeZec > 0
+                ? `${stats.totalStakeZec.toFixed(0)} ${CURRENCY}`
+                : undefined
+            }
+            tooltip="Finalizers in the voting roster. A TFC needs signatures from 2/3+ of voting stake."
+          />
         </div>
       )}
 
@@ -661,7 +639,7 @@ export function CrosslinkChainGraph({
             </p>
           </div>
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 inline-block w-4 h-4 rounded-full bg-[rgba(239,108,96,0.15)] border border-[rgba(239,108,96,0.7)] shrink-0" />
+            <span className={`mt-0.5 inline-block w-4 h-4 rounded-full border shrink-0 ${styles.tfc}`} />
             <p className="text-secondary leading-snug">
               <span className="text-primary font-semibold">Right — Trailing Finality Certificates (TFCs).</span>{' '}
               The number inside is how many finalizers signed it. The orange one is the node&apos;s latest TFC.
@@ -669,20 +647,14 @@ export function CrosslinkChainGraph({
             </p>
           </div>
           <div className="flex items-start gap-2.5">
-            <span
-              className="mt-2 inline-block h-[2px] w-6 shrink-0"
-              style={{ background: COLOR_BFT_EDGE }}
-            />
+            <span className={`mt-2 inline-block h-[2px] w-6 shrink-0 ${styles.edgeSwatch}`} />
             <p className="text-secondary leading-snug">
               <span className="text-primary font-semibold">Coral lines — TFC reference.</span>{' '}
               Each PoW block references the latest TFC it observed.
             </p>
           </div>
           <div className="flex items-start gap-2.5">
-            <span
-              className="mt-2 inline-block h-[2px] w-6 shrink-0"
-              style={{ background: COLOR_FINALIZE }}
-            />
+            <span className={`mt-2 inline-block h-[2px] w-6 shrink-0 ${styles.finalizeSwatch}`} />
             <p className="text-secondary leading-snug">
               <span className="text-primary font-semibold">Green arrow — finality frontier.</span>{' '}
               The PoW block at which the chain is currently locked in as irreversible.
@@ -827,45 +799,6 @@ export function CrosslinkChainGraph({
           </button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Header stat cell
-// ---------------------------------------------------------------------------
-
-function HeaderStat({
-  label,
-  value,
-  sub,
-  valueClass,
-  tooltip,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  valueClass?: string;
-  tooltip?: string;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center p-4 sm:p-5">
-      <div className="text-caption font-mono text-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-        <span>{label}</span>
-        {tooltip && <Tooltip content={tooltip} />}
-      </div>
-      <div
-        className={`text-lg sm:text-xl font-mono font-semibold tabular-nums ${
-          valueClass || 'text-primary'
-        }`}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div className="text-caption font-mono text-muted mt-0.5 tabular-nums">
-          {sub}
-        </div>
-      )}
     </div>
   );
 }

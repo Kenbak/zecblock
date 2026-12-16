@@ -43,8 +43,9 @@ test('network-specific navigation keeps unsupported destinations out', () => {
     assert.ok(!links('mainnet', 'footer').includes(path));
     assert.ok(!links('testnet', 'footer').includes(path));
   }
-  // Retired Crosslink tools stay reachable by URL but leave every menu and the footer.
+  // Retired Crosslink tools have no page (a real 404) and leave every menu and the footer.
   for (const path of ['/bootstrap', '/fork-monitor']) {
+    assert.ok(!fs.existsSync(`app${path}`), `${path} must stay retired`);
     for (const network of ['mainnet', 'testnet', 'crosslink']) assert.ok(!links(network, 'footer').includes(path), `${network}: ${path}`);
   }
   // Mainnet-style overviews and mainnet-data tools are not offered on Crosslink.

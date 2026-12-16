@@ -32,7 +32,7 @@ test('one top notice: Crosslink finality stalls share the maintenance banner slo
 });
 
 test('Crosslink widgets share one /v1/crosslink poll and the stats bar shows no price', () => {
-  for (const file of ['components/MaintenanceBanner.tsx', 'components/CrosslinkStats.tsx', 'components/StakingDayBanner.tsx', 'components/StatsBar.tsx']) {
+  for (const file of ['components/MaintenanceBanner.tsx', 'components/CrosslinkStats.tsx', 'components/StakingDayBanner.tsx', 'components/StatsBar.tsx', 'app/validators/page.tsx']) {
     const source = read(file);
     assert.match(source, /useCrosslinkStatus\(\)/, file);
     assert.doesNotMatch(source, /fetch\(`\$\{getApiUrl\(\)\}\/v1\/crosslink`\)|setInterval\(fetch/, file);
@@ -42,7 +42,8 @@ test('Crosslink widgets share one /v1/crosslink poll and the stats bar shows no 
 
 test('the finalizer roster reads participation in one request', () => {
   const page = read('app/validators/page.tsx');
-  assert.match(page, /\/v1\/crosslink\/participation\?window=500/);
+  assert.match(page, /useApiQuery<unknown>\('\/v1\/crosslink\/participation', PARTICIPATION_QUERY,/);
+  assert.match(read('lib/crosslink-participation.ts'), /export const PARTICIPATION_QUERY = \{ window: 500 \} as const;/);
   assert.doesNotMatch(page, /\/v1\/crosslink\/finalizers\/\$\{[^}]+\}\/participation/);
   // The signer list and the resolved finalizer key are both raw hex.
   assert.match(read('app/finalizer/[pubkey]/page.tsx'), /s\.pub_key\?\.toLowerCase\(\) === rawPubkey/);

@@ -26,6 +26,7 @@ const COLUMNS: DataTableColumn<PreviewRow>[] = [
   {
     id: 'rank',
     header: '#',
+    className: 'hidden sm:table-cell',
     cell: row => <span className="font-mono text-sm text-muted tabular-nums">{row.rank}</span>,
     skeletonWidth: 'w-6',
   },
@@ -37,9 +38,14 @@ const COLUMNS: DataTableColumn<PreviewRow>[] = [
       const display = displayPubkey(row.key);
       return (
         <Link href={`/finalizer/${row.key}`} prefetch={false} className="block min-w-0 hover:underline" title={display}>
-          <span className={label ? 'text-sm font-semibold text-primary' : 'font-mono text-sm text-primary'}>
-            {label?.name ?? `${display.slice(0, 10)}…${display.slice(-6)}`}
-          </span>
+          {label ? (
+            <span className="block max-w-[9rem] sm:max-w-none truncate text-sm font-semibold text-primary">{label.name}</span>
+          ) : (
+            <span className="font-mono text-sm text-primary">
+              <span className="sm:hidden">{display.slice(0, 6)}…{display.slice(-4)}</span>
+              <span className="hidden sm:inline">{display.slice(0, 10)}…{display.slice(-6)}</span>
+            </span>
+          )}
         </Link>
       );
     },
@@ -70,7 +76,7 @@ const COLUMNS: DataTableColumn<PreviewRow>[] = [
   },
   {
     id: 'signing',
-    header: 'Signed (500)',
+    header: <>Signed<span className="hidden sm:inline"> (500)</span></>,
     align: 'right',
     cell: row => <span className="font-mono text-sm text-primary tabular-nums">{row.signingPct === undefined ? '—' : `${row.signingPct.toFixed(0)}%`}</span>,
     skeletonWidth: 'w-12',

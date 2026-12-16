@@ -67,7 +67,7 @@ export function CrosslinkLearn() {
     <div className="min-h-screen">
       {/* HERO */}
       <div className="border-b border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-10 sm:py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
               <p className="text-xs text-muted font-mono uppercase tracking-widest mb-3">
@@ -144,7 +144,7 @@ export function CrosslinkLearn() {
       </div>
 
       {/* ROLES */}
-      <div className="max-w-6xl mx-auto px-4 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <h2 className="text-xs font-mono text-muted lowercase tracking-tight mb-6">{'>'} ROLES</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card variant="glass" className="border-l-2 border-l-cipher-gold/30">
@@ -194,7 +194,7 @@ export function CrosslinkLearn() {
 
       {/* STAKING PERIOD */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Layers className="w-5 h-5 text-cipher-gold" />
             <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} STAKING_PERIOD</h2>
@@ -261,7 +261,7 @@ export function CrosslinkLearn() {
       </div>
 
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <h2 className="text-xs font-mono text-muted lowercase tracking-tight mb-3">{'>'} NETWORK_PARAMETERS</h2>
           <p className="text-secondary leading-relaxed">
             Staking opened at block {fmt(crosslinkNetwork.stakingActivationHeight)}, the first roster formed at
@@ -281,7 +281,7 @@ export function CrosslinkLearn() {
 
       {/* GLOSSARY */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Book className="w-5 h-5 text-cipher-gold" />
             <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} GLOSSARY</h2>
@@ -316,7 +316,7 @@ export function CrosslinkLearn() {
 
       {/* GET STARTED */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Zap className="w-5 h-5 text-cipher-gold" />
             <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} GET_STARTED</h2>

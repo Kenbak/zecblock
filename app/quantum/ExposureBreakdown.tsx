@@ -94,6 +94,7 @@ export function ExposureBreakdown() {
   const share = useQuantumShare<HTMLElement>('Who holds the exposed coins', 'exposure-breakdown');
   const total = BigInt(data?.totalZat ?? 0);
   const idle5 = data?.byIdle.find((b) => b.key === '5yPlus');
+  const exchange = data?.byEntity.find((b) => b.key === 'exchange');
 
   return (
     <section ref={share.ref} id="exposure-breakdown" className="card card-static mb-6 scroll-mt-28" aria-labelledby="exposure-breakdown-heading">
@@ -115,7 +116,12 @@ export function ExposureBreakdown() {
       ) : (
         <>
           <ExposureTrend />
-          {idle5 && idle5.zat !== '0' && (
+          {exchange && exchange.zat !== '0' ? (
+            <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
+              <span className="font-mono tabular-nums" style={{ color: `rgb(${ORANGE})` }}>{formatCompactZec(BigInt(exchange.zat))} {CURRENCY}</span>
+              {' '}({formatPct(pct(exchange.zat, total))} of exposed coins) sits on {exchange.addresses.toLocaleString('en-US')} labelled exchange address{exchange.addresses === 1 ? '' : 'es'}.
+            </p>
+          ) : idle5 && idle5.zat !== '0' && (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
               <span className="font-mono tabular-nums" style={{ color: `rgb(${ORANGE})` }}>{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>
               {' '}({formatPct(pct(idle5.zat, total))} of exposed coins) has not moved in five years or more.
@@ -130,7 +136,7 @@ export function ExposureBreakdown() {
             }))} />
           </div>
           <p className="mt-4 text-caption text-muted">
-            Labels identify a known service, not proof of who owns an address. Idle time is the address&apos;s last activity, or for coins whose key is in the output script, the coin&apos;s age. As of {new Date(data.asOf).toUTCString().replace(' GMT', ' UTC')}.
+            Labels identify a known service, not proof of who owns an address; exchange wallets ZecBlock has not labelled count as unlabelled, so the exchange share is a minimum. Idle time is the address&apos;s last activity, or for coins whose key is in the output script, the coin&apos;s age. As of {new Date(data.asOf).toUTCString().replace(' GMT', ' UTC')}.
           </p>
         </>
       )}

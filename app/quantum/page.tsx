@@ -12,6 +12,7 @@ import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { BalancesNote, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
 import { ExposedHolders } from './ExposedHolders';
 import { ExposureBreakdown } from './ExposureBreakdown';
+import { BONSAI_WALLETS, BONSAI_WALLETS_CHECKED } from '@/lib/bonsai-wallets';
 import { BonsaiStatusBadge } from './Nu8Countdown';
 import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './QuantumChapters';
 import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
@@ -209,6 +210,42 @@ export default async function QuantumPage() {
               </li>
             ))}
           </ol>
+
+          <div id="bonsai-wallets" className="card card-static mt-6 scroll-mt-28">
+            <h3 className="type-section text-primary font-sans">Wallets with Bonsai support</h3>
+            <p className="mt-2 text-sm text-secondary max-w-2xl">
+              Released software that can hold {CURRENCY} in post-quantum Bonsai coins. Bonsai coins are transparent: balances and payments are public.
+            </p>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-caption text-muted">
+                    <th scope="col" className="py-2 pr-4 font-normal">Wallet</th>
+                    <th scope="col" className="py-2 pr-4 font-normal">Bonsai support</th>
+                    <th scope="col" className="py-2 font-normal text-right">Release</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {BONSAI_WALLETS.map(w => (
+                    <tr key={w.name} className="border-t border-cipher-border/60 align-top">
+                      <td className="py-3 pr-4">
+                        <span className="text-primary font-medium">{w.name}</span>
+                        <span className="block text-caption text-muted">{w.kind}</span>
+                      </td>
+                      <td className="py-3 pr-4 text-secondary">{w.support}</td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <a href={w.href} target="_blank" rel="noopener noreferrer" className="font-mono text-primary hover:underline">{w.version}</a>
+                        <span className="block text-caption text-muted">{w.released}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 text-caption text-muted">
+              Listed only with a public release that ships Bonsai. Hardware-wallet signing (Ledger, Keystone) is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+            </p>
+          </div>
         </section>
 
       </div>

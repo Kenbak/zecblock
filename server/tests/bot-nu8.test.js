@@ -31,7 +31,7 @@ test('countdown fires about a day out at 25-second spacing and only claims NU8 r
 
 test('NU8 is live waits for confirmations, names only payout-proven pools and is not posted late', () => {
   const live = s.activationStory({ nu8Height: H, block, tip: { height: H + 2, timestamp: T + 50 }, pool: 'ViaBTC', now: at(T + 60) });
-  assert.match(live.content, /NU8 is live on Zcash\.\n\nBlock #4,100,000 activated it at 12:00 UTC, mined by ViaBTC\./);
+  assert.match(live.content, /^🟨 Zcash's first post-quantum upgrade, NU8, is live\.\n\nBlock #4,100,000 activated it at 12:00 UTC, mined by ViaBTC\./);
   assert.equal(live.evidence.nu8Kind, 'activation');
   short(live);
   assert.equal(s.activationStory({ nu8Height: H, block, tip: { height: H + 1, timestamp: T + 25 }, now: at(T + 30) }), null, 'two confirmations');

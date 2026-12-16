@@ -6,6 +6,7 @@ export const NETWORK_LABEL = 'MAINNET';
 export const isMainnet = true;
 export const isTestnet = false;
 export const isCrosslink = false;
+export function isBonsaiTestnet() { return false; }
 export function getNetworkLabel() { return 'MAINNET'; }
 export function getConfiguredNetwork(): AppNetwork { return 'mainnet'; }
 // Type-only compatibility for shared modules that are type-checked but never bundled here.

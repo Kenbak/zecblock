@@ -99,10 +99,11 @@ export default function ValidatorsPage() {
           <div className="card p-4 text-center min-w-0">
             <span className="text-caption font-mono text-muted uppercase tracking-wider block mb-1">Voting Stake</span>
             <span className="text-xl sm:text-2xl font-mono font-semibold text-primary tabular-nums whitespace-nowrap">
-              {data.activeStakeZec != null ? data.activeStakeZec.toFixed(2) : '—'}
-              <span className="text-caption font-medium text-muted ml-1">{CURRENCY}</span>
+              {/* Whole coins with separators, unit on its own line on phones: fits a 375 px card. */}
+              {data.activeStakeZec != null ? Math.round(data.activeStakeZec).toLocaleString('en-US') : '—'}
+              <span className="text-caption font-medium text-muted block sm:inline sm:ml-1">{CURRENCY}</span>
             </span>
-            <span className="text-caption font-mono text-muted block">{data.totalStakeZec.toFixed(2)} delegated in total</span>
+            <span className="text-caption font-mono text-muted block">{Math.round(data.totalStakeZec).toLocaleString('en-US')} delegated in total</span>
           </div>
           <div className="card p-4 text-center min-w-0">
             <span className="text-caption font-mono text-muted uppercase tracking-wider block mb-1">Finalized</span>

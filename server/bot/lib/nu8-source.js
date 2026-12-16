@@ -45,7 +45,7 @@ async function nu8Candidates(db, now, { chain = 'main' } = {}) {
 
   if (tip.height < nu8Height) {
     const readiness = chain === 'main' ? await optional(db, 'readiness', decisions, () => nodeReadiness(db)) : null;
-    const story = s.countdownStory({ nu8Height, tip, readiness });
+    const story = s.countdownStory({ nu8Height, tip, readiness }) || s.finalCountdownStory({ nu8Height, tip, readiness });
     if (story) candidates.push(story);
     return { candidates, decisions };
   }

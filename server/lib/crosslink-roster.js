@@ -6,15 +6,23 @@ const HEX_KEY = /^[a-f0-9]{64}$/i;
 const RECENCY_MAX_AGE_SECONDS = 60;
 const CONNECTION_WINDOW_SECONDS = 300;
 
+/** Reverse a 32-byte display-order hex key to raw byte order. */
+function rawKeyFromDisplay(hex) {
+  return Buffer.from(hex, 'hex').reverse().toString('hex');
+}
+
 function nonnegativeInteger(value) {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 
 /**
- * v14 RosterMember serializes its raw [u8;32] key directly as hex. Tenderlink
- * sorts Reverse((stake, raw key)) and only the first ACTIVE_ROSTER_MAX_N vote.
- * Preserve all candidates and their stake; membership is a separate field.
+ * From v20 the roster RPCs print finalizer keys byte-reversed (display order),
+ * like every other RPC. ZecBlock stores and compares raw keys (header signers,
+ * staking delegatees), so each roster key is reversed back once here, before
+ * deduplication and sorting. Tenderlink sorts Reverse((stake, raw key)) and
+ * only the first ACTIVE_ROSTER_MAX_N vote. Preserve all candidates and their
+ * stake; membership is a separate field.
  */
 function buildCrosslinkRoster(raw) {
   if (!Array.isArray(raw)) return null;
@@ -25,7 +33,7 @@ function buildCrosslinkRoster(raw) {
     const identity = member?.pub_key ?? member?.identity ?? member?.public_key;
     const stake = nonnegativeInteger(member?.voting_power ?? member?.stake_zats ?? member?.stake);
     if (typeof identity !== 'string' || !HEX_KEY.test(identity) || stake === null) return null;
-    const key = identity.toLowerCase();
+    const key = rawKeyFromDisplay(identity);
     if (identities.has(key)) return null;
     identities.add(key);
     totalStakeZats += stake;
@@ -51,7 +59,7 @@ function buildCrosslinkRoster(raw) {
     totalStakeZec: totalStakeZats / 1e8,
     activeStakeZats,
     activeStakeZec: activeStakeZats / 1e8,
-    rosterSource: 'native-v14-next-bft-roster',
+    rosterSource: 'native-v21-next-tfc-roster',
   };
 }
 
@@ -66,7 +74,7 @@ function unavailable(reason) {
 }
 
 /**
- * PubKeyID serde reverses bytes, unlike RosterMember.pub_key. Recency is a
+ * PubKeyID serde prints display order (reversed bytes), as the roster now does. Recency is a
  * union across retained Tenderlink rounds, not a positionally aligned roster.
  * A changed roster, incomplete snapshot, or stale node observation cannot
  * establish current voting/connection totals. These observations are local
@@ -87,7 +95,7 @@ function crosslinkLiveness(rosterData, snapshot, { nowSeconds = Math.floor(Date.
     if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !HEX_KEY.test(entry[0])) {
       return unavailable('invalid-recency-snapshot');
     }
-    const identity = Buffer.from(entry[0], 'hex').reverse().toString('hex');
+    const identity = rawKeyFromDisplay(entry[0]);
     if (statuses.has(identity)) return unavailable('invalid-recency-snapshot');
     const status = entry[1];
     const votes = status?.no_yes_votes_in_my_height;
@@ -132,4 +140,4 @@ function crosslinkLiveness(rosterData, snapshot, { nowSeconds = Math.floor(Date.
   };
 }
 
-module.exports = { buildCrosslinkRoster, crosslinkLiveness };
+module.exports = { buildCrosslinkRoster, crosslinkLiveness, rawKeyFromDisplay };

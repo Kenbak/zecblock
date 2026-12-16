@@ -5,9 +5,10 @@ import { useMemo, type ReactNode } from 'react';
 import { CURRENCY, isMainnet } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { BONSAI, BONSAI_PHASE_LABELS, BONSAI_REFRESH_MS, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, BONSAI_REFRESH_MS, IRONWOOD_PQ, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 import { Lattice } from './Lattice';
 import { useQuantumShare } from './QuantumShare';
+import { bonsaiStatusLabel, useNu8Countdown } from './Nu8Countdown';
 
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
@@ -82,7 +83,7 @@ function Panel({ eyebrow, title, anchor, children, footer }: { eyebrow: string; 
   return (
     <section ref={share.ref} id={anchor} className="card card-static flex flex-col scroll-mt-28">
       <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> {eyebrow}</p>{share.control}</div>
-      <h2 className="type-section text-primary font-sans mb-6">{title}</h2>
+      <h3 className="type-section text-primary font-sans mb-6">{title}</h3>
       <div className="flex-1">{children}</div>
       {footer && <div className="mt-6 pt-4 border-t border-cipher-border text-caption text-secondary">{footer}</div>}
       {share.attribution}
@@ -163,37 +164,49 @@ const BONSAI_HERO_STATE: Record<BonsaiPhase, string> = {
 export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai-testnet' : 'testnet' }: { initial: QuantumInitial; bonsaiPhase?: BonsaiPhase }) {
   const data = useQuantumReadiness(initial);
   const ironwoodKnown = data.pools.ironwood !== null;
+  const hasBonsai = data.bonsaiZat !== null && data.bonsaiZat > BigInt(0);
+  const countdown = useNu8Countdown();
+  const bonsaiStatus = bonsaiStatusLabel(bonsaiPhase, countdown);
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-cipher-border bg-cipher-card px-5 py-8 sm:px-10 sm:py-12 mb-8">
+    <section className="relative overflow-hidden rounded-2xl border border-cipher-border bg-cipher-card px-5 py-6 sm:px-8 sm:py-8 mb-12">
       {/* Lattice backdrop: hash-based security, drawn as a quiet grid that fades out. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: 'linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)', backgroundSize: '28px 28px', maskImage: 'radial-gradient(ellipse at 80% 0%, black 10%, transparent 70%)', WebkitMaskImage: 'radial-gradient(ellipse at 80% 0%, black 10%, transparent 70%)' }} />
       <div aria-hidden="true" className="pointer-events-none absolute -top-32 -right-24 w-[28rem] h-[28rem] rounded-full blur-3xl opacity-20"
         style={{ background: `radial-gradient(circle, ${gold}, transparent 65%)` }} />
       <div className="relative">
-        <div className="grid lg:grid-cols-[1fr_340px] gap-8 items-end">
+        <div className="grid lg:grid-cols-[1fr_220px] gap-6 items-end">
           <div>
             <p className="type-label uppercase mb-4" style={{ color: gold }}>Post-quantum roadmap</p>
-            <p className="font-sans text-3xl sm:text-5xl font-semibold tracking-tight text-primary max-w-3xl leading-[1.1]">
+            <p className="font-sans text-2xl sm:text-4xl font-semibold tracking-tight text-primary max-w-3xl leading-[1.1]">
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
             </p>
             <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Ironwood becomes post-quantum sound in January without anyone moving coins.
+              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Zcash Labs targets {IRONWOOD_PQ.soundTarget} for making Ironwood post-quantum sound without anyone moving coins.
             </p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
         </div>
-        <div className="relative mt-8 grid gap-4 md:grid-cols-3">
+        <div className="relative mt-6 grid gap-4 md:grid-cols-3">
           <Stage step="01" name="Ironwood" status="Live" statusColor="green" href="/ironwood"
             title="Shielded notes built to be quantum-recoverable"
             value={formatCompactZec(data.pools.ironwood)}
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
-          <Stage step="02" name="Bonsai" status={BONSAI_PHASE_LABELS[bonsaiPhase]} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
-            title="Hash-based signatures for transparent ZEC"
-            value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
-          <Stage step="03" name="Ironwood PQ" status="Jan" statusColor="gold" href="#ironwood-pq"
-            title="Ironwood becomes post-quantum sound in place"
-            value="No move" caption="Holders keep their coins where they are" />
+          {/* Once Bonsai coins exist, the card shows how much is in them and leads to the adoption chapter. */}
+          {hasBonsai ? (
+            <Stage step="02" name="Bonsai" status={bonsaiStatus} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#pq-adoption"
+              title="Hash-based signatures for transparent ZEC"
+              value={formatCompactZec(data.bonsaiZat)} caption={`${CURRENCY} in Bonsai coins`} />
+          ) : (
+            <Stage step="02" name="Bonsai" status={bonsaiStatus} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
+              title="Hash-based signatures for transparent ZEC"
+              {...(bonsaiPhase === 'scheduled' && countdown
+                ? { value: `${countdown.blocksToGo.toLocaleString('en-US')} blocks`, caption: `Until NU8 at block #${countdown.height.toLocaleString('en-US')}` }
+                : { value: `${BONSAI.securityBits}-bit`, caption: 'SPHINCS-style, built on BLAKE2' })} />
+          )}
+          <Stage step="03" name="Ironwood PQ" status={`Target ${IRONWOOD_PQ.soundTarget}`} statusColor="gold" href="#ironwood-pq"
+            title="Post-quantum soundness for Ironwood, in place"
+            value="No move" caption="Holders would keep their coins where they are" />
         </div>
       </div>
     </section>
@@ -206,7 +219,7 @@ export function QuantumPanels({ initial }: { initial: QuantumInitial }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2 mb-8">
       <Panel eyebrow="TRANSPARENT_POOL" title="Public keys vs hidden keys" anchor="transparent-keys"
-        footer={<>Spending from a transparent address publishes its public key. An address that has never spent keeps its key behind a hash. Post-quantum signatures matter most for keys that are already on-chain.</>}>
+        footer={<>Spending from a transparent address publishes its public key, and some keys appear directly in output scripts. Other addresses keep their key behind a hash. Post-quantum signatures matter most for keys that are already on-chain.</>}>
         {data.exposed ? (
           <>
             <PoolTotal value={formatCompactZec(data.pools.transparent)} caption="in the transparent pool" />
@@ -238,17 +251,6 @@ export function QuantumPanels({ initial }: { initial: QuantumInitial }) {
         ) : <Unavailable>Pool balances are temporarily unavailable.</Unavailable>}
       </Panel>
     </div>
-  );
-}
-
-export function BonsaiSupplyFact({ initial, networkName }: { initial: QuantumInitial; networkName: string }) {
-  const data = useQuantumReadiness(initial);
-  return (
-    <>
-  {data.bonsaiZat !== null && data.bonsaiZat > BigInt(0) && (
-    <div className="col-span-2"><Fact value={`${formatCompactZec(data.bonsaiZat)} ${CURRENCY}`} label={`Already post-quantum on ${networkName}`} /></div>
-  )}
-    </>
   );
 }
 

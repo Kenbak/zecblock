@@ -4678,6 +4678,60 @@
   },
   {
     "method": "GET",
+    "path": "/v1/quantum/moves",
+    "description": "Latest transactions moving value into post-quantum (Bonsai) coins, with source and the part from already-exposed public keys.",
+    "category": "shielded-pools",
+    "query": [
+      "limit"
+    ],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
+    "path": "/v1/quantum/exposure",
+    "description": "Quantum-exposed transparent balance split by holder type (exchange, mining pool, other labelled service, unlabelled) and by time since the coins last moved.",
+    "category": "shielded-pools",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
+    "path": "/v1/quantum/daily",
+    "description": "Per UTC day, Bonsai (post-quantum) transactions as a share of all transactions.",
+    "category": "shielded-pools",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/shielded-pools/overview",
     "description": "Shielded pool balances and observed changes.",
     "category": "shielded-pools",

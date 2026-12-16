@@ -14,6 +14,11 @@
  *   network     Activity, addresses, exposed ZEC moved into Bonsai, signing
  *               budget use and size/fee cost; see lib/post-quantum-network.
  *
+ * GET /api/quantum/moves?limit=20 (1-50)
+ *   The latest transactions that moved value into Bonsai coins, newest
+ *   first, with the source and the part from already-exposed keys; see
+ *   lib/post-quantum-moves.
+ *
  * Both sections read the per-block summary that
  * server/jobs/refresh-post-quantum-flows.js maintains (migration 057; see
  * server/lib/post-quantum-flow-summary.js), classifying live only the recent
@@ -29,6 +34,8 @@ const { hasBonsaiSql } = require('../lib/bonsai-sql');
 const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
 const { readQuantumSummary } = require('../../lib/post-quantum-flow-summary');
 const { readPostQuantumNetwork } = require('../lib/post-quantum-network');
+const { readBonsaiMoves, MAX_LIMIT: MOVES_MAX_LIMIT } = require('../lib/post-quantum-moves');
+const { readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate } = require('../lib/quantum-exposure');
 
 const router = express.Router();
 
@@ -144,6 +151,49 @@ router.get('/api/quantum/stats', async (req, res) => {
   } catch (err) {
     logSafeError('quantum/stats error:', err);
     res.status(500).json({ success: false, error: 'Post-quantum statistics are unavailable' });
+  }
+});
+
+router.get('/api/quantum/moves', async (req, res) => {
+  const raw = req.query.limit;
+  if (raw !== undefined && !/^\d{1,3}$/.test(String(raw))) {
+    return res.status(400).json({ success: false, error: `limit must be an integer from 1 to ${MOVES_MAX_LIMIT}` });
+  }
+  const limit = Math.min(Math.max(raw === undefined ? 20 : Number(raw), 1), MOVES_MAX_LIMIT);
+  try {
+    const data = await cached(`zcash:quantum:moves:${limit}`, CACHE_SECONDS, () => readBonsaiMoves(pool, { limit }));
+    res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    logSafeError('quantum/moves error:', err);
+    res.status(500).json({ success: false, error: 'Post-quantum moves are unavailable' });
+  }
+});
+
+// Who holds the exposed transparent balance and how long it has been idle.
+// Served from the hourly snapshot (server/jobs/snapshot-quantum-exposure.js);
+// the live scan (~15 s on mainnet) is only a fallback before the first one.
+router.get('/api/quantum/exposure', async (req, res) => {
+  try {
+    const data = await cached('zcash:quantum:exposure', NETWORK_CACHE_SECONDS,
+      async () => (await readLatestExposureBreakdown(pool)) ?? { ...(await readExposureBreakdown(pool)), source: 'live' });
+    res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    logSafeError('quantum/exposure error:', err);
+    res.status(500).json({ success: false, error: 'Quantum exposure breakdown is unavailable' });
+  }
+});
+
+// Daily share of transactions that use Bonsai, from the post-quantum summary.
+router.get('/api/quantum/daily', async (req, res) => {
+  try {
+    const data = await cached('zcash:quantum:daily', CACHE_SECONDS, () => readBonsaiTxRate(pool));
+    res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    logSafeError('quantum/daily error:', err);
+    res.status(500).json({ success: false, error: 'Daily post-quantum statistics are unavailable' });
   }
 });
 

@@ -119,10 +119,12 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
         if (sort === 'address' && cursor) {
           [listResult, countResult] = await measure('db_exposed', () => Promise.all([
             pool.query(
-              `SELECT a.address, a.balance, a.total_sent,
+              `SELECT a.address, a.balance, a.total_sent, a.last_seen,
                 ${exposureExpr} AS exposure_reason,
-                ${scriptTypeExpr} AS script_type
+                ${scriptTypeExpr} AS script_type,
+                l.label, l.category, l.logo_url
               FROM addresses a
+              LEFT JOIN address_labels l ON l.address = a.address
               WHERE a.balance > $1
                 AND a.address > $2
                 AND ${canonicalExposureFilter}
@@ -141,10 +143,12 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
         } else {
           [listResult, countResult] = await measure('db_exposed', () => Promise.all([
             pool.query(
-              `SELECT a.address, a.balance, a.total_sent,
+              `SELECT a.address, a.balance, a.total_sent, a.last_seen,
                 ${exposureExpr} AS exposure_reason,
-                ${scriptTypeExpr} AS script_type
+                ${scriptTypeExpr} AS script_type,
+                l.label, l.category, l.logo_url
               FROM addresses a
+              LEFT JOIN address_labels l ON l.address = a.address
               WHERE a.balance > $1
                 AND ${canonicalExposureFilter}
               ORDER BY a.balance DESC
@@ -173,6 +177,11 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
             balance_zec: parseFloat(row.balance) / 1e8,
             script_type: row.script_type,
             exposure_reason: row.exposure_reason,
+            // Unix seconds of the address's latest activity; null when unknown.
+            last_seen: row.last_seen == null ? null : Number(row.last_seen),
+            label: row.label ?? null,
+            category: row.category ?? null,
+            logo_url: row.logo_url ?? null,
           })),
           pagination: {
             total,

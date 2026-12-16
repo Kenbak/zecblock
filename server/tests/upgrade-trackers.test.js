@@ -678,7 +678,7 @@ test('NU8 preview shows the exact Bonsai balance and address count after verifie
   assert.match(live.html, />156,224</);
   assert.doesNotMatch(live.html, /At NU8|Nodes ready/);
   assertAction(live.html, '/quantum', 'Post-quantum tracker');
-  assertAction(live.html, '/quantum#bonsai', 'View Bonsai supply');
+  assertAction(live.html, '/quantum#pq-adoption', 'View Bonsai supply');
   assert.equal(live.calls.find(call => call.route === '/v1/network/nodes/upgrade-readiness').options.enabled, false);
   // Dust keeps its exact value instead of rounding to zero.
   const dust = renderImpact('nu8', 'testnet', { ...base, '/v1/shielded-pools/overview': { data: { current: { bonsai: 1000, bonsaiHeight: tip } }, error: null } }, true);

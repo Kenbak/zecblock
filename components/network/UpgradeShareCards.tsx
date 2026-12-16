@@ -19,7 +19,7 @@ const UPGRADES = {
   },
   nu8: {
     name: 'NU8', labels: NU8_CARD_LABELS as Record<string, string>, src: (id: string) => `/network/upgrades/card/nu8-${id}`,
-    page: { countdown: '/network/upgrades#nu8', readiness: '/network/nodes', supply: '/quantum#bonsai', transactions: '/quantum' } as Record<string, string>,
+    page: { countdown: '/network/upgrades#nu8', readiness: '/network/nodes', supply: '/quantum#pq-adoption', transactions: '/quantum' } as Record<string, string>,
   },
 } as const;
 

@@ -64,33 +64,42 @@ export function ExposedHolders() {
 
   const columns: DataTableColumn<ExposedAddress>[] = [
     {
-      id: 'rank', header: '#', className: 'w-10', skeletonWidth: 'w-6',
+      id: 'rank', header: '#', className: 'w-10 hidden sm:table-cell', skeletonWidth: 'w-6',
       cell: (_, i) => <span className="text-muted font-mono text-xs tabular-nums">{(page - 1) * PAGE_SIZE + i + 1}</span>,
     },
     {
       id: 'address', header: 'Address', skeletonWidth: 'w-40',
       cell: (row) => (
-        <div className="flex flex-col min-w-0">
-          <span className="flex items-center gap-2">
-            <HashLink value={row.address} href={`/address/${row.address}`} lead={8} tail={8} />
-            {row.exposure_reason === 'public_key_disclosed' && (
-              <span className="text-caption text-muted" title={REASON_SCRIPT}>key in script</span>
-            )}
-          </span>
+        <span className="flex items-center gap-2 min-w-0">
+          {/* Below sm the owner column is hidden, so the logo alone marks a labelled address. */}
           {row.label && (
-            <span className="mt-0.5 flex items-center gap-1.5 text-caption text-secondary">
+            <span className="flex sm:hidden shrink-0" title={row.label}>
               <EntityLogo label={row.label} category={row.category ?? null} logoUrl={row.logo_url ?? null} />
-              {row.label}
             </span>
           )}
-        </div>
+          <HashLink value={row.address} href={`/address/${row.address}`} lead={8} tail={8} responsive />
+          {row.exposure_reason === 'public_key_disclosed' && (
+            <span className="text-caption text-muted whitespace-nowrap" title={REASON_SCRIPT}>key in script</span>
+          )}
+        </span>
       ),
+    },
+    {
+      id: 'owner', header: 'Owner', className: 'hidden sm:table-cell', skeletonWidth: 'w-28',
+      cell: (row) => row.label
+        ? (
+          <span className="flex items-center gap-2 text-sm text-secondary min-w-0">
+            <EntityLogo label={row.label} category={row.category ?? null} logoUrl={row.logo_url ?? null} />
+            <span className="truncate">{row.label}</span>
+          </span>
+        )
+        : <span className="text-xs text-muted">—</span>,
     },
     {
       id: 'balance', header: 'Balance', align: 'right', skeletonWidth: 'w-20',
       cell: (row) => (
-        <span className="font-mono text-sm text-primary font-semibold tabular-nums">
-          {formatCompactZec(BigInt(Math.round(row.balance)))} {CURRENCY}
+        <span className="font-mono text-sm text-primary font-semibold tabular-nums whitespace-nowrap">
+          {formatCompactZec(BigInt(Math.round(row.balance)))}<span className="hidden sm:inline"> {CURRENCY}</span>
         </span>
       ),
     },

@@ -13,7 +13,7 @@ const days = (latest = {}) => Array.from({ length: 31 }, (_, i) => ({
   ...(i === 30 ? latest : {}),
 }));
 const values = (before, value) => days().map((row, i) => ({ date: row.date, value: i === 30 ? value : before }));
-const flow = (key = 'a', extra = {}) => p.flowStory({ flow_type: 'shield', amount_zat: 900e8,
+const flow = (key = 'a', extra = {}) => p.flowStory({ flow_type: 'shield', amount_zat: 1000e8,
   sample_count: 10000, greater_count: 4, equal_count: 2, pool: 'ironwood', txid: key.repeat(64), ...extra });
 const posted = (story, at, status = 'posted') => ({ post_type: story.type, dedup_key: story.key,
   metadata: story.evidence, status, created_at: at });

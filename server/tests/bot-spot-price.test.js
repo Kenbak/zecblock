@@ -48,7 +48,7 @@ test('failed, malformed and stale quotes are unavailable without retries', async
   assert.ok((await fetchPrice(async () => response({ zcash: { usd: 1240, last_updated_at: seconds - 300 } }))()).quote);
 });
 
-const flow = { txid: 'a'.repeat(64), flow_type: 'deshield', amount_zat: '99000040000', pool: 'ironwood',
+const flow = { txid: 'a'.repeat(64), flow_type: 'deshield', amount_zat: '100000040000', pool: 'ironwood',
   sample_count: 89075, greater_count: 163, equal_count: 0, block_time: seconds - 240 };
 
 function reader({ flows = [flow], migrations = [], missingPools = false } = {}) {
@@ -77,9 +77,9 @@ test('qualifying flows and migrations share one fresh quote after DB snapshot re
   }) });
   assert.equal(calls, 1);
   const priced = result.candidates.find(c => c.type === 'flow_deshield');
-  assert.equal(priced.evidence.usd, 1227600.496);
-  assert.match(priced.content, /990 ZEC \(\$1\.22M\)/);
-  assert.match(priced.evidence.card.line, /≈ \$1\.22M/);
+  assert.equal(priced.evidence.usd, 1240000.496);
+  assert.match(priced.content, /1,000 ZEC \(\$1\.24M\)/);
+  assert.match(priced.evidence.card.line, /≈ \$1\.24M/);
   // USD display deliberately floors; exact evidence includes the 0.0004 ZEC.
   assert.equal(priced.evidence.price_quote.sourceUpdatedAt, '2026-10-09T13:59:00.000Z');
   const migration = result.candidates.find(c => c.type === 'migration');

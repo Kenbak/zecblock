@@ -7,7 +7,7 @@ const landing = require('../bot/lib/landing-gif');
 const heat = require('../bot/lib/heatmap-gif');
 const quiet = { info() {}, warn() {}, error() {} };
 
-const swap = (extra = {}) => policy.swapStory({ id: '1', venue: 'near', source_chain: 'zec', dest_chain: 'eth', source_amount_usd: '198405',
+const swap = (extra = {}) => policy.swapStory({ id: '1', venue: 'near', source_chain: 'zec', dest_chain: 'eth', source_amount_usd: '1984050',
   sample_count: '24490', greater_count: '192', equal_count: '0', swap_created_at: '2026-11-12T18:05:51.848Z', zec_txid: 'a'.repeat(64), ...extra });
 const flow = (extra = {}) => policy.flowStory({ txid: 'b'.repeat(64), flow_type: 'deshield', pool: 'ironwood', amount_zat: String(12000e8),
   sample_count: '5000', greater_count: '3', equal_count: '0', block_time: 1794500000, price_usd: '960', ...extra });
@@ -122,7 +122,7 @@ test('PostgreSQL: landing histograms equal the ranking samples; heatmap needs a 
       INSERT INTO blocks SELECT i,md5(i::text),extract(epoch FROM timestamptz '2026-09-29T06:00:00Z'),100,1 FROM generate_series(0,400) i;
       UPDATE blocks SET timestamp=extract(epoch FROM timestamptz '2026-09-29T07:50:00Z') WHERE height=400;
       INSERT INTO transactions(txid,block_height,block_time,value_balance_ironwood)
-        SELECT repeat('0',32)||md5(i::text),i,timestamp,CASE WHEN i=400 THEN -89999975000 WHEN i<200 THEN -100000000 ELSE 1000000000000 END FROM blocks b CROSS JOIN LATERAL (SELECT b.height AS i) q;
+        SELECT repeat('0',32)||md5(i::text),i,timestamp,CASE WHEN i=400 THEN -899999975000 WHEN i<200 THEN -100000000 ELSE 1000000000000 END FROM blocks b CROSS JOIN LATERAL (SELECT b.height AS i) q;
       INSERT INTO shielded_flows SELECT txid,block_height,block_time,CASE WHEN value_balance_ironwood<0 THEN 'shield' ELSE 'deshield' END,abs(value_balance_ironwood),'ironwood' FROM transactions;
       INSERT INTO cross_chain_swaps SELECT i,'sol','zec',CASE WHEN i=2000 THEN 2000000 ELSE 100 END,repeat('b',64),'SUCCESS',
         CASE WHEN i=2000 THEN timestamptz '2026-09-29T07:55:00Z' ELSE timestamptz '2026-09-28T20:00:00Z' END FROM generate_series(0,2000) i;

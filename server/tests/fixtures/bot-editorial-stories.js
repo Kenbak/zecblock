@@ -3,7 +3,7 @@ const p = require('../../bot/lib/editorial-policy');
 const { addDays } = require('../../lib/transaction-activity');
 const target = '2026-09-30';
 const rows = (prior, latest) => Array.from({ length: 31 }, (_, i) => ({ date: addDays(target, i - 30), value: i === 30 ? latest : prior }));
-const flow = { amount_zat: '89999975000', sample_count: 10000, greater_count: 4, equal_count: 2, pool: 'ironwood', txid: 'a'.repeat(64),
+const flow = { amount_zat: '899999975000', sample_count: 10000, greater_count: 4, equal_count: 2, pool: 'ironwood', txid: 'a'.repeat(64),
   block_time: 1790812800, price_usd: 1483.2445, pool_zat: '406127848872798', transparent_zat: '1195344324374285' };
 // 100 days of closes; the last day is the first at or above 4.25M ZEC in Ironwood.
 const trend = Array.from({ length: 100 }, (_, i) => ({ date: addDays(target, i - 99), pool_size: String(Math.round((4.9e6 + i * 1000) * 1e8)),

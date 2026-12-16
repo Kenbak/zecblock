@@ -35,6 +35,7 @@ const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
 const { readQuantumSummary } = require('../../lib/post-quantum-flow-summary');
 const { readPostQuantumNetwork } = require('../lib/post-quantum-network');
 const { readBonsaiMoves, MAX_LIMIT: MOVES_MAX_LIMIT } = require('../lib/post-quantum-moves');
+const { readExposureBreakdown, readBonsaiTxRate } = require('../lib/quantum-exposure');
 
 const router = express.Router();
 
@@ -166,6 +167,31 @@ router.get('/api/quantum/moves', async (req, res) => {
   } catch (err) {
     logSafeError('quantum/moves error:', err);
     res.status(500).json({ success: false, error: 'Post-quantum moves are unavailable' });
+  }
+});
+
+// Who holds the exposed transparent balance and how long it has been idle.
+// Scans every exposed address, so it keeps the longer network cache.
+router.get('/api/quantum/exposure', async (req, res) => {
+  try {
+    const data = await cached('zcash:quantum:exposure', NETWORK_CACHE_SECONDS, () => readExposureBreakdown(pool));
+    res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    logSafeError('quantum/exposure error:', err);
+    res.status(500).json({ success: false, error: 'Quantum exposure breakdown is unavailable' });
+  }
+});
+
+// Daily share of transactions that use Bonsai, from the post-quantum summary.
+router.get('/api/quantum/daily', async (req, res) => {
+  try {
+    const data = await cached('zcash:quantum:daily', CACHE_SECONDS, () => readBonsaiTxRate(pool));
+    res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    logSafeError('quantum/daily error:', err);
+    res.status(500).json({ success: false, error: 'Daily post-quantum statistics are unavailable' });
   }
 });
 

@@ -167,5 +167,7 @@
   "POST /v1/ask/research/plan": "ask-research-plan",
   "POST /v1/ask/research/query": "ask-research-query",
   "GET /v1/quantum/moves": "quantum-moves",
-  "GET /v1/quantum/stats": "quantum-stats"
+  "GET /v1/quantum/stats": "quantum-stats",
+  "GET /v1/quantum/exposure": "quantum-exposure",
+  "GET /v1/quantum/daily": "quantum-daily"
 }

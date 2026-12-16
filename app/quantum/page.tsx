@@ -11,7 +11,7 @@ import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-f
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { BalancesNote, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
 import { ExposedHolders } from './ExposedHolders';
-import { PostQuantumRateChart } from './PostQuantumRateChart';
+import { ExposureBreakdown } from './ExposureBreakdown';
 import { BonsaiStatusBadge } from './Nu8Countdown';
 import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './QuantumChapters';
 import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
@@ -114,7 +114,7 @@ export default async function QuantumPage() {
           </ChapterHeader>
           <QuantumPanels initial={initial} />
           <div className="-mt-4 mb-6"><BalancesNote initial={initial} networkName={networkNameInline} /></div>
-          <PostQuantumRateChart />
+          <ExposureBreakdown />
           <ExposedHolders variant="preview" />
         </section>
 

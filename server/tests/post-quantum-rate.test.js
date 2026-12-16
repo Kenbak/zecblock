@@ -10,15 +10,15 @@ const code = ts.transpileModule(fs.readFileSync('lib/post-quantum-rate.ts', 'utf
 }).outputText;
 const mod = { exports: {} };
 new Function('module', 'exports', 'require', code)(mod, mod.exports, () => { throw new Error('no imports expected'); });
-const { buildRates, formatRate } = mod.exports;
+const { buildBonsaiRate, formatRate } = mod.exports;
 
-test('Bonsai rate is Bonsai ZEC over the transparent pool; Ironwood over all shielded pools', () => {
-  const rates = buildRates({
+test('Bonsai rate is Bonsai ZEC over the transparent pool, starting the day before the first coin', () => {
+  const rate = buildBonsaiRate({
     points: [
-      { date: '2026-12-01', transparent: 1000, shielded: 0, ironwood: 0 },
-      { date: '2026-12-02', transparent: 1000, shielded: 200, ironwood: 0 },
-      { date: '2026-12-03', transparent: 1000, shielded: 200, ironwood: 50 },
-      { date: '2026-12-04', transparent: 2000, shielded: 200, ironwood: 100 },
+      { date: '2026-12-01', transparent: 1000 },
+      { date: '2026-12-02', transparent: 1000 },
+      { date: '2026-12-03', transparent: 1000 },
+      { date: '2026-12-04', transparent: 2000 },
     ],
     postQuantum: [
       { date: '2026-12-02', zat: '0' },
@@ -26,16 +26,12 @@ test('Bonsai rate is Bonsai ZEC over the transparent pool; Ironwood over all shi
       { date: '2026-12-04', zat: '1000000000' },
     ],
   });
-  // Each line starts the day before its pool first held anything.
-  assert.deepEqual(rates.bonsai.map(p => [p.date, p.pct]), [['2026-12-03', 0], ['2026-12-04', 0.5]]);
-  assert.deepEqual(rates.ironwood.map(p => [p.date, p.pct]), [['2026-12-02', 0], ['2026-12-03', 25], ['2026-12-04', 50]]);
+  assert.deepEqual(rate.map(p => [p.date, p.pct]), [['2026-12-03', 0], ['2026-12-04', 0.5]]);
 });
 
 test('days without balances are skipped, never drawn as zero', () => {
-  const rates = buildRates({ points: [{ date: '2026-12-01', transparent: null, shielded: 100, ironwood: 10 }], postQuantum: [{ date: '2026-12-01', zat: '5' }] });
-  assert.deepEqual(rates.bonsai, []);
-  assert.equal(rates.ironwood.length, 1);
-  assert.deepEqual(buildRates(null), { bonsai: [], ironwood: [] });
+  assert.deepEqual(buildBonsaiRate({ points: [{ date: '2026-12-01', transparent: null }], postQuantum: [{ date: '2026-12-01', zat: '5' }] }), []);
+  assert.deepEqual(buildBonsaiRate(null), []);
 });
 
 test('rates keep readable digits for tiny and large shares', () => {

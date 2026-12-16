@@ -1,11 +1,10 @@
 /**
  * The post-quantum rate: per UTC day, the share of transparent ZEC in Bonsai
- * coins and the share of shielded ZEC in Ironwood notes, from the pool
- * history (/v1/shielded-pools/history). Pure, so it can be unit-tested.
+ * coins, from the pool history (/v1/shielded-pools/history). Pure, so it can be unit-tested.
  */
 
 /** One day of /v1/shielded-pools/history: pool balances in ZEC at the end of the UTC day. */
-export interface PoolPoint { date: string; transparent?: number | null; shielded?: number | null; ironwood?: number | null }
+export interface PoolPoint { date: string; transparent?: number | null }
 export interface PoolHistory { points?: PoolPoint[]; postQuantum?: { date: string; zat: string }[] | null }
 export interface RatePoint { date: string; t: number; pct: number }
 
@@ -20,24 +19,22 @@ export function formatRate(pct: number | null): string {
 }
 
 /**
- * Daily post-quantum rates from the pool history: the share of transparent
- * ZEC held in Bonsai coins (Bonsai coins are part of the transparent pool),
- * and the share of shielded ZEC held in Ironwood notes. Days without the
- * needed balances are skipped rather than drawn as zero, and each line starts
- * the day before its pool first held anything.
+ * Daily post-quantum rate: the share of transparent ZEC held in Bonsai coins
+ * (Bonsai coins are part of the transparent pool). Days without the needed
+ * balances are skipped rather than drawn as zero, and the line starts the
+ * day before the first Bonsai coin. Ironwood is not counted: it is not
+ * post-quantum sound yet.
  */
-export function buildRates(history: PoolHistory | null | undefined): { bonsai: RatePoint[]; ironwood: RatePoint[] } {
-  const points = history?.points ?? [];
+export function buildBonsaiRate(history: PoolHistory | null | undefined): RatePoint[] {
   const bonsaiZat = new Map((history?.postQuantum ?? []).map(p => [p.date, Number(p.zat) / 1e8]));
-  const bonsai: RatePoint[] = [];
-  const ironwood: RatePoint[] = [];
-  for (const p of points) {
-    const t = Date.parse(`${p.date}T00:00:00Z`);
+  const points: RatePoint[] = [];
+  for (const p of history?.points ?? []) {
     const pq = bonsaiZat.get(p.date);
-    if (pq !== undefined && typeof p.transparent === 'number' && p.transparent > 0) bonsai.push({ date: p.date, t, pct: (pq / p.transparent) * 100 });
-    if (typeof p.ironwood === 'number' && typeof p.shielded === 'number' && p.shielded > 0) ironwood.push({ date: p.date, t, pct: (p.ironwood / p.shielded) * 100 });
+    if (pq !== undefined && typeof p.transparent === 'number' && p.transparent > 0) {
+      points.push({ date: p.date, t: Date.parse(`${p.date}T00:00:00Z`), pct: (pq / p.transparent) * 100 });
+    }
   }
-  return { bonsai: fromFirstHolding(bonsai), ironwood: fromFirstHolding(ironwood) };
+  return fromFirstHolding(points);
 }
 
 /** Drops the zero days before the pool held anything, keeping one so the line starts from zero. */

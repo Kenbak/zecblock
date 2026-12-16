@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 
 // Product page for zipherd, Atmosphere Labs' wallet server. Static content:
-// every figure comes from the benchmark run of 2026-12-16 (wiki
-// benchmarks/zipherd-vs-zecd011-memory-2026-12-16): the zipherd v0.3.0 release
-// against the zecd 0.11.0-rc1 release on the same staging server and Testnet
-// Zakura node, both through the full NU8 chain. RELEASE is the latest
+// every figure comes from the benchmark run of 2026-12-16 in the wiki: the
+// zipherd v0.3.0 release against the latest release of the standard wallet
+// server on the same staging server and Testnet Zakura node, both through the
+// full NU8 chain. The page deliberately does not name the other server. RELEASE is the latest
 // published version; update the figures when a release changes them.
 const RELEASE = '0.3.2';
 const REPO = 'https://github.com/atmospherelabs-dev/zipher-server';
@@ -26,16 +26,16 @@ interface Comparison { eyebrow: string; headline: string; caption: string; detai
 const COMPARISONS: Comparison[] = [
   { eyebrow: 'Big wallet · sync until ready', headline: '26×', caption: 'faster to sync a big wallet',
     detail: 'About 37,000 notes and a million payments in its history. Ready to send in two and a half minutes.',
-    bars: [{ label: 'zecd 0.11.0-rc1', value: 4041, display: '1 h 07 min' }, { label: 'zipherd', value: 156, display: '2 min 36 s', ours: true }] },
+    bars: [{ label: 'Standard wallet server', value: 4041, display: '1 h 07 min' }, { label: 'zipherd', value: 156, display: '2 min 36 s', ours: true }] },
   { eyebrow: 'Big wallet · getbalances, median', headline: '19 ms', caption: 'to answer a balance query',
     detail: 'The calls a backend makes all day, about 35× faster. getwalletinfo: 18.4 ms against 966 ms.',
-    bars: [{ label: 'zecd 0.11.0-rc1', value: 655, display: '655 ms' }, { label: 'zipherd', value: 18.6, display: '18.6 ms', ours: true }] },
+    bars: [{ label: 'Standard wallet server', value: 655, display: '655 ms' }, { label: 'zipherd', value: 18.6, display: '18.6 ms', ours: true }] },
   { eyebrow: 'Big wallet · list every unspent note', headline: '0.9 s', caption: 'to list all 37,000 unspent notes',
     detail: 'The same listing took 104 seconds, over a hundred times longer.',
-    bars: [{ label: 'zecd 0.11.0-rc1', value: 104, display: '104 s' }, { label: 'zipherd', value: 0.9, display: '0.9 s', ours: true }] },
+    bars: [{ label: 'Standard wallet server', value: 104, display: '104 s' }, { label: 'zipherd', value: 0.9, display: '0.9 s', ours: true }] },
   { eyebrow: 'Typical wallet · final balance', headline: '4.7×', caption: 'faster to a final balance',
     detail: 'A wallet restored over the last 100,000 blocks. zipherd\'s balance is final when it reports ready.',
-    bars: [{ label: 'zecd 0.11.0-rc1', value: 192, display: '192 s' }, { label: 'zipherd', value: 41, display: '41 s', ours: true }] },
+    bars: [{ label: 'Standard wallet server', value: 192, display: '192 s' }, { label: 'zipherd', value: 41, display: '41 s', ours: true }] },
 ];
 
 const RESULTS: [string, string, string, string][] = [
@@ -168,7 +168,7 @@ export default function ZipherdPage() {
           </dl>
         </div>
       </section>
-      <p className="mt-3 text-caption text-muted">zipherd v0.3.0 against zecd 0.11.0-rc1 on the same server and Testnet node. Method below.</p>
+      <p className="mt-3 text-caption text-muted">zipherd v0.3.0 against the standard Zcash wallet server on the same server and Testnet node. Method below.</p>
 
       <Section id="speed" eyebrow="BENCHMARKS" title="Built for one wallet with tens of thousands of notes"
         intro="We tested with a big wallet: a watch-only copy of a real Testnet wallet with about 37,000 notes. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
@@ -216,12 +216,12 @@ zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
       </Section>
 
       <Section id="results" eyebrow="ALL_RESULTS" title="Every number"
-        intro={<>The zipherd v0.3.0 release against the zecd 0.11.0-rc1 release, one wallet at a time, on the same staging server and Testnet Zakura node (2026-12-16). Both synced the full chain through NU8. Releases 0.3.1 and 0.3.2 add fixes and did not change sync.</>}>
+        intro={<>The zipherd v0.3.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server and Testnet Zakura node (2026-12-16). Both synced the full chain through NU8. Releases 0.3.1 and 0.3.2 add fixes and did not change sync.</>}>
         <div className="overflow-x-auto rounded-xl border border-cipher-border">
           <table className="w-full min-w-[36rem] text-sm">
             <thead><tr className="border-b border-cipher-border text-left text-caption font-mono uppercase tracking-widest text-muted">
               <th scope="col" className="px-4 py-3 font-normal">Measure</th>
-              <th scope="col" className="px-4 py-3 font-normal text-right">zecd 0.11.0-rc1</th>
+              <th scope="col" className="px-4 py-3 font-normal text-right">Standard</th>
               <th scope="col" className="px-4 py-3 font-normal text-right">zipherd</th>
             </tr></thead>
             <tbody>
@@ -238,7 +238,7 @@ zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-caption text-muted max-w-2xl">zecd uses less memory. zipherd&apos;s sync peak is about the same for any wallet size; <code className="font-mono">sync_memory = &quot;low&quot;</code> brings it to about 2.0 GB for a sync about 30% longer. At ready, zecd&apos;s typical wallet showed 0.142 TAZ too much until its backlog finished 14 s later. Every zipherd run reached the same balance.</p>
+        <p className="mt-3 text-caption text-muted max-w-2xl">The standard server uses less memory. zipherd&apos;s sync peak is about the same for any wallet size; <code className="font-mono">sync_memory = &quot;low&quot;</code> brings it to about 2.0 GB for a sync about 30% longer. At ready, its typical wallet showed 0.142 TAZ too much until its backlog finished 14 s later. Every zipherd run reached the same balance.</p>
       </Section>
 
       <Section id="install" eyebrow="INSTALL" title="Running in a few minutes"

@@ -9,9 +9,35 @@ import { FactBox, CopyableHash } from '@/components/ui/FactBox';
 import { TxTypeBadge, type TxCategory } from '@/components/ui/TxTypeBadge';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { displayPubkey } from '@/lib/utils';
+import { getFinalizerLabel } from '@/lib/finalizer-labels';
+import { FinalizerAddress, useFinalizerAddresses } from '@/components/crosslink/FinalizerAddress';
 import { formatTimestamp } from './format-timestamp';
 import { removedFromCirculation } from './zip233';
 import type { TransactionData, TxClassification } from './types';
+
+/**
+ * The finalizer a staking action targets: label or display-order key, plus
+ * its zfinv1 address when it is a current roster member (shared roster poll).
+ */
+function StakingDelegatee({ delegatee }: { delegatee: string }) {
+  const addresses = useFinalizerAddresses();
+  const address = addresses.get(delegatee.toLowerCase()) ?? null;
+  const label = getFinalizerLabel(delegatee);
+  return (
+    <span className="text-xs text-muted inline-flex items-center gap-1.5 flex-wrap min-w-0">
+      to{' '}
+      {label && <span className="text-sm font-semibold text-primary">{label.name}</span>}
+      <HashLink
+        value={displayPubkey(delegatee)}
+        href={`/finalizer/${delegatee}`}
+        lead={12}
+        tail={6}
+        copy={false}
+      />
+      {address && <FinalizerAddress address={address} lead={12} tail={6} />}
+    </span>
+  );
+}
 
 interface TxOverviewProps {
   data: TransactionData;
@@ -146,16 +172,7 @@ export function TxOverview({ data }: TxOverviewProps) {
                     </span>
                   )}
                   {data.stakingAction.delegatee && (
-                    <span className="text-xs text-muted">
-                      to{' '}
-                      <HashLink
-                        value={displayPubkey(data.stakingAction.delegatee)}
-                        href={`/finalizer/${data.stakingAction.delegatee}`}
-                        lead={12}
-                        tail={6}
-                        copy={false}
-                      />
-                    </span>
+                    <StakingDelegatee delegatee={data.stakingAction.delegatee} />
                   )}
                 </div>
               </FactBox>

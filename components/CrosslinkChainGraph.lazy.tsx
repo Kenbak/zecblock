@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import type { ChainViewStatus } from './CrosslinkChainGraph';
 
 interface CrosslinkChainGraphProps {
   initialBlocksToShow?: number;
@@ -8,6 +9,8 @@ interface CrosslinkChainGraphProps {
   variant?: 'full' | 'embedded';
   /** Override canvas height (px or any CSS length). Defaults to viewport-aware sizing. */
   height?: string;
+  /** Reports when data last arrived and when the PoW tip last moved. */
+  onStatusChange?: (status: ChainViewStatus) => void;
 }
 
 const LazyCrosslinkChainGraph = dynamic(

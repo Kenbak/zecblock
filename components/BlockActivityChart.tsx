@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardBody } from '@/components/ui/Card';
 import { getApiUrl } from '@/lib/api-config';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
+import { powFinality } from '@/lib/crosslink-tfc';
 
 interface BlockRow {
   height: number;
@@ -24,8 +26,10 @@ const DEFAULT_BLOCKS = 60;
  * A mempool.space-style visualization of recent blocks as vertical bars,
  * where each bar's HEIGHT scales with the block's byte size on a linear scale.
  *
- * Color-coded by finality state: green (finalized), gold (pending), orange
- * (being voted on right now). Hover for details, click to open block detail.
+ * Color-coded by finality state from the node's finalized height: green
+ * (finalized) or gold (pending). There is no per-block "being voted on" state:
+ * the BFT tip identifies a TFC, not a PoW block. Hover for details, click to
+ * open block detail.
  *
  * Works for any Zcash chain because it only needs /v1/blocks — we just
  * recommend showing it for Crosslink where the classic geo node map is
@@ -44,30 +48,18 @@ export function BlockActivityChart({
 }) {
   const [blocks, setBlocks] = useState<BlockRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [finalizedHeight, setFinalizedHeight] = useState<number | null>(null);
-  const [votedHash, setVotedHash] = useState<string | null>(null);
+  // Shared /v1/crosslink poll (disabled outside Crosslink).
+  const { data: crosslink } = useCrosslinkStatus();
+  const finalizedHeight = typeof crosslink?.finalizedHeight === 'number' ? crosslink.finalizedHeight : null;
   const [hovered, setHovered] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
       const api = getApiUrl();
-      const [blocksRes, crossRes, bftRes] = await Promise.all([
-        fetch(`${api}/v1/blocks?limit=${limit}`),
-        fetch(`${api}/v1/crosslink`).catch(() => null),
-        fetch(`${api}/v1/crosslink/bft-tip`).catch(() => null),
-      ]);
-
+      const blocksRes = await fetch(`${api}/v1/blocks?limit=${limit}`);
       if (blocksRes.ok) {
         const data = await readApiData(blocksRes);
         setBlocks(data || []);
-      }
-      if (crossRes && crossRes.ok) {
-        const j = await readApiData(crossRes);
-        if (j) setFinalizedHeight(j.finalizedHeight);
-      }
-      if (bftRes && bftRes.ok) {
-        const j = await readApiData(bftRes);
-        if (j) setVotedHash(j.votedBlockHash || null);
       }
     } catch (err) {
       console.error('BlockActivityChart fetch error:', err);
@@ -151,9 +143,7 @@ export function BlockActivityChart({
             {/* Bars */}
             <div className="ml-12 flex items-end gap-[2px] sm:gap-[3px] h-44 overflow-x-auto no-scrollbar border-b border-cipher-border-alpha/50 pb-0.5">
               {ordered.map((b) => {
-                const isFinalized =
-                  finalizedHeight !== null ? b.height <= finalizedHeight : false;
-                const isVoting = b.hash === votedHash;
+                const isFinalized = powFinality(b.height, finalizedHeight, b.finality_status) === 'finalized';
                 const h = barHeight(b.size || 0);
                 return (
                   <BlockBar
@@ -161,7 +151,6 @@ export function BlockActivityChart({
                     block={b}
                     heightPct={h}
                     isFinalized={isFinalized}
-                    isVoting={isVoting}
                     isHovered={hovered === b.hash}
                     onHoverChange={(hov) => setHovered(hov ? b.hash : null)}
                   />
@@ -225,18 +214,12 @@ export function BlockActivityChart({
                     </div>
                     <div
                       className={`font-mono text-sm ${
-                        hoveredBlock.hash === votedHash
-                          ? 'text-cipher-orange'
-                          : finalizedHeight !== null && hoveredBlock.height <= finalizedHeight
+                        powFinality(hoveredBlock.height, finalizedHeight, hoveredBlock.finality_status) === 'finalized'
                           ? 'text-cipher-green'
                           : 'text-cipher-gold'
                       }`}
                     >
-                      {hoveredBlock.hash === votedHash
-                        ? 'voting'
-                        : finalizedHeight !== null && hoveredBlock.height <= finalizedHeight
-                        ? 'finalized'
-                        : 'pending'}
+                      {powFinality(hoveredBlock.height, finalizedHeight, hoveredBlock.finality_status) === 'finalized' ? 'finalized' : 'pending'}
                     </div>
                   </div>
                 </Link>
@@ -250,7 +233,6 @@ export function BlockActivityChart({
             {/* Legend */}
             <div className="mt-3 flex items-center justify-center gap-4 text-caption font-mono text-muted">
               <LegendSwatch color="bg-cipher-green/80" label="finalized" />
-              <LegendSwatch color="bg-cipher-orange/80" label="voting now" />
               <LegendSwatch color="bg-brand-gold/70" label="pending" />
             </div>
           </div>
@@ -264,20 +246,16 @@ function BlockBar({
   block,
   heightPct,
   isFinalized,
-  isVoting,
   isHovered,
   onHoverChange,
 }: {
   block: BlockRow;
   heightPct: number;
   isFinalized: boolean;
-  isVoting: boolean;
   isHovered: boolean;
   onHoverChange: (hovered: boolean) => void;
 }) {
-  const color = isVoting
-    ? 'bg-cipher-orange/80 hover:bg-cipher-orange border-cipher-orange'
-    : isFinalized
+  const color = isFinalized
     ? 'bg-cipher-green/70 hover:bg-cipher-green/90 border-cipher-green'
     : 'bg-brand-gold/60 hover:bg-brand-gold/80 border-cipher-gold';
 
@@ -286,7 +264,7 @@ function BlockBar({
       href={`/block/${block.height}`} prefetch={false}
       className={`relative shrink-0 w-[6px] sm:w-[8px] rounded-t-sm border-t ${color} transition-[height,transform,box-shadow] ${
         isHovered ? 'ring-1 ring-cipher-gold' : ''
-      } ${isVoting ? 'animate-pulse' : ''}`}
+      }`}
       style={{ height: `${heightPct}%` }}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}

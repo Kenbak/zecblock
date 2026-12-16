@@ -3,14 +3,16 @@ import Link from 'next/link';
 import { SearchBar } from '@/components/SearchBar';
 import { HomeBlocksProvider } from '@/components/HomeBlocksProvider';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import { MempoolSectionIcon } from '@/components/icons/home-section';
+import { BlockSectionIcon, MempoolSectionIcon, NetworkSectionIcon } from '@/components/icons/home-section';
 import { HomeFeedCard } from '@/components/HomeFeedCard';
 import { HOME_FEED_DEFAULTS, HOME_FEED_STORAGE_KEYS } from '@/lib/home-feed-preferences';
 import { RelativeTimeProvider } from '@/components/RelativeTime';
 import { RecentMempool } from '@/components/RecentMempool';
 import { CrosslinkStats } from '@/components/CrosslinkStats';
-import { CrosslinkChainGraph } from '@/components/CrosslinkChainGraph.lazy';
 import { StakingDayBanner } from '@/components/StakingDayBanner';
+import { CrosslinkRecentBlocks } from '@/components/crosslink/CrosslinkRecentBlocks';
+import { RecentTfcs } from '@/components/crosslink/RecentTfcs';
+import { FinalizerRosterPreview } from '@/components/crosslink/FinalizerRosterPreview';
 import { PulseWidget } from '@/components/PulseWidget';
 import { HomeAbout } from '@/components/HomeAbout';
 import { getHomeAbout } from '@/lib/home-about';
@@ -99,6 +101,7 @@ async function getRecentBlocks(): Promise<Block[]> {
       timestamp: parseInt(b.timestamp),
       transactions: parseInt(b.transaction_count),
       size: parseInt(b.size),
+      finality: typeof b.finality_status === 'string' ? b.finality_status : null,
     }));
   } catch (error) {
     console.error('Error fetching blocks:', error);
@@ -184,50 +187,60 @@ export default async function Home() {
       </section>
 
       <div className="home-body max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10 lg:pb-12">
-      {/* Crosslink: network stats + staking period */}
-      {crosslinkMode && (
-        <div className="relative z-10 space-y-4">
-          <CrosslinkStats />
-          <StakingDayBanner />
-          <div className="grid grid-cols-2 gap-3">
-            <Link
-              href="/learn/crosslink"
-              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-cipher-border hover:border-cipher-gold/30 transition text-center"
-            >
-              Learn Crosslink →
-            </Link>
-            <a
-              href={CROSSLINK_LATEST_RELEASE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-cipher-border hover:border-cipher-gold/30 transition text-center"
-            >
-              Get the latest node release →
-            </a>
-          </div>
-        </div>
-      )}
-
       {crosslinkMode ? (
         <>
-          {/* Embedded chain graph: PoW blocks and the finality certificates (TFCs) they reference */}
-          <div className="mt-8 sm:mt-12 lg:mt-14">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm sm:text-base font-semibold font-mono text-secondary flex items-center gap-2">
-                <span className="text-muted opacity-50">{'>'}</span>
-                CHAIN_VIEW
-              </h2>
-              <Link
-                href="/chain"
+          {/* Consensus first: PoW vs finalized tip, gap, roster and stake, then the staking period. */}
+          <section aria-label="Crosslink consensus" className="relative z-10 space-y-3">
+            <CrosslinkStats />
+            <StakingDayBanner compact />
+            <div className="flex flex-wrap justify-end gap-x-5 gap-y-1">
+              <Link href="/learn/crosslink" className="text-xs font-mono text-muted hover:text-primary transition-colors">
+                Learn Crosslink →
+              </Link>
+              <a
+                href={CROSSLINK_LATEST_RELEASE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-xs font-mono text-muted hover:text-primary transition-colors"
               >
-                Open full view →
-              </Link>
+                Get the latest node release →
+              </a>
             </div>
-            <CrosslinkChainGraph
-              variant="embedded"
-              initialBlocksToShow={15}
-              height="540px"
+          </section>
+
+          <RelativeTimeProvider initialNow={Date.now()}>
+            <div className="home-feeds home-table-section grid grid-cols-1 lg:grid-cols-2 gap-8 mt-10 sm:mt-12">
+              <div className="min-w-0">
+                <SectionHeader label="RECENT_BLOCKS" icon={<BlockSectionIcon />} size="lg" />
+                <CrosslinkRecentBlocks
+                  footer={
+                    <Link href="/blocks" className="text-xs sm:text-sm font-mono text-muted hover:text-primary transition-colors">
+                      View all
+                    </Link>
+                  }
+                />
+              </div>
+              <div className="min-w-0">
+                <SectionHeader label="RECENT_TFCS" icon={<NetworkSectionIcon />} size="lg" />
+                <RecentTfcs
+                  footer={
+                    <Link href="/chain" className="text-xs sm:text-sm font-mono text-muted hover:text-primary transition-colors">
+                      Open chain view
+                    </Link>
+                  }
+                />
+              </div>
+            </div>
+          </RelativeTimeProvider>
+
+          <div className="home-table-section mt-10 sm:mt-12 lg:mt-16">
+            <SectionHeader label="VOTING_FINALIZERS" size="lg" />
+            <FinalizerRosterPreview
+              footer={
+                <Link href="/validators" className="text-xs sm:text-sm font-mono text-muted hover:text-primary transition-colors">
+                  All finalizers and candidates
+                </Link>
+              }
             />
           </div>
         </>

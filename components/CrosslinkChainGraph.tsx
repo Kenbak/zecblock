@@ -1,7 +1,7 @@
 'use client';
 
 import { readApiData } from '@/lib/api-client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ReactFlow,
@@ -23,6 +23,8 @@ import { CURRENCY } from '@/lib/config';
 import { displayPubkey } from '@/lib/utils';
 import { getFinalizerLabel } from '@/lib/finalizer-labels';
 import { Tooltip } from '@/components/Tooltip';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
+import { powFinality, tipDecisionIndex, tipTfcHash, type TfcDecision, type TfcTip } from '@/lib/crosslink-tfc';
 import styles from './CrosslinkChainGraph.module.css';
 
 // ---------------------------------------------------------------------------
@@ -38,29 +40,20 @@ interface PowBlock {
   finality_status?: string | null;
 }
 
-interface BftDecision {
-  referenced_hash: string;
-  signature_count: number;
-  pow_blocks_in_decision: number;
-  first_seen_at_pow_height: number;
-  last_seen_at_pow_height: number;
-  signer_keys: string[];
+type BftDecision = TfcDecision;
+
+/** Last time this view received data, and when the PoW tip last moved. */
+export interface ChainViewStatus {
+  lastSuccessAt: number | null;
+  tipChangedAt: number | null;
 }
 
-interface BftTip {
-  votedBlockHash: string | null;
-  signatureCount: number;
-  signers: Array<{ pub_key: string | null }>;
-}
-
-interface CrosslinkStats {
-  tipHeight: number;
-  finalizedHeight: number | null;
-  finalityGap: number | null;
-  crosslinkActive?: boolean;
-  finalizerCount: number;
-  totalStakeZec: number;
-}
+/**
+ * `/v1/blocks` accepts at most 100 rows (and `/v1/crosslink/bft-chain` 200),
+ * so the graph can show at most 100 PoW blocks.
+ */
+export const CHAIN_HISTORY_MAX = 100;
+const CHAIN_HISTORY_STEP = 30;
 
 // ---------------------------------------------------------------------------
 // Layout constants
@@ -73,6 +66,8 @@ const POW_WIDTH = 360;
 const POW_HEIGHT = 84;
 const BFT_SIZE = 48;
 const BFT_NODE_WIDTH = 260;
+// The top row is kept for the node's latest TFC when no indexed block references it yet.
+const TOP_ROW = ROW_HEIGHT;
 
 // Brand palette
 const COLOR_POW_DIM = 'rgba(232, 184, 75, 0.65)';
@@ -80,7 +75,6 @@ const COLOR_BFT = 'rgba(239, 108, 96, 0.95)';
 const COLOR_BFT_EDGE = 'rgba(239, 108, 96, 0.7)';
 // Clay, matching the text-cipher-orange labels these nodes carry.
 const COLOR_VOTING = 'rgba(226, 166, 110, 1)';
-const COLOR_VOTING_EDGE = 'rgba(226, 166, 110, 0.85)';
 const COLOR_FINALIZE = 'var(--color-green)'; // Finality status follows the shared success color.
 
 // ---------------------------------------------------------------------------
@@ -107,14 +101,15 @@ function fmtAge(epoch: number): string {
 
 interface PowNodeData extends Record<string, unknown> {
   block: PowBlock;
-  state: 'finalized' | 'voting' | 'pending';
+  /** From the finalized height only: TFC hashes are never PoW block hashes. */
+  state: 'finalized' | 'pending';
   isTip?: boolean;
 }
 
 function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
   const { block, state, isTip } = data;
 
-  // Priority: TIP > VOTING > FINAL > PENDING
+  // Priority: TIP > FINAL > PENDING
   let badgeLabel: string;
   let badgeClass: string;
   let accentClass: string;
@@ -125,11 +120,6 @@ function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
     badgeClass = 'text-cipher-gold bg-brand-gold/10 border-cipher-gold/40';
     accentClass = 'bg-brand-gold';
     borderClass = 'border-cipher-gold/50';
-  } else if (state === 'voting') {
-    badgeLabel = 'VOTING';
-    badgeClass = 'text-cipher-orange bg-cipher-orange/10 border-cipher-orange/40';
-    accentClass = 'bg-cipher-orange animate-pulse';
-    borderClass = 'border-cipher-orange/50';
   } else if (state === 'finalized') {
     badgeLabel = 'FINAL';
     badgeClass = 'text-cipher-gold-muted bg-[rgba(94,187,206,0.08)] border-[rgba(94,187,206,0.3)]';
@@ -213,11 +203,16 @@ function PowBlockNode({ data }: NodeProps<Node<PowNodeData>>) {
 interface BftNodeData extends Record<string, unknown> {
   decision: BftDecision;
   finalizerCount: number;
+  /** The node's current TFC tip (matched by TFC hash). */
   isVoting?: boolean;
+  /** The tip is newer than every indexed PoW block, so nothing references it yet. */
+  unreferenced?: boolean;
+  selected?: boolean;
+  onSelect?: (hash: string) => void;
 }
 
 function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
-  const { decision, isVoting } = data;
+  const { decision, isVoting, unreferenced, selected, onSelect } = data;
 
   const circleBg = isVoting
     ? 'bg-cipher-orange/20'
@@ -270,53 +265,35 @@ function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
 
       <div className="min-w-0 leading-tight">
         <div className="font-mono text-caption uppercase tracking-wider text-muted">
-          {isVoting ? 'signing now' : 'TFC'}
+          {isVoting ? 'Latest TFC' : 'TFC'}
         </div>
         <div className="text-caption font-medium text-black dark:text-white">
           <span className="tabular-nums">{decision.signature_count}</span>
           <span className="text-muted"> signatures observed</span>
         </div>
         <div className="font-mono text-caption truncate text-muted">
-          {decision.pow_blocks_in_decision > 1
-            ? `confirms ${decision.pow_blocks_in_decision} PoW blocks`
-            : `confirms 1 PoW block`}
+          {unreferenced
+            ? 'not in an indexed block yet'
+            : decision.pow_blocks_in_decision > 1
+            ? `referenced by ${decision.pow_blocks_in_decision} PoW blocks`
+            : 'referenced by 1 PoW block'}
           {` · `}
           {decision.referenced_hash.slice(0, 6)}…
           {decision.referenced_hash.slice(-4)}
         </div>
+        {decision.signer_keys.length > 0 && onSelect && (
+          <button
+            type="button"
+            onClick={() => onSelect(decision.referenced_hash)}
+            aria-expanded={!!selected}
+            aria-controls="tfc-signers"
+            className="nodrag nopan mt-0.5 text-caption font-mono text-secondary underline decoration-cipher-border underline-offset-2 hover:text-primary focus-visible:text-primary"
+          >
+            {selected ? 'Hide signers' : `Show ${decision.signer_keys.length} signers`}
+          </button>
+        )}
       </div>
 
-      {decision.signer_keys.length > 0 && (
-        <div className="absolute left-[60px] top-[80px] opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity z-50">
-          <div className="card p-3 min-w-[280px] max-w-[340px] shadow-xl">
-            <div className="text-caption font-mono text-muted uppercase tracking-wider mb-2">
-              Signers · {decision.signer_keys.length}
-            </div>
-            <div className="space-y-0.5 max-h-56 overflow-y-auto">
-              {decision.signer_keys.slice(0, 24).map((k) => {
-                const pretty = displayPubkey(k);
-                const label = getFinalizerLabel(k);
-                return (
-                  <Link
-                    key={k}
-                    href={`/finalizer/${pretty}`}
-                    className="flex items-center gap-1.5 text-caption font-mono text-secondary hover:text-primary truncate"
-                  >
-                    {label && (
-                      <span className="shrink-0 inline-flex items-center px-1 py-[1px] rounded border text-caption uppercase tracking-wider text-cipher-gold bg-brand-gold/10 border-cipher-gold/40">
-                        {label.name}
-                      </span>
-                    )}
-                    <span className="truncate">
-                      {pretty.slice(0, 14)}…{pretty.slice(-6)}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -334,34 +311,53 @@ export function CrosslinkChainGraph({
   initialBlocksToShow = 25,
   variant = 'full',
   height,
+  onStatusChange,
 }: {
   initialBlocksToShow?: number;
-  /** 'full' = standalone /chain page, 'embedded' = drop-in for homepage */
+  /** 'full' = standalone /chain page, 'embedded' = compact canvas only */
   variant?: 'full' | 'embedded';
   /** Override canvas height (px or any CSS length). Defaults to viewport-aware sizing. */
   height?: string;
+  /** Reports when data last arrived and when the PoW tip last moved (live badge). */
+  onStatusChange?: (status: ChainViewStatus) => void;
 }) {
   const isEmbedded = variant === 'embedded';
-  const [limit, setLimit] = useState(initialBlocksToShow);
+  const [limit, setLimit] = useState(Math.min(initialBlocksToShow, CHAIN_HISTORY_MAX));
   const [blocks, setBlocks] = useState<PowBlock[]>([]);
   const [decisions, setDecisions] = useState<BftDecision[]>([]);
-  const [stats, setStats] = useState<CrosslinkStats | null>(null);
-  const [bftTip, setBftTip] = useState<BftTip | null>(null);
+  const [bftTip, setBftTip] = useState<TfcTip | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
+  const [tipChangedAt, setTipChangedAt] = useState<number | null>(null);
+  const lastTipRef = useRef<number | null>(null);
+
+  // Tip, finalized height and roster come from the shared /v1/crosslink poll.
+  const { data: crosslink } = useCrosslinkStatus();
+  const stats = crosslink && typeof crosslink.tipHeight === 'number' ? crosslink : null;
+
+  useEffect(() => {
+    if (!stats) return;
+    if (lastTipRef.current !== stats.tipHeight) {
+      lastTipRef.current = stats.tipHeight;
+      setTipChangedAt(Date.now());
+    }
+  }, [stats]);
+
+  useEffect(() => {
+    onStatusChange?.({ lastSuccessAt, tipChangedAt });
+  }, [onStatusChange, lastSuccessAt, tipChangedAt]);
 
   const fetchData = useCallback(
     async (effectiveLimit: number) => {
       try {
         const api = getApiUrl();
-        const [blocksRes, bftChainRes, crossRes, bftTipRes] = await Promise.all(
-          [
-            fetch(`${api}/v1/blocks?limit=${effectiveLimit}`),
-            fetch(`${api}/v1/crosslink/bft-chain?limit=${effectiveLimit}`),
-            fetch(`${api}/v1/crosslink`),
-            fetch(`${api}/v1/crosslink/bft-tip`),
-          ],
-        );
+        const [blocksRes, bftChainRes, bftTipRes] = await Promise.all([
+          fetch(`${api}/v1/blocks?limit=${effectiveLimit}`),
+          fetch(`${api}/v1/crosslink/bft-chain?limit=${effectiveLimit}`),
+          fetch(`${api}/v1/crosslink/bft-tip`),
+        ]);
 
         if (blocksRes.ok) {
           const d = await readApiData(blocksRes);
@@ -385,31 +381,13 @@ export function CrosslinkChainGraph({
         }
         if (bftChainRes.ok) {
           const d = await readApiData(bftChainRes);
-          if (d) setDecisions(d.decisions || []);
-        }
-        if (crossRes.ok) {
-          const d = await readApiData(crossRes);
-          if (d) {
-            setStats({
-              tipHeight: d.tipHeight,
-              finalizedHeight: d.finalizedHeight,
-              finalityGap: d.finalityGap,
-              crosslinkActive: d.crosslinkActive,
-              finalizerCount: d.finalizerCount,
-              totalStakeZec: d.totalStakeZec,
-            });
-          }
+          if (d) setDecisions(Array.isArray(d.decisions) ? d.decisions : []);
         }
         if (bftTipRes.ok) {
           const d = await readApiData(bftTipRes);
-          if (d) {
-            setBftTip({
-              votedBlockHash: d.votedBlockHash,
-              signatureCount: d.signatureCount,
-              signers: Array.isArray(d.signers) ? d.signers : [],
-            });
-          }
+          if (d) setBftTip(d);
         }
+        if (blocksRes.ok && bftChainRes.ok) setLastSuccessAt(Date.now());
       } catch (err) {
         console.error('CrosslinkChainGraph fetch error:', err);
       } finally {
@@ -428,8 +406,30 @@ export function CrosslinkChainGraph({
 
   const loadOlder = useCallback(() => {
     setLoadingMore(true);
-    setLimit((l) => Math.min(l + 50, 500));
+    setLimit((l) => Math.min(l + CHAIN_HISTORY_STEP, CHAIN_HISTORY_MAX));
   }, []);
+
+  const toggleSelected = useCallback((hash: string) => {
+    setSelectedHash((current) => (current === hash ? null : hash));
+  }, []);
+
+  // The current TFC tip, matched against indexed TFCs by TFC hash only.
+  const tipIndex = tipDecisionIndex(bftTip, decisions);
+  const tipHash = tipTfcHash(bftTip);
+  const tipDecision = useMemo<BftDecision | null>(() => {
+    if (!tipHash || tipIndex !== -1) return null;
+    const signerKeys = (bftTip?.signers ?? [])
+      .map((signer) => signer.pub_key)
+      .filter((key): key is string => typeof key === 'string');
+    return {
+      referenced_hash: tipHash,
+      signature_count: bftTip?.signatureCount ?? signerKeys.length,
+      pow_blocks_in_decision: 0,
+      first_seen_at_pow_height: 0,
+      last_seen_at_pow_height: 0,
+      signer_keys: signerKeys,
+    };
+  }, [bftTip, tipHash, tipIndex]);
 
   // Build RF nodes + edges
   const { nodes, edges } = useMemo<{ nodes: Node[]; edges: Edge[] }>(() => {
@@ -437,23 +437,14 @@ export function CrosslinkChainGraph({
 
     const finalizedHeight = stats?.finalizedHeight ?? null;
     const finalizerCount = stats?.finalizerCount ?? 0;
-    const votingHash = bftTip?.votedBlockHash || null;
 
-    const yByHash = new Map<string, number>();
     const yByHeight = new Map<number, number>();
-
     const tipHeight = stats?.tipHeight ?? blocks[0]?.height ?? 0;
 
     const powNodes: Node[] = blocks.map((b, i) => {
-      const y = i * ROW_HEIGHT;
-      yByHash.set(b.hash, y);
+      const y = TOP_ROW + i * ROW_HEIGHT;
       yByHeight.set(b.height, y);
-      const state: 'finalized' | 'voting' | 'pending' =
-        b.hash === votingHash
-          ? 'voting'
-          : finalizedHeight != null && b.height <= finalizedHeight
-          ? 'finalized'
-          : 'pending';
+      const state = powFinality(b.height, finalizedHeight, b.finality_status) === 'finalized' ? 'finalized' : 'pending';
       return {
         id: `pow-${b.hash}`,
         type: 'pow',
@@ -471,10 +462,10 @@ export function CrosslinkChainGraph({
     const bftNodes: Node[] = [];
     const bftEdges: Edge[] = [];
 
-    for (const d of decisions) {
+    decisions.forEach((d, index) => {
       const firstY = yByHeight.get(d.last_seen_at_pow_height);
       const lastY = yByHeight.get(d.first_seen_at_pow_height);
-      if (firstY === undefined && lastY === undefined) continue;
+      if (firstY === undefined && lastY === undefined) return;
       const y0 = firstY ?? lastY ?? 0;
       const y1 = lastY ?? firstY ?? 0;
       const centerY = (y0 + y1) / 2 + (POW_HEIGHT - BFT_SIZE) / 2;
@@ -487,12 +478,15 @@ export function CrosslinkChainGraph({
         data: {
           decision: d,
           finalizerCount,
+          isVoting: index === tipIndex,
+          selected: selectedHash === d.referenced_hash,
+          onSelect: toggleSelected,
         } satisfies BftNodeData,
         draggable: false,
         selectable: false,
       });
 
-      // Coral edges: PoW → BFT (fat pointer, many-to-one)
+      // Coral edges: each PoW block → the TFC its header references (many-to-one)
       for (
         let h = d.first_seen_at_pow_height;
         h <= d.last_seen_at_pow_height;
@@ -514,39 +508,54 @@ export function CrosslinkChainGraph({
         });
       }
 
-      // NOTE: per-decision "finalizes" arrow needs a backend column
-      // (bft_finalized_pow_height) we don't yet store — bft_referenced_hash
-      // is the BFT block's own hash, not the PoW it commits. We draw a
-      // single global "finality frontier" arrow below instead.
+      // A per-TFC "finalizes" arrow would need the PoW height each TFC
+      // finalizes, which is not stored: bft_referenced_hash is the TFC's own
+      // hash. A single global "finality frontier" arrow is drawn below.
+    });
+
+    // The node's TFC tip can be newer than every indexed PoW block. Show it
+    // above the newest block, without edges: no indexed block references it.
+    if (tipDecision) {
+      bftNodes.push({
+        id: 'bft-tip',
+        type: 'bft',
+        position: { x: BFT_X, y: (POW_HEIGHT - BFT_SIZE) / 2 },
+        data: {
+          decision: tipDecision,
+          finalizerCount,
+          isVoting: true,
+          unreferenced: true,
+          selected: selectedHash === tipDecision.referenced_hash,
+          onSelect: toggleSelected,
+        } satisfies BftNodeData,
+        draggable: false,
+        selectable: false,
+      });
     }
 
-    // Finality frontier arrow: draw from the most recent TFC back
-    // to the finalized PoW block. If the exact finalized block is below the
-    // loaded range, target the lowest visible finalized block instead and
-    // annotate the label so the user knows the real height.
+    // Finality frontier arrow: draw from the newest indexed TFC back to the
+    // finalized PoW block. If the exact finalized block is outside the loaded
+    // range, target the closest visible finalized block and say so.
     if (decisions.length > 0 && stats?.finalizedHeight) {
       const latestDecision = decisions[0];
       const sourceNodeId = `bft-${latestDecision.referenced_hash}`;
       const sourceExists = bftNodes.some((n) => n.id === sourceNodeId);
 
-      // Find the best target: exact finalized block, or lowest visible finalized block
       let targetBlock: PowBlock | undefined;
-      let isBelowView = false;
+      let outsideView = false;
       if (yByHeight.has(stats.finalizedHeight)) {
         targetBlock = blocks.find((b) => b.height === stats.finalizedHeight);
       } else {
-        // Finalized block isn't loaded — pick the lowest visible block that is finalized
         const finalized = blocks.filter((b) => stats.finalizedHeight != null && b.height <= stats.finalizedHeight);
         if (finalized.length > 0) {
-          targetBlock = finalized[finalized.length - 1];
-          isBelowView = true;
+          // Newest finalized block in view: the indexed list can trail the node.
+          targetBlock = finalized[0];
+          outsideView = true;
         }
       }
 
       if (targetBlock && sourceExists) {
-        const label = isBelowView
-          ? `finalizes through #${stats.finalizedHeight?.toLocaleString() ?? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable')} (below view)`
-          : `finalizes through #${stats.finalizedHeight?.toLocaleString() ?? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable')}`;
+        const label = `finalized through #${stats.finalizedHeight.toLocaleString()}${outsideView ? ' (not in view)' : ''}`;
         bftEdges.push({
           id: 'finality-frontier',
           source: sourceNodeId,
@@ -579,56 +588,8 @@ export function CrosslinkChainGraph({
       }
     }
 
-    // Voting pointer: BFT's current live vote
-    if (bftTip?.votedBlockHash && yByHash.has(bftTip.votedBlockHash)) {
-      const y =
-        yByHash.get(bftTip.votedBlockHash)! + (POW_HEIGHT - BFT_SIZE) / 2;
-      const nodeId = 'bft-voting';
-      bftNodes.push({
-        id: nodeId,
-        type: 'bft',
-        position: { x: BFT_X, y },
-        data: {
-          decision: {
-            referenced_hash: bftTip.votedBlockHash,
-            signature_count: bftTip.signatureCount,
-            pow_blocks_in_decision: 1,
-            first_seen_at_pow_height: 0,
-            last_seen_at_pow_height: 0,
-            signer_keys: bftTip.signers
-              .map((s) => s.pub_key)
-              .filter(Boolean) as string[],
-          },
-          finalizerCount,
-          isVoting: true,
-        } satisfies BftNodeData,
-        draggable: false,
-        selectable: false,
-      });
-      bftEdges.push({
-        id: 'voting-ref',
-        source: nodeId,
-        sourceHandle: 'bft-out',
-        target: `pow-${bftTip.votedBlockHash}`,
-        targetHandle: 'pow-in',
-        type: 'smoothstep',
-        animated: true,
-        style: {
-          stroke: COLOR_VOTING_EDGE,
-          strokeWidth: 1.6,
-          strokeDasharray: '4 3',
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 12,
-          height: 12,
-          color: COLOR_VOTING,
-        },
-      });
-    }
-
     return { nodes: [...powNodes, ...bftNodes], edges: bftEdges };
-  }, [blocks, decisions, stats, bftTip]);
+  }, [blocks, decisions, stats, tipIndex, tipDecision, selectedHash, toggleSelected]);
 
   // Clamp panning so users can't scroll into empty space
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => {
@@ -637,11 +598,16 @@ export function CrosslinkChainGraph({
     const minX = POW_X - padding;
     const minY = -padding;
     const maxX = BFT_X + BFT_NODE_WIDTH + padding;
-    const maxY = (blocks.length - 1) * ROW_HEIGHT + POW_HEIGHT + padding;
+    const maxY = TOP_ROW + (blocks.length - 1) * ROW_HEIGHT + POW_HEIGHT + padding;
     return [[minX, minY], [maxX, maxY]];
   }, [blocks.length]);
 
+  const selectedDecision = selectedHash
+    ? (tipDecision?.referenced_hash === selectedHash ? tipDecision : decisions.find((d) => d.referenced_hash === selectedHash) ?? null)
+    : null;
+
   const openDivergence = stats && (stats.finalityGap ?? 0) > 20;
+  const atHistoryMax = limit >= CHAIN_HISTORY_MAX;
 
   return (
     <div className="space-y-4">
@@ -697,8 +663,9 @@ export function CrosslinkChainGraph({
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 inline-block w-4 h-4 rounded-full bg-[rgba(239,108,96,0.15)] border border-[rgba(239,108,96,0.7)] shrink-0" />
             <p className="text-secondary leading-snug">
-              <span className="text-primary font-semibold">Right — finality certificates (TFCs).</span>{' '}
-              The number inside is how many finalizers signed it.
+              <span className="text-primary font-semibold">Right — Trailing Finality Certificates (TFCs).</span>{' '}
+              The number inside is how many finalizers signed it. The orange one is the node&apos;s latest TFC.
+              Use &ldquo;Show signers&rdquo; to list them.
             </p>
           </div>
           <div className="flex items-start gap-2.5">
@@ -786,8 +753,6 @@ export function CrosslinkChainGraph({
                   const d = n.data as BftNodeData;
                   return d.isVoting ? COLOR_VOTING : COLOR_BFT;
                 }
-                const s = (n.data as PowNodeData).state;
-                if (s === 'voting') return COLOR_VOTING;
                 return COLOR_POW_DIM;
               }}
               nodeStrokeWidth={0}
@@ -803,23 +768,62 @@ export function CrosslinkChainGraph({
         </ReactFlow>
       </div>
 
-      {/* Footer: load-more (full mode only) or "open chain view" link (embedded) */}
+      {selectedDecision && (
+        <div id="tfc-signers" className="card p-4" role="region" aria-label="TFC signers">
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div className="min-w-0">
+              <p className="type-label text-muted uppercase">
+                {selectedDecision === tipDecision || tipIndex >= 0 && decisions[tipIndex]?.referenced_hash === selectedDecision.referenced_hash ? 'Latest TFC' : 'TFC'} signers · {selectedDecision.signer_keys.length}
+              </p>
+              <code className="block mt-1 font-mono text-xs text-secondary break-all">{selectedDecision.referenced_hash}</code>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedHash(null)}
+              className="shrink-0 text-caption font-mono text-muted hover:text-primary px-2 py-1 rounded border border-cipher-border"
+            >
+              Close
+            </button>
+          </div>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1">
+            {selectedDecision.signer_keys.map((key) => {
+              const pretty = displayPubkey(key);
+              const label = getFinalizerLabel(key);
+              return (
+                <li key={key} className="min-w-0">
+                  <Link
+                    href={`/finalizer/${key}`}
+                    prefetch={false}
+                    className="flex items-center gap-1.5 text-caption font-mono text-secondary hover:text-primary truncate"
+                    title={pretty}
+                  >
+                    {label && <span className="shrink-0 text-primary font-semibold">{label.name}</span>}
+                    <span className="truncate">{pretty.slice(0, 14)}…{pretty.slice(-6)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {/* Footer: load-more (full mode only) */}
       {!isEmbedded ? (
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="text-xs font-mono text-muted">
             {blocks.length > 0 &&
-              `Showing ${blocks.length} latest PoW blocks · ${decisions.length} TFCs`}
+              `Showing ${blocks.length} latest indexed PoW blocks · ${decisions.length} TFCs`}
           </span>
           <button
             onClick={loadOlder}
-            disabled={loadingMore || limit >= 200}
+            disabled={loadingMore || atHistoryMax}
             className="text-xs font-mono px-3 py-1.5 rounded-md border border-cipher-border hover:border-cipher-gold/50 hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed text-secondary transition-colors"
           >
-            {limit >= 500
-              ? 'Maximum history loaded'
+            {atHistoryMax
+              ? `Showing the maximum ${CHAIN_HISTORY_MAX} blocks`
               : loadingMore
               ? 'Loading…'
-              : 'Load 50 older blocks →'}
+              : `Load ${Math.min(CHAIN_HISTORY_STEP, CHAIN_HISTORY_MAX - limit)} older blocks →`}
           </button>
         </div>
       ) : null}

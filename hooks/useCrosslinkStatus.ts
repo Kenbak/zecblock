@@ -12,7 +12,36 @@ export interface CrosslinkStakingPeriod {
   periodNumber: number;
 }
 
-/** The fields of `/v1/crosslink` that the shared chrome and home widgets read. */
+/** One roster candidate. `identity` is the raw-order hex key ZecBlock stores. */
+export interface CrosslinkRosterMember {
+  identity: string;
+  stake_zats: number;
+  stake_zec?: number;
+  /** `zfinv1…` address, known only for members the node reports one for. */
+  finalizer_address?: string | null;
+  votingEligible?: boolean;
+  voted?: boolean | null;
+  highest_round?: number | null;
+  last_connected_utc?: number | null;
+  connected?: boolean | null;
+}
+
+/** Local-node vote/packet observations for the voting roster. */
+export interface CrosslinkLiveness {
+  available?: boolean;
+  unavailableReason?: string | null;
+  observedAt?: string | null;
+  bftHeight: number | null;
+  bftRound: number | null;
+  onlineCount: number | null;
+  onlineStakeZec: number | null;
+  onlinePercent: number | null;
+  connectedCount?: number | null;
+  connectedStakeZec?: number | null;
+  connectedPercent?: number | null;
+}
+
+/** The fields of `/v1/crosslink` that the shared chrome and Crosslink pages read. */
 export interface CrosslinkStatus {
   tipHeight: number;
   finalizedHeight: number | null;
@@ -25,6 +54,8 @@ export interface CrosslinkStatus {
   activeStakeZec?: number;
   peerCount?: number;
   stakingDay?: CrosslinkStakingPeriod;
+  roster?: CrosslinkRosterMember[];
+  liveness?: CrosslinkLiveness;
 }
 
 /** Poll cadence shared by every subscriber, so the page makes one request per tick. */

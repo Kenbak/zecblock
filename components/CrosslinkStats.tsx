@@ -1,55 +1,64 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Tooltip } from '@/components/Tooltip';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
+import { formatZecCompact } from '@/lib/format-numbers';
 import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import crosslinkNetwork from '@/lib/crosslink-network.json';
 
-const STAT_TOOLTIPS: Record<string, string> = {
-  'PoW Tip': 'Latest block on the live PoW chain. Block lists follow the node’s saved state and may trail this tip.',
-  'Finalized': 'Highest block made final by a Trailing Finality Certificate (TFC) that finalizers signed. Finalized blocks cannot be reversed.',
-  'Finality Gap': 'Blocks between the PoW tip and the last finalized block. A smaller gap means faster finalization.',
-  'Finalizers': `Finalizers in the voting roster: up to ${crosslinkNetwork.activeRosterLimit}, chosen by stake. Other delegated candidates remain visible in the roster.`,
-  'Total Stake': `Delegated ${CURRENCY} across all roster candidates, including candidates outside the active voting slots. Observation percentages use active voting stake separately.`,
-  'Peers': 'Number of network peers connected to the ZecBlock node. More peers means better network visibility.',
-};
+const STAT_TOOLTIPS = {
+  powTip: 'Latest block on the live PoW chain. Block lists follow the node’s saved state and may trail this tip.',
+  finalized: 'Highest block made final by a Trailing Finality Certificate (TFC) that finalizers signed. Finalized blocks cannot be reversed.',
+  gap: 'Blocks between the PoW tip and the last finalized block. A smaller gap means faster finalization.',
+  finalizers: `Finalizers in the voting roster (up to ${crosslinkNetwork.activeRosterLimit}, chosen by stake) out of every candidate with delegated stake.`,
+  stake: `${CURRENCY} delegated to the voting finalizers. A TFC needs signatures from more than two thirds of it. The total includes candidates outside the voting roster.`,
+  peers: 'Network peers connected to the ZecBlock node.',
+} as const;
 
-function StatCard({ label, value, sub, color, tooltip }: {
+const CELL_COUNT = 6;
+
+function StatCell({ label, value, sub, tooltip, accent }: {
   label: string;
-  value: string | number;
-  sub?: string;
-  color?: string;
-  tooltip?: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tooltip: string;
+  accent?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center p-3 sm:p-4">
-      <span className="text-caption font-mono text-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+    <div className="flex flex-col justify-center gap-1 p-3 sm:p-4 min-w-0">
+      <span className="type-label text-muted uppercase flex items-center gap-1">
         {label}
-        {tooltip && <Tooltip content={tooltip} />}
+        <Tooltip content={tooltip} />
       </span>
-      <span className={`text-lg sm:text-xl font-mono font-semibold ${color || 'text-primary'}`}>
+      <span className={`text-lg sm:text-xl font-mono font-semibold tabular-nums whitespace-nowrap ${accent ?? 'text-primary'}`}>
         {value}
       </span>
-      {sub && <span className="text-caption font-mono text-muted mt-0.5">{sub}</span>}
+      {sub && <span className="text-caption font-mono text-muted truncate">{sub}</span>}
     </div>
   );
 }
 
+/**
+ * Crosslink consensus strip: PoW tip, finalized tip, finality gap, voting
+ * finalizers, voting stake and peers, from the shared `/v1/crosslink` poll.
+ */
 export function CrosslinkStats() {
   const { data } = useCrosslinkStatus();
-  const stats = data && typeof data.tipHeight === 'number'
-    ? { ...data, peerCount: data.peerCount ?? 0, totalStakeZec: data.totalStakeZec ?? 0 }
-    : null;
+  const stats = data && typeof data.tipHeight === 'number' ? data : null;
+  const grid = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-cipher-border';
 
   if (!stats) {
     return (
-      <div className="card p-0 overflow-hidden">
-        <div className="grid grid-cols-2 sm:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-cipher-border">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="flex flex-col items-center justify-center p-4 animate-pulse">
-              <div className="h-3 w-12 skeleton-bg rounded mb-2" />
-              <div className="h-6 w-16 skeleton-bg rounded" />
+      <div className="card p-0 overflow-hidden" aria-busy="true">
+        <span role="status" className="sr-only">Loading Crosslink consensus status</span>
+        <div className={grid} aria-hidden="true">
+          {Array.from({ length: CELL_COUNT }, (_, i) => (
+            <div key={i} className="flex flex-col gap-2 p-3 sm:p-4">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-6 w-20" />
             </div>
           ))}
         </div>
@@ -57,45 +66,47 @@ export function CrosslinkStats() {
     );
   }
 
+  const inactive = stats.crosslinkActive === false ? 'Not active' : 'Unavailable';
+  const candidates = stats.candidateCount ?? stats.roster?.length ?? null;
+  const activeStake = typeof stats.activeStakeZec === 'number' ? stats.activeStakeZec : null;
+  const gapWarning = typeof stats.finalityGap === 'number' && stats.finalityGap > 10;
+
   return (
     <div className="card p-0 overflow-hidden">
-      <div className="grid grid-cols-2 sm:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-cipher-border">
-        <StatCard
-          label="PoW Tip"
-          value={stats.tipHeight.toLocaleString()}
-          tooltip={STAT_TOOLTIPS['PoW Tip']}
-        />
-        <StatCard
+      <div className={grid}>
+        <StatCell label="PoW tip" value={`#${stats.tipHeight.toLocaleString()}`} tooltip={STAT_TOOLTIPS.powTip} />
+        <StatCell
           label="Finalized"
-          value={stats.finalizedHeight?.toLocaleString() ?? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable')}
-          tooltip={STAT_TOOLTIPS['Finalized']}
+          value={stats.finalizedHeight == null ? inactive : `#${stats.finalizedHeight.toLocaleString()}`}
+          accent={stats.finalizedHeight == null ? 'text-muted' : 'text-cipher-green'}
+          tooltip={STAT_TOOLTIPS.finalized}
         />
-        <StatCard
-          label="Finality Gap"
-          value={stats.finalityGap?.toLocaleString() ?? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable')}
-          sub="blocks behind"
-          tooltip={STAT_TOOLTIPS['Finality Gap']}
+        <StatCell
+          label="Finality gap"
+          value={stats.finalityGap == null ? inactive : stats.finalityGap.toLocaleString()}
+          sub="blocks"
+          accent={gapWarning ? 'text-warning' : undefined}
+          tooltip={STAT_TOOLTIPS.gap}
         />
-        <StatCard
-          label="Peers"
-          value={stats.peerCount}
-          sub="connected"
-          color={stats.peerCount < 5 ? 'text-danger' : 'text-primary'}
-          tooltip={STAT_TOOLTIPS['Peers']}
-        />
-        <Link href="/validators" className="hover:bg-cipher-hover transition-colors">
-          <StatCard
+        <Link href="/validators" className="hover:bg-cipher-hover transition-colors min-w-0">
+          <StatCell
             label="Finalizers"
-            value={stats.finalizerCount}
-            sub="view roster"
-            tooltip={STAT_TOOLTIPS['Finalizers']}
+            value={candidates === null ? stats.finalizerCount : `${stats.finalizerCount} / ${candidates}`}
+            sub="voting / candidates"
+            tooltip={STAT_TOOLTIPS.finalizers}
           />
         </Link>
-        <StatCard
-          label="Total Stake"
-          value={`${stats.totalStakeZec.toFixed(2)}`}
-          sub={CURRENCY}
-          tooltip={STAT_TOOLTIPS['Total Stake']}
+        <StatCell
+          label="Voting stake"
+          value={activeStake === null ? '—' : formatZecCompact(activeStake)}
+          sub={`${formatZecCompact(stats.totalStakeZec ?? 0)} ${CURRENCY} delegated`}
+          tooltip={STAT_TOOLTIPS.stake}
+        />
+        <StatCell
+          label="Peers"
+          value={typeof stats.peerCount === 'number' ? stats.peerCount : '—'}
+          sub="connected"
+          tooltip={STAT_TOOLTIPS.peers}
         />
       </div>
     </div>

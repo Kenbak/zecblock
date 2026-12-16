@@ -9,7 +9,9 @@
  *   the coins last moved. Exposed coins that have been idle for years are the
  *   ones least likely ever to move to post-quantum coins.
  * - readBonsaiTxRate: per UTC day, Bonsai transactions as a share of all
- *   transactions, from the post-quantum summary (migration 057).
+ *   transactions, from the post-quantum summary (migration 057), plus the
+ *   daily exposed-balance snapshots (migration 062).
+ * - snapshotExposure: writes the current UTC day's snapshot (job only).
  *
  * Amounts are integer zatoshis as decimal strings.
  */
@@ -128,20 +130,68 @@ function shapeTxRate(rows) {
   });
 }
 
-/** Daily Bonsai transaction share; [] before the summary exists (pre-NU8). */
+/**
+ * Daily Bonsai transaction share ([] before the summary exists, pre-NU8) and
+ * the daily exposed-balance snapshots ([] before migration 062).
+ */
 async function readBonsaiTxRate(db) {
+  const txRate = db.query(TX_RATE_SQL).then((r) => shapeTxRate(r.rows), (e) => {
+    if (e && e.code === '42P01') return []; // summary table not created yet
+    throw e;
+  });
+  const [daily, exposure] = await Promise.all([txRate, readExposureDaily(db)]);
+  return { daily, exposure };
+}
+
+// ─── Daily exposure snapshot (migration 062) ───────────────────────────────
+
+/** Writes the current UTC day's snapshot from the breakdown at the tip. */
+async function snapshotExposure(db, { now = Math.floor(Date.now() / 1000) } = {}) {
+  const { rows: [tip] } = await db.query('SELECT MAX(height) AS h FROM blocks');
+  if (tip?.h == null) throw new Error('no indexed blocks');
+  const b = await readExposureBreakdown(db, { now });
+  const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  const row = {
+    day,
+    height: Number(tip.h),
+    exposedZat: b.totalZat,
+    addresses: sum(b.byEntity, (e) => e.addresses),
+    outputs: sum(b.byEntity, (e) => e.outputs),
+    exchangeZat: b.byEntity.find((e) => e.key === 'exchange').zat,
+    idle5yZat: b.byIdle.find((e) => e.key === '5yPlus')?.zat ?? '0',
+  };
+  await db.query(`
+    INSERT INTO quantum_exposure_daily (day, height, exposed_zat, exposed_addresses, exposed_outputs, exchange_zat, idle_5y_zat, captured_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+    ON CONFLICT (day) DO UPDATE SET height = EXCLUDED.height, exposed_zat = EXCLUDED.exposed_zat,
+      exposed_addresses = EXCLUDED.exposed_addresses, exposed_outputs = EXCLUDED.exposed_outputs,
+      exchange_zat = EXCLUDED.exchange_zat, idle_5y_zat = EXCLUDED.idle_5y_zat, captured_at = now()`,
+  [row.day, row.height, row.exposedZat, row.addresses, row.outputs, row.exchangeZat, row.idle5yZat]);
+  return row;
+}
+
+const EXPOSURE_DAILY_SQL = `
+  SELECT to_char(day, 'YYYY-MM-DD') AS date, height, exposed_zat::text, exposed_addresses, exposed_outputs,
+         exchange_zat::text, idle_5y_zat::text
+  FROM quantum_exposure_daily ORDER BY day`;
+
+async function readExposureDaily(db) {
   try {
-    const { rows } = await db.query(TX_RATE_SQL);
-    return { daily: shapeTxRate(rows) };
+    const { rows } = await db.query(EXPOSURE_DAILY_SQL);
+    return rows.map((r) => ({
+      date: r.date, height: Number(r.height), exposedZat: r.exposed_zat, addresses: Number(r.exposed_addresses),
+      outputs: Number(r.exposed_outputs), exchangeZat: r.exchange_zat, idle5yZat: r.idle_5y_zat,
+    }));
   } catch (e) {
-    if (e && e.code === '42P01') return { daily: [] }; // summary table not created yet
+    if (e && e.code === '42P01') return []; // migration 062 not applied yet
     throw e;
   }
 }
 
 module.exports = {
   EXPOSED_ADDRESS_FILTER, ENTITIES, IDLE_BUCKETS,
-  readExposureBreakdown, readBonsaiTxRate,
+  readExposureBreakdown, readBonsaiTxRate, snapshotExposure, readExposureDaily,
   // exported for tests
   shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL,
 };

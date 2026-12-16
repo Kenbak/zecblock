@@ -7,6 +7,29 @@ import { useQuantumShare } from './QuantumShare';
 
 interface Bucket { key: string; addresses: number; outputs: number; zat: string }
 interface Breakdown { asOf: string; totalZat: string; byEntity: Bucket[]; byIdle: Bucket[] }
+interface Snapshot { date: string; exposedZat: string }
+
+function dayLabel(date: string) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Change in the exposed total since daily snapshots began (needs two days). */
+function ExposureTrend() {
+  const { data } = useApiQuery<{ exposure?: Snapshot[] }>('/v1/quantum/daily', undefined, { refreshInterval: 600_000 });
+  const days = data?.exposure ?? [];
+  if (days.length < 2) return null;
+  const first = days[0];
+  const last = days[days.length - 1];
+  const delta = BigInt(last.exposedZat) - BigInt(first.exposedZat);
+  const abs = delta < BigInt(0) ? -delta : delta;
+  return (
+    <p className="mt-2 text-sm text-secondary">
+      The exposed total is {delta === BigInt(0) ? <>unchanged</> : <>
+        <span className={delta < BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange'}>{delta < BigInt(0) ? 'down' : 'up'} {formatCompactZec(abs)} {CURRENCY}</span>
+      </>} since daily tracking began on {dayLabel(first.date)}.
+    </p>
+  );
+}
 
 const ORANGE = 'var(--color-orange-rgb)';
 // One hue, darker = longer idle / less likely to move: sequential, not categorical.
@@ -91,6 +114,7 @@ export function ExposureBreakdown() {
         </p>
       ) : (
         <>
+          <ExposureTrend />
           {idle5 && idle5.zat !== '0' && (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
               <span className="font-mono tabular-nums" style={{ color: `rgb(${ORANGE})` }}>{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>

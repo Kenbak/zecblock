@@ -2,7 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Pool } = require('pg');
-const { readExposureBreakdown, readBonsaiTxRate, shapeTxRate } = require('../api/lib/quantum-exposure');
+const fs = require('node:fs');
+const path = require('node:path');
+const { readExposureBreakdown, readBonsaiTxRate, shapeTxRate, snapshotExposure } = require('../api/lib/quantum-exposure');
+const MIGRATION_062 = fs.readFileSync(path.join(__dirname, '../deploy/migrations/062_quantum_exposure_daily.sql'), 'utf8');
 
 const DAY = 86400;
 const YEAR = 365.25 * DAY;
@@ -62,7 +65,7 @@ test('exposed balance splits by holder and by idle time; hidden-key, empty and B
 }));
 
 test('Bonsai transaction rate counts summarised canonical blocks per UTC day; missing table means no history', () => withDatabase(async (db) => {
-  assert.deepEqual(await readBonsaiTxRate(db), { daily: [] });
+  assert.deepEqual(await readBonsaiTxRate(db), { daily: [], exposure: [] });
   await db.query(`CREATE TABLE post_quantum_flow_blocks(height int, block_hash text, block_time bigint, bonsai_txs int, bonsai_bytes bigint, bonsai_fees_zat bigint)`);
   const d1 = Date.parse('2026-12-15T10:00:00Z') / 1000;
   const d2 = Date.parse('2026-12-16T10:00:00Z') / 1000;
@@ -77,3 +80,20 @@ test('Bonsai transaction rate counts summarised canonical blocks per UTC day; mi
 test('a day without transactions has no rate rather than zero', () => {
   assert.equal(shapeTxRate([{ date: '2026-12-16', transactions: '0', bonsai_transactions: '0', blocks: 1 }])[0].pct, null);
 });
+
+test('migration 062 snapshot keeps one row per UTC day, replaced by later runs that day', () => withDatabase(async (db) => {
+  await db.query(MIGRATION_062);
+  await db.query(MIGRATION_062); // repeatable
+  await db.query(`INSERT INTO blocks VALUES (100, 'h', 0, 1)`);
+  await db.query(`INSERT INTO addresses VALUES ('t1a', 500, 1, $1), ('t1b', 300, 1, $2)`, [NOW - DAY, NOW - 6 * YEAR]);
+  await db.query(`INSERT INTO address_labels VALUES ('t1a', 'Ex', 'exchange')`);
+  await snapshotExposure(db, { now: NOW });
+  await db.query(`UPDATE addresses SET balance = 100 WHERE address = 't1a'`);
+  await db.query(`INSERT INTO blocks VALUES (101, 'i', 0, 1)`);
+  const later = await snapshotExposure(db, { now: NOW + 3600 });
+  assert.equal(later.exposedZat, '400');
+  await snapshotExposure(db, { now: NOW + DAY });
+  const { exposure } = await readBonsaiTxRate(db);
+  assert.deepEqual(exposure.map((d) => [d.date, d.height, d.exposedZat, d.addresses, d.exchangeZat, d.idle5yZat]),
+    [['2026-12-16', 101, '400', 2, '100', '300'], ['2026-12-17', 101, '400', 2, '100', '300']]);
+}));

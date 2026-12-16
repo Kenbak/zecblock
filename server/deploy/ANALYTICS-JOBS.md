@@ -278,6 +278,21 @@ unsummarised blocks; with more (first build in progress, job stopped) it omits
 the classifier must bump `VERSION` in the store; the next run deletes the
 summary and rebuilds it.
 
+## Quantum-exposure daily snapshot (migration 062)
+
+`quantum_exposure_daily` holds one row per UTC day: the exposed transparent
+balance at the tip (the set behind `/api/transparent/exposed/summary`), with
+its exchange-labelled part and the part idle five years or more. `/api/quantum/daily`
+returns the rows as `exposure`; `/quantum` shows the change since the first
+day once two days exist. History starts at the first run; there is no backfill.
+
+1. Apply migration 062 on the primary: `node server/deploy/release/migrations.js apply --network mainnet --version 62`
+   (and testnet).
+2. Cron `cd server/jobs && node snapshot-quantum-exposure.js` hourly (advisory
+   lock 839331). Each run scans the exposed addresses once (the same query as
+   `/api/quantum/exposure`) and replaces the current day's row, so a completed
+   day keeps its last snapshot.
+
 ## Exchange flows (migration 046)
 
 `server/deploy/migrations/046_exchange_flows.sql` adds `exchange_flows` (one row

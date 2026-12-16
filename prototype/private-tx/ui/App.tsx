@@ -29,11 +29,13 @@ type View =
   | { kind: 'result'; record: PrivateRecord; data: TransactionData; partial: PartialView | null }
   | { kind: 'block'; block: PrivateBlock; partial: BlockPartial | null }
   | { kind: 'address'; address: PrivateAddress }
-  | { kind: 'notfound'; txid: string; height: number | null }
+  | { kind: 'notfound'; txid: string; height: number | null; missing: 'address' | 'block' | 'any' }
   | { kind: 'error'; message: string };
 
 const TXID = /^[a-f\d]{64}$/i;
 const HEIGHT = /^\d{1,10}$/;
+// A 64-hex search looks up both a transaction and a block hash.
+const NOT_FOUND = { address: 'Address Not Found', block: 'Block Not Found', any: 'Transaction or Block Not Found' } as const;
 const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;
 const ADDRESS = /^(?:t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/;
 // t1/t3 addresses are case-sensitive base58; post-quantum tu1 addresses are
@@ -214,7 +216,7 @@ export function App() {
         setMeasurements(data.measurements ?? null);
       } else if (data.type === 'notfound') {
         const current = viewRef.current;
-        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null });
+        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null, missing: data.kind === 'address' || data.kind === 'block' ? data.kind : 'any' });
       } else if (data.type === 'error') {
         setLoadingFull(false);
         setView({ kind: 'error', message: typeof data.message === 'string' ? data.message : 'The private lookup could not complete.' });
@@ -339,7 +341,7 @@ export function App() {
           <div className="w-14 h-14 mx-auto mb-5 rounded-xl bg-cipher-surface border border-white/[0.04] flex items-center justify-center">
             <svg className="w-7 h-7 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           </div>
-          <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'notfound' ? 'Transaction Not Found' : 'Lookup Failed'}</h1>
+          <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'notfound' ? NOT_FOUND[view.missing] : 'Lookup Failed'}</h1>
           <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'notfound'
             ? `Nothing on the chain matches this${view.height ? ` up to block ${view.height.toLocaleString()}` : ''}.`
             : view.message}</p>

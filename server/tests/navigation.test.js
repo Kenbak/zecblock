@@ -180,9 +180,9 @@ test('the footer is one row of even columns that keeps every link and indents ch
   // One row at desktop width: the grid has six tracks, so a seventh column would wrap.
   assert.match(fs.readFileSync('components/Footer.tsx', 'utf8'), /lg:grid-cols-6/);
   assert.deepEqual(columns.map(column => [column.label, column.items.length]), [
-    ['Explorer', 6], ['Privacy', 6], ['Network', 11], ['Analytics', 6], ['Developers', 2], ['Learn', 4],
+    ['Explorer', 6], ['Privacy', 6], ['Network', 11], ['Analytics', 6], ['Developers', 3], ['Learn', 4],
   ]);
-  assert.deepEqual(columns.find(column => column.label === 'Developers').items.map(item => item.href), ['/docs', '/tools']);
+  assert.deepEqual(columns.find(column => column.label === 'Developers').items.map(item => item.href), ['/docs', '/tools', '/zipherd']);
   for (const network of ['mainnet', 'testnet', 'crosslink']) {
     const footer = getFooterColumns(network);
     assert.ok(footer.length <= 6, `${network}: ${footer.length} columns`);

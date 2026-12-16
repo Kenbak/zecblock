@@ -94,6 +94,7 @@ const categories: NavigationCategory[] = [
     { href: '/usage-clock', label: 'Usage Clock', desc: 'Timing and regional patterns', networks: mainnet, footerOnly: true, nested: true, parent: '/charts', group: 'Analytics' },
     { href: '/docs', label: 'API Docs', desc: 'Endpoints and response formats', group: 'Developers' },
     { href: '/tools', label: 'Tools', desc: 'Decode, broadcast, decrypt and more', group: 'Developers' },
+    { href: '/zipherd', label: 'zipherd', desc: 'Wallet server for exchanges and pools', networks: standard, footerOnly: true, group: 'Developers' },
     { href: '/tools/decode', label: 'Decode Transaction', desc: 'Inspect raw transaction fields', footerOnly: true, hubOnly: true, parent: '/tools', group: 'Developers' },
     { href: '/tools/broadcast', label: 'Broadcast Transaction', desc: 'Submit a signed transaction', footerOnly: true, hubOnly: true, parent: '/tools', group: 'Developers' },
     { href: '/decrypt', label: 'Decrypt Memo', desc: 'Memos via your viewing key', footerOnly: true, hubOnly: true, parent: '/tools', group: 'Developers' },

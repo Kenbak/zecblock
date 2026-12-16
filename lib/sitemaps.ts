@@ -99,6 +99,7 @@ export const CORE_PATHS = [
 
 export const CONTENT_PATHS = [
   '/docs/mcp',
+  '/zipherd',
   '/learn',
   '/newsletter',
   '/about',
@@ -278,6 +279,7 @@ export function getStaticSitemapEntries(
       url: absoluteUrl(baseUrl, path),
       ...(path === '/learn' ? { lastModified: '2026-10-26' } : {}),
       ...(path === '/about' ? { lastModified: '2026-09-17' } : {}),
+      ...(path === '/zipherd' ? { lastModified: '2026-12-16' } : {}),
       ...(path === '/newsletter' && latestNewsletterDate
         ? { lastModified: latestNewsletterDate }
         : {}),

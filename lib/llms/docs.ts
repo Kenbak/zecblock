@@ -117,6 +117,7 @@ const PAGES: PageEntry[] = [
   { path: '/tools/anchor-search', section: 'Tools', title: 'Anchor Root Search - Wallet Debugging Tool | ZecBlock', description: 'Search for Sapling and Orchard commitment tree anchor roots across canonical and orphaned blocks. Helps debug wallet sync issues and fork detection.' },
 
   { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Explore the ZecBlock v1 public API reference: Zcash endpoints, request bodies, pagination, exact amounts, error handling and OpenAPI downloads.' },
+  { path: '/zipherd', section: 'Developers', title: 'zipherd: Zcash Wallet Server for Exchanges and Mining Pools | ZecBlock', description: 'zipherd is an open-source shielded Zcash wallet server with a Bitcoin Core style JSON-RPC API, for exchanges, custodians and mining pools. Benchmarks, requirements and install.' },
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
   { path: '/about', section: 'About', title: 'About ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },

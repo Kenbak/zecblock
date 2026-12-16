@@ -6,12 +6,24 @@ import { isCrosslink } from '@/lib/config';
 import { isCurrentCrosslinkBlockList } from '@/lib/crosslink-freshness';
 import { isPrivateDevnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 
 const STALE_THRESHOLD_SECONDS = 30 * 60; // 30 minutes
 const POLL_INTERVAL = 60_000;
+/** Crosslink finality gap (blocks) above which finality counts as stalled. */
+const FINALITY_STALL_GAP = 10;
 
+type Notice = 'stale' | 'unavailable' | 'finality';
+
+/**
+ * The single top notice. Staleness comes first; on Crosslink, a stalled
+ * finality gap shows only while block data is fresh, so two warning bands
+ * never stack above the navigation.
+ */
 export function MaintenanceBanner() {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<Notice | null>(null);
+  // Shared with the Crosslink stats strip and home widgets; disabled elsewhere.
+  const crosslinkQuery = useCrosslinkStatus();
   const [status, setStatus] = useState<'checking' | 'fresh' | 'stale' | 'unavailable'>('checking');
   const [latestAge, setLatestAge] = useState<number | null>(null);
   // Shares the stats bar's tip poll instead of requesting the same block again.
@@ -71,7 +83,13 @@ export function MaintenanceBanner() {
     return () => { cancelled = true; };
   }, [blocksQuery.data, blocksQuery.error, clock]);
 
-  if ((status !== 'stale' && status !== 'unavailable') || dismissed) return null;
+  const crosslink = crosslinkQuery.data;
+  const finalityStalled = isCrosslink && status === 'fresh'
+    && typeof crosslink?.finalityGap === 'number' && crosslink.finalityGap > FINALITY_STALL_GAP;
+  const notice: Notice | null = status === 'stale' || status === 'unavailable'
+    ? status
+    : finalityStalled ? 'finality' : null;
+  if (!notice || dismissed === notice) return null;
 
   const ageMin = latestAge ? Math.floor(latestAge / 60) : null;
   const ageStr = ageMin && ageMin >= 60
@@ -85,12 +103,19 @@ export function MaintenanceBanner() {
       aria-live="polite"
     >
       <span>
-        {status === 'stale'
+        {notice === 'stale'
           ? `Block data is stale — latest block is ${ageStr} old. The node may be syncing or undergoing maintenance.`
-          : 'Live data freshness is unavailable. Explorer data may be stale until the API reconnects.'}
+          : notice === 'unavailable'
+            ? 'Live data freshness is unavailable. Explorer data may be stale until the API reconnects.'
+            : <>
+                Finality stalled — gap <span className="font-mono">{crosslink!.finalityGap!.toLocaleString()}</span> blocks
+                {typeof crosslink?.tipHeight === 'number' && typeof crosslink.finalizedHeight === 'number' && (
+                  <> (PoW <span className="font-mono">#{crosslink.tipHeight.toLocaleString()}</span>, finalized <span className="font-mono">#{crosslink.finalizedHeight.toLocaleString()}</span>)</>
+                )}
+              </>}
       </span>
       <button
-        onClick={() => setDismissed(true)}
+        onClick={() => setDismissed(notice)}
         className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-secondary hover:text-primary transition-colors"
         aria-label="Dismiss"
       >

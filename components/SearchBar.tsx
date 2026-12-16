@@ -10,17 +10,18 @@ import type { SiteMatch } from '@/lib/site-search';
 import { HISTORICAL_UPGRADES } from '@/lib/upgrade-history-data';
 import { getApiUrl } from '@/lib/api-config';
 import { isPrivateDevnet } from '@/lib/network';
+import crosslinkNetwork from '@/lib/crosslink-network.json';
 
 // The first block of the Ironwood upgrade, from the deployment ZIP heights.
 const IRONWOOD_ACTIVATION = HISTORICAL_UPGRADES.find((upgrade) => upgrade.id === 'nu63')!.heights;
 const EXAMPLE_BLOCK = isCrosslink
-  ? { height: 6, title: undefined }
+  ? { height: crosslinkNetwork.crosslinkActivationHeight, title: 'Crosslink finality activation block' }
   // pqnet activates post-quantum transparent (NU8) at block 2.
   : isPrivateDevnet() ? { height: 2, title: 'Post-quantum activation block' }
   : { height: isMainnet ? IRONWOOD_ACTIVATION.mainnet : IRONWOOD_ACTIVATION.testnet, title: 'Ironwood activation block' };
 
 // A page every visitor of this network can open by typing its name.
-const EXAMPLE_PAGE = isCrosslink ? 'validators' : 'shielded pools';
+const EXAMPLE_PAGE = isCrosslink ? 'finalizers' : 'shielded pools';
 
 // Shortened ids as the explorer displays them: a bare prefix, or
 // "5b34c8b44d...ec9e77". The API applies the authoritative limits.

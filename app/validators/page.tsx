@@ -47,6 +47,28 @@ interface ValidatorData {
   liveness?: LivenessData;
 }
 
+interface ParticipationRow {
+  pub_key?: unknown;
+  participation_pct?: unknown;
+}
+
+/** Map `/v1/crosslink/participation` rows by lowercase key, in both byte orders. */
+function participationByKey(payload: unknown): Record<string, number> {
+  const rows = (payload as { finalizers?: unknown } | null)?.finalizers;
+  const next: Record<string, number> = {};
+  if (!Array.isArray(rows)) return next;
+  for (const row of rows as ParticipationRow[]) {
+    if (typeof row?.pub_key !== 'string' || typeof row.participation_pct !== 'number' || !Number.isFinite(row.participation_pct)) continue;
+    const key = row.pub_key.toLowerCase();
+    next[key] = row.participation_pct;
+    // Roster identities and stored signer keys are both raw hex; accept the
+    // reversed (GUI) order too so a byte-order mismatch cannot blank the column.
+    const reversed = displayPubkey(key).toLowerCase();
+    if (!(reversed in next)) next[reversed] = row.participation_pct;
+  }
+  return next;
+}
+
 export default function ValidatorsPage() {
   const [data, setData] = useState<ValidatorData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +80,13 @@ export default function ValidatorsPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch(`${getApiUrl()}/v1/crosslink`);
+      const apiBase = getApiUrl();
+      // One aggregate participation request for the whole roster, in parallel
+      // with the roster itself. A failure only blanks the Voting column.
+      const participationRequest = fetch(`${apiBase}/v1/crosslink/participation?window=500`)
+        .then((r) => (r.ok ? readApiData(r) : null))
+        .catch(() => null);
+      const res = await fetch(`${apiBase}/v1/crosslink`);
       if (!res.ok) throw new Error('Failed to fetch');
       const json = await readApiData(res);
       if (!json) throw new Error(json.error || 'Unknown error');
@@ -74,22 +102,7 @@ export default function ValidatorsPage() {
       });
       setError(null);
 
-      const roster = json.roster || [];
-      const apiBase = getApiUrl();
-      const results = await Promise.allSettled(
-        roster.map((m: RosterMember) =>
-          fetch(`${apiBase}/v1/crosslink/finalizers/${m.identity}/participation?window=500`).then((r) =>
-            r.ok ? readApiData(r) : null
-          )
-        )
-      );
-      const next: Record<string, number> = {};
-      results.forEach((r, i) => {
-        if (r.status === 'fulfilled' && r.value) {
-          next[roster[i].identity.toLowerCase()] = r.value.participation_pct || 0;
-        }
-      });
-      setParticipation(next);
+      setParticipation(participationByKey(await participationRequest));
     } catch (err: any) {
       setData(null);
       setParticipation({});
@@ -133,8 +146,8 @@ export default function ValidatorsPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <PageHeader
-        eyebrow="FINALIZER_ROSTER"
-        title="Finalizer Roster"
+        eyebrow="FINALIZERS"
+        title="Finalizers"
         subtitle="Voting finalizers and delegated-stake candidates on Crosslink"
       />
 
@@ -172,7 +185,7 @@ export default function ValidatorsPage() {
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-mono text-muted uppercase tracking-wider">Finalizer Observations</h3>
             <span className="text-caption font-mono text-muted">
-              BFT height {data.liveness.bftHeight?.toLocaleString()} &middot; round {data.liveness.bftRound}
+              TFC height {data.liveness.bftHeight?.toLocaleString()} &middot; round {data.liveness.bftRound}
               {observedAt ? <> &middot; <time dateTime={observedAt} title={observedAt}>{new Date(observedAt).toLocaleTimeString()}</time></> : null}
             </span>
           </div>
@@ -284,7 +297,7 @@ export default function ValidatorsPage() {
               <thead>
                 <tr>
                   <th className="px-3 sm:px-4 py-3 text-left text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-12 sm:w-16">Rank</th>
-                  <th className="px-2 py-3 text-center text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-10" title="Local node observations: gold = recent packet, green = vote at this BFT height; gray = no observation or outside the voting roster">Status</th>
+                  <th className="px-2 py-3 text-center text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-10" title="Local node observations: gold = recent packet, green = vote at this TFC height; gray = no observation or outside the voting roster">Status</th>
                   <th className="px-3 sm:px-4 py-3 text-left text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Finalizer</th>
                   <th className="px-3 sm:px-4 py-3 text-right text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Stake ({CURRENCY})</th>
                   <th className="px-3 sm:px-4 py-3 text-right text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-20 sm:w-24">Share</th>
@@ -367,7 +380,7 @@ export default function ValidatorsPage() {
                             return (
                               <span
                                 className="inline-block w-2.5 h-2.5 rounded-full bg-cipher-border-alpha/40"
-                                title={`No vote observed at this BFT height${agoText ? `; last packet ${agoText}` : ''}`}
+                                title={`No vote observed at this TFC height${agoText ? `; last packet ${agoText}` : ''}`}
                               />
                             );
                           }

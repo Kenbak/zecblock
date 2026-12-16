@@ -7,7 +7,17 @@ import { ExportButton } from '@/components/ExportButton';
 import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { NetworkIcon } from '@/components/icons/common';
 import { getNetworkLabel } from '@/lib/network';
+import { CURRENCY, isCrosslink } from '@/lib/config';
 import type { BlockData } from './types';
+
+/** Crosslink finality states from the API, as readers say them. Unknown values pass through. */
+const FINALITY_LABELS: Record<string, string> = {
+  Finalized: 'Finalized',
+  NotYetFinalized: 'Pending finality',
+};
+function formatFinality(value: string): string {
+  return FINALITY_LABELS[value] ?? value;
+}
 
 const ClockIcon = () => (
   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -123,7 +133,9 @@ export function BlockPageHeader({
           <StatusBadge status={data.isOrphaned ? 'orphan' : 'canonical'} variant="subtle" />
           {!data.isOrphaned && (
             <Badge color={isDeepOrFinalized ? 'green' : 'orange'} icon={<ClockIcon />} variant="subtle">
-              {data.finality ?? `${data.confirmations.toLocaleString()} CONFIRMATION${data.confirmations !== 1 ? 'S' : ''}`}
+              {data.finality
+                ? formatFinality(data.finality)
+                : `${data.confirmations.toLocaleString()} CONFIRMATION${data.confirmations !== 1 ? 'S' : ''}`}
             </Badge>
           )}
         </div>
@@ -161,7 +173,7 @@ export function BlockPageHeader({
               filename={`block-${data.height}`}
               type="both"
               label="Export"
-              csvHeaders={['TXID', 'Type', 'Inputs', 'Outputs', 'Amount (ZEC)']}
+              csvHeaders={['TXID', 'Type', 'Inputs', 'Outputs', `Amount (${isCrosslink ? CURRENCY : 'ZEC'})`]}
               csvMapper={(tx: any) => [
                 tx.txid,
                 tx.vin?.[0]?.coinbase ? 'Coinbase' : tx.hasShieldedActivity ? 'Shielded' : 'Regular',

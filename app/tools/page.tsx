@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/ui/SectionHeader';
-import { isMainnet } from '@/lib/config';
+import { isCrosslink, isMainnet } from '@/lib/config';
 import { PRIVATE_EXPLORER_URL } from '@/lib/navigation';
 import { getBaseUrl } from '@/lib/seo';
 
@@ -64,7 +64,8 @@ const tools: Tool[] = [
     icon: Icons.Hidden,
     external: true,
   }] : []),
-  {
+  // Shielding-flow analytics and measured mainnet block data do not exist on Crosslink.
+  ...(isCrosslink ? [] : [{
     href: '/tools/blend-check',
     title: 'Blend Check',
     desc: 'Compare an amount with observed shielding and deshielding amounts.',
@@ -75,11 +76,13 @@ const tools: Tool[] = [
     title: 'Block time simulator',
     desc: 'See what a faster or slower Zcash block time would mean, from measured mainnet data.',
     icon: Icons.Clock,
-  },
+  }]),
   {
     href: '/tools/unit-converter',
     title: 'Unit converter',
-    desc: 'Convert between ZEC and zatoshis, down to the smallest unit.',
+    desc: isCrosslink
+      ? 'Convert between cTAZ and zatoshis, down to the smallest unit.'
+      : 'Convert between ZEC and zatoshis, down to the smallest unit.',
     icon: Icons.Calculator,
   },
   {

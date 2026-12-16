@@ -405,6 +405,7 @@ paths:
                     - unit_converter
                     - anchor_search
                     - block_time_simulator
+                    - zipherd
                     - docs
                     - learn
                     - newsletter

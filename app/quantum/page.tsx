@@ -229,8 +229,14 @@ export default async function QuantumPage() {
                   {BONSAI_WALLETS.map(w => (
                     <tr key={w.name} className="border-t border-cipher-border/60 align-top">
                       <td className="py-3 pr-4">
-                        <span className="text-primary font-medium">{w.name}</span>
-                        <span className="block text-caption text-muted">{w.kind}</span>
+                        <span className="flex items-center gap-3">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- small self-hosted brand mark */}
+                          <img src={w.logo} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" loading="lazy" />
+                          <span className="min-w-0">
+                            <span className="block text-primary font-medium">{w.name}</span>
+                            <span className="block text-caption text-muted">{w.kind}</span>
+                          </span>
+                        </span>
                       </td>
                       <td className="py-3 pr-4 text-secondary">{w.support}</td>
                       <td className="py-3 text-right whitespace-nowrap">
@@ -244,6 +250,9 @@ export default async function QuantumPage() {
             </div>
             <p className="mt-4 text-caption text-muted">
               Listed only with a public release that ships Bonsai. Hardware-wallet signing (Ledger, Keystone) is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+            </p>
+            <p className="mt-3 text-sm">
+              <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Learn how Bonsai works at bonsai.zakura.com ↗</a>
             </p>
           </div>
         </section>

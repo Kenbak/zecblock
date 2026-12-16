@@ -7,7 +7,25 @@
     "hostname": "zero.zec.rocks",
     "sourceUrl": "https://github.com/zecrocks/zero-shim-deploy",
     "hubId": "caution-hub",
-    "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113"
+    "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
+    "baseline": {
+      "authority": "reproduced",
+      "commit": "34d8d33c1be787b89695ee73dc7217c42a99e062",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/5140cef9fc47ee9bcfe13faa1dfe89c51806a8c9/server/data/attestation-builds/zecrocks-mainnet-49861118227/README.md",
+      "pcrs": {
+        "PCR0": "44946e9bb1df055d63f5d6c9f2f0f7db338c0aa1ec10ea3f80a3af01c403bd72630ec96ca01759e10b61998537066697",
+        "PCR1": "44946e9bb1df055d63f5d6c9f2f0f7db338c0aa1ec10ea3f80a3af01c403bd72630ec96ca01759e10b61998537066697",
+        "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+      },
+      "tag": "deploy-f9afb8be-34d8d33",
+      "tagReferenceUrl": "https://github.com/zecrocks/zero-shim-deploy/tree/34d8d33c1be787b89695ee73dc7217c42a99e062",
+      "tagReviewedAt": "2026-12-16",
+      "hubConfiguration": {
+        "hostname": "hub.zcash.caution.co",
+        "address": "100.22.84.100:443",
+        "referenceUrl": "https://github.com/Kenbak/zecblock/blob/5140cef9fc47ee9bcfe13faa1dfe89c51806a8c9/server/data/attestation-builds/zecrocks-mainnet-49861118227/README.md"
+      }
+    }
   },
   {
     "id": "fastz-mainnet",
@@ -48,11 +66,11 @@
     "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
     "baseline": {
       "authority": "reproduced",
-      "commit": "717f6848f5a4403f6fb7255580b9368e80a77fdc",
-      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/0b63360654c8dbd27cfa5c482cca504fdb607f08/server/data/attestation-builds/caution-hub-48317701436/README.md",
+      "commit": "9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/5140cef9fc47ee9bcfe13faa1dfe89c51806a8c9/server/data/attestation-builds/caution-hub-49861111458/README.md",
       "pcrs": {
-        "PCR0": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
-        "PCR1": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+        "PCR0": "217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582",
+        "PCR1": "217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582",
         "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
       }
     }

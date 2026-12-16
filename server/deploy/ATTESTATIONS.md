@@ -8,15 +8,14 @@ records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-Three active baselines are independently reproduced; mainnet Zec.rocks awaits a rebuild
-of its new deployment. fastz.cash tag `deploy-1` →
+All four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
 `87ecfb8d7fa97bee81d5856f5425a325134cb6c7` (`https://github.com/zcashlabs/fastz-zero-indexer-shim`,
 enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. On 2026-12-16
 mainnet Zec.rocks moved from `tee.unsafe.zec.rocks` (no longer answering) to `zero.zec.rocks`,
 built from `https://github.com/zecrocks/zero-shim-deploy` at
 `34d8d33c1be787b89695ee73dc7217c42a99e062` (enclave from `zero@29192de`, zero-indexer
-v0.2.0). Its build inputs are pinned from the live manifest; it has no baseline until a
-reproduction run succeeds, so its release reads `unconfirmed`. The previous baseline
+v0.2.0, tag `deploy-f9afb8be-34d8d33`, resolved on 2026-12-16), reproduced in run
+49861118227 with its reviewed hub address `100.22.84.100:443`. The previous baseline
 (tag `deploy-fdb613db-095f65d` → `095f65d5032afd69b00256b4980a15b983a97e25`, run
 48317707386) keeps its evidence under `attestation-builds/`. Testnet `deploy-a67b428a-656c99f` →
 `656c99fcfb4168e6f1685e8239c918bcc20c07b2` (2026-10-08 gRPC-Web release from
@@ -24,8 +23,8 @@ reproduction run succeeds, so its release reads `unconfirmed`. The previous base
 reproduced at `717f6848f5a4403f6fb7255580b9368e80a77fdc` (zero-indexer v0.2.0) from
 `https://git.caution.co/public/zeronym-hub` (run 48317701436); its source has no
 tag, so none is recorded. The live hub now runs `9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb`
-(zero-indexer v0.3.0, `zero@15206e1`); those inputs are pinned and the endpoint reads
-`mismatch` until a reproduction run establishes the new baseline.
+(zero-indexer v0.3.0, `zero@15206e1`), reproduced in run 49861111458; the v0.2.0
+evidence stays under `attestation-builds/`.
 The 2026-12-09 rebuilds used the Caution CLI from platform `6735c71`. Caution's platform
 repository is no longer public at `git.caution.co` (a mirror remains at
 `https://codeberg.org/caution/platform`), and the 2026-12-16 manifests take their framework

@@ -159,3 +159,18 @@ test('PostgreSQL: landing histograms equal the ranking samples; heatmap needs a 
     await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end();
   }
 });
+
+test('NU8 final countdown posts its countdown GIF, still card on failure', async () => {
+  const story = require('../bot/lib/nu8-stories').finalCountdownStory({ nu8Height: 4_100_000, tip: { height: 4_099_300, timestamp: 1_800_000_000 } });
+  const quiet = { warn: () => {} };
+  const media = landing.storyMedia({ still: async () => 'still.png', logger: quiet, countdown: async (_s, file) => { require('fs').writeFileSync(file, 'GIF89a'); } });
+  const file = await media(story);
+  assert.match(file, /zecblock-countdown-.*\.gif$/); require('fs').unlinkSync(file);
+  const failing = landing.storyMedia({ still: async () => 'still.png', logger: quiet, countdown: async () => { throw new Error('ffmpeg missing'); } });
+  assert.equal(await failing(story), 'still.png');
+  if (require('child_process').spawnSync('ffmpeg', ['-version']).status === 0) {
+    const out = require('path').join(require('os').tmpdir(), `countdown-test-${process.pid}.gif`);
+    const r = await require('../bot/lib/countdown-gif').renderCountdownGif(story, out);
+    assert.equal(r.frames, 81); assert.ok(r.bytes < 2_000_000); require('fs').unlinkSync(out);
+  }
+});

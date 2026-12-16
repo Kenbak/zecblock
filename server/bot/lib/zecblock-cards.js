@@ -750,6 +750,51 @@ function drawPulse(ctx, v) {
   ctx.fillText('Each line is a block at its header time.', x, top + h + 66);
 }
 
+// NU8 countdown: the blocks left, counting down from "a day out", and one
+// track from a day out to activation with an hour tick every 144 blocks.
+// `t` (0..1) runs the count and the fill; `glow` (0..1) pulses the head.
+const COUNTDOWN = { y: 462, h: 26, right: W - PAD - 150 };
+function countdownModel(v) {
+  if (!Number.isSafeInteger(v?.remaining) || v.remaining < 1 || !Number.isSafeInteger(v.from) || v.remaining > v.from
+    || !Number.isSafeInteger(v.height) || !(v.blockSeconds > 0)) throw new Error('Unexpected countdown card');
+  return v;
+}
+
+function drawCountdown(ctx, card, accent, t = 1, glow = 0) {
+  const v = countdownModel(card.visual);
+  const shown = Math.round(v.from - (v.from - v.remaining) * t);
+  const hero = fmt(shown);
+  ctx.font = '500 150px Geist'; ctx.fillStyle = accent; ctx.fillText(hero, PAD - 6, 272);
+  const heroW = ctx.measureText(hero).width;
+  ctx.font = '500 50px Geist'; ctx.fillStyle = C.muted; ctx.fillText(card.unit || 'blocks', PAD - 6 + heroW + 20, 272);
+  ctx.fillStyle = C.text; fit(ctx, card.line, 500, 36, 26, W - 2 * PAD); ctx.fillText(card.line, PAD, 340);
+  if (card.qualifier) { ctx.fillStyle = C.secondary; fit(ctx, card.qualifier, 500, 30, 22, W - 2 * PAD); ctx.fillText(card.qualifier, PAD, 388); }
+  const { y, h, right } = COUNTDOWN, x = PAD, w = right - x;
+  const progress = 1 - shown / v.from;
+  ctx.fillStyle = C.surface; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.fillStyle = accent; ctx.fillRect(x, y, Math.max(2, w * progress), h);
+  const hourBlocks = Math.round(3600 / v.blockSeconds);
+  ctx.fillStyle = C.bg;
+  for (let b = hourBlocks; b < v.from; b += hourBlocks) ctx.fillRect(Math.round(x + w * (1 - b / v.from)) - 1, y, 2, h);
+  const hx = x + w * progress, hy = y + h / 2;
+  if (glow > 0) {
+    ctx.globalAlpha = 0.35 * glow; ctx.fillStyle = accent;
+    ctx.beginPath(); ctx.arc(hx, hy, 20 + 14 * glow, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = C.text; ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.font = 'normal 17px GeistMono'; ctx.fillStyle = C.muted;
+  ctx.fillText(`${Math.round(v.from * v.blockSeconds / 3600)} h out`, x, y + h + 34);
+  const tickNote = 'each mark = 1 hour';
+  ctx.fillText(tickNote, right - ctx.measureText(tickNote).width, y + h + 34);
+  const bx = right + 24, bw = W - PAD - bx, by = y - 22, bh = h + 44;
+  ctx.fillStyle = accent; ctx.fillRect(bx, by, bw, bh);
+  ctx.font = '500 32px Geist'; ctx.fillStyle = C.bg;
+  const label = 'NU8'; ctx.fillText(label, bx + (bw - ctx.measureText(label).width) / 2, by + bh / 2 + 11);
+  ctx.font = 'normal 15px GeistMono'; ctx.fillStyle = C.muted;
+  const at = `#${fmt(v.height)}`; ctx.fillText(at, bx + bw - ctx.measureText(at).width, y + h + 34);
+}
+
 async function renderEditorial(story) {
   const card = story.evidence?.card;
   if (!card?.hero || !card.line || !card.kicker) throw new Error('Story has no card');
@@ -767,6 +812,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'comparison') { /* Comparison has its own paired heading. */ }
   else if (v?.kind === 'netflow' || v?.kind === 'balance') drawCompactHeading(ctx, card, accent);
   else if (v?.kind === 'btcweekly') { /* drawn whole below, heading included. */ }
+  else if (v?.kind === 'countdown') { /* drawn whole below, heading included. */ }
   else drawText(ctx, card, accent, v ? 590 : W - 2 * PAD);
   if (v?.kind === 'series') drawSeries(ctx, seriesModel(story), accent);
   else if (v?.kind === 'comparison') drawComparison(ctx, v, card);
@@ -781,6 +827,7 @@ async function renderEditorial(story) {
   else if (v?.kind === 'netflow') drawNetflowRows(ctx, v, await netflowLogos(v));
   else if (v?.kind === 'balance') drawBalance(ctx, v);
   else if (v?.kind === 'btcweekly') await require('./btc-weekly').drawBtcWeeklyStill(ctx, card);
+  else if (v?.kind === 'countdown') drawCountdown(ctx, card, accent, 1, 1);
   else if (v && v.kind !== 'briefing') throw new Error(`Unknown card visual: ${v.kind}`);
   drawFooter(ctx, card.source, v?.kind === 'comparison' && card.date ? `Latest window: ${card.date} UTC` : card.date);
   const file = path.join(os.tmpdir(), `zecblock-card-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);
@@ -788,4 +835,4 @@ async function renderEditorial(story) {
   return file;
 }
 
-module.exports = { renderEditorial, drawBalance, balanceModel, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, drawPairCaptions, pairCaptionLayout, countLike, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };
+module.exports = { renderEditorial, drawCountdown, countdownModel, drawBalance, balanceModel, drawPoolflow, poolflowParticles, poolflowFrames, drawText, netflowLogos, drawNetflowRows, drawCompactHeading, drawFrame, seriesModel, chartValue, ensureFonts, chainNode, drawPairCaptions, pairCaptionLayout, countLike, entityNode, drawFooter, W, H, PAD, C, TONES, LOGO, ENTITY_LOGOS, fmt };

@@ -165,6 +165,9 @@ test('NU8 reader: node schedule, canonical flow rows and exact supply on real Po
   await fill(H - 3000);
   let result = await nu8Candidates(db, at(t0 + 100 * 25 + 10));
   assert.deepEqual(result.candidates.map(c => c.key), [`nu8:countdown:${H}`]);
+  await fill(H - 990);
+  result = await nu8Candidates(db, at(t0 + 100 * 25 + 10));
+  assert.deepEqual(result.candidates.map(c => c.key), [`nu8:countdown:${H}:1000`]);
 
   // Activation plus 150 blocks; the flow job has not run yet.
   await fill(H + 150);
@@ -192,4 +195,25 @@ test('NU8 reader: node schedule, canonical flow rows and exact supply on real Po
   const txs = result.candidates.find(c => c.key === 'nu8:transactions:100');
   assert.equal(txs.evidence.total, 140, 'fourteen blocks of ten through the summary height');
   assert.equal(txs.evidence.crossing.height, H + 100, 'the tenth block of ten crosses 100');
+});
+
+test('final countdown fires once per level (1,000, 720, 144 blocks) inside a short window and never stale', async () => {
+  const fc = remaining => s.finalCountdownStory({ nu8Height: H, tip: { height: H - remaining, timestamp: T } });
+  for (const [remaining, level] of [[1000, 1000], [941, 1000], [720, 720], [661, 720], [144, 144], [85, 144]]) {
+    const story = fc(remaining);
+    assert.equal(story.key, `nu8:countdown:${H}:${level}`, String(remaining));
+    assert.equal(story.evidence.nu8Kind, 'countdown');
+    assert.equal(story.evidence.remaining, remaining);
+    short(story);
+  }
+  for (const remaining of [1001, 940, 900, 721, 660, 145, 84, 1, 0, -5, 3000]) assert.equal(fc(remaining), null, String(remaining));
+  const one = fc(144);
+  assert.match(one.content, /^🟨 NU8 activates on Zcash in 144 blocks, about 1 hour\./);
+  assert.match(one.content, /After block #4,100,000, transparent ZEC can be held under Bonsai post-quantum signatures\./);
+  assert.doesNotMatch(one.content, /advertise/, 'no readiness line without NU8 census');
+  assert.equal(one.evidence.card.visual.kind, 'countdown');
+  // The day-out countdown and the final levels never overlap.
+  for (let r = 1; r <= 3456; r++) assert.ok(!(s.countdownStory({ nu8Height: H, tip: { height: H - r, timestamp: T } }) && fc(r)), String(r));
+  const file = await renderEditorial(one);
+  assert.ok(fs.statSync(file).size > 10000); fs.unlinkSync(file);
 });

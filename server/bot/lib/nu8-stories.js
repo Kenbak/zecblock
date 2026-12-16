@@ -30,9 +30,9 @@ const ACTIVATION_CONFIRMATIONS = 3;
 const FINAL_COUNTDOWN_LEVELS = [1000, 720, 144];
 const LEVEL_WINDOW = 60;
 const BLOCK_SECONDS = 25;
-const SUPPLY_LEVELS_ZEC = [10, 100, 1_000, 10_000, 100_000, 1_000_000];
-const TX_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
-const ADDRESS_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
+const SUPPLY_LEVELS_ZEC = [10, 100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000];
+const TX_LEVELS = [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000];
+const ADDRESS_LEVELS = [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000];
 const BONSAI = 'Bonsai post-quantum signatures';
 
 const iso = seconds => new Date(seconds * 1000).toISOString();

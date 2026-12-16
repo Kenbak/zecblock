@@ -104,6 +104,18 @@ test('address milestones count distinct Bonsai holders after activation', () => 
   assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 500, height: H + 1 }, now }), null, 'count unavailable');
 });
 
+test('milestone ladders include the 50K and 500K steps', () => {
+  assert.deepEqual(s.TX_LEVELS, [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  assert.deepEqual(s.SUPPLY_LEVELS_ZEC, [10, 100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  assert.deepEqual(s.ADDRESS_LEVELS, [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  const now = at(T + 30 * 86400);
+  assert.equal(s.supplyMilestoneStory({ nu8Height: H, activationTime: T, supply: { zat: String(60_000n * 100_000_000n), outputs: 9, height: H + 9000 }, now }).key, 'nu8:supply:50000');
+  assert.equal(s.supplyMilestoneStory({ nu8Height: H, activationTime: T, supply: { zat: String(499_999n * 100_000_000n), outputs: 9, height: H + 9000 }, now }).key, 'nu8:supply:100000');
+  assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 600_000, addresses: 500_000, height: H + 9000 }, now }).key, 'nu8:addresses:500000');
+  const crossing = { level: 50_000, height: H + 20_000, timestamp: T + 29 * 86400 };
+  assert.equal(s.transactionMilestoneStory({ nu8Height: H, activationTime: T, total: 50_012, crossing, now }).key, 'nu8:transactions:50000');
+});
+
 test('selection: NU8 activation is breaking, routine NU8 milestones share a daily cap', () => {
   const live = s.activationStory({ nu8Height: H, block, tip: { height: H + 3, timestamp: T + 75 }, now: at(T + 80) });
   assert.equal(isBreaking(live), true);

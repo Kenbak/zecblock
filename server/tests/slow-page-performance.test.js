@@ -527,20 +527,14 @@ test('homepage, rich list, and detail HTML opt into the Next full route cache', 
     assert.doesNotMatch(layout, /retainLastGoodOrBuildFallback/);
   }
 
-  const fixedDetailRoutes = [
-    ['app/address/[address]/layout.tsx', 'address', 60],
-  ];
-  for (const [filename, param, seconds] of fixedDetailRoutes) {
-    const layout = source(filename);
-    assert.match(layout, new RegExp(`export const revalidate = ${seconds}`));
-    assert.match(layout, /export function generateStaticParams/);
-    assert.match(layout, new RegExp(`Array<\\{ ${param}: string \\}>`));
-    assert.match(layout, /return \[\];/);
-    // Long-tail detail pages often have no cached copy to keep, so an API
-    // failure renders the client-loading shell rather than an error page.
-    assert.match(layout, /clientShellWhenUnavailable\(/);
-    assert.doesNotMatch(layout, /retainLastGoodOrBuildFallback/);
-  }
+  // Address pages render per request: their cached ISR copies were almost
+  // never read back, so caching them only produced billed ISR writes.
+  const addressLayout = source('app/address/[address]/layout.tsx');
+  assert.match(addressLayout, /export const dynamic = 'force-dynamic'/);
+  assert.doesNotMatch(addressLayout, /export const revalidate/);
+  assert.doesNotMatch(addressLayout, /export function generateStaticParams/);
+  assert.match(addressLayout, /clientShellWhenUnavailable\(/);
+  assert.doesNotMatch(addressLayout, /retainLastGoodOrBuildFallback/);
 
   for (const filename of [
     'app/blocks/latest/page.tsx',

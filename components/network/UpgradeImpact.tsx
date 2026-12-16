@@ -94,7 +94,7 @@ export function UpgradeImpact({ upgradeId, network, active }: {
       const compact = zec == null ? null : zec > 0 && zec < 0.0001 ? balance : `${formatZecCompact(zec)} ${currency}`;
       const holders = quantum.data?.network?.addresses?.total;
       metrics = [
-        { label: `${currency} under Bonsai`, value: compact ?? 'Unavailable', href: '/quantum#bonsai', actionLabel: 'View Bonsai supply',
+        { label: `${currency} under Bonsai`, value: compact ?? 'Unavailable', href: '/quantum#pq-adoption', actionLabel: 'View Bonsai supply',
           note: `${pools.error ? 'Last available · ' : ''}Transparent ${currency} in post-quantum Bonsai coins`, title: balance ?? undefined },
         { label: 'Bonsai addresses', value: verified && Number.isSafeInteger(holders) && holders! >= 0 ? holders!.toLocaleString('en-US') : 'Unavailable',
           href: '/quantum', actionLabel: 'Post-quantum tracker', note: `${quantum.error ? 'Last available · ' : ''}Addresses that have held a Bonsai coin` },

@@ -144,10 +144,15 @@ function poolNode(name, zec, detail, style) {
   return { name, detail: zec ? `${f.zecShort(zec)} ZEC · ${detail}` : detail, style };
 }
 
+// Minimum shield/deshield size. Owner raised it from 500 to 1,000 ZEC on
+// 2026-12-16 to save X API credit: 57 of the 99 flows posted Nov 28–Dec 15
+// were under 1,000 ZEC.
+const MIN_FLOW_ZAT = 1000e8;
+
 function flowStory(flow) {
   const amount = Number(flow.amount_zat), n = Number(flow.sample_count);
   const greater = Number(flow.greater_count), equal = Number(flow.equal_count);
-  if (!['shield', 'deshield'].includes(flow.flow_type) || !Number.isSafeInteger(amount) || amount < 500e8
+  if (!['shield', 'deshield'].includes(flow.flow_type) || !Number.isSafeInteger(amount) || amount < MIN_FLOW_ZAT
     || !Number.isSafeInteger(n) || n < 100 || ![greater, equal].every(v => Number.isSafeInteger(v) && v >= 0)
     || greater + equal > n) return null;
   // Inclusive upper tail handles ties honestly. No extrapolated percentile.
@@ -231,7 +236,10 @@ function venueIdentity(swap, into) {
 // also be in the top 1% of its own venue's 30-day history, so the floor only
 // keeps routine swaps out. THORChain's ZEC swaps are smaller: none reached
 // $50K in the 30 days to 2026-11-04 (largest ≈$35K, 99th percentile ≈$30K).
-const MIN_SWAP_USD = Object.freeze({ near: 50000, maya: 50000, thorchain: 25000 });
+// Owner set every venue to $250K on 2026-12-16 to save X API credit: 137 of
+// the 161 swaps posted Nov 28–Dec 15 were under $250K. THORChain and Maya
+// will rarely clear it.
+const MIN_SWAP_USD = Object.freeze({ near: 250000, maya: 250000, thorchain: 250000 });
 
 /**
  * Captions under the two chain logos: the amount and token on each side
@@ -726,5 +734,5 @@ function select(candidates, history, now) {
   return { selected, skipped };
 }
 
-module.exports = { MIN_SWAP_USD, candidate, heatmapStory, comparison, completeSeries, dailyActivity, weeklyActivity, flowStory, swapStory, swapZecTxids,
+module.exports = { MIN_SWAP_USD, MIN_FLOW_ZAT, candidate, heatmapStory, comparison, completeSeries, dailyActivity, weeklyActivity, flowStory, swapStory, swapZecTxids,
   migrationStory, reorgStory, crosschainStory, hashStory, signalStory, milestoneStories, poolDrainStories, select, editorialRank, eventTime, isNew, isBreaking };

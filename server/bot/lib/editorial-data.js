@@ -109,7 +109,7 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
     const { rows: flows } = await db.query(`WITH valid AS MATERIALIZED (
       ${VALID_FLOWS} AND sf.block_time >= $1-90*86400-3600 AND sf.block_time < $1-30
     ), candidates AS (
-      SELECT * FROM valid WHERE block_time >= $1-3600 AND amount_zat >= 50000000000
+      SELECT * FROM valid WHERE block_time >= $1-3600 AND amount_zat >= $2::bigint
       ORDER BY amount_zat DESC,txid LIMIT 20
     ) SELECT c.*, s.* FROM candidates c CROSS JOIN LATERAL (
       SELECT count(*) AS sample_count,
@@ -117,7 +117,7 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
         count(*) FILTER(WHERE h.amount_zat=c.amount_zat) AS equal_count
       FROM valid h WHERE h.flow_type=c.flow_type AND h.block_time<c.block_time
         AND h.block_time>=c.block_time-90*86400
-    ) s`, [at]);
+    ) s`, [at, String(policy.MIN_FLOW_ZAT)]);
     const context = await eventContext(db, now);
     const candidates = flows.map(flow => policy.flowStory(withContext(flow, context))).filter(Boolean);
     const decisions = flows.filter(f => !candidates.some(c => c.key === `large_flow:${f.txid}`))
@@ -131,14 +131,14 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
         ${VALID_SWAPS} AND swap_created_at >= $1::timestamptz-interval '31 days' AND swap_created_at < $1
       ), candidates AS (
         SELECT * FROM valid WHERE swap_created_at >= $1::timestamptz-interval '1 hour'
-          AND source_amount_usd>=50000 ORDER BY source_amount_usd DESC,id LIMIT 20
+          AND source_amount_usd>=$2::numeric ORDER BY source_amount_usd DESC,id LIMIT 20
       ) SELECT c.*,s.* FROM candidates c CROSS JOIN LATERAL (
         SELECT count(*) AS sample_count,
           count(*) FILTER(WHERE h.source_amount_usd>c.source_amount_usd) AS greater_count,
           count(*) FILTER(WHERE h.source_amount_usd=c.source_amount_usd) AS equal_count
         FROM valid h WHERE h.swap_created_at<c.swap_created_at
           AND h.swap_created_at>=c.swap_created_at-interval '30 days'
-      ) s`, [now.toISOString()]);
+      ) s`, [now.toISOString(), policy.MIN_SWAP_USD.near]);
       candidates.push(...swaps.map(policy.swapStory).filter(Boolean));
       decisions.push(...swaps.filter(s => !candidates.some(c => c.key === `cross_chain:${s.id}`))
         .map(s => ({ key: `cross_chain:${s.id}`, reason: 'swap-baseline-or-significance' })));

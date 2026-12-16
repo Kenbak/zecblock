@@ -35,6 +35,7 @@ export const CORE_PATHS = [
   '/network/block-speed',
   '/network/upgrades',
   '/quantum',
+  '/quantum/exposed',
   '/privacy',
   '/privacy-risks',
   '/privacy/wallets',

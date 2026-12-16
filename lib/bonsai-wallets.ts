@@ -20,7 +20,7 @@ export const BONSAI_WALLETS_CHECKED = '2026-12-16';
 export const BONSAI_WALLETS: BonsaiWallet[] = [
   {
     name: 'Vizor',
-    kind: 'Desktop wallet',
+    kind: 'Desktop and mobile wallet',
     support: 'Optional post-quantum vault once NU8 activates',
     version: 'v0.0.68',
     released: '2026-12-15',
@@ -29,7 +29,7 @@ export const BONSAI_WALLETS: BonsaiWallet[] = [
   },
   {
     name: 'zipherd',
-    kind: 'Server wallet for exchanges and services',
+    kind: 'Server wallet',
     support: 'Bonsai addresses and payments from NU8',
     version: 'v0.3.0',
     released: '2026-12-15',

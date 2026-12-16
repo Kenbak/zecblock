@@ -9,7 +9,7 @@ const { deps, computeStakingDay } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
 const { buildCrosslinkRoster, crosslinkLiveness, rawKeyFromDisplay } = require('../../../lib/crosslink-roster');
 
-const CROSSLINK_CACHE_KEY = 'crosslink:stats:v21-roster-v1';
+const CROSSLINK_CACHE_KEY = 'crosslink:stats:v21-roster-v2';
 const CROSSLINK_CACHE_DURATION = 30; // 30 seconds (includes slow recency RPC)
 
 // In-flight dedup for the heavy /api/crosslink endpoint
@@ -101,8 +101,9 @@ router.get('/api/crosslink', async (req, res) => {
 
 /**
  * GET /api/crosslink/bft-tip
- * Returns the current BFT chain tip pointer: which PoW block is being voted on
- * and how many finalizers have signed so far. Cached 5s in Redis.
+ * Returns the fat pointer to the current BFT chain tip: the hash of the latest
+ * Trailing Finality Certificate (TFC) and the finalizer signatures on it.
+ * The hash identifies a TFC, not a PoW block. Cached 5s in Redis.
  */
 router.get('/api/crosslink/bft-tip', async (req, res) => {
   const CACHE_KEY = 'crosslink:bft-tip';
@@ -117,7 +118,7 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
     const tipHeight = await deps.callZebraRPC('getblockcount');
     if (tipHeight < crosslinkNetwork.crosslinkActivationHeight) {
       return res.json({ success: true, crosslinkActive: false,
-        votedBlockHash: null, signatureCount: 0, signers: [], timestamp: Date.now() });
+        votedBlockHash: null, tfcHash: null, signatureCount: 0, signers: [], timestamp: Date.now() });
     }
 
     const fatPtr = await deps.callZebraRPC('get_tfl_fat_pointer_to_bft_chain_tip').catch(() => null);
@@ -139,7 +140,11 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
 
     const result = {
       success: true,
+      // Historical name: this is the TFC hash, not a PoW block hash.
       votedBlockHash: votedBlockHash || null,
+      // Same value under an accurate name; compare it only with bft-chain
+      // referenced_hash values, never with PoW block hashes.
+      tfcHash: votedBlockHash || null,
       signatureCount: signatures.length,
       // Raw byte arrays are already raw; v20+ PubKeyID strings are display
       // order and are reversed to the raw keys the database stores.

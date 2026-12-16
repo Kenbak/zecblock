@@ -64,7 +64,11 @@ function isStakingInfo(value: unknown, tipHeight: number): value is StakingDayIn
     && Number.isInteger(info.blocksRemaining) && Number.isInteger(info.blocksUntilNextWindow);
 }
 
-export function StakingDayBanner() {
+/**
+ * Staking-period status from the shared `/v1/crosslink` poll. `compact`
+ * renders one row (home consensus strip); the default is the full card.
+ */
+export function StakingDayBanner({ compact = false }: { compact?: boolean } = {}) {
   const { data } = useCrosslinkStatus();
   const tipHeight = typeof data?.tipHeight === 'number' ? data.tipHeight : null;
   // The API computes the period from the same network config; recompute only
@@ -129,6 +133,40 @@ export function StakingDayBanner() {
   const progressPercent = staking.isStakingOpen
     ? (staking.positionInPeriod / STAKING_DAY_WINDOW) * 100
     : ((staking.positionInPeriod - STAKING_DAY_WINDOW) / (STAKING_DAY_PERIOD - STAKING_DAY_WINDOW)) * 100;
+
+  if (compact) {
+    return (
+      <div className="card card-compact flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="type-label uppercase flex items-center gap-1.5 shrink-0">
+          <span className={`inline-flex rounded-full h-2 w-2 ${staking.isStakingOpen ? 'bg-cipher-green' : 'bg-muted/50'}`} aria-hidden="true" />
+          <span className={staking.isStakingOpen ? 'text-cipher-green' : 'text-muted'}>
+            {staking.isStakingOpen ? 'Staking window open' : staking.tipHeight < STAKING_ACTIVATION_HEIGHT ? `Staking opens at #${STAKING_ACTIVATION_HEIGHT.toLocaleString()}` : 'Staking window closed'}
+          </span>
+          <Tooltip content={STAKING_RULE} />
+        </span>
+        <span className="text-caption font-mono text-muted shrink-0">Period #{staking.periodNumber}</span>
+        <div
+          className="relative h-1.5 flex-1 min-w-[6rem] rounded-full bg-cipher-border-alpha/50 overflow-hidden"
+          role="progressbar"
+          aria-label={staking.isStakingOpen ? 'Staking window progress' : 'Time until the next staking window'}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(Math.max(0, Math.min(progressPercent, 100)))}
+        >
+          <div
+            className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ${staking.isStakingOpen ? 'bg-cipher-green' : 'bg-muted'}`}
+            style={{ width: `${Math.max(0, Math.min(progressPercent, 100))}%` }}
+          />
+        </div>
+        <span className={`text-caption font-mono shrink-0 tabular-nums ${staking.isStakingOpen ? 'text-cipher-green' : 'text-muted'}`}>
+          {staking.isStakingOpen
+            ? `${staking.blocksRemaining.toLocaleString()} blocks left`
+            : `Next window in ${staking.blocksUntilNextWindow.toLocaleString()} blocks`}
+        </span>
+        <NotifyButton perm={perm} notifyOn={notifyOn} onToggle={handleNotifyToggle} />
+      </div>
+    );
+  }
 
   return (
     <div className={`card p-4 border ${

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { detectAddressType } from '@/lib/zcash';
+import { finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
 import { findAddressByLabel, searchAddressesByLabel, fetchOfficialLabels } from '@/lib/address-labels';
 import { isValidName } from '@/lib/name-validation';
 import { NETWORK, isMainnet, isCrosslink } from '@/lib/config';
@@ -180,6 +181,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     const value = query.trim();
     if (value.length > 0 && !siteSearch.current) void loadSiteSearch();
     const isId = detectAddressType(value) !== 'invalid'
+      || (isCrosslink && isFinalizerAddress(value))
       || !isNaN(Number(value))
       // Eight hex characters can start a hash; a shorter run can be a word ("fee").
       || /^[a-fA-F0-9]{8,}$/.test(value);
@@ -313,8 +315,12 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     }
 
     const addressType = detectAddressType(trimmedQuery);
+    // A zfinv1 finalizer address carries the finalizer's raw key.
+    const finalizerKey = isCrosslink ? finalizerKeyFromAddress(trimmedQuery) : null;
 
-    if (addressType !== 'invalid') {
+    if (finalizerKey) {
+      navigate(`/finalizer/${finalizerKey}`);
+    } else if (addressType !== 'invalid') {
       navigate(`/address/${encodeURIComponent(trimmedQuery)}`);
     } else if (!isNaN(Number(trimmedQuery))) {
       navigate(`/block/${encodeURIComponent(trimmedQuery)}`);

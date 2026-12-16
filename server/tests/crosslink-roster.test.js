@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { once } = require('node:events');
 const fixture = require('./fixtures/crosslink-v14-roster-recency.json');
-const { buildCrosslinkRoster, crosslinkLiveness } = require('../lib/crosslink-roster');
+const { buildCrosslinkRoster, crosslinkLiveness, finalizerAddressFor } = require('../lib/crosslink-roster');
 const { attachLocals } = require('../api/routes/crosslink/_helpers');
 const statsRouter = require('../api/routes/crosslink/stats');
 const createV1Router = require('../api/v1');
@@ -15,6 +15,19 @@ const observedNow = fixture.recency.now_utc;
 // prints them byte-reversed like every other RPC; simulate that shape.
 const v21Roster = fixture.roster.map(member => ({ ...member, pub_key: reverse(member.pub_key) }));
 const roster = () => buildCrosslinkRoster(v21Roster);
+// zfinv1 + base64url(raw key || 64-byte signature), as FinalizerAddress::encode writes it.
+const finalizerAddress = (rawKey, sigByte = 7) => `zfinv1${Buffer.concat([Buffer.from(rawKey, 'hex'), Buffer.alloc(64, sigByte)]).toString('base64url')}`;
+// Upstream test vector (crosslink_monolith nightly_finalizer_addresses.txt).
+const UPSTREAM_ADDRESS = 'zfinv13U71PPf2nfFvxajjRIbWoq7Cdn5lqOopH_CbP-hJCZTVX5seDeXU-SroOi2arJQ3IMiGkFq00vg-_fw6C5DdMdsbbGD5yrP7o9Yz3RpJsc6uzh9DP1u1jY1Ro2nDFVwJ';
+const addressedRoster = () => v21Roster.map((member, index) => ({
+  ...member,
+  // The RPC prints display-order keys; the address carries the raw key.
+  finalizer_address: index === 0 ? finalizerAddress(reverse(member.pub_key))
+    : index === 1 ? UPSTREAM_ADDRESS // a valid address for a different key
+    : index === 2 ? `${finalizerAddress(reverse(member.pub_key)).slice(0, -1)}+`
+    : index === 3 ? finalizerAddress(member.pub_key) // display-order key: wrong bytes
+    : undefined,
+}));
 const observe = (snapshot = fixture.recency, options = {}) => crosslinkLiveness(roster(), snapshot, { nowSeconds: observedNow, ...options });
 
 test('v21 RPC shapes distinguish 25 candidates from the 12 voting slots and normalize PubKeyID byte order', () => {
@@ -94,6 +107,19 @@ test('missing, stale, future, invalid and round-transition snapshots never fabri
   assert.equal(observe(fixture.recency, { active: false }).unavailableReason, 'crosslink-not-active');
 });
 
+test('roster members pass through their zfinv1 address only when it is well formed and carries their raw key', () => {
+  const source = addressedRoster();
+  const data = buildCrosslinkRoster(source);
+  const byKey = new Map(data.roster.map(member => [member.identity, member.finalizer_address]));
+  assert.equal(byKey.get(reverse(source[0].pub_key)), source[0].finalizer_address);
+  for (const index of [1, 2, 3, 4]) assert.equal(byKey.get(reverse(source[index].pub_key)), null, `member ${index}`);
+  assert.ok(data.roster.every(member => 'finalizer_address' in member));
+  assert.equal(finalizerAddressFor(UPSTREAM_ADDRESS, Buffer.from(UPSTREAM_ADDRESS.slice(6), 'base64url').subarray(0, 32).toString('hex')), UPSTREAM_ADDRESS);
+  for (const bad of [42, null, '', 'zfinv1', UPSTREAM_ADDRESS.replace('zfinv1', 'zfinv2'), `${UPSTREAM_ADDRESS}A`]) {
+    assert.equal(finalizerAddressFor(bad, 'dd4ef53cf7f69df16fc5a8e34486d6a2aec2767e65a8ea291ff09b3fe8490994'), null);
+  }
+});
+
 test('invalid/missing roster and unsafe amounts cannot become empty or zero-stake success data', () => {
   for (const data of [null, {}, [{ pub_key: 'bad', voting_power: 1 }], [{ ...fixture.roster[0], voting_power: null }], [{ ...fixture.roster[0], voting_power: Number.MAX_SAFE_INTEGER + 1 }], [fixture.roster[0], fixture.roster[0]]]) {
     assert.equal(buildCrosslinkRoster(data), null);
@@ -119,7 +145,9 @@ test('legacy and actual v1 passthrough preserve corrected counts, null availabil
   let snapshot = clone(fixture.recency);
   snapshot.now_utc = Math.floor(Date.now() / 1000);
   for (const [, status] of snapshot.finalizer_statuses) status.last_direct_connection_utc = snapshot.now_utc;
-  let nativeRoster = v21Roster;
+  let nativeRoster = addressedRoster();
+  const addressed = nativeRoster[0];
+  const tfcBytes = Array.from({ length: 44 }, (_, i) => i);
   const source = express();
   source.locals.callZebraRPC = async method => ({
     getblockcount: 53000,
@@ -127,6 +155,7 @@ test('legacy and actual v1 passthrough preserve corrected counts, null availabil
     get_tfl_roster_zats: nativeRoster,
     getpeerinfo: [],
     get_tfl_recency_status: snapshot,
+    get_tfl_fat_pointer_to_bft_chain_tip: { vote_for_block_without_finalizer_public_key: tfcBytes, signatures: [{ pub_key: addressed.pub_key }] },
   })[method];
   source.use(attachLocals, statsRouter);
   const upstream = source.listen(0, '127.0.0.1'); await once(upstream, 'listening');
@@ -147,12 +176,26 @@ test('legacy and actual v1 passthrough preserve corrected counts, null availabil
     assert.equal(body.finalizerCount, 12);
     assert.equal(body.candidateCount, 25);
     assert.equal(body.liveness.available, true);
+    const member = body.roster.find(entry => entry.identity === reverse(addressed.pub_key));
+    assert.equal(member.finalizer_address, addressed.finalizer_address, 'zfinv1 survives the legacy route and the v1 passthrough');
+    assert.equal(body.roster.filter(entry => entry.finalizer_address).length, 1);
     snapshot = null;
     response = await fetch(url); assert.equal(response.status, 200);
     body = await response.json(); if (url === v1Url) body = body.data;
     assert.equal(body.liveness.available, false);
     assert.equal(body.liveness.onlinePercent, null);
     snapshot = { ...clone(fixture.recency), now_utc: Math.floor(Date.now() / 1000) };
+  }
+  // The fat pointer's first 32 bytes are a TFC hash, returned reversed under
+  // both the historical votedBlockHash name and the additive tfcHash name.
+  const expectedTfc = Buffer.from(tfcBytes.slice(0, 32)).reverse().toString('hex');
+  for (const url of [`${legacyUrl}/bft-tip`, `${v1Url}/bft-tip`]) {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    let body = await response.json(); if (url.startsWith(v1Url)) body = body.data;
+    assert.equal(body.votedBlockHash, expectedTfc);
+    assert.equal(body.tfcHash, expectedTfc);
+    assert.deepEqual(body.signers, [{ pub_key: reverse(addressed.pub_key) }]);
   }
   nativeRoster = null;
   for (const url of [legacyUrl, v1Url]) {

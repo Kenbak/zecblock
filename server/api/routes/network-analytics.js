@@ -499,8 +499,11 @@ function registerNetworkAnalyticsRoutes(router) {
         if (supplyPoints.length) supplyHistoryTable = 'chain_snapshots';
       }
 
+      // Older databases (Crosslink) have no chain_supply column: read it as
+      // unknown rather than failing the route.
+      const hasTrendSupply = await columnExists(pool, 'privacy_trends_daily', 'chain_supply');
       const trends = await pool.query(
-        `SELECT date::text AS date, pool_size, chain_supply
+        `SELECT date::text AS date, pool_size, ${hasTrendSupply ? 'chain_supply' : 'NULL::bigint AS chain_supply'}
          FROM privacy_trends_daily
          WHERE ${period === 'all' ? 'TRUE' : `date >= CURRENT_DATE - INTERVAL '${interval}'`}
          ORDER BY date ASC`

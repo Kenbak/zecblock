@@ -203,7 +203,7 @@ export default function ZipherdPage() {
             <pre className="overflow-x-auto rounded-xl border border-cipher-border bg-cipher-card p-4 text-sm font-mono text-primary"><code>{`zipherd_pqsend "transparent" "<Bonsai address>" max
 zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
             <p className="mt-4 text-sm text-secondary leading-relaxed max-w-xl">Bonsai keys use a custody profile that allows 2^28 signatures per key, for a server that signs all day. Like every other send, each call is idempotent, logged and rebroadcast.</p>
-            <p className="mt-3 text-caption text-muted max-w-xl">Alpha: the Bonsai address typecode is still a Draft ZIP and may change. Coins already received stay spendable either way.</p>
+            <p className="mt-3 text-caption text-muted max-w-xl">Alpha: Bonsai addresses and their key derivation are defined by Draft ZIPs (273 and 333) that may still change. If the address format changes, addresses already handed out must be issued again; coins already received stay spendable, because an output commits to the key, not to the address format.</p>
           </div>
           <div className="min-w-0">
             <FlowBox kicker="From" title="Transparent coins" body="Old keys, public key on chain" />

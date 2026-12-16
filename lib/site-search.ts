@@ -63,6 +63,7 @@ const ALIASES: Record<string, string[]> = {
   '/pulse': ['anomaly', 'anomalies', 'alerts'],
   '/usage-clock': ['hours', 'timezone'],
   '/docs': ['api', 'rest', 'openapi', 'developer'],
+  '/zipherd': ['wallet server', 'exchange', 'mining pool', 'payouts', 'json-rpc', 'zipher'],
   '/tools': ['tool', 'utilities'],
   '/tools/decode': ['decoder', 'raw hex'],
   '/tools/broadcast': ['send', 'push'],

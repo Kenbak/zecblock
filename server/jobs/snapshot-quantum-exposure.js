@@ -17,7 +17,7 @@ const { log, loadEnv, withAdvisoryLock } = require('../lib/job-utils');
 loadEnv(__dirname);
 
 const { getPool } = require('../lib/db-pool');
-const { snapshotExposure } = require('../api/lib/quantum-exposure');
+const { snapshotExposure } = require('../lib/quantum-exposure-snapshot');
 
 const pool = getPool({ max: 2 });
 const LOCK_ID = 839331;

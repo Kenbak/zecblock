@@ -11,7 +11,6 @@
  * - readBonsaiTxRate: per UTC day, Bonsai transactions as a share of all
  *   transactions, from the post-quantum summary (migration 057), plus the
  *   daily exposed-balance snapshots (migration 062).
- * - snapshotExposure: writes the current UTC day's snapshot (job only).
  *
  * Amounts are integer zatoshis as decimal strings.
  */
@@ -145,32 +144,6 @@ async function readBonsaiTxRate(db) {
 
 // ─── Daily exposure snapshot (migration 062) ───────────────────────────────
 
-/** Writes the current UTC day's snapshot from the breakdown at the tip. */
-async function snapshotExposure(db, { now = Math.floor(Date.now() / 1000) } = {}) {
-  const { rows: [tip] } = await db.query('SELECT MAX(height) AS h FROM blocks');
-  if (tip?.h == null) throw new Error('no indexed blocks');
-  const b = await readExposureBreakdown(db, { now });
-  const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
-  const day = new Date(now * 1000).toISOString().slice(0, 10);
-  const row = {
-    day,
-    height: Number(tip.h),
-    exposedZat: b.totalZat,
-    addresses: sum(b.byEntity, (e) => e.addresses),
-    outputs: sum(b.byEntity, (e) => e.outputs),
-    exchangeZat: b.byEntity.find((e) => e.key === 'exchange').zat,
-    idle5yZat: b.byIdle.find((e) => e.key === '5yPlus')?.zat ?? '0',
-  };
-  await db.query(`
-    INSERT INTO quantum_exposure_daily (day, height, exposed_zat, exposed_addresses, exposed_outputs, exchange_zat, idle_5y_zat, captured_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, now())
-    ON CONFLICT (day) DO UPDATE SET height = EXCLUDED.height, exposed_zat = EXCLUDED.exposed_zat,
-      exposed_addresses = EXCLUDED.exposed_addresses, exposed_outputs = EXCLUDED.exposed_outputs,
-      exchange_zat = EXCLUDED.exchange_zat, idle_5y_zat = EXCLUDED.idle_5y_zat, captured_at = now()`,
-  [row.day, row.height, row.exposedZat, row.addresses, row.outputs, row.exchangeZat, row.idle5yZat]);
-  return row;
-}
-
 const EXPOSURE_DAILY_SQL = `
   SELECT to_char(day, 'YYYY-MM-DD') AS date, height, exposed_zat::text, exposed_addresses, exposed_outputs,
          exchange_zat::text, idle_5y_zat::text
@@ -191,7 +164,7 @@ async function readExposureDaily(db) {
 
 module.exports = {
   EXPOSED_ADDRESS_FILTER, ENTITIES, IDLE_BUCKETS,
-  readExposureBreakdown, readBonsaiTxRate, snapshotExposure, readExposureDaily,
+  readExposureBreakdown, readBonsaiTxRate, readExposureDaily,
   // exported for tests
   shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL,
 };

@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readExposureBreakdown, readBonsaiTxRate, shapeTxRate, snapshotExposure } = require('../api/lib/quantum-exposure');
+const { readExposureBreakdown, readBonsaiTxRate, shapeTxRate } = require('../api/lib/quantum-exposure');
+const { snapshotExposure } = require('../lib/quantum-exposure-snapshot');
 const MIGRATION_062 = fs.readFileSync(path.join(__dirname, '../deploy/migrations/062_quantum_exposure_daily.sql'), 'utf8');
 
 const DAY = 86400;

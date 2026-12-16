@@ -7,9 +7,9 @@ const crosslinkNetwork = require('../../../../lib/crosslink-network.json');
 const router = express.Router();
 const { deps, computeStakingDay } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
-const { buildCrosslinkRoster, crosslinkLiveness } = require('../../../lib/crosslink-roster');
+const { buildCrosslinkRoster, crosslinkLiveness, rawKeyFromDisplay } = require('../../../lib/crosslink-roster');
 
-const CROSSLINK_CACHE_KEY = 'crosslink:stats:v14-roster-v2';
+const CROSSLINK_CACHE_KEY = 'crosslink:stats:v21-roster-v1';
 const CROSSLINK_CACHE_DURATION = 30; // 30 seconds (includes slow recency RPC)
 
 // In-flight dedup for the heavy /api/crosslink endpoint
@@ -130,8 +130,9 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
       fatPtr.vote_for_block_without_finalizer_public_key ??
       fatPtr.voteForBlockWithoutFinalizerPublicKey ??
       [];
-    // First 32 bytes are the PoW block hash the BFT is voting on.
-    // Zebra stores hashes in internal byte order; reverse for the display hex.
+    // First 32 bytes are the Trailing Finality Certificate (TFC) hash in
+    // stored order. Reversed here to match blocks.bft_referenced_hash, which
+    // the indexer has always written reversed.
     const blockHashInternal = voteBytes.slice(0, 32);
     const votedBlockHash = Buffer.from(blockHashInternal).reverse().toString('hex');
     const signatures = Array.isArray(fatPtr.signatures) ? fatPtr.signatures : [];
@@ -140,10 +141,14 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
       success: true,
       votedBlockHash: votedBlockHash || null,
       signatureCount: signatures.length,
+      // Raw byte arrays are already raw; v20+ PubKeyID strings are display
+      // order and are reversed to the raw keys the database stores.
       signers: signatures.map((s) => ({
         pub_key: Array.isArray(s.pub_key)
           ? Buffer.from(s.pub_key).toString('hex')
-          : typeof s.pub_key === 'string' ? s.pub_key : null,
+          : typeof s.pub_key === 'string' && /^[a-f0-9]{64}$/i.test(s.pub_key)
+            ? rawKeyFromDisplay(s.pub_key)
+            : null,
       })),
       timestamp: Date.now(),
     };

@@ -11,10 +11,13 @@ const createV1Router = require('../api/v1');
 const reverse = key => Buffer.from(key, 'hex').reverse().toString('hex');
 const clone = value => structuredClone(value);
 const observedNow = fixture.recency.now_utc;
-const roster = () => buildCrosslinkRoster(fixture.roster);
+// The fixture was captured from v14, whose roster printed raw keys. v20+
+// prints them byte-reversed like every other RPC; simulate that shape.
+const v21Roster = fixture.roster.map(member => ({ ...member, pub_key: reverse(member.pub_key) }));
+const roster = () => buildCrosslinkRoster(v21Roster);
 const observe = (snapshot = fixture.recency, options = {}) => crosslinkLiveness(roster(), snapshot, { nowSeconds: observedNow, ...options });
 
-test('captured v14 RPC shapes distinguish 25 candidates from the 12 voting slots and normalize PubKeyID byte order', () => {
+test('v21 RPC shapes distinguish 25 candidates from the 12 voting slots and normalize PubKeyID byte order', () => {
   const data = roster();
   assert.equal(data.candidateCount, 25);
   assert.equal(data.finalizerCount, 12);
@@ -23,6 +26,7 @@ test('captured v14 RPC shapes distinguish 25 candidates from the 12 voting slots
   const active = data.roster.filter(member => member.votingEligible);
   assert.deepEqual(active.map(member => member.identity).sort(), fixture.recency.finalizer_statuses.map(([key]) => reverse(key)).sort());
   assert.equal(fixture.recency.finalizer_statuses.some(([key]) => data.roster.some(member => member.identity === key)), false);
+  assert.deepEqual(data.roster.map(member => member.identity).sort(), fixture.roster.map(member => member.pub_key).sort(), 'display-order roster keys normalize back to the raw keys the database stores');
   const result = crosslinkLiveness(data, fixture.recency, { nowSeconds: observedNow });
   assert.equal(result.available, true);
   assert.equal(result.connectedCount, 12);
@@ -33,7 +37,7 @@ test('captured v14 RPC shapes distinguish 25 candidates from the 12 voting slots
 
 test('eligibility tie-breaks equal stakes by descending raw public-key bytes exactly as Tenderlink does', () => {
   const data = buildCrosslinkRoster(Array.from({ length: 14 }, (_, i) => ({
-    pub_key: (i + 1).toString(16).padStart(64, '0'), voting_power: 100,
+    pub_key: reverse((i + 1).toString(16).padStart(64, '0')), voting_power: 100,
   })).reverse());
   assert.deepEqual(data.roster.filter(member => member.votingEligible).map(member => Number.parseInt(member.identity, 16)), [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
 });
@@ -100,7 +104,7 @@ test('invalid/missing roster and unsafe amounts cannot become empty or zero-stak
 test('accepted integer timestamp strings normalize to numbers and zero stake never invents a percentage', () => {
   const snapshot = clone(fixture.recency);
   for (const [, status] of snapshot.finalizer_statuses) status.last_direct_connection_utc = String(observedNow);
-  const data = buildCrosslinkRoster(fixture.roster.map(member => ({ ...member, voting_power: 0 })));
+  const data = buildCrosslinkRoster(v21Roster.map(member => ({ ...member, voting_power: 0 })));
   // Equal-stake sorting changes the eligible set, so select recency keys for
   // that actual capped roster rather than reusing a different epoch's keys.
   snapshot.finalizer_statuses = data.roster.filter(member => member.votingEligible).map(member => [reverse(member.identity), clone(snapshot.finalizer_statuses[0][1])]);
@@ -115,7 +119,7 @@ test('legacy and actual v1 passthrough preserve corrected counts, null availabil
   let snapshot = clone(fixture.recency);
   snapshot.now_utc = Math.floor(Date.now() / 1000);
   for (const [, status] of snapshot.finalizer_statuses) status.last_direct_connection_utc = snapshot.now_utc;
-  let nativeRoster = fixture.roster;
+  let nativeRoster = v21Roster;
   const source = express();
   source.locals.callZebraRPC = async method => ({
     getblockcount: 53000,

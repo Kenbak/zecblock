@@ -14,11 +14,11 @@ type Props = {
   children: React.ReactNode;
 };
 
-export const revalidate = 60;
-
-export function generateStaticParams(): Array<{ address: string }> {
-  return [];
-}
+// Render per request; do not write ISR entries. Address URLs are a near-unbounded
+// long tail (key-scanning bots request random addresses), so cached copies were
+// almost never read back: on 2026-12-16 about 51K ISR write units against
+// 207 reads in 12 hours.
+export const dynamic = 'force-dynamic';
 
 function getAddressTypeLabel(addr: string, type: string): string {
   if (detectAddressType(addr) === 'tex') return 'TEX';

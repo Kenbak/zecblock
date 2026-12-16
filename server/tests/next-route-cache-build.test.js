@@ -51,11 +51,20 @@ test('homepage uses ISR with on-demand revalidation and rich-list retains ISR', 
 });
 
 test('detail routes retain on-demand static fallbacks for runtime ISR', () => {
-  for (const route of ['/block/[height]', '/tx/[txid]', '/address/[address]']) {
+  for (const route of ['/block/[height]', '/tx/[txid]']) {
     const entry = manifest.dynamicRoutes?.[route];
     assert.ok(entry, `${route} is not present in the Next dynamic prerender manifest`);
     assert.equal(entry.fallback, null, `${route} must generate uncached params on demand`);
   }
+});
+
+// Address pages render per request so random-address scans do not write ISR entries.
+test('address detail pages are dynamic and never prerendered', () => {
+  assert.equal(manifest.dynamicRoutes?.['/address/[address]'], undefined);
+  assert.ok(
+    !Object.keys(manifest.routes ?? {}).some((route) => route.startsWith('/address/')),
+    'no address page may be emitted as an ISR route',
+  );
 });
 
 // A short server fetch silently lowers the whole route's cache lifetime.

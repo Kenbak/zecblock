@@ -16,6 +16,7 @@ import { HomeAbout } from '@/components/HomeAbout';
 import { getHomeAbout } from '@/lib/home-about';
 import { getApiUrl } from '@/lib/api-config';
 import { isCrosslink, isTestnet } from '@/lib/config';
+import { CROSSLINK_LATEST_RELEASE_URL } from '@/lib/crosslink-links';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { buildPageMetadata, getBaseUrl, getNetwork, getSiteCopy } from '@/lib/seo';
@@ -131,7 +132,8 @@ const shownAbout = isPrivateDevnet() || bonsaiTestnet ? null : homeAbout;
 
 // Server snapshots only feed the slot whose default uses them; the
 // post-quantum defaults (Bonsai Testnet) load client-side.
-const shieldedDefault = HOME_FEED_DEFAULTS.left === 'shielded' || HOME_FEED_DEFAULTS.right === 'shielded';
+// Crosslink renders no home feed cards, so it skips that snapshot.
+const shieldedDefault = !crosslinkMode && (HOME_FEED_DEFAULTS.left === 'shielded' || HOME_FEED_DEFAULTS.right === 'shielded');
 
 export default async function Home() {
   const [initialBlocks, initialShieldedTxs] = await Promise.all([
@@ -163,7 +165,7 @@ export default async function Home() {
             </h1>
             <p className="home-hero-intro text-secondary">
               {crosslinkMode
-                ? 'Explore the Zcash Crosslink hybrid PoW/PoS feature net. Track finality, staking windows, validators, and blocks in real time.'
+                ? 'Explore the Zcash Crosslink hybrid PoW/PoS feature net. Track blocks, finality certificates, finalizers and staking periods in real time.'
                 : devnetLabel
                   ? 'Search blocks, transactions and post-quantum (Bonsai) coins on a private Zcash test network. Its data resets whenever the network does.'
                 : bonsaiTestnet
@@ -182,7 +184,7 @@ export default async function Home() {
       </section>
 
       <div className="home-body max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10 lg:pb-12">
-      {/* Crosslink: Network Stats + Staking Day */}
+      {/* Crosslink: network stats + staking period */}
       {crosslinkMode && (
         <div className="relative z-10 space-y-4">
           <CrosslinkStats />
@@ -190,17 +192,17 @@ export default async function Home() {
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/learn/crosslink"
-              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-white/[0.06] hover:border-cipher-gold/30 transition text-center"
+              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-cipher-border hover:border-cipher-gold/30 transition text-center"
             >
               Learn Crosslink →
             </Link>
             <a
-              href="https://github.com/ShieldedLabs/crosslink_monolith/releases/tag/v14"
+              href={CROSSLINK_LATEST_RELEASE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-white/[0.06] hover:border-cipher-gold/30 transition text-center"
+              className="text-xs font-mono text-muted hover:text-primary px-3 py-2.5 rounded-lg border border-cipher-border hover:border-cipher-gold/30 transition text-center"
             >
-              Join v14 Round 3 →
+              Get the latest node release →
             </a>
           </div>
         </div>
@@ -208,7 +210,7 @@ export default async function Home() {
 
       {crosslinkMode ? (
         <>
-          {/* Hero — embedded dual-chain graph (covers PoW blocks + BFT links) */}
+          {/* Embedded chain graph: PoW blocks and the finality certificates (TFCs) they reference */}
           <div className="mt-8 sm:mt-12 lg:mt-14">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm sm:text-base font-semibold font-mono text-secondary flex items-center gap-2">

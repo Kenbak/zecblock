@@ -19,6 +19,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { getApiUrl } from '@/lib/api-config';
+import { CURRENCY } from '@/lib/config';
 import { displayPubkey } from '@/lib/utils';
 import { getFinalizerLabel } from '@/lib/finalizer-labels';
 import { Tooltip } from '@/components/Tooltip';
@@ -269,7 +270,7 @@ function BftDecisionNode({ data }: NodeProps<Node<BftNodeData>>) {
 
       <div className="min-w-0 leading-tight">
         <div className="font-mono text-caption uppercase tracking-wider text-muted">
-          {isVoting ? 'voting now' : 'BFT decision'}
+          {isVoting ? 'signing now' : 'TFC'}
         </div>
         <div className="text-caption font-medium text-black dark:text-white">
           <span className="tabular-nums">{decision.signature_count}</span>
@@ -519,7 +520,7 @@ export function CrosslinkChainGraph({
       // single global "finality frontier" arrow below instead.
     }
 
-    // Finality frontier arrow: draw from the most recent BFT decision back
+    // Finality frontier arrow: draw from the most recent TFC back
     // to the finalized PoW block. If the exact finalized block is below the
     // loaded range, target the lowest visible finalized block instead and
     // annotate the label so the user knows the real height.
@@ -657,7 +658,7 @@ export function CrosslinkChainGraph({
               label="Finalized"
               value={stats.finalizedHeight == null ? (stats.crosslinkActive === false ? 'Not active' : 'Unavailable') : `#${stats.finalizedHeight.toLocaleString()}`}
               valueClass="text-cipher-green"
-              tooltip="Highest block irreversibly confirmed by BFT consensus."
+              tooltip="Highest block made final by a Trailing Finality Certificate (TFC)."
             />
             <HeaderStat
               label="Finality gap"
@@ -673,10 +674,10 @@ export function CrosslinkChainGraph({
               value={`${stats.finalizerCount}`}
               sub={
                 stats.totalStakeZec > 0
-                  ? `${stats.totalStakeZec.toFixed(0)} cTAZ`
+                  ? `${stats.totalStakeZec.toFixed(0)} ${CURRENCY}`
                   : undefined
               }
-              tooltip="Validators signing BFT votes. Quorum ≈ ⅔ of these."
+              tooltip="Finalizers in the voting roster. A TFC needs signatures from 2/3+ of voting stake."
             />
           </div>
         </div>
@@ -696,7 +697,7 @@ export function CrosslinkChainGraph({
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 inline-block w-4 h-4 rounded-full bg-[rgba(239,108,96,0.15)] border border-[rgba(239,108,96,0.7)] shrink-0" />
             <p className="text-secondary leading-snug">
-              <span className="text-primary font-semibold">Right — BFT decisions.</span>{' '}
+              <span className="text-primary font-semibold">Right — finality certificates (TFCs).</span>{' '}
               The number inside is how many finalizers signed it.
             </p>
           </div>
@@ -706,8 +707,8 @@ export function CrosslinkChainGraph({
               style={{ background: COLOR_BFT_EDGE }}
             />
             <p className="text-secondary leading-snug">
-              <span className="text-primary font-semibold">Coral lines — fat pointer.</span>{' '}
-              Each PoW block embeds a pointer to the BFT chain tip it observed.
+              <span className="text-primary font-semibold">Coral lines — TFC reference.</span>{' '}
+              Each PoW block references the latest TFC it observed.
             </p>
           </div>
           <div className="flex items-start gap-2.5">
@@ -716,7 +717,7 @@ export function CrosslinkChainGraph({
               style={{ background: COLOR_FINALIZE }}
             />
             <p className="text-secondary leading-snug">
-              <span className="text-primary font-semibold">Teal arrow — finality frontier.</span>{' '}
+              <span className="text-primary font-semibold">Green arrow — finality frontier.</span>{' '}
               The PoW block at which the chain is currently locked in as irreversible.
             </p>
           </div>
@@ -807,7 +808,7 @@ export function CrosslinkChainGraph({
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="text-xs font-mono text-muted">
             {blocks.length > 0 &&
-              `Showing ${blocks.length} latest PoW blocks · ${decisions.length} BFT decisions`}
+              `Showing ${blocks.length} latest PoW blocks · ${decisions.length} TFCs`}
           </span>
           <button
             onClick={loadOlder}

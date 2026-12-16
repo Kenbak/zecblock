@@ -12,11 +12,11 @@ export default function ChainViewPage() {
         <div className="flex items-end gap-4 flex-wrap justify-between">
           <div>
             <h1 className="type-page text-primary ">
-              Crosslink dual chain
+              Crosslink blocks and finality certificates
             </h1>
             <p className="text-sm text-secondary mt-1.5 max-w-2xl leading-relaxed">
-              Two chains running in parallel. Miners (PoW, left) produce blocks.
-              Finalizers (BFT, right) vote to lock them in as final.
+              Miners produce PoW blocks (left). Finalizers sign Trailing Finality
+              Certificates, or TFCs (right), that make those blocks final.
             </p>
           </div>
           <div className="flex items-center gap-2 text-caption font-mono uppercase tracking-wider text-muted">

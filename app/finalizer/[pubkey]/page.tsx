@@ -64,7 +64,7 @@ function FinalizerHero({
             ) : (
               <Badge color="muted">Inactive</Badge>
             )}
-            {isSigningNow && <Badge color="orange">Signing now</Badge>}
+            {isSigningNow && <Badge color="orange">Signed latest TFC</Badge>}
           </div>
 
           {label?.description && (
@@ -286,8 +286,10 @@ export default function FinalizerPage() {
 
   const guiPubkey = displayPubkey(data.pub_key);
   const label = getFinalizerLabel(data.pub_key);
+  // Signer keys and data.pub_key are both raw hex; the URL may use either byte order.
+  const rawPubkey = data.pub_key.toLowerCase();
   const isSigningNow = bftTip?.signers.some(
-    (s) => s.pub_key?.toLowerCase() === pubkey,
+    (s) => s.pub_key?.toLowerCase() === rawPubkey,
   );
 
   return (
@@ -335,7 +337,7 @@ export default function FinalizerPage() {
         />
       </div>
 
-      {/* BFT voting participation */}
+      {/* TFC signing participation */}
       {participation && participation.window_size > 0 && (
         <ParticipationPanel participation={participation} />
       )}
@@ -440,13 +442,13 @@ function ParticipationPanel({ participation }: { participation: Participation })
                 {'>'}
               </span>
               <h2 className="text-sm font-semibold font-mono text-secondary lowercase tracking-tight">
-                BFT_VOTING_PARTICIPATION
+                TFC_SIGNING_PARTICIPATION
               </h2>
             </div>
             <p className="text-xs text-muted">
-              Extracted from each PoW block&apos;s fat_pointer_to_bft_block signer list. Per
-              ShieldedLabs, these signatures represent ≥67% stake quorum on the referenced PoW
-              block&apos;s finalization.
+              Each PoW block references the latest Trailing Finality Certificate (TFC) it observed.
+              This counts how often this finalizer signed that certificate. A TFC needs signatures
+              from 2/3+ of voting stake.
             </p>
           </div>
           <div className="text-right">
@@ -467,7 +469,7 @@ function ParticipationPanel({ participation }: { participation: Participation })
           />
         </div>
 
-        {/* Sparkline of the last ~50 observed BFT-carrying blocks */}
+        {/* Sparkline of the last ~50 observed blocks that reference a TFC */}
         {ordered.length > 0 && (
           <>
             <div className="flex items-center justify-between text-caption font-mono text-muted mb-1">

@@ -244,6 +244,14 @@ test('ZEC/BTC is opt-in on mainnet and rejected by other networks with the six-s
     assert.equal(selection.isValidStatId('unknownStat'), false);
     assert.equal(selection.isValidStatId(null), false);
     assert.equal(selection.MAX_STATS, 6);
-    assert.deepEqual(Array.from(selection.DEFAULT_STATS), defaults);
+    // Crosslink shows finality and staking stats instead of price and privacy series.
+    assert.deepEqual(Array.from(selection.DEFAULT_STATS), network === 'crosslink-testnet'
+      ? ['block', 'finalized', 'finalityGap', 'finalizers', 'stakingPeriod', 'mempool']
+      : defaults);
+    if (network === 'crosslink-testnet') {
+      for (const id of ['price', 'hashrate', 'shieldedPool', 'shieldedPct', 'privacyScore', 'ironwoodPool']) {
+        assert.equal(selection.isValidStatId(id), false, id);
+      }
+    }
   }
 });

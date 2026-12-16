@@ -10,6 +10,7 @@ import { useZecBtcQuote } from '@/hooks/useZecBtcQuote';
 import { GovernanceBanner } from '@/components/GovernanceBanner';
 import { btcPercentage } from '@/lib/zec-btc';
 import { recentShieldedShare, type ActivityDay } from '@/lib/shielded-share';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 
 interface StatsData {
   blockHeight: number | null;
@@ -26,6 +27,12 @@ interface StatsData {
   totalTxs: number | null;
   ironwoodPool: number | null;
   ironwoodPct: number | null;
+  finalizedHeight: number | null;
+  finalityGap: number | null;
+  finalizerCount: number | null;
+  candidateCount: number | null;
+  stakingPeriod: number | null;
+  stakingOpen: boolean | null;
 }
 
 type StatId =
@@ -40,11 +47,20 @@ type StatId =
   | 'ironwoodPool'
   | 'ironwoodPct'
   | 'price'
-  | 'zecBtc';
+  | 'zecBtc'
+  | 'finalized'
+  | 'finalityGap'
+  | 'finalizers'
+  | 'stakingPeriod';
+
+// Crosslink has no price and none of the privacy, mining or Ironwood series;
+// it shows its finality and staking state instead. Mainnet and testnet keep
+// the list below.
+const CROSSLINK_STATS: StatId[] = ['block', 'finalized', 'finalityGap', 'finalizers', 'stakingPeriod', 'mempool'];
 
 // Canonical display order — filtering by selection never reorders the bar,
 // so toggling one stat off and back on doesn't shuffle the others.
-const STAT_ORDER: StatId[] = [
+const STAT_ORDER: StatId[] = isCrosslink ? CROSSLINK_STATS : [
   'block',
   'blockTime',
   'hashrate',
@@ -72,13 +88,19 @@ const STAT_MENU_LABELS: Record<StatId, string> = {
   privacyScore: 'Privacy Score',
   price: `${CURRENCY} Price`,
   zecBtc: 'ZEC / BTC',
+  finalized: 'Finalized',
+  finalityGap: 'Finality gap',
+  finalizers: 'Finalizers',
+  stakingPeriod: 'Staking period',
 };
 
 // Measured (not guessed) against the bar's real available width — see the
 // widths comment on MAX_STATS. Shielded Pool + % Shielded both stay in the
 // default set deliberately: cutting either undersells the one thing that
 // actually differentiates this explorer from a generic chain scanner.
-const DEFAULT_STATS: StatId[] = ['block', 'mempool', 'hashrate', 'shieldedPool', 'shieldedPct', 'price'];
+const DEFAULT_STATS: StatId[] = isCrosslink
+  ? CROSSLINK_STATS
+  : ['block', 'mempool', 'hashrate', 'shieldedPool', 'shieldedPct', 'price'];
 
 // Hard cap, not a soft target. The bar's content area caps at ~1216px on
 // any viewport ≥ the `lg` breakpoint (it lives in the same max-w-7xl
@@ -90,7 +112,9 @@ const DEFAULT_STATS: StatId[] = ['block', 'mempool', 'hashrate', 'shieldedPool',
 // 6 items lands around ~950px including gaps/separators: comfortable margin
 // even as block heights/prices grow more digits over time.
 const MAX_STATS = 6;
-const STORAGE_KEY = 'cipherscan-stats-bar-selection';
+// Crosslink keeps its own saved selection, so earlier mainnet-style choices do
+// not hide the finality stats.
+const STORAGE_KEY = isCrosslink ? 'zecblock-crosslink-stats-bar-selection' : 'cipherscan-stats-bar-selection';
 
 function isValidStatId(value: unknown): value is StatId {
   return typeof value === 'string' && (STAT_ORDER as string[]).includes(value);
@@ -125,6 +149,12 @@ const EMPTY_STATS: StatsData = {
   totalTxs: null,
   ironwoodPool: null,
   ironwoodPct: null,
+  finalizedHeight: null,
+  finalityGap: null,
+  finalizerCount: null,
+  candidateCount: null,
+  stakingPeriod: null,
+  stakingOpen: null,
 };
 
 // Labels as the loaded items show them, and value widths (in mono ch) close to
@@ -142,6 +172,10 @@ const PLACEHOLDER: Record<StatId, { label: string; ch: number }> = {
   privacyScore: { label: 'Privacy Score', ch: 6 },
   price: { label: CURRENCY, ch: 15 },
   zecBtc: { label: 'ZEC/BTC', ch: 6 },
+  finalized: { label: 'Finalized', ch: 8 },
+  finalityGap: { label: 'Finality gap', ch: 3 },
+  finalizers: { label: 'Finalizers', ch: 5 },
+  stakingPeriod: { label: 'Staking period', ch: 8 },
 };
 
 function StatPlaceholder({ id }: { id: StatId }) {
@@ -175,11 +209,13 @@ export function StatsBar() {
     count?: number;
     transactions?: unknown[];
   }>('/v1/mempool', undefined, { refreshInterval: 30_000 });
+  // Crosslink coins have no market price.
   const priceQuery = useApiQuery<{ price?: number; change24h?: number }>(
     '/v1/network/price',
     undefined,
-    { refreshInterval: 30_000 },
+    { enabled: !isCrosslink, refreshInterval: 30_000 },
   );
+  const crosslinkQuery = useCrosslinkStatus();
   const networkQuery = useApiQuery<{
     mining?: { networkHashrate?: string; avgBlockTime?: number; hashrateEstimate?: HashrateSnapshot };
     network?: { height?: number };
@@ -239,8 +275,23 @@ export function StatsBar() {
       next.shieldedPool = privacy.shieldedPool.currentSize;
     }
     if (privacy?.totals?.totalTx != null) next.totalTxs = privacy.totals.totalTx;
+
+    const crosslink = crosslinkQuery.data;
+    if (crosslink) {
+      // The live PoW tip; the block list follows the node's saved state and can trail it.
+      if (typeof crosslink.tipHeight === 'number') next.blockHeight = crosslink.tipHeight;
+      if (typeof crosslink.finalizedHeight === 'number') next.finalizedHeight = crosslink.finalizedHeight;
+      if (typeof crosslink.finalityGap === 'number') next.finalityGap = crosslink.finalityGap;
+      if (typeof crosslink.finalizerCount === 'number') next.finalizerCount = crosslink.finalizerCount;
+      if (typeof crosslink.candidateCount === 'number') next.candidateCount = crosslink.candidateCount;
+      if (typeof crosslink.stakingDay?.periodNumber === 'number') {
+        next.stakingPeriod = crosslink.stakingDay.periodNumber;
+        next.stakingOpen = crosslink.stakingDay.isStakingOpen === true;
+      }
+    }
     return next;
   }, [
+    crosslinkQuery.data,
     blocksQuery.data,
     mempoolQuery.data,
     networkQuery.data,
@@ -341,7 +392,7 @@ export function StatsBar() {
   // Until a stat's source answers, hold its label and a value-sized slot so
   // the strip does not rebuild and shift sideways as each request lands.
   const statLoading: Record<StatId, boolean> = {
-    block: blocksQuery.loading || networkQuery.loading,
+    block: blocksQuery.loading || networkQuery.loading || crosslinkQuery.loading,
     blockTime: networkQuery.loading,
     hashrate: networkQuery.loading,
     mempool: mempoolQuery.loading,
@@ -353,6 +404,10 @@ export function StatsBar() {
     privacyScore: privacyQuery.loading,
     price: priceQuery.loading,
     zecBtc: false,
+    finalized: crosslinkQuery.loading,
+    finalityGap: crosslinkQuery.loading,
+    finalizers: crosslinkQuery.loading,
+    stakingPeriod: crosslinkQuery.loading,
   };
 
   // Each figure links to the page that owns it, not to a general overview.
@@ -360,15 +415,15 @@ export function StatsBar() {
     switch (id) {
       case 'block':
         return stats.blockHeight !== null ? (
-          <StatItem href="/blocks" label="Block">#{stats.blockHeight.toLocaleString()}</StatItem>
+          <StatItem href="/blocks" label={isCrosslink ? 'PoW tip' : 'Block'}>#{stats.blockHeight.toLocaleString()}</StatItem>
         ) : null;
       case 'blockTime':
         return stats.avgBlockTime !== null ? (
-          <StatItem href={isCrosslink ? '/network' : '/network/block-speed'} label="Block Time">{stats.avgBlockTime}s</StatItem>
+          <StatItem href="/network/block-speed" label="Block Time">{stats.avgBlockTime}s</StatItem>
         ) : null;
       case 'hashrate':
         return stats.hashrate ? (
-          <StatItem href={isCrosslink ? '/network' : '/mining#metrics'} label="Hashrate · 24h" title={`${HASHRATE_DESCRIPTION}${networkQuery.data?.mining?.hashrateEstimate ? ` As of ${networkQuery.data.mining.hashrateEstimate.asOf}` : ''}`}>{networkQuery.data?.mining?.hashrateEstimate ? networkQuery.data.mining.networkHashrate : '—'}</StatItem>
+          <StatItem href="/mining#metrics" label="Hashrate · 24h" title={`${HASHRATE_DESCRIPTION}${networkQuery.data?.mining?.hashrateEstimate ? ` As of ${networkQuery.data.mining.hashrateEstimate.asOf}` : ''}`}>{networkQuery.data?.mining?.hashrateEstimate ? networkQuery.data.mining.networkHashrate : '—'}</StatItem>
         ) : null;
       case 'mempool':
         return stats.mempoolCount !== null ? (
@@ -421,7 +476,7 @@ export function StatsBar() {
         ) : null;
       case 'price':
         return stats.price !== null ? (
-          <StatItem href={isCrosslink ? '/network' : '/valuation'} label={CURRENCY}>
+          <StatItem href="/valuation" label={CURRENCY}>
             <span className="flex items-center gap-1">
               <span>${stats.price.toFixed(2)}</span>
               {stats.change24h !== null && (
@@ -437,6 +492,28 @@ export function StatsBar() {
           <StatItem href="/valuation#zec-btc" label="ZEC/BTC" title={`One ZEC as a percentage of one BTC · CoinGecko${btcQuery.quote?.observedAt ? ` · ${new Date(btcQuery.quote.observedAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC` : ''} · ${btcPercent === null ? 'Quote unavailable' : btcQuery.delayed ? 'Delayed quote' : 'View chart'}`}>
             {btcPercent === null ? '—' : `${btcPercent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: btcPercent < 0.01 ? 6 : 2 })}%`}
             {btcPercent !== null && btcQuery.delayed && <span className="text-muted"> · delayed</span>}
+          </StatItem>
+        ) : null;
+      case 'finalized':
+        return stats.finalizedHeight !== null ? (
+          <StatItem href="/chain" label="Finalized" title="Highest block made final by a Trailing Finality Certificate (TFC)">#{stats.finalizedHeight.toLocaleString()}</StatItem>
+        ) : null;
+      case 'finalityGap':
+        return stats.finalityGap !== null ? (
+          <StatItem href="/chain" label="Finality gap" title="Blocks between the PoW tip and the last finalized block">
+            <span className={stats.finalityGap > 10 ? 'text-warning' : undefined}>{stats.finalityGap.toLocaleString()}</span>
+          </StatItem>
+        ) : null;
+      case 'finalizers':
+        return stats.finalizerCount !== null ? (
+          <StatItem href="/validators" label="Finalizers" title="Voting finalizers / delegated candidates">
+            {stats.finalizerCount}{stats.candidateCount !== null ? ` / ${stats.candidateCount}` : ''}
+          </StatItem>
+        ) : null;
+      case 'stakingPeriod':
+        return stats.stakingPeriod !== null ? (
+          <StatItem href="/validators" label="Staking period" title={stats.stakingOpen ? 'Staking window open' : 'Staking window closed'}>
+            #{stats.stakingPeriod.toLocaleString()}{stats.stakingOpen ? <span className="text-cipher-green"> · open</span> : null}
           </StatItem>
         ) : null;
       default:

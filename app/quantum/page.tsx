@@ -230,10 +230,16 @@ export default async function QuantumPage() {
                     <tr key={w.name} className="border-t border-cipher-border/60 align-top">
                       <td className="py-3 pr-4">
                         <span className="flex items-center gap-3">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- small self-hosted brand mark */}
-                          <img src={w.logo} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" loading="lazy" />
+                          {'src' in w.logo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- small self-hosted brand mark
+                            <img src={w.logo.src} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" loading="lazy" />
+                          ) : (
+                            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center">
+                              <span className="block h-6 w-6" style={{ background: 'rgb(var(--color-gold-rgb))' }} />
+                            </span>
+                          )}
                           <span className="min-w-0">
-                            <span className="block text-primary font-medium">{w.name}</span>
+                            <span className={`block text-primary font-medium${'mark' in w.logo ? ' font-mono' : ''}`}>{w.name}</span>
                             <span className="block text-caption text-muted">{w.kind}</span>
                           </span>
                         </span>

@@ -1,7 +1,6 @@
 'use client';
 
-import { readApiData } from '@/lib/api-client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { StakingDayBanner } from '@/components/StakingDayBanner';
 import { CopyButton } from '@/components/CopyButton';
@@ -10,36 +9,13 @@ import { PageHeader, SectionHeader } from '@/components/ui/SectionHeader';
 import { CURRENCY } from '@/lib/config';
 import { displayPubkey } from '@/lib/utils';
 import { getFinalizerLabel, finalizerAvatarStyle } from '@/lib/finalizer-labels';
-import { getApiUrl } from '@/lib/api-config';
 import { FinalizerAddress } from '@/components/crosslink/FinalizerAddress';
 import { finalizerAddressMap } from '@/lib/finalizer-address';
-import { participationByKey } from '@/lib/crosslink-participation';
+import { participationByKey, PARTICIPATION_QUERY, PARTICIPATION_REFRESH_MS } from '@/lib/crosslink-participation';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { useCrosslinkStatus, type CrosslinkLiveness, type CrosslinkRosterMember } from '@/hooks/useCrosslinkStatus';
 
-interface RosterMember {
-  identity: string;
-  stake_zats: number;
-  stake_zec?: number;
-  voted?: boolean | null;
-  highest_round?: number | null;
-  last_connected_utc?: number | null;
-  connected?: boolean | null;
-  votingEligible?: boolean;
-  finalizer_address?: string | null;
-}
-
-interface LivenessData {
-  available?: boolean;
-  unavailableReason?: string | null;
-  observedAt?: string | null;
-  bftHeight: number | null;
-  bftRound: number | null;
-  onlineCount: number | null;
-  onlineStakeZec: number | null;
-  onlinePercent: number | null;
-  connectedCount?: number | null;
-  connectedStakeZec?: number | null;
-  connectedPercent?: number | null;
-}
+type RosterMember = CrosslinkRosterMember;
 
 interface ValidatorData {
   roster: RosterMember[];
@@ -49,69 +25,33 @@ interface ValidatorData {
   activeStakeZec: number | null;
   finalizedHeight: number;
   tipHeight: number;
-  liveness?: LivenessData;
+  liveness?: CrosslinkLiveness;
 }
 
 export default function ValidatorsPage() {
-  const [data, setData] = useState<ValidatorData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [expiredObservation, setExpiredObservation] = useState<string | null>(null);
-  // pubkey (lowercase) -> participation_pct over the last 500 blocks
-  const [participation, setParticipation] = useState<Record<string, number>>({});
-
-  const fetchData = useCallback(async () => {
-    try {
-      const apiBase = getApiUrl();
-      // One aggregate participation request for the whole roster, in parallel
-      // with the roster itself. A failure only blanks the Voting column.
-      const participationRequest = fetch(`${apiBase}/v1/crosslink/participation?window=500`)
-        .then((r) => (r.ok ? readApiData(r) : null))
-        .catch(() => null);
-      const res = await fetch(`${apiBase}/v1/crosslink`);
-      if (!res.ok) throw new Error('Failed to fetch');
-      const json = await readApiData(res);
-      if (!json) throw new Error(json.error || 'Unknown error');
-
-      setData({
-        roster: json.roster || [],
-        finalizerCount: json.finalizerCount || 0,
-        candidateCount: json.candidateCount ?? json.roster?.length ?? 0,
-        totalStakeZec: json.totalStakeZec || 0,
-        activeStakeZec: typeof json.activeStakeZec === 'number' ? json.activeStakeZec : null,
-        finalizedHeight: json.finalizedHeight || 0,
-        tipHeight: json.tipHeight || 0,
-        liveness: json.liveness || undefined,
-      });
-      setError(null);
-
-      setParticipation(participationByKey(await participationRequest));
-    } catch (err: any) {
-      setData(null);
-      setParticipation({});
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 30000);
-    const refreshVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      // Re-evaluate the observation age immediately after a backgrounded tab
-      // resumes, before the slower replacement RPC response arrives.
-      setData(current => current ? { ...current } : current);
-      void fetchData();
-    };
-    document.addEventListener('visibilitychange', refreshVisible);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshVisible);
-    };
-  }, [fetchData]);
+  // The roster comes from the shared /v1/crosslink poll (one loop with the
+  // stats bar and banners); participation is one batch request for the whole
+  // roster, shared with the home roster preview. A participation failure only
+  // blanks the Voting column.
+  const status = useCrosslinkStatus();
+  const participationQuery = useApiQuery<unknown>('/v1/crosslink/participation', PARTICIPATION_QUERY, { refreshInterval: PARTICIPATION_REFRESH_MS });
+  const participation = participationByKey(participationQuery.data);
+  // A failed refresh hides the stale roster and its observations, as before.
+  const json = status.error ? null : status.data;
+  const data: ValidatorData | null = json ? {
+    roster: json.roster || [],
+    finalizerCount: json.finalizerCount || 0,
+    candidateCount: json.candidateCount ?? json.roster?.length ?? 0,
+    totalStakeZec: json.totalStakeZec || 0,
+    activeStakeZec: typeof json.activeStakeZec === 'number' ? json.activeStakeZec : null,
+    finalizedHeight: json.finalizedHeight || 0,
+    tipHeight: json.tipHeight || 0,
+    liveness: json.liveness || undefined,
+  } : null;
+  const loading = status.loading;
+  const error = status.error;
 
   const observedAt = data?.liveness?.observedAt;
   const observationAge = observedAt ? Date.now() - Date.parse(observedAt) : NaN;
@@ -220,22 +160,22 @@ export default function ValidatorsPage() {
 
       {loading ? (
         <div className="card p-0 overflow-x-auto no-scrollbar">
-          <table className="w-full min-w-[480px]">
+          <table className="w-full">
             <thead>
               <tr>
-                <th className="px-3 sm:px-4 py-3 text-left text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Rank</th>
-                <th className="px-3 sm:px-4 py-3 text-left text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Public Key</th>
-                <th className="px-3 sm:px-4 py-3 text-right text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Stake</th>
-                <th className="px-3 sm:px-4 py-3 text-right text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border">Share</th>
+                <th className={`${TH} text-left hidden sm:table-cell`}>Rank</th>
+                <th className={`${TH} text-left`}>Finalizer</th>
+                <th className={`${TH} text-right`}>Stake</th>
+                <th className={`${TH} text-right`}>Share</th>
               </tr>
             </thead>
             <tbody>
               {[1, 2, 3, 4, 5].map((i) => (
                 <tr key={i} className="animate-pulse">
-                  <td className="px-3 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-8 skeleton-bg rounded" /></td>
-                  <td className="px-3 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-32 sm:w-48 skeleton-bg rounded" /></td>
-                  <td className="px-3 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-16 sm:w-20 skeleton-bg rounded ml-auto" /></td>
-                  <td className="px-3 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-12 skeleton-bg rounded ml-auto" /></td>
+                  <td className="px-2 sm:px-4 py-4 border-b border-cipher-border hidden sm:table-cell"><div className="h-4 w-8 skeleton-bg rounded" /></td>
+                  <td className="px-2 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-28 sm:w-48 skeleton-bg rounded" /></td>
+                  <td className="px-2 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-16 sm:w-20 skeleton-bg rounded ml-auto" /></td>
+                  <td className="px-2 sm:px-4 py-4 border-b border-cipher-border"><div className="h-4 w-12 skeleton-bg rounded ml-auto" /></td>
                 </tr>
               ))}
             </tbody>
@@ -434,8 +374,10 @@ function ObservationDot({ member, votingRoster, observationsCurrent }: {
   return <span className="inline-block w-2.5 h-2.5 rounded-full bg-cipher-border-alpha/40" title="Unknown" />;
 }
 
-const TH = 'px-3 sm:px-4 py-3 text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border';
-const TD = 'px-3 sm:px-4 h-[60px] border-b border-cipher-border';
+// Below sm the table drops rank, share and the avatar, and tightens padding, so
+// it fits a 375 px screen without sideways scrolling. Share moves under stake.
+const TH = 'px-2 sm:px-4 py-3 text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border';
+const TD = 'px-2 sm:px-4 h-[60px] border-b border-cipher-border';
 
 function RosterTable({ rows, shareBase, shareHeader, votingRoster, addresses, participation, observationsCurrent, filter }: {
   rows: RankedMember[];
@@ -449,16 +391,20 @@ function RosterTable({ rows, shareBase, shareHeader, votingRoster, addresses, pa
 }) {
   return (
     <div className="card p-0 overflow-x-auto no-scrollbar">
-      <table className="w-full min-w-[480px]">
+      <table className="w-full">
         <thead>
           <tr>
-            <th className={`${TH} text-left w-12 sm:w-16`}>Rank</th>
-            <th className="px-2 py-3 text-center text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-10" title="Local node observations: gold = recent packet, green = vote at this TFC height; gray = no observation or outside the voting roster">Status</th>
+            <th className={`${TH} text-left w-16 hidden sm:table-cell`}>Rank</th>
+            <th className="px-1 sm:px-2 py-3 text-center text-caption font-semibold uppercase tracking-wider text-muted border-b border-cipher-border w-6 sm:w-10" title="Local node observations: gold = recent packet, green = vote at this TFC height; gray = no observation or outside the voting roster">
+              <span className="sr-only sm:not-sr-only">Status</span>
+            </th>
             <th className={`${TH} text-left`}>Finalizer</th>
             <th className={`${TH} text-left hidden md:table-cell`} title="zfinv1 finalizer address: the address to stake to. Known only for members the node reports one for.">Address</th>
-            <th className={`${TH} text-right`}>Stake ({CURRENCY})</th>
-            <th className={`${TH} text-right w-24 sm:w-28`}>{shareHeader}</th>
-            <th className={`${TH} text-right w-24 sm:w-28`}>Voting (500)</th>
+            <th className={`${TH} text-right`}>Stake<span className="hidden sm:inline"> ({CURRENCY})</span></th>
+            <th className={`${TH} text-right w-28 hidden sm:table-cell`}>{shareHeader}</th>
+            <th className={`${TH} text-right sm:w-28`} title="TFC signing over the last 500 blocks">
+              <span className="sm:hidden">Signed</span><span className="hidden sm:inline">Voting (500)</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -476,36 +422,36 @@ function RosterTable({ rows, shareBase, shareHeader, votingRoster, addresses, pa
             const pct = participation[member.identity.toLowerCase()];
             return (
               <tr key={member.identity} className="group transition-colors duration-100 hover:bg-cipher-hover">
-                <td className={TD}>
+                <td className={`${TD} hidden sm:table-cell`}>
                   <span className="font-mono text-sm text-muted">#{rank}</span>
                 </td>
-                <td className="px-2 h-[60px] border-b border-cipher-border text-center">
+                <td className="px-1 sm:px-2 h-[60px] border-b border-cipher-border text-center">
                   <ObservationDot member={member} votingRoster={votingRoster} observationsCurrent={observationsCurrent} />
                 </td>
                 <td className={TD}>
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className="shrink-0 w-7 h-7 rounded-lg ring-1 ring-cipher-border"
+                      className="shrink-0 w-7 h-7 rounded-lg ring-1 ring-cipher-border hidden sm:block"
                       style={finalizerAvatarStyle(display)}
                       aria-hidden
                     />
-                    <Link href={`/finalizer/${member.identity}`} className="min-w-0 group/link">
+                    <Link href={`/finalizer/${member.identity}`} className="min-w-0 max-w-[8rem] sm:max-w-none group/link" title={display}>
                       {label ? (
                         <>
-                          <span className="block text-sm font-semibold text-primary group-hover/link:text-primary transition-colors">
+                          <span className="block truncate text-sm font-semibold text-primary group-hover/link:text-primary transition-colors">
                             {label.name}
                           </span>
-                          <HashLink value={display} lead={10} tail={6} copy={false} linkClassName="text-caption font-mono text-muted leading-tight" />
+                          <HashLink value={display} lead={10} tail={6} responsive copy={false} linkClassName="text-caption font-mono text-muted leading-tight" />
                         </>
                       ) : (
-                        <HashLink value={display} lead={10} tail={6} copy={false} linkClassName="text-sm font-mono text-primary group-hover/link:text-primary transition-colors" />
+                        <HashLink value={display} lead={10} tail={6} responsive copy={false} linkClassName="text-sm font-mono text-primary group-hover/link:text-primary transition-colors" />
                       )}
                     </Link>
                     <CopyButton
                       text={display}
                       label="public key"
                       size="xs"
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0"
+                      className="hidden sm:block opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0"
                     />
                   </div>
                 </td>
@@ -515,9 +461,10 @@ function RosterTable({ rows, shareBase, shareHeader, votingRoster, addresses, pa
                     : <span className="font-mono text-xs text-muted" title="The node reports zfinv1 addresses only for current roster members">—</span>}
                 </td>
                 <td className={`${TD} text-right`}>
-                  <span className="font-mono text-sm text-primary">{(member.stake_zec || 0).toFixed(4)}</span>
+                  <span className="block font-mono text-sm text-primary">{(member.stake_zec || 0).toFixed(4)}</span>
+                  <span className="block sm:hidden font-mono text-caption text-muted">{share.toFixed(1)}%</span>
                 </td>
-                <td className={`${TD} text-right`}>
+                <td className={`${TD} text-right hidden sm:table-cell`}>
                   <div className="flex items-center justify-end gap-2">
                     <div className="w-12 h-1.5 rounded-full bg-cipher-border-alpha/50 overflow-hidden hidden sm:block">
                       <div className="h-full rounded-full bg-brand-gold" style={{ width: `${Math.min(share, 100)}%` }} />
@@ -533,7 +480,7 @@ function RosterTable({ rows, shareBase, shareHeader, votingRoster, addresses, pa
                       <div className="w-16 h-1.5 rounded-full bg-cipher-border-alpha/50 overflow-hidden hidden sm:block">
                         <div className={`h-full rounded-full ${signingColors(pct).bar}`} style={{ width: `${Math.min(pct, 100)}%` }} />
                       </div>
-                      <span className={`font-mono text-xs ${signingColors(pct).text} w-10 text-right`}>{pct.toFixed(0)}%</span>
+                      <span className={`font-mono text-xs ${signingColors(pct).text} sm:w-10 text-right`}>{pct.toFixed(0)}%</span>
                     </div>
                   )}
                 </td>

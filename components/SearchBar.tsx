@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { detectAddressType } from '@/lib/zcash';
-import { finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
+import { finalizerAddressMap, finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import { findAddressByLabel, searchAddressesByLabel, fetchOfficialLabels } from '@/lib/address-labels';
 import { isValidName } from '@/lib/name-validation';
 import { NETWORK, isMainnet, isCrosslink } from '@/lib/config';
@@ -84,6 +85,12 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const navigate = (href: string) => { onNavigate?.(); router.push(href); };
+  // Crosslink example: a current roster member's zfinv1 address, from the shared
+  // /v1/crosslink poll. Addresses embed a node signature, so none is hardcoded.
+  const { data: crosslinkStatus } = useCrosslinkStatus(isCrosslink && !compact);
+  const exampleFinalizerAddress = isCrosslink
+    ? finalizerAddressMap(crosslinkStatus?.roster?.filter((member) => member.votingEligible !== false)).values().next().value ?? null
+    : null;
 
   // Only the visible field handles the shortcut; navbar fields remain mounted
   // across routes and breakpoints to keep hydration stable.
@@ -648,23 +655,40 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
         >
           {EXAMPLE_PAGE}
         </button>
-        <button
-          type="button"
-          onClick={() => setQuery(isMainnet ? 't1a7l33nnr9qnhekptmjacyj95a565tcns09' : 'tmYWZuRKmdZwgKAxtV9RZRAuPsnWrLkyUtT')}
-          className="example-tag example-tag-default"
-        >
-          t-address
-        </button>
-        <button
-          type="button"
-          onClick={() => setQuery(isMainnet
-            ? 'u1a7l33nnr9qnhekptmjacyj95a565tcns09xvyxmt777xnk2q6c6s0jrthgme6dkeevc24zue9yqlmspdla5fw5mjws9'
-            : 'utest1qz2c9w98v9xavajc8ml5zd459902alt62tndt3sktsx0hd3gd20evhwfrqq834335a7lmw4a4mx79pnhczxvs50w5'
-          )}
-          className="example-tag example-tag-default"
-        >
-          u-address
-        </button>
+        {isCrosslink ? (
+          // The public-testnet address examples hold no Crosslink funds; a
+          // finalizer address is the identifier specific to this network.
+          exampleFinalizerAddress && (
+            <button
+              type="button"
+              onClick={() => setQuery(exampleFinalizerAddress)}
+              title="A voting finalizer's zfinv1 address"
+              className="example-tag example-tag-default"
+            >
+              zfinv1 address
+            </button>
+          )
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setQuery(isMainnet ? 't1a7l33nnr9qnhekptmjacyj95a565tcns09' : 'tmYWZuRKmdZwgKAxtV9RZRAuPsnWrLkyUtT')}
+              className="example-tag example-tag-default"
+            >
+              t-address
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuery(isMainnet
+                ? 'u1a7l33nnr9qnhekptmjacyj95a565tcns09xvyxmt777xnk2q6c6s0jrthgme6dkeevc24zue9yqlmspdla5fw5mjws9'
+                : 'utest1qz2c9w98v9xavajc8ml5zd459902alt62tndt3sktsx0hd3gd20evhwfrqq834335a7lmw4a4mx79pnhczxvs50w5'
+              )}
+              className="example-tag example-tag-default"
+            >
+              u-address
+            </button>
+          </>
+        )}
       </div>
 
     </form>

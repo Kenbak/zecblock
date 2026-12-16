@@ -19,27 +19,38 @@ interface TfcRow {
   isTip: boolean;
 }
 
-function shortHash(hash: string) {
-  return `${hash.slice(0, 10)}…${hash.slice(-6)}`;
+function shortHash(hash: string, lead = 10, tail = 6) {
+  return `${hash.slice(0, lead)}…${hash.slice(-tail)}`;
 }
+
+// Below sm the table keeps two columns so it fits a 375 px screen without
+// sideways scrolling: a shorter hash, with the signer count under it.
 
 const COLUMNS: DataTableColumn<TfcRow>[] = [
   {
     id: 'tfc',
     header: 'TFC',
     cell: row => (
-      <span className="inline-flex items-center gap-2 min-w-0">
-        <code className="font-mono text-sm text-primary" title={row.hash}>{shortHash(row.hash)}</code>
-        {row.isTip && <Badge color="gold">Latest</Badge>}
-      </span>
+      <>
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <code className="font-mono text-sm text-primary" title={row.hash}>
+            <span className="sm:hidden">{shortHash(row.hash, 6, 4)}</span>
+            <span className="hidden sm:inline">{shortHash(row.hash)}</span>
+          </code>
+          {row.isTip && <Badge color="gold">Latest</Badge>}
+        </span>
+        <span className="block sm:hidden font-mono text-caption text-muted tabular-nums">
+          {row.signatures} {row.signatures === 1 ? 'signer' : 'signers'}
+        </span>
+      </>
     ),
     skeletonWidth: 'w-32',
   },
   {
     id: 'block',
-    header: 'First in block',
+    header: <><span className="sm:hidden">Block</span><span className="hidden sm:inline">First in block</span></>,
     cell: row => row.firstHeight === null
-      ? <span className="text-xs text-muted">Not indexed yet</span>
+      ? <span className="text-xs text-muted">Not indexed<span className="hidden sm:inline"> yet</span></span>
       : (
         <Link href={`/block/${row.firstHeight}`} prefetch={false} className="font-mono text-sm text-primary tabular-nums hover:underline">
           #{row.firstHeight.toLocaleString()}
@@ -58,6 +69,7 @@ const COLUMNS: DataTableColumn<TfcRow>[] = [
     id: 'signers',
     header: 'Signers',
     align: 'right',
+    className: 'hidden sm:table-cell',
     cell: row => <span className="font-mono text-sm text-primary tabular-nums">{row.signatures}</span>,
     skeletonWidth: 'w-8',
   },

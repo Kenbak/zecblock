@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { DataTable, HashLink, type DataTableColumn } from '@/components/ui';
 import { Badge } from '@/components/ui/Badge';
 import { CURRENCY } from '@/lib/config';
@@ -10,7 +9,7 @@ import { formatCompactZec } from '@/lib/quantum-readiness';
 import { formatRelativeTime } from '@/lib/utils';
 import { useQuantumShare } from './QuantumShare';
 
-const LIMIT = 20;
+const LIMIT = 10;
 
 /** One move from /v1/quantum/moves (server/api/lib/post-quantum-moves.js). Amounts are zatoshi strings. */
 interface BonsaiMove {
@@ -51,13 +50,15 @@ function BonsaiMovesContent() {
       id: 'when', header: 'When', skeletonWidth: 'w-20',
       cell: (m) => (
         <div className="flex flex-col">
-          <span className="text-xs text-secondary tabular-nums" title={new Date(m.time * 1000).toISOString()}>{formatRelativeTime(m.time)}</span>
+          {/* Below sm the transaction column is hidden, so the time links to the transaction. */}
+          <span className="text-xs text-secondary tabular-nums hidden sm:inline" title={new Date(m.time * 1000).toISOString()}>{formatRelativeTime(m.time)}</span>
+          <Link href={`/tx/${m.txid}`} prefetch={false} className="text-xs text-primary tabular-nums sm:hidden" title={m.txid}>{formatRelativeTime(m.time)}</Link>
           <Link href={`/block/${m.height}`} prefetch={false} className="text-caption text-muted font-mono hover:text-primary">#{m.height.toLocaleString('en-US')}</Link>
         </div>
       ),
     },
     {
-      id: 'tx', header: 'Transaction', skeletonWidth: 'w-32',
+      id: 'tx', header: 'Transaction', className: 'hidden sm:table-cell', skeletonWidth: 'w-32',
       cell: (m) => <HashLink value={m.txid} href={`/tx/${m.txid}`} lead={8} tail={6} />,
     },
     {
@@ -75,7 +76,7 @@ function BonsaiMovesContent() {
       id: 'amount', header: 'Moved in', align: 'right', skeletonWidth: 'w-20',
       cell: (m) => (
         <div className="flex flex-col items-end">
-          <span className="font-mono text-sm text-cipher-pq font-semibold tabular-nums">{zec(m.zat)}</span>
+          <span className="font-mono text-sm text-cipher-pq font-semibold tabular-nums whitespace-nowrap">{zec(m.zat)}</span>
           {/* Only when part of the move came from exposed keys; the badge covers the whole-move case. */}
           {BigInt(m.fromExposedZat) > BigInt(0) && BigInt(m.fromExposedZat) < BigInt(m.zat) && (
             <span className="text-caption text-muted tabular-nums">{zec(m.fromExposedZat)} from exposed keys</span>
@@ -86,12 +87,12 @@ function BonsaiMovesContent() {
   ];
 
   return (
-    <section ref={share.ref} id="bonsai-moves" className="card card-static mb-8 scroll-mt-28" aria-labelledby="bonsai-moves-heading">
+    <section ref={share.ref} id="bonsai-moves" className="card card-static scroll-mt-28" aria-labelledby="bonsai-moves-heading">
       <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_MOVES</p>{share.control}</div>
-      <h2 id="bonsai-moves-heading" className="type-section text-primary font-sans">Latest moves into post-quantum coins</h2>
+      <h3 id="bonsai-moves-heading" className="type-section text-primary font-sans">Latest moves into Bonsai</h3>
       <p className="mt-2 text-sm text-secondary max-w-3xl">
-        Transactions that put {CURRENCY} into Bonsai coins, newest first. &ldquo;Exposed key&rdquo; marks value that left a
-        transparent address whose public key was already on-chain, which is the move that takes coins out of reach.
+        Recent transactions that moved existing {CURRENCY} into Bonsai coins, newest first. &ldquo;Exposed key&rdquo; means a
+        source address had already put its public key on-chain before the move.
       </p>
       <div className="mt-4">
         {error && !rows.length ? (
@@ -102,15 +103,16 @@ function BonsaiMovesContent() {
             empty={<p className="py-6 text-center text-xs text-muted">No moves into post-quantum coins among the latest Bonsai transactions.</p>} />
         )}
       </div>
-      <p className="mt-4 text-caption text-muted">
-        Canonical blocks only. Block rewards paid to Bonsai addresses, transfers between Bonsai coins and moves out of them are not listed.
-      </p>
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <p className="text-caption text-muted">
+          Canonical blocks only. Block rewards paid to Bonsai addresses, transfers between Bonsai coins and moves out of them are not listed.
+        </p>
+        <Link href="/txs?type=bonsai" prefetch={false} className="text-caption text-primary hover:underline whitespace-nowrap">All Bonsai transactions →</Link>
+      </div>
       {share.attribution}
     </section>
   );
 }
 
-/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
-export function BonsaiMoves() {
-  return usePostQuantumVisible() ? <BonsaiMovesContent /> : null;
-}
+/** Shown inside the post-quantum chapters, which are hidden on mainnet until the first Bonsai coin. */
+export const BonsaiMoves = BonsaiMovesContent;

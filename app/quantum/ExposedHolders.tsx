@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { DataTable, HashLink, type DataTableColumn } from '@/components/ui';
 import { EntityLogo } from '@/components/EntityLogo';
@@ -9,18 +9,10 @@ import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
 import { formatRelativeTime } from '@/lib/utils';
 import { useQuantumShare } from './QuantumShare';
+import { EXPOSED_MAX_OFFSET as MAX_OFFSET, EXPOSED_MAX_PAGE, EXPOSED_PAGE_SIZE, EXPOSED_PATH, EXPOSED_SIZES, exposedHref, type ExposedSizeId } from '@/lib/quantum-exposed';
 
-const PAGE_SIZE = 20;
+const PREVIEW_SIZE = 5;
 const ZAT = BigInt(100_000_000);
-
-/** Minimum-balance filters, in whole ZEC; 0 lists every exposed address with a balance. */
-const SIZES = [
-  { id: '0', label: 'All', zec: 0 },
-  { id: '1000', label: '≥ 1K', zec: 1_000 },
-  { id: '10000', label: '≥ 10K', zec: 10_000 },
-  { id: '100000', label: '≥ 100K', zec: 100_000 },
-] as const;
-type SizeId = typeof SIZES[number]['id'];
 
 /** One row of /v1/transparent/exposed (server/api/routes/transparent.js). */
 interface ExposedAddress {
@@ -43,29 +35,38 @@ interface ExposedPage {
 // rest only had the key appear directly in an output script.
 const REASON_SCRIPT = 'Never spent, but its public key appeared directly in an output script (P2PK or bare multisig).';
 
+type Props =
+  | { variant: 'preview' }
+  | { variant: 'full'; size: ExposedSizeId; page: number };
+
 /**
  * The largest transparent balances whose public key is already on-chain,
- * the coins a quantum computer could reach first. Balance order, filterable
- * by size, linked to each address page.
+ * the coins a quantum computer could reach first, in balance order.
+ * `preview` shows the top few on /quantum with a link to the full list;
+ * `full` is the paginated, size-filtered list on /quantum/exposed, driven by
+ * the URL so every page and filter is a crawlable link.
  */
-export function ExposedHolders() {
-  const [size, setSize] = useState<SizeId>('0');
-  const [page, setPage] = useState(1);
-  const minZec = SIZES.find((s) => s.id === size)?.zec ?? 0;
+export function ExposedHolders(props: Props) {
+  const full = props.variant === 'full';
+  const size: ExposedSizeId = full ? props.size : '0';
+  const page = full ? props.page : 1;
+  const limit = full ? EXPOSED_PAGE_SIZE : PREVIEW_SIZE;
+  const minZec = EXPOSED_SIZES.find((s) => s.id === size)?.zec ?? 0;
   const { data, loading, error } = useApiQuery<ExposedPage>('/v1/transparent/exposed', {
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
+    limit,
+    offset: (page - 1) * limit,
     ...(minZec > 0 ? { min_balance: (BigInt(minZec) * ZAT).toString() } : {}),
   }, { refreshInterval: 300_000 });
-  const share = useQuantumShare<HTMLElement>('Largest exposed balances', 'exposed-holders');
+  const share = useQuantumShare<HTMLElement>('Largest exposed balances', 'exposed-holders', full ? EXPOSED_PATH : '/quantum');
   const rows = data?.addresses ?? [];
   const total = data?.pagination?.total ?? null;
-  const totalPages = total === null ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = total === null ? 1 : Math.min(EXPOSED_MAX_PAGE, Math.max(1, Math.ceil(total / EXPOSED_PAGE_SIZE)));
+  const rankOffset = (page - 1) * limit;
 
   const columns: DataTableColumn<ExposedAddress>[] = [
     {
       id: 'rank', header: '#', className: 'w-10 hidden sm:table-cell', skeletonWidth: 'w-6',
-      cell: (_, i) => <span className="text-muted font-mono text-xs tabular-nums">{(page - 1) * PAGE_SIZE + i + 1}</span>,
+      cell: (_, i) => <span className="text-muted font-mono text-xs tabular-nums">{rankOffset + i + 1}</span>,
     },
     {
       id: 'address', header: 'Address', skeletonWidth: 'w-40',
@@ -85,7 +86,7 @@ export function ExposedHolders() {
       ),
     },
     {
-      id: 'owner', header: 'Owner', className: 'hidden sm:table-cell', skeletonWidth: 'w-28',
+      id: 'entity', header: 'Entity', className: 'hidden sm:table-cell', skeletonWidth: 'w-28',
       cell: (row) => row.label
         ? (
           <span className="flex items-center gap-2 text-sm text-secondary min-w-0">
@@ -111,46 +112,56 @@ export function ExposedHolders() {
     },
   ];
 
+  const Heading = full ? 'h2' : 'h3';
   return (
-    <section ref={share.ref} id="exposed-holders" className="card card-static mb-8 scroll-mt-28" aria-labelledby="exposed-holders-heading">
+    <section ref={share.ref} id="exposed-holders" className="card card-static scroll-mt-28" aria-labelledby="exposed-holders-heading">
       <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> EXPOSED_BALANCES</p>{share.control}</div>
-      <h2 id="exposed-holders-heading" className="type-section text-primary font-sans">Largest exposed balances</h2>
-      <p className="mt-2 text-sm text-secondary max-w-3xl">
-        Transparent addresses whose public key is already on-chain, largest first. A quantum computer could
-        derive their private keys from that public key, so these are the coins most at risk.
-      </p>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="filter-group flex" role="group" aria-label="Minimum balance">
-          {SIZES.map((s) => (
-            <button key={s.id} type="button" aria-pressed={size === s.id}
-              onClick={() => { setSize(s.id); setPage(1); }}
-              className={`filter-btn ${size === s.id ? 'filter-btn-active' : ''}`}>
-              {s.label}
-            </button>
-          ))}
+      <Heading id="exposed-holders-heading" className="type-section text-primary font-sans">Largest exposed balances</Heading>
+      {/* The full page explains exposure in its own introduction. */}
+      {!full && <p className="mt-2 text-sm text-secondary max-w-3xl">The largest addresses behind the on-chain-key total above.</p>}
+      {full && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <nav className="filter-group flex" aria-label="Minimum balance">
+            {EXPOSED_SIZES.map((s) => (
+              <Link key={s.id} href={exposedHref(s.id, 1)} prefetch={false} scroll={false} aria-current={size === s.id ? 'page' : undefined}
+                className={`filter-btn ${size === s.id ? 'filter-btn-active' : ''}`}>
+                {s.label}
+              </Link>
+            ))}
+          </nav>
+          {total !== null && (
+            <span className="text-xs text-muted font-mono">{total.toLocaleString('en-US')} addresses</span>
+          )}
         </div>
-        {total !== null && (
-          <span className="text-xs text-muted font-mono">{total.toLocaleString('en-US')} addresses</span>
-        )}
-      </div>
+      )}
       <div className="mt-4">
         {error && !rows.length ? (
           <p className="text-xs font-mono text-muted">Exposed balances are temporarily unavailable.</p>
         ) : (
           <DataTable columns={columns} rows={rows} rowKey={(r) => r.address} loading={loading && !rows.length}
-            skeletonRows={8} caption="Largest transparent balances with an on-chain public key"
+            skeletonRows={full ? 8 : PREVIEW_SIZE} caption="Largest transparent balances with an on-chain public key"
             empty={<p className="py-6 text-center text-xs text-muted">No exposed addresses at this size.</p>} />
         )}
       </div>
-      {total !== null && total > PAGE_SIZE && (
+      {full && totalPages > 1 && (
         <Pagination page={page} totalPages={totalPages} loading={loading}
           hasPrev={page > 1} hasNext={page < totalPages}
-          onFirst={() => setPage(1)} onPrev={() => setPage((p) => Math.max(1, p - 1))} onNext={() => setPage((p) => p + 1)} />
+          firstHref={exposedHref(size, 1)} prevHref={exposedHref(size, page - 1)} nextHref={exposedHref(size, page + 1)} />
       )}
-      <p className="mt-4 text-caption text-muted">
-        Reusable addresses only; coins in bare P2PK or multisig outputs are counted in the totals above. Labels are ZecBlock&apos;s
-        entity labels.
-      </p>
+      {full ? (
+        <p className="mt-4 text-caption text-muted">
+          Reusable addresses only; coins in bare P2PK or multisig outputs are counted in the totals on the quantum readiness page.
+          Entity labels are ZecBlock&apos;s and identify a known service, not proof of who owns an address.
+          {total !== null && total > MAX_OFFSET && <> The list pages through the largest {MAX_OFFSET.toLocaleString('en-US')}.</>}
+        </p>
+      ) : (
+        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <p className="text-caption text-muted">Entity labels identify a known service, not proof of who owns an address.</p>
+          <Link href={EXPOSED_PATH} className="text-caption text-primary hover:underline whitespace-nowrap">
+            {total !== null ? `View all ${total.toLocaleString('en-US')} exposed addresses →` : 'View all exposed addresses →'}
+          </Link>
+        </div>
+      )}
       {share.attribution}
     </section>
   );

@@ -145,7 +145,7 @@ export const FACT_CARDS: readonly FactCardDef[] = [
   { id: 'nu8-readiness', title: 'NU8 node readiness', category: 'Upgrades', networks: both, href: '/network/nodes',
     tags: ['nu8', 'nodes', 'readiness', 'upgrade', 'protocol'],
     description: 'Share of observed nodes advertising the NU8 protocol.' },
-  { id: 'nu8-supply', title: 'ZEC under Bonsai', category: 'Upgrades', networks: both, href: '/quantum#bonsai',
+  { id: 'nu8-supply', title: 'ZEC under Bonsai', category: 'Upgrades', networks: both, href: '/quantum#pq-adoption',
     tags: ['nu8', 'bonsai', 'post-quantum', 'quantum', 'transparent', 'supply', 'signatures'],
     description: 'Transparent ZEC held in post-quantum Bonsai coins since NU8.' },
   { id: 'nu8-transactions', title: 'Post-quantum transactions', category: 'Upgrades', networks: both, href: '/quantum',

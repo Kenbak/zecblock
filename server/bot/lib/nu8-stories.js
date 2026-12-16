@@ -97,10 +97,10 @@ function activationStory({ nu8Height, block, tip, pool, now }) {
   if (!block || block.height !== nu8Height || confirmations < ACTIVATION_CONFIRMATIONS) return null;
   if (nowSeconds(now) - block.timestamp > ACTIVATION_MAX_AGE) return null;
   const minedBy = pool && pool !== 'Unknown' ? `, mined by ${pool}` : '';
-  const content = `${MARK} NU8 is live on Zcash.\n\nBlock #${f.number(nu8Height)} activated it at ${hhmm(block.timestamp)} UTC${minedBy}. `
+  const content = `${MARK} Zcash's first post-quantum upgrade, NU8, is live.\n\nBlock #${f.number(nu8Height)} activated it at ${hhmm(block.timestamp)} UTC${minedBy}. `
     + `Transparent ZEC can now be held under ${BONSAI}.\n\n${BASE}/quantum`;
-  const card = { kicker: 'Network upgrade · NU8', title: 'NU8 is live on Zcash.', hero: 'NU8', unit: null, tone: 'gold',
-    line: 'is live on Zcash.', qualifier: `Activated at block #${f.number(nu8Height)}. Bonsai post-quantum signatures.`,
+  const card = { kicker: 'Network upgrade · Post-quantum', title: 'Zcash\'s first post-quantum upgrade, NU8, is live.', hero: 'NU8', unit: null, tone: 'gold',
+    line: 'Zcash\'s first post-quantum upgrade is live.', qualifier: `Activated at block #${f.number(nu8Height)}. Bonsai post-quantum signatures.`,
     source: 'zecblock.com/quantum', date: f.timeText(block.timestamp), visual: null };
   return story('activation', `nu8:activation:${nu8Height}`, content,
     { nu8Height, block, pool: pool || null, confirmations, card }, { significance: 100, eventAt: iso(block.timestamp) });

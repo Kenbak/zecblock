@@ -12,6 +12,8 @@ import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { CURRENCY } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { displayPubkey } from '@/lib/utils';
+import { formatRelativeTime } from '@/lib/format-numbers';
+import { MetricCard } from '@/components/ui/MetricCard';
 import { getFinalizerLabel, finalizerAvatarStyle, type FinalizerLabel } from '@/lib/finalizer-labels';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { CopyButton } from '@/components/CopyButton';
@@ -179,15 +181,6 @@ interface Participation {
   recent: { height: number; signed: boolean }[];
 }
 
-function timeAgo(epochSecs: number | null): string {
-  if (!epochSecs) return '—';
-  const diff = Math.floor(Date.now() / 1000 - epochSecs);
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
 interface BftTip {
   votedBlockHash: string | null;
   signatureCount: number;
@@ -260,7 +253,7 @@ export default function FinalizerPage() {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <PageHeader eyebrow="FINALIZER" title="Crosslink Finalizer" subtitle={<span className="font-mono break-all">{pubkey}</span>} />
         <LoadingRegion label="Loading finalizer details">
           <MetricSkeletons labels={['Voting power', 'Rank', 'Share', 'First seen']} className="sm:grid-cols-4 mb-4" />
@@ -273,7 +266,7 @@ export default function FinalizerPage() {
 
   if (error || !data) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Card className="text-center">
           <CardBody className="py-16">
             <h1 className="type-page font-sans text-primary mb-3">
@@ -304,7 +297,7 @@ export default function FinalizerPage() {
   const shareBase = voting ? crosslink?.activeStakeZec : crosslink?.totalStakeZec;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <FinalizerHero
         pubkey={guiPubkey}
         address={address}
@@ -316,36 +309,40 @@ export default function FinalizerPage() {
 
       {/* Key stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-4">
-        <Stat label="Voting Power" value={`${data.voting_power_zec.toFixed(4)}`} sub={CURRENCY} />
-        <Stat label="Rank" value={data.rank ? `#${data.rank}` : '—'} />
-        <Stat
+        <MetricCard size="compact" label="Voting Power" value={`${data.voting_power_zec.toFixed(4)}`} hint={CURRENCY} />
+        <MetricCard size="compact" label="Rank" value={data.rank ? `#${data.rank}` : '—'} />
+        <MetricCard
+          size="compact"
           label="Share"
           value={
             typeof shareBase === 'number' && shareBase > 0
               ? `${((data.voting_power_zec / shareBase) * 100).toFixed(1)}%`
               : '—'
           }
-          sub={voting ? 'of voting stake' : 'of delegated stake'}
+          hint={voting ? 'of voting stake' : 'of delegated stake'}
         />
-        <Stat
+        <MetricCard
+          size="compact"
           label="First Seen"
           value={data.first_seen_height ? `#${data.first_seen_height}` : '—'}
-          sub="block"
+          hint="block"
         />
       </div>
 
       {/* Activity */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-4">
-        <Stat label="Last Updated" value={timeAgo(data.updated_at)} />
-        <Stat
+        <MetricCard size="compact" label="Last Updated" value={data.updated_at ? formatRelativeTime(data.updated_at) : '—'} />
+        <MetricCard
+          size="compact"
           label="Last Seen"
           value={data.last_seen_height ? `#${data.last_seen_height}` : '—'}
-          sub="block"
+          hint="block"
         />
-        <Stat
+        <MetricCard
+          size="compact"
           label="Unique Delegators"
           value={`${new Set(actions.filter((a) => a.bond_key).map((a) => a.bond_key)).size}`}
-          sub="bond keys"
+          hint="bond keys"
         />
       </div>
 
@@ -524,18 +521,6 @@ function ParticipationPanel({ participation }: { participation: Participation })
         </div>
       </CardBody>
     </Card>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="card p-4">
-      <span className="text-caption font-mono text-muted uppercase tracking-wider block mb-1">
-        {label}
-      </span>
-      <span className="text-lg sm:text-2xl font-mono font-semibold text-primary">{value}</span>
-      {sub && <span className="ml-1 text-xs text-muted">{sub}</span>}
-    </div>
   );
 }
 

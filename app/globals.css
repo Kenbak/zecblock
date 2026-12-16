@@ -234,6 +234,8 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --tx-mixed-rgb: 100 110 125;
   --tx-shielded-rgb: var(--color-shielded-rgb);
   --color-orange-rgb: 226 166 110;
+  /* Coral (static cipher-coral in dark): Crosslink TFCs. */
+  --color-coral-rgb: 240 130 111;
 
   /* Brand — hex shortcuts for use in custom CSS */
   --color-gold-accent: #F8BC21;
@@ -460,6 +462,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   --tx-transparent-rgb: 104 117 135;
   --tx-mixed-rgb: 52 65 84;
   --color-orange-rgb: 163 74 22;
+  --color-coral-rgb: 184 66 52;
 
   /* Brand — hex shortcuts for use in custom CSS */
   --color-gold-accent: #DB9E00;

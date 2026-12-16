@@ -53,6 +53,22 @@ function pageHarness() {
   };
 }
 
+// A minimal document for the page's visibility listener.
+function fakeDocument(t) {
+  const listeners = new Map();
+  const doc = {
+    visibilityState: 'visible',
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
+    fire(type) { listeners.get(type)?.(); },
+    has(type) { return listeners.has(type); },
+  };
+  const original = global.document;
+  global.document = doc;
+  t.after(() => { if (original === undefined) delete global.document; else global.document = original; });
+  return doc;
+}
+
 test('the roster uses the shared /v1/crosslink poll and one batch participation request', () => {
   const page = pageHarness();
   page.render();
@@ -105,6 +121,7 @@ test('a successful native observation disappears after a failed refresh and old 
 test('observations and row dots expire while a foreground refresh remains pending', t => {
   const originalTimeout = global.setTimeout, originalClear = global.clearTimeout;
   t.after(() => { global.setTimeout = originalTimeout; global.clearTimeout = originalClear; });
+  fakeDocument(t);
   const page = pageHarness(); page.render();
   const observedAt = new Date().toISOString();
   page.poll({ data: {
@@ -127,4 +144,34 @@ test('observations and row dots expire while a foreground refresh remains pendin
   assert.match(html, /Recent finalizer observations are unavailable/);
   assert.match(html, /Recent finalizer observations unavailable/);
   assert.doesNotMatch(html, /Finalizer Observations|Recent packets|Votes this height|title="Packet observed|title="Vote observed at this height/);
+});
+
+test('a tab made visible again hides an observation that expired while its timer was throttled', t => {
+  const originalTimeout = global.setTimeout, originalClear = global.clearTimeout;
+  t.after(() => { global.setTimeout = originalTimeout; global.clearTimeout = originalClear; });
+  global.setTimeout = () => 1; // a background tab's timer that has not fired yet
+  global.clearTimeout = () => {};
+  const doc = fakeDocument(t);
+  const realNow = Date.now;
+  t.after(() => { Date.now = realNow; });
+  const page = pageHarness(); page.render();
+  const observedAt = new Date().toISOString();
+  page.poll({ data: {
+    roster: [{ identity: '03'.repeat(32), stake_zats: 10000000000, stake_zec: 100, votingEligible: true,
+      connected: true, voted: true, last_connected_utc: Math.floor(realNow() / 1000) }],
+    finalizerCount: 12, candidateCount: 25, totalStakeZec: 100, finalizedHeight: 52992, tipHeight: 53000,
+    liveness: { available: true, observedAt, bftHeight: 12324, bftRound: 0,
+      onlineCount: 8, onlineStakeZec: 80, onlinePercent: 80,
+      connectedCount: 12, connectedStakeZec: 100, connectedPercent: 100 },
+  } });
+  assert.match(page.render(), /Finalizer Observations/);
+  const cleanup = page.runObservationEffect();
+  assert.ok(doc.has('visibilitychange'));
+  doc.fire('visibilitychange'); // still fresh: nothing changes
+  assert.match(page.render(), /Finalizer Observations/);
+  Date.now = () => realNow() + 91000;
+  doc.fire('visibilitychange');
+  assert.match(page.render(), /Recent finalizer observations are unavailable/);
+  cleanup();
+  assert.ok(!doc.has('visibilitychange'), 'the listener is removed with the effect');
 });

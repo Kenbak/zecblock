@@ -64,7 +64,17 @@ export default function ValidatorsPage() {
     // Expire even if a foreground refresh never resolves. A new observation
     // has its own timestamp, so an old expiry cannot hide a replacement.
     const timer = setTimeout(() => setExpiredObservation(observedAt), remaining + 1);
-    return () => clearTimeout(timer);
+    // Background tabs throttle timers; re-check the age as soon as the tab
+    // is visible again, before the shared poll's replacement arrives.
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() > Date.parse(observedAt) + 90000) setExpiredObservation(observedAt);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [observedAt]);
 
   return (

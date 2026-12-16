@@ -102,6 +102,23 @@ function shapeBreakdown(addressRows, directRows, now) {
   };
 }
 
+/**
+ * The breakdown from the latest hourly snapshot (migration 062), or null
+ * before the first snapshot or migration. Served by the API: the live query
+ * scans every exposed address (~15 s on mainnet).
+ */
+async function readLatestExposureBreakdown(db) {
+  try {
+    const { rows } = await db.query('SELECT breakdown, captured_at FROM quantum_exposure_daily ORDER BY day DESC LIMIT 1');
+    if (!rows.length) return null;
+    return { ...rows[0].breakdown, asOf: new Date(rows[0].captured_at).toISOString(), source: 'snapshot' };
+  } catch (e) {
+    if (e && e.code === '42P01') return null; // migration 062 not applied yet
+    throw e;
+  }
+}
+
+/** Live breakdown at the tip (job, and the API before the first snapshot). */
 async function readExposureBreakdown(db, { now = Math.floor(Date.now() / 1000) } = {}) {
   const [addresses, direct] = await Promise.all([db.query(ADDRESS_SQL, [now]), db.query(DIRECT_SQL, [now])]);
   return shapeBreakdown(addresses.rows, direct.rows, now);
@@ -164,7 +181,7 @@ async function readExposureDaily(db) {
 
 module.exports = {
   EXPOSED_ADDRESS_FILTER, ENTITIES, IDLE_BUCKETS,
-  readExposureBreakdown, readBonsaiTxRate, readExposureDaily,
+  readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, readExposureDaily,
   // exported for tests
   shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL,
 };

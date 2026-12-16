@@ -35,7 +35,7 @@ const { readPostQuantumFlows } = require('../lib/post-quantum-flows');
 const { readQuantumSummary } = require('../../lib/post-quantum-flow-summary');
 const { readPostQuantumNetwork } = require('../lib/post-quantum-network');
 const { readBonsaiMoves, MAX_LIMIT: MOVES_MAX_LIMIT } = require('../lib/post-quantum-moves');
-const { readExposureBreakdown, readBonsaiTxRate } = require('../lib/quantum-exposure');
+const { readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate } = require('../lib/quantum-exposure');
 
 const router = express.Router();
 
@@ -171,10 +171,12 @@ router.get('/api/quantum/moves', async (req, res) => {
 });
 
 // Who holds the exposed transparent balance and how long it has been idle.
-// Scans every exposed address, so it keeps the longer network cache.
+// Served from the hourly snapshot (server/jobs/snapshot-quantum-exposure.js);
+// the live scan (~15 s on mainnet) is only a fallback before the first one.
 router.get('/api/quantum/exposure', async (req, res) => {
   try {
-    const data = await cached('zcash:quantum:exposure', NETWORK_CACHE_SECONDS, () => readExposureBreakdown(pool));
+    const data = await cached('zcash:quantum:exposure', NETWORK_CACHE_SECONDS,
+      async () => (await readLatestExposureBreakdown(pool)) ?? { ...(await readExposureBreakdown(pool)), source: 'live' });
     res.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`);
     res.json({ success: true, ...data });
   } catch (err) {

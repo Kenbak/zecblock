@@ -25,12 +25,13 @@ async function snapshotExposure(db, { now = Math.floor(Date.now() / 1000) } = {}
     idle5yZat: b.byIdle.find((e) => e.key === '5yPlus')?.zat ?? '0',
   };
   await db.query(`
-    INSERT INTO quantum_exposure_daily (day, height, exposed_zat, exposed_addresses, exposed_outputs, exchange_zat, idle_5y_zat, captured_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+    INSERT INTO quantum_exposure_daily (day, height, exposed_zat, exposed_addresses, exposed_outputs, exchange_zat, idle_5y_zat, breakdown, captured_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
     ON CONFLICT (day) DO UPDATE SET height = EXCLUDED.height, exposed_zat = EXCLUDED.exposed_zat,
       exposed_addresses = EXCLUDED.exposed_addresses, exposed_outputs = EXCLUDED.exposed_outputs,
-      exchange_zat = EXCLUDED.exchange_zat, idle_5y_zat = EXCLUDED.idle_5y_zat, captured_at = now()`,
-  [row.day, row.height, row.exposedZat, row.addresses, row.outputs, row.exchangeZat, row.idle5yZat]);
+      exchange_zat = EXCLUDED.exchange_zat, idle_5y_zat = EXCLUDED.idle_5y_zat, breakdown = EXCLUDED.breakdown,
+      captured_at = now()`,
+  [row.day, row.height, row.exposedZat, row.addresses, row.outputs, row.exchangeZat, row.idle5yZat, JSON.stringify({ ...b, height: row.height })]);
   return row;
 }
 

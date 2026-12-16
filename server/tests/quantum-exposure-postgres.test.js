@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readExposureBreakdown, readBonsaiTxRate, shapeTxRate } = require('../api/lib/quantum-exposure');
+const { readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, shapeTxRate } = require('../api/lib/quantum-exposure');
 const { snapshotExposure } = require('../lib/quantum-exposure-snapshot');
 const MIGRATION_062 = fs.readFileSync(path.join(__dirname, '../deploy/migrations/062_quantum_exposure_daily.sql'), 'utf8');
 
@@ -83,8 +83,10 @@ test('a day without transactions has no rate rather than zero', () => {
 });
 
 test('migration 062 snapshot keeps one row per UTC day, replaced by later runs that day', () => withDatabase(async (db) => {
+  assert.equal(await readLatestExposureBreakdown(db), null); // before migration 062
   await db.query(MIGRATION_062);
   await db.query(MIGRATION_062); // repeatable
+  assert.equal(await readLatestExposureBreakdown(db), null); // before the first snapshot
   await db.query(`INSERT INTO blocks VALUES (100, 'h', 0, 1)`);
   await db.query(`INSERT INTO addresses VALUES ('t1a', 500, 1, $1), ('t1b', 300, 1, $2)`, [NOW - DAY, NOW - 6 * YEAR]);
   await db.query(`INSERT INTO address_labels VALUES ('t1a', 'Ex', 'exchange')`);
@@ -94,6 +96,11 @@ test('migration 062 snapshot keeps one row per UTC day, replaced by later runs t
   const later = await snapshotExposure(db, { now: NOW + 3600 });
   assert.equal(later.exposedZat, '400');
   await snapshotExposure(db, { now: NOW + DAY });
+  const latest = await readLatestExposureBreakdown(db);
+  assert.equal(latest.source, 'snapshot');
+  assert.equal(latest.totalZat, '400');
+  assert.equal(latest.height, 101);
+  assert.deepEqual(latest.byIdle.map((b) => [b.key, b.zat]), [['lt1y', '100'], ['1to3y', '0'], ['3to5y', '0'], ['5yPlus', '300']]);
   const { exposure } = await readBonsaiTxRate(db);
   assert.deepEqual(exposure.map((d) => [d.date, d.height, d.exposedZat, d.addresses, d.exchangeZat, d.idle5yZat]),
     [['2026-12-16', 101, '400', 2, '100', '300'], ['2026-12-17', 101, '400', 2, '100', '300']]);

@@ -282,9 +282,12 @@ summary and rebuilds it.
 
 `quantum_exposure_daily` holds one row per UTC day: the exposed transparent
 balance at the tip (the set behind `/api/transparent/exposed/summary`), with
-its exchange-labelled part and the part idle five years or more. `/api/quantum/daily`
-returns the rows as `exposure`; `/quantum` shows the change since the first
-day once two days exist. History starts at the first run; there is no backfill.
+its exchange-labelled part, the part idle five years or more, and the full
+breakdown (`breakdown jsonb`). `/api/quantum/exposure` serves the latest row's
+breakdown (the live scan takes ~15 s on mainnet, measured 2026-12-16, and is
+only a fallback before the first snapshot). `/api/quantum/daily` returns the
+rows as `exposure`; `/quantum` shows the change since the first day once two
+days exist. History starts at the first run; there is no backfill.
 
 1. Apply migration 062 on the primary: `node server/deploy/release/migrations.js apply --network mainnet --version 62`
    (and testnet).

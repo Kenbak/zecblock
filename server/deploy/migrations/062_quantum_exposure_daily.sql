@@ -4,7 +4,9 @@
 -- is computed for the current tip only, so history starts when the job first
 -- runs; there is no backfill. server/jobs/snapshot-quantum-exposure.js
 -- rewrites the current UTC day's row on each run, so a completed day keeps the
--- last snapshot taken that day. Amounts are integer zatoshis.
+-- last snapshot taken that day. `breakdown` is the full /api/quantum/exposure
+-- payload at that snapshot (the live query scans every exposed address, ~15 s
+-- on mainnet), so the API serves the latest row. Amounts are integer zatoshis.
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 
@@ -16,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.quantum_exposure_daily (
   exposed_outputs bigint NOT NULL CHECK (exposed_outputs >= 0),
   exchange_zat bigint NOT NULL CHECK (exchange_zat >= 0),
   idle_5y_zat bigint NOT NULL CHECK (idle_5y_zat >= 0),
+  breakdown jsonb NOT NULL,
   captured_at timestamp with time zone NOT NULL DEFAULT now()
 );
 

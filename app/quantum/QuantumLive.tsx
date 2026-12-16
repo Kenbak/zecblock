@@ -5,9 +5,10 @@ import { useMemo, type ReactNode } from 'react';
 import { CURRENCY, isMainnet } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { BONSAI, BONSAI_PHASE_LABELS, BONSAI_REFRESH_MS, IRONWOOD_PQ, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, BONSAI_REFRESH_MS, IRONWOOD_PQ, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
 import { Lattice } from './Lattice';
 import { useQuantumShare } from './QuantumShare';
+import { bonsaiStatusLabel, useNu8Countdown } from './Nu8Countdown';
 
 const ironwood = 'rgb(var(--color-ironwood-rgb))';
 const gold = 'rgb(var(--color-gold-rgb))';
@@ -164,6 +165,8 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
   const data = useQuantumReadiness(initial);
   const ironwoodKnown = data.pools.ironwood !== null;
   const hasBonsai = data.bonsaiZat !== null && data.bonsaiZat > BigInt(0);
+  const countdown = useNu8Countdown();
+  const bonsaiStatus = bonsaiStatusLabel(bonsaiPhase, countdown);
   return (
     <section className="relative overflow-hidden rounded-2xl border border-cipher-border bg-cipher-card px-5 py-6 sm:px-8 sm:py-8 mb-12">
       {/* Lattice backdrop: hash-based security, drawn as a quiet grid that fades out. */}
@@ -191,13 +194,15 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
             caption={ironwoodKnown ? `${CURRENCY} in Ironwood` : 'Balance temporarily unavailable'} />
           {/* Once Bonsai coins exist, the card shows how much is in them and leads to the adoption chapter. */}
           {hasBonsai ? (
-            <Stage step="02" name="Bonsai" status={BONSAI_PHASE_LABELS[bonsaiPhase]} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#pq-adoption"
+            <Stage step="02" name="Bonsai" status={bonsaiStatus} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#pq-adoption"
               title="Hash-based signatures for transparent ZEC"
               value={formatCompactZec(data.bonsaiZat)} caption={`${CURRENCY} in Bonsai coins`} />
           ) : (
-            <Stage step="02" name="Bonsai" status={BONSAI_PHASE_LABELS[bonsaiPhase]} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
+            <Stage step="02" name="Bonsai" status={bonsaiStatus} statusColor={bonsaiPhase === 'scheduled' ? 'gold' : 'green'} href="#bonsai"
               title="Hash-based signatures for transparent ZEC"
-              value={`${BONSAI.securityBits}-bit`} caption="SPHINCS-style, built on BLAKE2" />
+              {...(bonsaiPhase === 'scheduled' && countdown
+                ? { value: `${countdown.blocksToGo.toLocaleString('en-US')} blocks`, caption: `Until NU8 at block #${countdown.height.toLocaleString('en-US')}` }
+                : { value: `${BONSAI.securityBits}-bit`, caption: 'SPHINCS-style, built on BLAKE2' })} />
           )}
           <Stage step="03" name="Ironwood PQ" status={`Target ${IRONWOOD_PQ.soundTarget}`} statusColor="gold" href="#ironwood-pq"
             title="Post-quantum soundness for Ironwood, in place"

@@ -11,8 +11,9 @@ import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-f
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { BalancesNote, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
 import { ExposedHolders } from './ExposedHolders';
+import { BonsaiStatusBadge } from './Nu8Countdown';
 import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './QuantumChapters';
-import { BONSAI, BONSAI_PHASE_LABELS, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
+import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
 export const revalidate = 300;
@@ -126,9 +127,7 @@ export default async function QuantumPage() {
             <div className="flex items-center gap-3 mb-4">
               <Image src="/brands/zakura.svg" alt="Zakura" width={32} height={32} className="rounded-md" />
               {/* Live where NU8 is active on this network (or on the Bonsai Testnet). */}
-              <Badge color={phase === 'scheduled' ? 'gold' : 'green'} variant="subtle">
-                {phase === 'live' ? 'Live on NU8' : BONSAI_PHASE_LABELS[phase]}
-              </Badge>
+              <BonsaiStatusBadge phase={phase} />
             </div>
             <h3 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h3>
             <p className="type-prose text-secondary">

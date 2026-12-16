@@ -23,13 +23,13 @@ interface Bar { label: string; value: number; display: string; ours?: boolean }
 interface Comparison { eyebrow: string; headline: string; caption: string; detail: string; bars: Bar[] }
 
 const COMPARISONS: Comparison[] = [
-  { eyebrow: 'Pool wallet · sync until ready', headline: '24×', caption: 'faster to sync a real mining pool wallet',
-    detail: 'About 36,000 notes and a million payouts in its history. Ready to pay out in under three minutes.',
+  { eyebrow: 'Big wallet · sync until ready', headline: '24×', caption: 'faster to sync a big wallet',
+    detail: 'About 36,000 notes and a million payments in its history. Ready to send in under three minutes.',
     bars: [{ label: 'zecd 0.10.0', value: 4016, display: '1 h 07 min' }, { label: 'zipherd', value: 164.8, display: '2 min 45 s', ours: true }] },
-  { eyebrow: 'Pool wallet · getbalances, median', headline: '19 ms', caption: 'to answer a balance query',
+  { eyebrow: 'Big wallet · getbalances, median', headline: '19 ms', caption: 'to answer a balance query',
     detail: 'The calls a backend makes all day, about 30× faster. getwalletinfo: 23.4 ms against 823 ms.',
     bars: [{ label: 'zecd 0.10.0', value: 554, display: '554 ms' }, { label: 'zipherd', value: 18.8, display: '18.8 ms', ours: true }] },
-  { eyebrow: 'Pool wallet · list every note ×5', headline: '84×', caption: 'faster to list all 36,000 notes',
+  { eyebrow: 'Big wallet · list every note ×5', headline: '84×', caption: 'faster to list all 36,000 notes',
     detail: 'Five full listings in 5.1 seconds, where the same work took over seven minutes.',
     bars: [{ label: 'zecd 0.10.0', value: 429.6, display: '7 min 10 s' }, { label: 'zipherd', value: 5.1, display: '5.1 s', ours: true }] },
   { eyebrow: 'Typical wallet · memory at rest', headline: '577 MB', caption: 'about half the memory at rest',
@@ -38,11 +38,11 @@ const COMPARISONS: Comparison[] = [
 ];
 
 const RESULTS: [string, string, string, string][] = [
-  ['Pool wallet ready', '~36,000 notes, birthday 4,134,000', '4,016 s', '164.8 s'],
-  ['getbalances / getwalletinfo', 'Pool wallet, median', '554 / 823 ms', '18.8 / 23.4 ms'],
-  ['List every note ×5', 'Pool wallet, 36,000 notes', '429.6 s', '5.1 s'],
-  ['Memory at rest', 'Pool wallet, 10 minutes after ready', '1,995 MB', '1,229 MB'],
-  ['Peak memory while syncing', 'Pool wallet; 2.02 GB in low-memory mode', '1.81 GB', '2.98 GB'],
+  ['Big wallet ready', '~36,000 notes, birthday 4,134,000', '4,016 s', '164.8 s'],
+  ['getbalances / getwalletinfo', 'Big wallet, median', '554 / 823 ms', '18.8 / 23.4 ms'],
+  ['List every note ×5', 'Big wallet, 36,000 notes', '429.6 s', '5.1 s'],
+  ['Memory at rest', 'Big wallet, 10 minutes after ready', '1,995 MB', '1,229 MB'],
+  ['Peak memory while syncing', 'Big wallet; 2.02 GB in low-memory mode', '1.81 GB', '2.98 GB'],
   ['Balance final', 'Typical wallet, 100,000 blocks, median of 3', '89.3 s', '44.1 s'],
   ['Memory at rest', 'Typical wallet; 391 MB in low-memory mode', '1,033 MB', '577 MB'],
 ];
@@ -51,8 +51,9 @@ const FEATURES = [
   { title: 'Bitcoin Core JSON-RPC', body: 'getnewaddress, getbalances, sendtoaddress, sendmany, listunspent, listsinceblock. Code written for bitcoind needs few changes.' },
   { title: 'Deposits and webhooks', body: 'One deposit address per customer, shielded or transparent, and a webhook when funds arrive and confirm.' },
   { title: 'Payouts that never pay twice', body: 'Send an Idempotency-Key and a retry returns the same transaction. Every send is logged before commit and rebroadcast until mined.' },
-  { title: 'Batch payouts', body: 'zipherd_payout pays hundreds of miners, splits them into transactions that fit and resumes after a crash.' },
+  { title: 'Batch payouts', body: 'zipherd_payout pays hundreds of recipients, splits them into transactions that fit and resumes after a crash.' },
   { title: 'Watch-only and offline signing', body: 'Run a viewing-key wallet on the server and sign with PCZT on a separate machine.' },
+  { title: 'Works with your light server', body: 'Point compact_blocks at a lightwalletd, Zaino, ztreamer or Zinder next to your node: a 200,000-block first sync drops from ~27 s to ~10 s. Every range is checked against your node.' },
   { title: 'Many wallets, one server', body: 'Several wallets side by side, with ZIP 317 fees and NU8 support throughout.' },
 ];
 
@@ -168,14 +169,14 @@ export default function ZipherdPage() {
       <p className="mt-3 text-caption text-muted">zipherd v0.2.0 against zecd 0.10.0 on the same server and Testnet node. Method below.</p>
 
       <Section id="speed" eyebrow="BENCHMARKS" title="Built for one wallet with tens of thousands of notes"
-        intro="We tested with a watch-only copy of a real Testnet mining pool wallet. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
+        intro="We tested with a big wallet: a watch-only copy of a real Testnet wallet with about 36,000 notes. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
         <div className="grid gap-4 md:grid-cols-2">
           {COMPARISONS.map(item => <ComparisonCard key={item.eyebrow} item={item} />)}
         </div>
       </Section>
 
-      <Section id="fits" eyebrow="HOW_IT_FITS" title={<>No light wallet server in between</>}
-        intro="lightwalletd, Zinder and ztreamer serve phone wallets and hold no keys. zipherd is the wallet itself: it holds keys and balances, reads your node directly and serves an API to your backend.">
+      <Section id="fits" eyebrow="HOW_IT_FITS" title={<>No light wallet server needed</>}
+        intro="lightwalletd, Zinder and ztreamer serve phone wallets and hold no keys. zipherd is the wallet itself: it holds keys and balances, reads your node directly and serves an API to your backend. Already run one of them next to your node? zipherd can use it to sync faster.">
         <div className="grid gap-8 lg:grid-cols-[1fr_1.2fr] lg:items-start">
           <div className="min-w-0">
             <FlowBox kicker="Your node" title="Zakura or Zebra" body="Downloads and checks every block." />
@@ -235,7 +236,7 @@ zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-caption text-muted max-w-2xl">zecd uses less peak memory while syncing. Most of the pool wallet&apos;s 854 MB store is its log of about a million payment events, which the optional <code className="font-mono">events_retention_days</code> setting trims. Every zipherd run reached the same balance.</p>
+        <p className="mt-3 text-caption text-muted max-w-2xl">zecd uses less peak memory while syncing. Most of the big wallet&apos;s 854 MB store is its log of about a million payment events, which the optional <code className="font-mono">events_retention_days</code> setting trims. Every zipherd run reached the same balance.</p>
       </Section>
 
       <Section id="install" eyebrow="INSTALL" title="Running in a few minutes"

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { AddressHeader } from '@/app/address/[address]/components/AddressHeader';
 import { AddressHeroCard } from '@/app/address/[address]/components/AddressHeroCard';
 import { TransactionTable } from '@/app/address/[address]/components/TransactionTable';
+import { getTypeInfo } from '@/app/address/[address]/components/helpers';
 import type { AddressData, Transaction } from '@/app/address/[address]/components/types';
 
 export type PrivateAddressTx = { txid: string; block_height: number; block_time: number; value_in: string; value_out: string };
@@ -32,7 +33,7 @@ export function AddressView({ address, loadingMore, onLoadMore }: { address: Pri
   const more = address.loadedPages < address.pages;
   return <div id="result-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-12 animate-fade-in">
     <h1 className="sr-only">Zcash address {address.address}</h1>
-    <AddressHeader address={address.address} data={data} typeInfo={{ label: 'TRANSPARENT', color: 'gold', description: 'Transparent address' }} />
+    <AddressHeader address={address.address} data={data} typeInfo={getTypeInfo('transparent', address.address)} />
     <p className="mb-5 font-mono text-sm text-primary break-all">{address.address}</p>
     <AddressHeroCard data={data} priceData={null} crossChain={null} totalTxCount={address.tx_count} />
     <TransactionTable address={address.address} data={data} currentPage={1} totalPages={1} pageSize={data.transactions.length} totalTxCount={address.tx_count} pagination={null} />

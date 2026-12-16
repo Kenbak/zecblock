@@ -976,6 +976,21 @@ pub const BLOCK_VERSION: u8 = 1;
 /// First byte of a block-hash pointer entry: `[BLOCK_POINTER][var height]`.
 pub const BLOCK_POINTER: u8 = 0xfe;
 
+/// Values of a block transaction's flag bits 5-6: which way value moved
+/// relative to post-quantum (Bonsai) coins. 0 is no Bonsai entries, so
+/// records built before NU8 decode unchanged.
+pub const BONSAI_FLOWS: [&str; 3] = ["into", "out", "within"];
+
+impl BlockTx {
+    /// `into`, `out` or `within` when the transaction has Bonsai entries.
+    pub fn bonsai_flow(&self) -> Option<&'static str> {
+        match (self.flags >> 5) & 0b11 {
+            0 => None,
+            n => Some(BONSAI_FLOWS[usize::from(n) - 1]),
+        }
+    }
+}
+
 /// Lookup key of a block's full record: its height, hashed into the same
 /// 32-byte key space as txids and block hashes.
 pub fn block_height_key(height: u32) -> [u8; 32] {
@@ -986,7 +1001,8 @@ pub fn block_height_key(height: u32) -> [u8; 32] {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BlockTx {
     pub txid: [u8; 32],
-    /// coinbase, sapling, orchard, ironwood, sprout
+    /// coinbase, sapling, orchard, ironwood, sprout (bits 0-4); bits 5-6
+    /// are the post-quantum (Bonsai) flow, see `BONSAI_FLOWS`.
     pub flags: u8,
     pub fee: Option<i64>,
     pub total_output: Option<i64>,
@@ -1188,6 +1204,8 @@ impl BlockRecord {
                 "has_orchard": tx.flags & 4 != 0,
                 "has_ironwood": tx.flags & 8 != 0,
                 "has_sprout": tx.flags & 16 != 0,
+                "has_bonsai": tx.bonsai_flow().is_some(),
+                "bonsai_flow": tx.bonsai_flow(),
                 "fee": zat(tx.fee),
                 "total_output": zat(tx.total_output),
                 "vin_count": tx.vin_count,
@@ -1208,6 +1226,8 @@ impl BlockRecord {
 
 /// Parses one line of the block export (see `blocks.sql`): 16 block columns
 /// and the per-transaction summaries joined with \x1f fields and \x1e items.
+/// A 20th transaction field (the Bonsai flow) is optional, so exports from
+/// the earlier query still parse.
 pub fn parse_block_line(line: &str) -> Result<BlockRecord, String> {
     let f: Vec<&str> = line.split('\t').collect();
     if f.len() != 17 {
@@ -1236,13 +1256,17 @@ pub fn parse_block_line(line: &str) -> Result<BlockRecord, String> {
     if let Some(items) = null(f[16]) {
         for item in items.split('\u{1e}') {
             let p: Vec<&str> = item.split('\u{1f}').collect();
-            if p.len() != 19 {
-                return Err(format!("expected 19 transaction fields, found {}", p.len()));
+            if p.len() != 19 && p.len() != 20 {
+                return Err(format!("expected 19 or 20 transaction fields, found {}", p.len()));
             }
+            let bonsai = match p.get(19).copied().unwrap_or("") {
+                "" => 0u8,
+                flow => 1 + BONSAI_FLOWS.iter().position(|known| *known == flow).ok_or_else(|| format!("unknown Bonsai flow {flow:?}"))? as u8,
+            };
             let int = |s: &str| -> Result<u32, String> { opt(s).map(|v| v.unwrap_or(0)) };
             block.txs.push(BlockTx {
                 txid: hash_field(p[0])?,
-                flags: (0..5).fold(0u8, |b, i| b | (u8::from(p[1 + i] == "t") << i)),
+                flags: (0..5).fold(0u8, |b, i| b | (u8::from(p[1 + i] == "t") << i)) | bonsai << 5,
                 fee: opt(p[6])?,
                 total_output: opt(p[7])?,
                 vin_count: int(p[8])?,
@@ -1286,6 +1310,35 @@ mod block_tests {
         assert_eq!(preview.tx_count, 300);
         assert_eq!(preview.txs[..], block.txs[..preview.txs.len()]);
         assert_ne!(block_height_key(1), block_height_key(2));
+    }
+
+    #[test]
+    fn block_lines_carry_the_bonsai_flow() {
+        let pq = "tu1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce6m";
+        let tx = |txid: &str, flow: Option<&str>| {
+            let mut fields = vec![txid.to_string(), "f".into(), "f".into(), "f".into(), "f".into(), "f".into(), "1000".into(), "5000".into(),
+                "1".into(), "2".into(), "0".into(), "0".into(), "0".into(), "0".into(), "".into(), "".into(), "".into(),
+                "t1aTey5i7FzJQ2FC238SomgzMfbZxXBWPMX".into(), pq.into()];
+            if let Some(flow) = flow { fields.push(flow.into()) }
+            fields.join("\u{1f}")
+        };
+        let txs = [tx(&"11".repeat(32), None), tx(&"22".repeat(32), Some("")), tx(&"33".repeat(32), Some("into")),
+            tx(&"44".repeat(32), Some("out")), tx(&"55".repeat(32), Some("within"))].join("\u{1e}");
+        let line = format!("3685001\t{}\t\\N\t1800000000\t4\t\\N\t\\N\t\\N\t\\N\t1c00ffff\t\\N\t1\t2000\t5\t4000\t\\N\t{txs}", "aa".repeat(32));
+        let block = parse_block_line(&line).unwrap();
+        let flows: Vec<_> = block.txs.iter().map(BlockTx::bonsai_flow).collect();
+        assert_eq!(flows, [None, None, Some("into"), Some("out"), Some("within")]);
+        let decoded = BlockRecord::decode(&block.encode()).unwrap();
+        assert_eq!(decoded, block);
+        let json = decoded.to_json();
+        assert_eq!(json["transactions"][0]["has_bonsai"], false);
+        assert_eq!(json["transactions"][0]["bonsai_flow"], Value::Null);
+        assert_eq!(json["transactions"][3]["has_bonsai"], true);
+        assert_eq!(json["transactions"][3]["bonsai_flow"], "out");
+        assert_eq!(json["transactions"][3]["first_output_address"], pq);
+        // Pool flags stay in bits 0-4.
+        assert_eq!(json["transactions"][4]["is_coinbase"], false);
+        assert!(parse_block_line(&line.replace("within", "sideways")).is_err());
     }
 }
 

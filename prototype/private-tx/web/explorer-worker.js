@@ -17,7 +17,8 @@ const blocks = { name: 'block', baseSet: 'blocks', recentSet: 'blocks-recent', b
 const addresses = { name: 'address', baseSet: 'addresses', recentSet: 'addresses-recent', base: null, recent: null };
 // Older address history pages: one publication built with the address base.
 let pages = null, lastAddress = null;
-const ADDRESS = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
+// t1/t3 (base58, case-sensitive) and post-quantum tu1 (bech32m, lower case).
+const ADDRESS = /^(?:t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/;
 let busy = false, last = null, ready = null, feed = null;
 // Where encrypted queries go: this page's own origin, or the HTTPS origin
 // named by the page (`explorer-worker.js?pir=https://pir.example`) when the
@@ -370,7 +371,7 @@ async function lookup({ requestId, txid, query }) {
   if (busy || !tx.base) return;
   busy = true;
   const term = String(query ?? txid ?? '').trim().toLowerCase();
-  const original = String(query ?? txid ?? '').trim();
+  const original = /^t[13]/.test(String(query ?? txid ?? '').trim()) ? String(query ?? txid ?? '').trim() : term;
   const requests = wire = [];
   const kind = ADDRESS.test(original) ? 'address' : /^\d{1,10}$/.test(term) ? 'height' : 'hash';
   try {

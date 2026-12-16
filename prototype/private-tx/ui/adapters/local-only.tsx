@@ -6,12 +6,16 @@ import { CopyButton } from '@/components/CopyButton';
 // Links to transactions and blocks become in-page fragments, which the app
 // turns into private lookups (a fragment is never sent to any server). Every
 // other destination is plain text: the private page navigates nowhere else.
-export default function LocalLink({ children, className, title, href }: { children: ReactNode; className?: string; title?: string; href?: unknown; [key: string]: unknown }) {
+export function localFragment(href: unknown): string | null {
   const path = typeof href === 'string' ? href : '';
   const tx = /^\/tx\/([a-f\d]{64})$/i.exec(path);
   const block = /^\/block\/(\d{1,10}|[a-f\d]{64})$/i.exec(path);
-  const address = /^\/address\/(t[13][1-9A-HJ-NP-Za-km-z]{33})$/.exec(path);
-  const fragment = tx ? `#tx=${tx[1].toLowerCase()}` : block ? `#block=${block[1].toLowerCase()}` : address ? `#address=${address[1]}` : null;
+  const address = /^\/address\/(t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/.exec(path);
+  return tx ? `#tx=${tx[1].toLowerCase()}` : block ? `#block=${block[1].toLowerCase()}` : address ? `#address=${address[1]}` : null;
+}
+
+export default function LocalLink({ children, className, title, href }: { children: ReactNode; className?: string; title?: string; href?: unknown; [key: string]: unknown }) {
+  const fragment = localFragment(href);
   return fragment
     ? <a href={fragment} className={className} title={title}>{children}</a>
     : <span className={className} title={title}>{children}</span>;
@@ -26,7 +30,7 @@ export function AddressDisplay({ address, className = '' }: { address: string; c
   return <span className={`font-mono text-primary ${className}`} title={address}>{address.slice(0, 6)}...{address.slice(-4)}</span>;
 }
 
-export function useAddressLabel(address: string): { label: string; description?: string; isOfficial: boolean } | null {
+export function useAddressLabel(address: string): { label: string; description?: string; isOfficial: boolean; category?: string } | null {
   void address;
   return null;
 }

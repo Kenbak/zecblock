@@ -34,8 +34,11 @@ type View =
 
 const TXID = /^[a-f\d]{64}$/i;
 const HEIGHT = /^\d{1,10}$/;
-const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33})$/i;
-const ADDRESS = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
+const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;
+const ADDRESS = /^(?:t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/;
+// t1/t3 addresses are case-sensitive base58; post-quantum tu1 addresses are
+// bech32m, so they are searched in lower case.
+const asAddress = (text: string) => /^t[13]/.test(text) ? text : text.toLowerCase();
 
 // The same kind of examples as the public search bar: the Ironwood
 // activation block, a transaction and a transparent address. Each starts a
@@ -154,7 +157,7 @@ export function App() {
     const match = FRAGMENT.exec(window.location.hash);
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
     if (!match) return false;
-    const term = match[1].toLowerCase() === 'address' ? match[2] : match[2].toLowerCase();
+    const term = match[1].toLowerCase() === 'address' ? asAddress(match[2]) : match[2].toLowerCase();
     setQuery(term);
     start(term);
     return true;
@@ -234,7 +237,7 @@ export function App() {
     event.preventDefault();
     if (!ready || busy) return;
     const raw = query.trim();
-    const term = ADDRESS.test(raw) ? raw : raw.toLowerCase();
+    const term = ADDRESS.test(asAddress(raw)) ? asAddress(raw) : raw.toLowerCase();
     const blocksOn = Boolean(manifest?.blocks);
     const addressesOn = Boolean(manifest?.addresses);
     if (!TXID.test(term) && !(blocksOn && HEIGHT.test(term)) && !(addressesOn && ADDRESS.test(term))) {

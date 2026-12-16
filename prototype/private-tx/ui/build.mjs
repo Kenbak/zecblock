@@ -16,6 +16,7 @@ const safeAliases = new Map([
   ['@/components/AddressWithLabel', localAdapter],
   ['@/components/AddressLabel', localAdapter],
   ['next/image', resolve(HERE, 'adapters/image.tsx')],
+  ['next/navigation', resolve(HERE, 'adapters/navigation.ts')],
   ['@/components/PrivacyRiskInline', localAdapter],
   ['@/components/TokenChainIcon', localAdapter],
   ['@/components/Tooltip', localAdapter],
@@ -39,7 +40,7 @@ const bundled = await build({
       // Shared source files may sit beside another checkout's node_modules.
       // A single React instance must own both the app and reused components.
       plugin.onResolve({ filter: /^(react|react-dom)(\/.*)?$/ }, args => plugin.resolve(resolve(APP, 'node_modules', args.path), { kind: args.kind, resolveDir: APP }));
-      plugin.onResolve({ filter: /^(next\/link|next\/image|@\/)/ }, args => {
+      plugin.onResolve({ filter: /^(next\/link|next\/image|next\/navigation|@\/)/ }, args => {
         if (safeAliases.has(args.path)) return { path: safeAliases.get(args.path) };
         if (/^@\/lib\/api-|useTransactionPage/.test(args.path)) throw new Error(`Ordinary data fetching cannot enter the private UI: ${args.path}`);
         if (args.path.startsWith('@/')) return plugin.resolve(resolve(ROOT, args.path.slice(2)), { kind: args.kind, resolveDir: args.resolveDir });

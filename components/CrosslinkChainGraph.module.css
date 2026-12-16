@@ -1,25 +1,28 @@
+/* Graph palette, derived from the theme-aware brand channels in globals.css:
+   PoW blocks gold, TFCs coral, the node's latest TFC clay (orange), finality green.
+   Applied to the whole view so the legend swatches match the canvas. */
+.palette {
+  --crosslink-pow: rgb(var(--color-gold-rgb) / 0.65);
+  --crosslink-tfc: rgb(var(--color-coral-rgb) / 0.95);
+  --crosslink-tfc-edge: rgb(var(--color-coral-rgb) / 0.7);
+  --crosslink-voting: rgb(var(--color-orange-rgb));
+  --crosslink-finalize: var(--color-green);
+}
+
 .root {
-  --crosslink-card-bg: rgba(255, 255, 255, 0.025);
-  --crosslink-card-border: var(--color-border);
   --xy-background-pattern-color: var(--color-map-dot);
   --xy-edge-label-background-color: var(--color-surface-solid);
   --xy-edge-label-color: var(--color-text-primary);
   --xy-minimap-background-color: var(--color-surface-solid);
-  --xy-minimap-mask-background-color: rgba(11, 12, 14, 0.72);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-bg) 72%, transparent);
   --xy-minimap-mask-stroke-color: transparent;
-  --xy-minimap-node-background-color: rgba(148, 163, 184, 0.55);
+  --xy-minimap-node-background-color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
   --xy-controls-button-background-color: var(--color-surface-solid);
   --xy-controls-button-background-color-hover: var(--color-hover);
   --xy-controls-button-color: var(--color-text-secondary);
   --xy-controls-button-color-hover: var(--color-gold);
   --xy-controls-button-border-color: var(--color-border);
   --xy-controls-box-shadow: none;
-}
-
-:global(.light) .root {
-  --crosslink-card-bg: #fff;
-  --xy-minimap-mask-background-color: rgba(15, 23, 42, 0.08);
-  --xy-minimap-node-background-color: rgba(71, 85, 105, 0.55);
 }
 
 .root :global(.react-flow__controls-button) {
@@ -29,4 +32,23 @@
 
 .root :global(.react-flow__attribution) {
   display: none;
+}
+
+/* A TFC circle and its legend swatch. */
+.tfc {
+  background: rgb(var(--color-coral-rgb) / 0.15);
+  border-color: var(--crosslink-tfc-edge);
+}
+
+.tfcValue {
+  color: rgb(var(--color-coral-rgb));
+}
+
+/* Legend line swatches. */
+.edgeSwatch {
+  background: var(--crosslink-tfc-edge);
+}
+
+.finalizeSwatch {
+  background: var(--crosslink-finalize);
 }

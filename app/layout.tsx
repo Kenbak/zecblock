@@ -7,7 +7,6 @@ import { NavBar } from "@/components/NavBar";
 import { StatsBar } from "@/components/StatsBar";
 import { Footer } from "@/components/Footer";
 import { MaintenanceBanner } from "@/components/MaintenanceBanner";
-import { ChainSyncBanner } from "@/components/ChainSyncBanner";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { WebSocketProvider } from "@/contexts/WebSocketContext";
 import { getBaseUrl, getNetwork, getSiteCopy } from "@/lib/seo";
@@ -119,7 +118,6 @@ function AppContent({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
       <MaintenanceBanner />
-      <ChainSyncBanner />
       <NavBar />
       <StatsBar />
       <main id="main-content" tabIndex={-1} className="min-h-screen">{children}</main>

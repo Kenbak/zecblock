@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { Tooltip } from '@/components/Tooltip';
 
 /**
  * MetricCard — the standard dashboard stat tile.
@@ -11,6 +12,7 @@ export function MetricCard({
   label,
   value,
   icon,
+  tooltip,
   delta,
   hint,
   sparkline,
@@ -22,6 +24,8 @@ export function MetricCard({
   label: string;
   value: ReactNode;
   icon?: ReactNode;
+  /** Explanation shown in an info tooltip next to the label */
+  tooltip?: string;
   /** Percentage change; renders green when positive, red when negative */
   delta?: number | null;
   /** Small muted text under the value (e.g. "vs last 7d") */
@@ -52,6 +56,7 @@ export function MetricCard({
       <div className="flex items-center gap-1.5 mb-2">
         {icon && <span className="text-muted [&>svg]:w-3.5 [&>svg]:h-3.5">{icon}</span>}
         <span className="type-label text-muted uppercase">{label}</span>
+        {tooltip && <Tooltip content={tooltip} />}
       </div>
       <div className="flex items-baseline gap-2 flex-wrap min-w-0">
         <span className={`${valueSize} tabular-nums whitespace-nowrap ${valueColor}`}>

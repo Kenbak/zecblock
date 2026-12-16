@@ -4,10 +4,24 @@ const express = require('express');
 const router = require('../api/routes/stats');
 const { calculatePrivacyScore } = require('../lib/privacy-score');
 
-async function requestStats(snapshot, rollingFails = false, pqRows = null) {
+const ALL_COLUMNS = ['total_blocks', 'total_transactions', 'shielded_tx', 'transparent_tx', 'coinbase_tx',
+  'mixed_tx', 'fully_shielded_tx', 'shielded_pool_size', 'sprout_pool_size', 'sapling_pool_size',
+  'orchard_pool_size', 'ironwood_pool_size', 'transparent_pool_size', 'chain_supply', 'shielded_percentage',
+  'privacy_score', 'privacy_score_breakdown', 'avg_shielded_per_day', 'adoption_trend', 'last_block_scanned', 'updated_at'];
+
+async function requestStats(snapshot, rollingFails = false, pqRows = null, { columns = ALL_COLUMNS, seen = [] } = {}) {
   const app = express();
   app.locals.pool = { async query(sql) {
-    if (sql.includes('FROM privacy_stats')) return { rows: [snapshot] };
+    if (sql.includes('information_schema.columns')) return { rows: columns.map(column_name => ({ column_name })) };
+    if (sql.includes('FROM privacy_stats')) {
+      seen.push(sql);
+      // A real database rejects a column it does not have.
+      const selected = sql.slice(sql.indexOf('SELECT') + 6, sql.indexOf('FROM privacy_stats')).split(',').map(item => item.trim());
+      for (const item of selected) {
+        if (!item.startsWith('NULL AS ') && !columns.includes(item)) throw new Error(`column "${item}" does not exist`);
+      }
+      return { rows: [snapshot] };
+    }
     if (sql.includes('FROM privacy_trends_daily')) return { rows: [{ date: '2026-09-05', privacy_score: 88, pool_size: 0 }, { date: '2026-09-04', privacy_score: 80, pool_size: 0 }] };
     if (sql.includes('FROM post_quantum_flow_blocks')) {
       if (!pqRows) throw new Error('Post-quantum source unavailable');
@@ -66,4 +80,16 @@ test('daily trends carry post-quantum counts per UTC day, null when the source i
   assert.deepEqual(result.trends.daily.map(d => d.postQuantum), [42, 0], 'a day with none is zero');
   const missing = await requestStats({ privacy_score: 1, updated_at: timestamp });
   assert.deepEqual(missing.trends.daily.map(d => d.postQuantum), [null, null], 'unknown, never a guessed zero');
+});
+
+test('an older schema without later columns reads them as unknown instead of failing', async () => {
+  // Crosslink's privacy_stats has no ironwood_pool_size, chain_supply or privacy_score_breakdown.
+  const columns = ALL_COLUMNS.filter(name => !['ironwood_pool_size', 'chain_supply', 'privacy_score_breakdown'].includes(name));
+  const seen = [];
+  const result = await requestStats({ privacy_score: 40, shielded_pool_size: 200, orchard_pool_size: 100,
+    ironwood_pool_size: null, chain_supply: null, updated_at: timestamp }, false, null, { columns, seen });
+  assert.match(seen[0], /NULL AS ironwood_pool_size/);
+  assert.match(seen[0], /NULL AS privacy_score_breakdown/);
+  assert.equal(result.shieldedPool.ironwood, null, 'an untracked pool is unknown, not 0');
+  assert.equal(result.shieldedPool.orchard, 0.000001);
 });

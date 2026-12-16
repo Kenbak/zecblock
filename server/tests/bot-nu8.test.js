@@ -31,7 +31,7 @@ test('countdown fires about a day out at 25-second spacing and only claims NU8 r
 
 test('NU8 is live waits for confirmations, names only payout-proven pools and is not posted late', () => {
   const live = s.activationStory({ nu8Height: H, block, tip: { height: H + 2, timestamp: T + 50 }, pool: 'ViaBTC', now: at(T + 60) });
-  assert.match(live.content, /NU8 is live on Zcash\.\n\nBlock #4,100,000 activated it at 12:00 UTC, mined by ViaBTC\./);
+  assert.match(live.content, /^🟨 Zcash's first post-quantum upgrade, NU8, is live\.\n\nBlock #4,100,000 activated it at 12:00 UTC, mined by ViaBTC\./);
   assert.equal(live.evidence.nu8Kind, 'activation');
   short(live);
   assert.equal(s.activationStory({ nu8Height: H, block, tip: { height: H + 1, timestamp: T + 25 }, now: at(T + 30) }), null, 'two confirmations');
@@ -104,6 +104,18 @@ test('address milestones count distinct Bonsai holders after activation', () => 
   assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 500, height: H + 1 }, now }), null, 'count unavailable');
 });
 
+test('milestone ladders include the 50K and 500K steps', () => {
+  assert.deepEqual(s.TX_LEVELS, [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  assert.deepEqual(s.SUPPLY_LEVELS_ZEC, [10, 100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  assert.deepEqual(s.ADDRESS_LEVELS, [100, 1_000, 10_000, 50_000, 100_000, 500_000, 1_000_000]);
+  const now = at(T + 30 * 86400);
+  assert.equal(s.supplyMilestoneStory({ nu8Height: H, activationTime: T, supply: { zat: String(60_000n * 100_000_000n), outputs: 9, height: H + 9000 }, now }).key, 'nu8:supply:50000');
+  assert.equal(s.supplyMilestoneStory({ nu8Height: H, activationTime: T, supply: { zat: String(499_999n * 100_000_000n), outputs: 9, height: H + 9000 }, now }).key, 'nu8:supply:100000');
+  assert.equal(s.addressMilestoneStory({ nu8Height: H, supply: { zat: '1', outputs: 600_000, addresses: 500_000, height: H + 9000 }, now }).key, 'nu8:addresses:500000');
+  const crossing = { level: 50_000, height: H + 20_000, timestamp: T + 29 * 86400 };
+  assert.equal(s.transactionMilestoneStory({ nu8Height: H, activationTime: T, total: 50_012, crossing, now }).key, 'nu8:transactions:50000');
+});
+
 test('selection: NU8 activation is breaking, routine NU8 milestones share a daily cap', () => {
   const live = s.activationStory({ nu8Height: H, block, tip: { height: H + 3, timestamp: T + 75 }, now: at(T + 80) });
   assert.equal(isBreaking(live), true);
@@ -165,6 +177,9 @@ test('NU8 reader: node schedule, canonical flow rows and exact supply on real Po
   await fill(H - 3000);
   let result = await nu8Candidates(db, at(t0 + 100 * 25 + 10));
   assert.deepEqual(result.candidates.map(c => c.key), [`nu8:countdown:${H}`]);
+  await fill(H - 990);
+  result = await nu8Candidates(db, at(t0 + 100 * 25 + 10));
+  assert.deepEqual(result.candidates.map(c => c.key), [`nu8:countdown:${H}:1000`]);
 
   // Activation plus 150 blocks; the flow job has not run yet.
   await fill(H + 150);
@@ -192,4 +207,30 @@ test('NU8 reader: node schedule, canonical flow rows and exact supply on real Po
   const txs = result.candidates.find(c => c.key === 'nu8:transactions:100');
   assert.equal(txs.evidence.total, 140, 'fourteen blocks of ten through the summary height');
   assert.equal(txs.evidence.crossing.height, H + 100, 'the tenth block of ten crosses 100');
+});
+
+test('final countdown fires once per level (1,000, 720, 144 blocks) inside a short window and never stale', async () => {
+  const fc = remaining => s.finalCountdownStory({ nu8Height: H, tip: { height: H - remaining, timestamp: T } });
+  for (const [remaining, level] of [[1000, 1000], [941, 1000], [720, 720], [661, 720], [144, 144], [85, 144]]) {
+    const story = fc(remaining);
+    assert.equal(story.key, `nu8:countdown:${H}:${level}`, String(remaining));
+    assert.equal(story.evidence.nu8Kind, 'countdown');
+    assert.equal(story.evidence.remaining, remaining);
+    short(story);
+  }
+  for (const remaining of [1001, 940, 900, 721, 660, 145, 84, 1, 0, -5, 3000]) assert.equal(fc(remaining), null, String(remaining));
+  const one = fc(144);
+  assert.match(one.content, /^🟨 Zcash's first post-quantum upgrade, NU8, activates in 144 blocks, about 1 hour\./);
+  assert.match(one.content, /After block #4,100,000, transparent ZEC can be held under Bonsai post-quantum signatures\./);
+  assert.doesNotMatch(one.content, /advertise/, 'no readiness line without NU8 census');
+  assert.equal(one.evidence.card.visual.kind, 'countdown');
+  // The day-out countdown and the final levels never overlap.
+  for (let r = 1; r <= 3456; r++) assert.ok(!(s.countdownStory({ nu8Height: H, tip: { height: H - r, timestamp: T } }) && fc(r)), String(r));
+  const ready = { referenceUpgrade: 'NU8', readinessPct: 61.9, totalActive: 200, latestCount: 124 };
+  const withReady = s.finalCountdownStory({ nu8Height: 3_685_000, tip: { height: 3_684_001, timestamp: T }, readiness: ready });
+  assert.match(withReady.content, /61\.9% of observed nodes/); short(withReady);
+  const long = s.finalCountdownStory({ nu8Height: 3_685_000, tip: { height: 3_684_000, timestamp: T }, readiness: { ...ready, readinessPct: 61.987654321 } });
+  short(long); assert.doesNotMatch(long.content, /advertise/, 'readiness dropped rather than overflow');
+  const file = await renderEditorial(one);
+  assert.ok(fs.statSync(file).size > 10000); fs.unlinkSync(file);
 });

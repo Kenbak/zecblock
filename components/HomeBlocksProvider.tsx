@@ -12,6 +12,8 @@ export interface HomeBlock {
   timestamp: number;
   transactions: number;
   size: number;
+  /** Crosslink per-block finality from the indexer (e.g. "Finalized"); null elsewhere. */
+  finality?: string | null;
 }
 
 function parseBlock(value: Record<string, unknown>): HomeBlock {
@@ -21,6 +23,7 @@ function parseBlock(value: Record<string, unknown>): HomeBlock {
     timestamp: Number(value.timestamp ?? value.block_time),
     transactions: Number(value.transaction_count ?? value.transactions ?? 0),
     size: Number(value.size ?? 0),
+    finality: typeof value.finality_status === 'string' ? value.finality_status : null,
   };
   if (!/^[a-f0-9]{64}$/.test(block.hash) || !Number.isSafeInteger(block.height) || block.height < 0 ||
       !Number.isFinite(block.timestamp) || block.timestamp <= 0 ||

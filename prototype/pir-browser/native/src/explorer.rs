@@ -505,7 +505,7 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
             "sapling_spend_count":t.sapling_spends,"sapling_output_count":t.sapling_outputs,"orchard_actions":t.orchard_actions,"ironwood_actions":t.ironwood_actions,
             "value_balance_sapling":t.value_balance_sapling.map(|v| v.to_string()),"value_balance_orchard":t.value_balance_orchard.map(|v| v.to_string()),
             "value_balance_ironwood":t.value_balance_ironwood.map(|v| v.to_string()),"total_output":t.total_output.map(|v| v.to_string()),
-            "fee":t.fee.map(|v| v.to_string())});
+            "fee":t.fee.map(|v| v.to_string()),"has_bonsai":t.bonsai_flow().is_some(),"bonsai_flow":t.bonsai_flow()});
         let txs: Vec<Value> = newest.take(10).map(tx_json).collect();
         let bytes = serde_json::to_vec(&json!({"snapshotTip":snapshot_tip,"blocks":blocks,"transactions":txs})).map_err(io_err)?;
         Some(bytes)

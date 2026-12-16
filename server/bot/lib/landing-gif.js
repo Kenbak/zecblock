@@ -230,22 +230,24 @@ async function renderLandingGif(story, distribution, output, { ffmpeg = 'ffmpeg'
 function storyMedia({ reader, still = cards.renderEditorial, logger = console, load = loadDistribution, gif = renderLandingGif,
   heatmap = require('./heatmap-gif').renderHeatmapGif, netflow = require('./netflow-gif').renderNetflowGif,
   poolflow = require('./poolflow-gif').renderPoolflowGif, balance = require('./balance-gif').renderBalanceGif,
-  btcWeekly = require('./btc-weekly').renderBtcWeeklyGif } = {}) {
+  btcWeekly = require('./btc-weekly').renderBtcWeeklyGif, countdown = require('./countdown-gif').renderCountdownGif } = {}) {
   return async story => {
     const isHeatmap = story?.evidence?.card?.visual?.kind === 'heatmap';
     const isNetflow = story?.evidence?.card?.visual?.kind === 'netflow';
     const isPoolflow = story?.evidence?.card?.visual?.kind === 'poolflow';
     const isBalance = story?.evidence?.card?.visual?.kind === 'balance';
     const isBtcWeekly = story?.evidence?.card?.visual?.kind === 'btcweekly';
+    const isCountdown = story?.evidence?.card?.visual?.kind === 'countdown';
     const kind = landingKind(story);
-    if ((kind && (reader || kind === 'exchange')) || isHeatmap || isNetflow || isPoolflow || isBalance || isBtcWeekly) {
-      const file = path.join(os.tmpdir(), `zecblock-${isHeatmap ? 'heatmap' : isNetflow ? 'netflow' : isPoolflow ? 'poolflow' : isBalance ? 'balance' : isBtcWeekly ? 'btc-weekly' : 'landing'}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.gif`);
+    if ((kind && (reader || kind === 'exchange')) || isHeatmap || isNetflow || isPoolflow || isBalance || isBtcWeekly || isCountdown) {
+      const file = path.join(os.tmpdir(), `zecblock-${isHeatmap ? 'heatmap' : isNetflow ? 'netflow' : isPoolflow ? 'poolflow' : isBalance ? 'balance' : isBtcWeekly ? 'btc-weekly' : isCountdown ? 'countdown' : 'landing'}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.gif`);
       try {
         if (isHeatmap) await heatmap(story, file);
         else if (isNetflow) await netflow(story, file);
         else if (isPoolflow) await poolflow(story, file);
         else if (isBalance) await balance(story, file);
         else if (isBtcWeekly) await btcWeekly(story, file);
+        else if (isCountdown) await countdown(story, file);
         else await gif(story, await load(reader, story), file);
         return file;
       } catch (error) {

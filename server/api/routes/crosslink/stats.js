@@ -7,9 +7,9 @@ const crosslinkNetwork = require('../../../../lib/crosslink-network.json');
 const router = express.Router();
 const { deps, computeStakingDay } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
-const { buildCrosslinkRoster, crosslinkLiveness } = require('../../../lib/crosslink-roster');
+const { buildCrosslinkRoster, crosslinkLiveness, rawKeyFromDisplay } = require('../../../lib/crosslink-roster');
 
-const CROSSLINK_CACHE_KEY = 'crosslink:stats:v14-roster-v2';
+const CROSSLINK_CACHE_KEY = 'crosslink:stats:v21-roster-v2';
 const CROSSLINK_CACHE_DURATION = 30; // 30 seconds (includes slow recency RPC)
 
 // In-flight dedup for the heavy /api/crosslink endpoint
@@ -101,8 +101,9 @@ router.get('/api/crosslink', async (req, res) => {
 
 /**
  * GET /api/crosslink/bft-tip
- * Returns the current BFT chain tip pointer: which PoW block is being voted on
- * and how many finalizers have signed so far. Cached 5s in Redis.
+ * Returns the fat pointer to the current BFT chain tip: the hash of the latest
+ * Trailing Finality Certificate (TFC) and the finalizer signatures on it.
+ * The hash identifies a TFC, not a PoW block. Cached 5s in Redis.
  */
 router.get('/api/crosslink/bft-tip', async (req, res) => {
   const CACHE_KEY = 'crosslink:bft-tip';
@@ -117,7 +118,7 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
     const tipHeight = await deps.callZebraRPC('getblockcount');
     if (tipHeight < crosslinkNetwork.crosslinkActivationHeight) {
       return res.json({ success: true, crosslinkActive: false,
-        votedBlockHash: null, signatureCount: 0, signers: [], timestamp: Date.now() });
+        votedBlockHash: null, tfcHash: null, signatureCount: 0, signers: [], timestamp: Date.now() });
     }
 
     const fatPtr = await deps.callZebraRPC('get_tfl_fat_pointer_to_bft_chain_tip').catch(() => null);
@@ -130,20 +131,29 @@ router.get('/api/crosslink/bft-tip', async (req, res) => {
       fatPtr.vote_for_block_without_finalizer_public_key ??
       fatPtr.voteForBlockWithoutFinalizerPublicKey ??
       [];
-    // First 32 bytes are the PoW block hash the BFT is voting on.
-    // Zebra stores hashes in internal byte order; reverse for the display hex.
+    // First 32 bytes are the Trailing Finality Certificate (TFC) hash in
+    // stored order. Reversed here to match blocks.bft_referenced_hash, which
+    // the indexer has always written reversed.
     const blockHashInternal = voteBytes.slice(0, 32);
     const votedBlockHash = Buffer.from(blockHashInternal).reverse().toString('hex');
     const signatures = Array.isArray(fatPtr.signatures) ? fatPtr.signatures : [];
 
     const result = {
       success: true,
+      // Historical name: this is the TFC hash, not a PoW block hash.
       votedBlockHash: votedBlockHash || null,
+      // Same value under an accurate name; compare it only with bft-chain
+      // referenced_hash values, never with PoW block hashes.
+      tfcHash: votedBlockHash || null,
       signatureCount: signatures.length,
+      // Raw byte arrays are already raw; v20+ PubKeyID strings are display
+      // order and are reversed to the raw keys the database stores.
       signers: signatures.map((s) => ({
         pub_key: Array.isArray(s.pub_key)
           ? Buffer.from(s.pub_key).toString('hex')
-          : typeof s.pub_key === 'string' ? s.pub_key : null,
+          : typeof s.pub_key === 'string' && /^[a-f0-9]{64}$/i.test(s.pub_key)
+            ? rawKeyFromDisplay(s.pub_key)
+            : null,
       })),
       timestamp: Date.now(),
     };

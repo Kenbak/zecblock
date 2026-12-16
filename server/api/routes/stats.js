@@ -22,69 +22,34 @@ router.use((req, res, next) => {
   next();
 });
 
+// Fixed identifiers only: never interpolate request input here.
+const PRIVACY_STATS_COLUMNS = [
+  'total_blocks', 'total_transactions', 'shielded_tx', 'transparent_tx', 'coinbase_tx',
+  'mixed_tx', 'fully_shielded_tx', 'shielded_pool_size', 'sprout_pool_size',
+  'sapling_pool_size', 'orchard_pool_size', 'ironwood_pool_size', 'transparent_pool_size',
+  'chain_supply', 'shielded_percentage', 'privacy_score', 'privacy_score_breakdown',
+  'avg_shielded_per_day', 'adoption_trend', 'last_block_scanned', 'updated_at',
+];
+
 /**
  * GET /api/privacy-stats
  * Get privacy statistics (from pre-calculated table)
  */
 router.get('/api/privacy-stats', async (req, res) => {
   try {
-    let statsResult;
-    try {
-      statsResult = await pool.query(`
-        SELECT
-          total_blocks,
-          total_transactions,
-          shielded_tx,
-          transparent_tx,
-          coinbase_tx,
-          mixed_tx,
-          fully_shielded_tx,
-          shielded_pool_size,
-          sprout_pool_size,
-          sapling_pool_size,
-          orchard_pool_size,
-          ironwood_pool_size,
-          transparent_pool_size,
-          chain_supply,
-          shielded_percentage,
-          privacy_score,
-          privacy_score_breakdown,
-          avg_shielded_per_day,
-          adoption_trend,
-          last_block_scanned,
-          updated_at
-        FROM privacy_stats
-        ORDER BY updated_at DESC
-        LIMIT 1
-      `);
-    } catch {
-      statsResult = await pool.query(`
-        SELECT
-          total_blocks,
-          total_transactions,
-          shielded_tx,
-          transparent_tx,
-          coinbase_tx,
-          mixed_tx,
-          fully_shielded_tx,
-          shielded_pool_size,
-          sprout_pool_size,
-          sapling_pool_size,
-          orchard_pool_size,
-          ironwood_pool_size,
-          transparent_pool_size,
-          chain_supply,
-          shielded_percentage,
-          privacy_score,
-          avg_shielded_per_day,
-          adoption_trend,
-          last_block_scanned,
-          updated_at
-        FROM privacy_stats
-        ORDER BY updated_at DESC
-        LIMIT 1
-      `);
-    }
+    // Older databases (Crosslink) lack later columns such as
+    // ironwood_pool_size, chain_supply and privacy_score_breakdown; read those
+    // as NULL instead of failing the whole response.
+    const present = new Set((await pool.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'privacy_stats'`
+    )).rows.map(row => row.column_name));
+    const columns = PRIVACY_STATS_COLUMNS
+      .map(name => (present.has(name) ? name : `NULL AS ${name}`))
+      .join(', ');
+    const statsResult = await pool.query(
+      `SELECT ${columns} FROM privacy_stats ORDER BY updated_at DESC LIMIT 1`
+    );
 
     if (statsResult.rows.length === 0) {
       return res.status(503).json({
@@ -178,7 +143,8 @@ router.get('/api/privacy-stats', async (req, res) => {
         sprout: parseInt(stats.sprout_pool_size || 0) / 100000000,
         sapling: parseInt(stats.sapling_pool_size || 0) / 100000000,
         orchard: parseInt(stats.orchard_pool_size || 0) / 100000000,
-        ironwood: parseInt(stats.ironwood_pool_size || 0) / 100000000,
+        // null where the database has no Ironwood column (not tracked), not 0.
+        ironwood: stats.ironwood_pool_size == null ? null : parseInt(stats.ironwood_pool_size) / 100000000,
         transparent: parseInt(stats.transparent_pool_size || 0) / 100000000,
         chainSupply: parseInt(stats.chain_supply || 0) / 100000000,
       },

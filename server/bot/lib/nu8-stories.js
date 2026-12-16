@@ -23,6 +23,13 @@ const MILESTONE_MAX_AGE = DAY;
 const FUTURE_TOLERANCE = 2 * 3600;
 const fresh = (timestamp, now) => { const age = nowSeconds(now) - timestamp; return age >= -FUTURE_TOLERANCE && age <= MILESTONE_MAX_AGE; };
 const ACTIVATION_CONFIRMATIONS = 3;
+// Final countdowns: 1,000 blocks (~7 h), ~5 h and ~1 h out at 25-second
+// spacing. Each fires once, while the tip is within LEVEL_WINDOW blocks
+// below its level (≈25 min, five 5-minute ticks), so a restart or outage
+// never posts a stale count. Owner request 2026-12-16.
+const FINAL_COUNTDOWN_LEVELS = [1000, 720, 144];
+const LEVEL_WINDOW = 60;
+const BLOCK_SECONDS = 25;
 const SUPPLY_LEVELS_ZEC = [10, 100, 1_000, 10_000, 100_000, 1_000_000];
 const TX_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
 const ADDRESS_LEVELS = [100, 1_000, 10_000, 100_000, 1_000_000];
@@ -58,16 +65,42 @@ function countdownStory({ nu8Height, tip, readiness }) {
     { nu8Height, tip, remaining, readiness: ready, card }, { significance: 85, eventAt: iso(tip.timestamp) });
 }
 
+/**
+ * Final countdown at 1,000, 720 (~5 h) and 144 (~1 h) blocks out. The count
+ * is the canonical tip's real distance; the time is that many 25-second
+ * blocks, floored, and always "about".
+ */
+function finalCountdownStory({ nu8Height, tip, readiness }) {
+  const remaining = nu8Height - tip.height;
+  if (!Number.isSafeInteger(remaining) || remaining < 1) return null;
+  const level = FINAL_COUNTDOWN_LEVELS.find(l => remaining <= l && remaining > l - LEVEL_WINDOW);
+  if (!level) return null;
+  const ready = readiness?.referenceUpgrade === 'NU8' && Number.isFinite(readiness.readinessPct) && readiness.totalActive > 0
+    ? readiness : null;
+  const eta = duration(remaining * BLOCK_SECONDS);
+  const readyLine = ready ? `\n\n${ready.readinessPct}% of observed nodes already advertise the NU8 protocol.` : '';
+  const text = line => `${MARK} Zcash's first post-quantum upgrade, NU8, activates in ${f.number(remaining)} block${remaining === 1 ? '' : 's'}, about ${eta}.\n\n`
+    + `After block #${f.number(nu8Height)}, transparent ZEC can be held under ${BONSAI}.${line}\n\n${BASE}/quantum`;
+  // The readiness line is the first thing to go if a post would pass 280 characters.
+  const content = text(readyLine).length <= 280 ? text(readyLine) : text('');
+  const card = { kicker: 'NU8 · Post-quantum countdown', title: `Zcash's first post-quantum upgrade activates in about ${eta}.`, hero: f.number(remaining), unit: remaining === 1 ? 'block' : 'blocks',
+    tone: 'gold', line: 'until Zcash\'s first post-quantum upgrade.', qualifier: `About ${eta} · block #${f.number(nu8Height)}`,
+    source: 'zecblock.com/quantum', date: f.timeText(tip.timestamp),
+    visual: { kind: 'countdown', remaining, height: nu8Height, from: COUNTDOWN_BLOCKS.max, blockSeconds: BLOCK_SECONDS } };
+  return story('countdown', `nu8:countdown:${nu8Height}:${level}`, content,
+    { nu8Height, tip, remaining, level, readiness: ready, card }, { significance: 85, eventAt: iso(tip.timestamp) });
+}
+
 /** NU8 is live: the activation block, once buried, while it is still news. */
 function activationStory({ nu8Height, block, tip, pool, now }) {
   const confirmations = tip.height - nu8Height + 1;
   if (!block || block.height !== nu8Height || confirmations < ACTIVATION_CONFIRMATIONS) return null;
   if (nowSeconds(now) - block.timestamp > ACTIVATION_MAX_AGE) return null;
   const minedBy = pool && pool !== 'Unknown' ? `, mined by ${pool}` : '';
-  const content = `${MARK} NU8 is live on Zcash.\n\nBlock #${f.number(nu8Height)} activated it at ${hhmm(block.timestamp)} UTC${minedBy}. `
+  const content = `${MARK} Zcash's first post-quantum upgrade, NU8, is live.\n\nBlock #${f.number(nu8Height)} activated it at ${hhmm(block.timestamp)} UTC${minedBy}. `
     + `Transparent ZEC can now be held under ${BONSAI}.\n\n${BASE}/quantum`;
-  const card = { kicker: 'Network upgrade · NU8', title: 'NU8 is live on Zcash.', hero: 'NU8', unit: null, tone: 'gold',
-    line: 'is live on Zcash.', qualifier: `Activated at block #${f.number(nu8Height)}. Bonsai post-quantum signatures.`,
+  const card = { kicker: 'Network upgrade · Post-quantum', title: 'Zcash\'s first post-quantum upgrade, NU8, is live.', hero: 'NU8', unit: null, tone: 'gold',
+    line: 'Zcash\'s first post-quantum upgrade is live.', qualifier: `Activated at block #${f.number(nu8Height)}. Bonsai post-quantum signatures.`,
     source: 'zecblock.com/quantum', date: f.timeText(block.timestamp), visual: null };
   return story('activation', `nu8:activation:${nu8Height}`, content,
     { nu8Height, block, pool: pool || null, confirmations, card }, { significance: 100, eventAt: iso(block.timestamp) });
@@ -158,5 +191,5 @@ function addressMilestoneStory({ nu8Height, supply, now }) {
     { nu8Height, level, supply, card }, { significance: 70, eventAt: now.toISOString() });
 }
 
-module.exports = { countdownStory, activationStory, firstTransactionStory, firstDayStory, supplyMilestoneStory, transactionMilestoneStory,
+module.exports = { countdownStory, finalCountdownStory, FINAL_COUNTDOWN_LEVELS, LEVEL_WINDOW, activationStory, firstTransactionStory, firstDayStory, supplyMilestoneStory, transactionMilestoneStory,
   addressMilestoneStory, COUNTDOWN_BLOCKS, SUPPLY_LEVELS_ZEC, TX_LEVELS, ADDRESS_LEVELS };

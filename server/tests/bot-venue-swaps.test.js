@@ -56,17 +56,18 @@ test('venue swaps name their venue, keep a venue-scoped dedup key and approximat
   assert.doesNotMatch(near.content, /≈/);
 });
 
-test('swap size floor is per venue: THORChain from $25K, NEAR and Maya from $50K', () => {
-  assert.deepEqual({ ...p.MIN_SWAP_USD }, { near: 50000, maya: 50000, thorchain: 25000 });
+test('swap size floor is $250K on every venue', () => {
+  assert.deepEqual({ ...p.MIN_SWAP_USD }, { near: 250000, maya: 250000, thorchain: 250000 });
   const thor = usd => p.swapStory(venueRow({ id: `thorchain-swap-${tx('f')}`, venue: 'thorchain', source_amount_usd: usd }));
-  assert.match(thor('30151.20').content, /^🟨 ≈\$30,151 just crossed from Bitcoin into ZEC via THORChain\./);
-  assert.ok(thor('25000'), 'the floor itself qualifies');
-  assert.equal(thor('24999.99'), null);
-  assert.equal(p.swapStory(venueRow({ source_amount_usd: '30151.20' })), null, 'Maya keeps $50K');
-  assert.equal(p.swapStory(nearRow({ source_amount_usd: 30151 })), null, 'NEAR keeps $50K');
+  assert.match(thor('300151.20').content, /^🟨 ≈\$300,151 just crossed from Bitcoin into ZEC via THORChain\./);
+  assert.ok(thor('250000'), 'the floor itself qualifies');
+  assert.equal(thor('249999.99'), null);
+  assert.equal(p.swapStory(venueRow({ source_amount_usd: '249999.99' })), null, 'Maya below $250K');
+  assert.equal(p.swapStory(nearRow({ source_amount_usd: 249999 })), null, 'NEAR below $250K');
+  assert.ok(p.swapStory(nearRow({ source_amount_usd: 250000 })), 'NEAR at $250K');
   assert.equal(p.swapStory(venueRow({ venue: 'unknown', source_amount_usd: '900000' })), null);
-  // The floor never overrides rarity: a $30K THORChain swap outside its venue's top 1% is not posted.
-  assert.equal(p.swapStory(venueRow({ venue: 'thorchain', source_amount_usd: '30000', greater_count: '20' })), null);
+  // The floor never overrides rarity: a $300K THORChain swap outside its venue's top 1% is not posted.
+  assert.equal(p.swapStory(venueRow({ venue: 'thorchain', source_amount_usd: '300000', greater_count: '20' })), null);
 });
 
 test('venue swaps without a resolvable native-ZEC identity, with partial returns or wrong direction are never posted', () => {
@@ -78,7 +79,7 @@ test('venue swaps without a resolvable native-ZEC identity, with partial returns
   assert.equal(p.swapStory(venueRow({ direction: 'internal' })), null, 'internal action');
   assert.equal(p.swapStory(venueRow({ direction: 'outflow' })), null, 'direction contradicts route');
   assert.equal(p.swapStory(venueRow({ venue: 'osmosis' })), null, 'unknown venue');
-  assert.equal(p.swapStory(venueRow({ source_amount_usd: '49999.99' })), null, 'below threshold');
+  assert.equal(p.swapStory(venueRow({ source_amount_usd: '249999.99' })), null, 'below threshold');
   assert.equal(p.swapStory(venueRow({ sample_count: '99' })), null, 'thin baseline');
   assert.equal(p.swapStory(venueRow({ greater_count: '40' })), null, 'outside the 1% tail');
 });
@@ -185,7 +186,7 @@ test('venue SQL: fresh complete index, settled-in-window selection and per-venue
       }
       await insert('maya', 'maya-swap-whale-a', { usd: '612345.678901234', created: '2026-11-04T09:30:00Z' });
       // Settled within the hour after a long stream: still selected by first SUCCESS observation.
-      await insert('maya', 'maya-swap-stream-b', { usd: '75000', created: '2026-11-03T14:00:00Z', observed: '2026-11-04T09:55:00Z' });
+      await insert('maya', 'maya-swap-stream-b', { usd: '375000', created: '2026-11-03T14:00:00Z', observed: '2026-11-04T09:55:00Z' });
       // Backfilled history: SUCCESS first observed now, but created days ago. Never a live candidate.
       await insert('maya', 'maya-swap-old-c', { usd: '900000', created: '2026-11-01T09:00:00Z', observed: '2026-11-04T09:58:00Z' });
       await insert('maya', 'maya-swap-pending-d', { status: 'PROCESSING', usd: '900000', created: '2026-11-04T09:50:00Z' });
@@ -218,16 +219,16 @@ test('venue SQL: fresh complete index, settled-in-window selection and per-venue
         await insert('thorchain', `thorchain-swap-base${String(i).padStart(3, '0')}`, { usd: 500 + i,
           created: new Date(now - (i + 2) * 2 * 3600000).toISOString() });
       }
-      await insert('thorchain', 'thorchain-swap-mid-i', { usd: '30151.2', created: '2026-11-04T09:35:00Z',
+      await insert('thorchain', 'thorchain-swap-mid-i', { usd: '300151.2', created: '2026-11-04T09:35:00Z',
         legs: [{ side: 'out', txid: tx('9'), address: 't1' }] });
-      await insert('thorchain', 'thorchain-swap-small-j', { usd: '24999.99', created: '2026-11-04T09:36:00Z' });
-      await insert('maya', 'maya-swap-mid-k', { usd: '30151.2', created: '2026-11-04T09:37:00Z' });
+      await insert('thorchain', 'thorchain-swap-small-j', { usd: '249999.99', created: '2026-11-04T09:36:00Z' });
+      await insert('maya', 'maya-swap-mid-k', { usd: '249999.98', created: '2026-11-04T09:37:00Z' });
       await db.query(`UPDATE crosschain_venue_sync SET completed_at='2026-10-29T10:00:00Z', last_checked_at='2026-11-04T09:56:00Z'
         WHERE venue='thorchain'`);
       result = await data.venueSwapCandidates(db, now);
       const keys = result.candidates.map(c => c.key);
       assert.ok(keys.includes('cross_chain:thorchain:thorchain-swap-mid-i'), keys.join());
-      assert.match(result.candidates.find(c => c.key.endsWith('mid-i')).content, /≈\$30,151 just crossed from Bitcoin into ZEC via THORChain/);
+      assert.match(result.candidates.find(c => c.key.endsWith('mid-i')).content, /≈\$300,151 just crossed from Bitcoin into ZEC via THORChain/);
       assert.ok(!JSON.stringify(result).includes('small-j') && !JSON.stringify(result).includes('mid-k'));
 
       // Stale venue sync publishes nothing for that venue.

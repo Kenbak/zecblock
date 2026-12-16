@@ -24,14 +24,14 @@ test('daily activity explains share in percentage points and counts once', () =>
 });
 
 test('flow rank uses same-direction samples, includes ties and never invents precision',()=>{
-  const flow={flow_type:'shield',amount_zat:89999975000,sample_count:10000,greater_count:4,equal_count:2,pool:'ironwood',txid:'a'.repeat(64)};
-  const c=p.flowStory(flow);assert.match(c.content,/^🟨 899\.99 ZEC just entered Ironwood\./);
+  const flow={flow_type:'shield',amount_zat:899999975000,sample_count:10000,greater_count:4,equal_count:2,pool:'ironwood',txid:'a'.repeat(64)};
+  const c=p.flowStory(flow);assert.match(c.content,/^🟨 8,999\.99 ZEC just entered Ironwood\./);
   assert.match(c.content,/One of the largest 0.07% of shielding transactions in 90 days\./);
   assert.doesNotMatch(c.content,/\$|now holds/);
   const priced=p.flowStory({...flow,price_usd:1483.2445,pool_zat:'406127848872798'});
-  assert.match(priced.content,/899\.99 ZEC \(\$1\.33M\) just entered Ironwood/);assert.match(priced.content,/Ironwood now holds 4\.06M ZEC\./);
+  assert.match(priced.content,/8,999\.99 ZEC \(\$13\.34M\) just entered Ironwood/);assert.match(priced.content,/Ironwood now holds 4\.06M ZEC\./);
   assert.equal(p.flowStory({...flow,price_usd:0}).evidence.usd,null);
-  assert.equal(p.flowStory({...flow,amount_zat:49999999999}),null);
+  assert.equal(p.flowStory({...flow,amount_zat:99999999999}),null);
   assert.equal(p.flowStory({...flow,equal_count:1000}),null);
   assert.equal(p.flowStory({...flow,sample_count:50}),null);
   assert.equal(p.flowStory({...flow,txid:'bad'}),null);
@@ -45,7 +45,7 @@ test('swap uses explicit provider sample and preserves full provenance URL',()=>
   assert.equal(c.key,'cross_chain:1');assert.equal(c.evidence.venue,'near');assert.equal(c.evidence.card.kicker,'Cross-chain · NEAR Intents');
   assert.equal(c.evidence.exceptional,true);assert.ok(c.content.endsWith('b'.repeat(64)));
   assert.equal(p.swapStory({id:2,source_amount_usd:1500000,source_chain:'sol',dest_chain:'eth',sample_count:10000,greater_count:2,equal_count:1}),null);
-  assert.match(p.swapStory({id:3,source_amount_usd:90000,source_chain:'zec',dest_chain:'eth',sample_count:10000,greater_count:0,equal_count:0}).content,/The largest NEAR Intents ZEC swap/);
+  assert.match(p.swapStory({id:3,source_amount_usd:900000,source_chain:'zec',dest_chain:'eth',sample_count:10000,greater_count:0,equal_count:0}).content,/The largest NEAR Intents ZEC swap/);
 });
 
 test('migrations, reorgs and cross-chain days read as plain events with exact context',()=>{

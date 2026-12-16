@@ -208,12 +208,17 @@ test('final countdown fires once per level (1,000, 720, 144 blocks) inside a sho
   }
   for (const remaining of [1001, 940, 900, 721, 660, 145, 84, 1, 0, -5, 3000]) assert.equal(fc(remaining), null, String(remaining));
   const one = fc(144);
-  assert.match(one.content, /^🟨 NU8 activates on Zcash in 144 blocks, about 1 hour\./);
+  assert.match(one.content, /^🟨 Zcash's first post-quantum upgrade, NU8, activates in 144 blocks, about 1 hour\./);
   assert.match(one.content, /After block #4,100,000, transparent ZEC can be held under Bonsai post-quantum signatures\./);
   assert.doesNotMatch(one.content, /advertise/, 'no readiness line without NU8 census');
   assert.equal(one.evidence.card.visual.kind, 'countdown');
   // The day-out countdown and the final levels never overlap.
   for (let r = 1; r <= 3456; r++) assert.ok(!(s.countdownStory({ nu8Height: H, tip: { height: H - r, timestamp: T } }) && fc(r)), String(r));
+  const ready = { referenceUpgrade: 'NU8', readinessPct: 61.9, totalActive: 200, latestCount: 124 };
+  const withReady = s.finalCountdownStory({ nu8Height: 3_685_000, tip: { height: 3_684_001, timestamp: T }, readiness: ready });
+  assert.match(withReady.content, /61\.9% of observed nodes/); short(withReady);
+  const long = s.finalCountdownStory({ nu8Height: 3_685_000, tip: { height: 3_684_000, timestamp: T }, readiness: { ...ready, readinessPct: 61.987654321 } });
+  short(long); assert.doesNotMatch(long.content, /advertise/, 'readiness dropped rather than overflow');
   const file = await renderEditorial(one);
   assert.ok(fs.statSync(file).size > 10000); fs.unlinkSync(file);
 });

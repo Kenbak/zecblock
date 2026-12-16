@@ -79,10 +79,12 @@ function finalCountdownStory({ nu8Height, tip, readiness }) {
     ? readiness : null;
   const eta = duration(remaining * BLOCK_SECONDS);
   const readyLine = ready ? `\n\n${ready.readinessPct}% of observed nodes already advertise the NU8 protocol.` : '';
-  const content = `${MARK} NU8 activates on Zcash in ${f.number(remaining)} block${remaining === 1 ? '' : 's'}, about ${eta}.\n\n`
-    + `After block #${f.number(nu8Height)}, transparent ZEC can be held under ${BONSAI}.${readyLine}\n\n${BASE}/quantum`;
-  const card = { kicker: 'NU8 · Countdown', title: `NU8 activates in about ${eta}.`, hero: f.number(remaining), unit: remaining === 1 ? 'block' : 'blocks',
-    tone: 'gold', line: 'until NU8 activates.', qualifier: `About ${eta} · block #${f.number(nu8Height)}`,
+  const text = line => `${MARK} Zcash's first post-quantum upgrade, NU8, activates in ${f.number(remaining)} block${remaining === 1 ? '' : 's'}, about ${eta}.\n\n`
+    + `After block #${f.number(nu8Height)}, transparent ZEC can be held under ${BONSAI}.${line}\n\n${BASE}/quantum`;
+  // The readiness line is the first thing to go if a post would pass 280 characters.
+  const content = text(readyLine).length <= 280 ? text(readyLine) : text('');
+  const card = { kicker: 'NU8 · Post-quantum countdown', title: `Zcash's first post-quantum upgrade activates in about ${eta}.`, hero: f.number(remaining), unit: remaining === 1 ? 'block' : 'blocks',
+    tone: 'gold', line: 'until Zcash\'s first post-quantum upgrade.', qualifier: `About ${eta} · block #${f.number(nu8Height)}`,
     source: 'zecblock.com/quantum', date: f.timeText(tip.timestamp),
     visual: { kind: 'countdown', remaining, height: nu8Height, from: COUNTDOWN_BLOCKS.max, blockSeconds: BLOCK_SECONDS } };
   return story('countdown', `nu8:countdown:${nu8Height}:${level}`, content,

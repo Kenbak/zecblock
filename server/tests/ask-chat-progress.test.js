@@ -33,7 +33,7 @@ test('progress stages reach the page, then the final envelope is checked as usua
 });
 
 test('a problem line becomes the same ApiError as a plain problem response',async t=>{
-  stub(t,ndjson([{type:'progress',stage:'planning'},{type:'problem',status:429,retryAfter:'60',body:{type:'https://docs.cipherscan.app/errors/rate-limited',title:'Too Many Requests',status:429,detail:'Limit',code:'ask-ai-calls-day'}}]));
+  stub(t,ndjson([{type:'progress',stage:'planning'},{type:'problem',status:429,retryAfter:'60',body:{type:'https://zecblock.com/docs#error-rate-limited',title:'Too Many Requests',status:429,detail:'Limit',code:'ask-ai-calls-day'}}]));
   await assert.rejects(ask({onProgress:()=>{}}),error=>error instanceof api.ApiError&&error.status===429&&error.code==='ask-ai-calls-day'&&error.retryAfter==='60');
 });
 

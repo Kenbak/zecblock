@@ -366,7 +366,7 @@ async function unsummarisedHeights(db) {
 
 module.exports = {
   VERSION, REORG_DEPTH, MAX_LIVE_BLOCKS,
-  refresh, readQuantumSummary, unsummarisedHeights,
+  refresh, readQuantumSummary, unsummarisedHeights, keysExposedBefore,
   // exported for tests
   classifyBlocks, readState, readBlockSpace,
 };

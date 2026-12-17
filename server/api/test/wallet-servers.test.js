@@ -202,7 +202,7 @@ test('route answers with the registry and an explicit unavailable state when pro
   assert.equal(body.checkedAt, null);
   assert.equal(body.reference.height, null);
   const fastz = body.operators.find((operator) => operator.id === 'fastz');
-  assert.equal(fastz.endpoints.length, 12);
+  assert.equal(fastz.endpoints.length, 27);
   assert.ok(fastz.endpoints.every((item) => item.latest === null));
 });
 

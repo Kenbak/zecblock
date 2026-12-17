@@ -6,6 +6,26 @@ import ApiReference from './components/ApiReference';
 import { getEndpointsByCategory } from './endpoints';
 import styles from './docs.module.css';
 
+// Keep in step with PROBLEM_TYPES in server/api/v1/lib/problem.js (checked by test/v1/problem-docs.test.js).
+const PROBLEM_TYPES: [string, number, string][] = [
+  ['validation-error', 400, 'A path, query or body value is invalid; see errors[] for each field.'],
+  ['authentication-required', 401, 'The endpoint needs credentials that were not sent.'],
+  ['preview-auth-required', 401, 'The endpoint is in preview and needs preview access.'],
+  ['payment-required', 402, 'The request needs payment before it can run.'],
+  ['access-denied', 403, 'The credentials are valid but do not allow this request.'],
+  ['not-found', 404, 'The resource does not exist.'],
+  ['feature-disabled', 404, 'This API version or feature is not enabled on this deployment.'],
+  ['excluded', 404, 'The route exists but is not exposed in v1.'],
+  ['method-not-allowed', 405, 'The HTTP method is not supported for this path.'],
+  ['rate-limited', 429, 'Too many requests; wait for Retry-After before retrying.'],
+  ['internal-error', 500, 'An internal error occurred.'],
+  ['not-migrated', 501, 'The endpoint is not available in v1 yet.'],
+  ['upstream-error', 502, 'An upstream source failed.'],
+  ['upstream-contract-mismatch', 502, 'An upstream source returned data in an unexpected shape.'],
+  ['service-busy', 503, 'The service is at capacity or a source is still building; retry later.'],
+  ['upstream-timeout', 504, 'An upstream source timed out.'],
+];
+
 export default function DocsPage() {
   const baseUrl = getApiUrl();
   const categories = getEndpointsByCategory(baseUrl);
@@ -79,6 +99,9 @@ if (meta.page?.hasNext && meta.page.nextCursor) {
         <h2>Errors &amp; limits</h2>
         <p>Failures use <code>application/problem+json</code> with <code>type</code>, <code>title</code>, <code>status</code> and, when available, <code>detail</code>. Check the HTTP status before reading <code>data</code>. Rate limits are deployment-specific; honor <code>Retry-After</code> on 429 responses.</p>
         <dl className={styles.errorList}>{[['400','Invalid path, query or body.'],['401/403','Preview access or endpoint ownership authorization is missing or denied.'],['404','The resource or enabled route was not found.'],['413','The request body exceeds the accepted size.'],['429','Too many requests; wait before retrying.'],['500','An internal error occurred.'],['502/504','An upstream request failed or timed out.'],['503','The source is unavailable or still building.']].map(([status, description]) => <div key={status} className="contents"><dt><code>{status}</code></dt><dd>{description}</dd></div>)}</dl>
+        <h3>Problem types</h3>
+        <p>The <code>type</code> URI points to the matching entry below. Match on it, not on <code>title</code> or <code>detail</code>.</p>
+        <dl className={styles.problemList}>{PROBLEM_TYPES.map(([slug, status, description]) => <div key={slug} id={`error-${slug}`} className="contents"><dt><code>{slug}</code> <span>{status}</span></dt><dd>{description}</dd></div>)}</dl>
         <p>Scan endpoints have additional range and rate limits. Avoid automatically retrying writes after a timeout: the operation may already have completed.</p>
       </section>
     </ApiReference>

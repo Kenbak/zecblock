@@ -3,12 +3,11 @@
  *
  * RFC 9457 ("Problem Details for HTTP APIs") error envelope.
  *
- * We intentionally keep `type` URIs stable and documented in the OpenAPI
- * spec (server/api/openapi/v1.yaml, #/components/schemas/Problem) rather
- * than pointing at a live docs host that may not exist yet.
+ * Each `type` URI resolves to its entry in the "Errors & limits" section of
+ * the public API docs (app/docs/page.tsx, id="error-<slug>").
  */
 
-const PROBLEM_BASE = 'https://docs.cipherscan.app/errors';
+const PROBLEM_BASE = 'https://zecblock.com/docs#error-';
 
 /** Registry of known problem "type" slugs -> default title/status. */
 const PROBLEM_TYPES = {
@@ -46,7 +45,7 @@ function buildProblem(typeSlug, opts = {}) {
   const known = PROBLEM_TYPES[typeSlug] || PROBLEM_TYPES['internal-error'];
   const status = opts.status || known.status;
   const doc = {
-    type: `${PROBLEM_BASE}/${typeSlug}`,
+    type: `${PROBLEM_BASE}${typeSlug}`,
     title: opts.title || known.title,
     status,
   };

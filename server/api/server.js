@@ -9,6 +9,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
+const { createLegacyHostHeaders } = require('./legacy-host');
 const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -425,6 +426,8 @@ installAbuseGuards(app, {
   },
 });
 
+// Old CipherScan API host: point clients at api.zecblock.com, /v1 and the docs.
+app.use(createLegacyHostHeaders({ serviceKeys: SERVICE_API_KEYS }));
 app.use(limiter);
 
 // Body parser
@@ -888,6 +891,12 @@ const zebraGrpc = new ZebraGrpcClient(
 );
 
 zebraGrpc.start();
+
+// fastz.cash publishes its current wallet-server names; the wallet-servers
+// page and the fork monitor follow that list (server-side fetch only).
+if ((process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase() === 'mainnet') {
+  require('../lib/fastz-directory').shared.start();
+}
 
 // Fork Monitor: poll external lightwalletd nodes for chain tip comparison
 const forkMonitor = new ForkMonitor({ pool, grpc, CompactTxStreamer });

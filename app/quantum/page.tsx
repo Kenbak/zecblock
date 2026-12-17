@@ -9,17 +9,19 @@ import { getApiUrl } from '@/lib/api-config';
 import { readApiData } from '@/lib/api-client';
 import { fetchWithDeadline, getServerRenderFetchTimeoutMs } from '@/lib/server-fetch';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
-import { BalancesNote, BonsaiSupplyFact, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
-import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
-import { QuantumStats } from './QuantumStats';
-import { PostQuantumNetwork } from './PostQuantumNetwork';
-import { BONSAI, BONSAI_PHASE_LABELS, PUBLIC_TESTNET_NU8_HEIGHT, TACHYON, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
+import { BalancesNote, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
+import { ExposedHolders } from './ExposedHolders';
+import { ExposureBreakdown } from './ExposureBreakdown';
+import { BONSAI_WALLETS, BONSAI_WALLETS_CHECKED } from '@/lib/bonsai-wallets';
+import { BonsaiStatusBadge } from './Nu8Countdown';
+import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './QuantumChapters';
+import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
 export const revalidate = 300;
 
 const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
-const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Tachyon’s path to post-quantum privacy.';
+const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Ironwood’s in-place post-quantum upgrade planned for January.';
 
 export function generateMetadata() {
   return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet', 'testnet'] });
@@ -100,29 +102,37 @@ export default async function QuantumPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
         <PageHeader eyebrow="POST_QUANTUM" title="Quantum readiness"
-          subtitle={`The steps Zcash is taking toward post-quantum security, with live ${networkNameInline} balances.`}
+          subtitle={`How exposed ${CURRENCY} is to a future quantum computer, how much has moved to post-quantum coins, and what comes next. Live ${networkNameInline} data.`}
           actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
+
+        <QuantumSectionNav />
 
         <QuantumHero initial={initial} bonsaiPhase={phase} />
 
-        <QuantumPanels initial={initial} />
+        <section id="today" className="mb-12 scroll-mt-28" aria-labelledby="today-heading">
+          <ChapterHeader id="today" eyebrow="TODAY" title={`Where ${CURRENCY} stands today`}>
+            Transparent and shielded {CURRENCY} face different quantum risks. These balances show how much falls on each side.
+          </ChapterHeader>
+          <QuantumPanels initial={initial} />
+          <div className="-mt-4 mb-6"><BalancesNote initial={initial} networkName={networkNameInline} /></div>
+          <ExposureBreakdown />
+          <ExposedHolders variant="preview" />
+        </section>
 
-        <PostQuantumSupplyChart />
+        <PostQuantumChapters />
 
-        <QuantumStats />
-
-        <PostQuantumNetwork />
-
-        <div className="grid gap-6 lg:grid-cols-2 mb-8">
+        <section id="upgrades" className="mb-12 scroll-mt-28" aria-labelledby="upgrades-heading">
+          <ChapterHeader id="upgrades" eyebrow="HOW_IT_WORKS" title="How the upgrades work">
+          Two separate changes: post-quantum signatures for transparent {CURRENCY}, and post-quantum soundness for Ironwood.
+        </ChapterHeader>
+        <div className="grid gap-6 lg:grid-cols-2">
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <Image src="/brands/zakura.svg" alt="Zakura" width={32} height={32} className="rounded-md" />
               {/* Live where NU8 is active on this network (or on the Bonsai Testnet). */}
-              <Badge color={phase === 'scheduled' ? 'gold' : 'green'} variant="subtle">
-                {phase === 'live' ? 'Live on NU8' : BONSAI_PHASE_LABELS[phase]}
-              </Badge>
+              <BonsaiStatusBadge phase={phase} />
             </div>
-            <h2 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h2>
+            <h3 className="type-section text-primary font-sans mb-3">Bonsai: post-quantum signatures</h3>
             <p className="type-prose text-secondary">
               {phase === 'live'
                 ? <>Bonsai is Zakura’s signature scheme for transparent ZEC. It went live on {networkNameInline} with NU8 at block <Link href={`/block/${nu8Height}`} prefetch={false} className="text-primary hover:underline">#{nu8Height!.toLocaleString('en-US')}</Link>. It relies on BLAKE2 hash functions instead of elliptic curves.</>
@@ -137,7 +147,6 @@ export default async function QuantumPage() {
               <Fact value={`${BONSAI.publicKeyBytes} bytes`} label="Public key" />
               <Fact value={`${BONSAI.securityBits}-bit`} label="Security target" />
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
-              <BonsaiSupplyFact initial={initial} networkName={networkNameInline} />
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
               {isTestnet && (tryPostQuantumHref().startsWith('/')
@@ -150,23 +159,23 @@ export default async function QuantumPage() {
             </div>
           </section>
 
-          <section id="tachyon" className="card card-static flex flex-col scroll-mt-28">
+          <section id="ironwood-pq" className="card card-static flex flex-col scroll-mt-28">
             <div className="flex items-center gap-3 mb-4">
               <svg viewBox="0 0 32 32" className="w-8 h-8" aria-hidden="true">
                 <rect width="32" height="32" rx="6" fill="rgb(var(--color-ironwood-rgb) / 0.12)" />
                 <path d="M8 11h9M6 16h13M10 21h7" stroke={ironwood} strokeWidth="2" strokeLinecap="round" />
                 <path d="M21 11l5 5-5 5" stroke={ironwood} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <Badge color="gold" variant="subtle">In development</Badge>
+              <Badge color="gold" variant="subtle">Target: {IRONWOOD_PQ.soundTarget}</Badge>
             </div>
-            <h2 className="type-section text-primary font-sans mb-3">Tachyon: post-quantum privacy</h2>
+            <h3 className="type-section text-primary font-sans mb-3">Ironwood: post-quantum soundness</h3>
             <p className="type-prose text-secondary">
-              Tachyon is the scaling upgrade for shielded Zcash, now in development. It separates how wallets deliver payments from what goes on-chain, which the project says removes quantum-vulnerable privacy assumptions from the chain. It is now replacing its one elliptic-curve commitment component with a hash-based scheme, so the new pool is post-quantum sound.
+              Zcash Labs targets {IRONWOOD_PQ.soundTarget} for an in-place upgrade that makes Ironwood post-quantum sound: a quantum computer could not counterfeit shielded ZEC. There is no new pool, so Ironwood holders would not need to move their coins.
             </p>
             <ul className="mt-5 space-y-3">
               {[
-                'Designed so its cryptography can be swapped, which makes the hash-based change a substitution, not a redesign.',
-                'The team is also helping harden the Ironwood and transparent pools in parallel.',
+                'No activation block is set yet. ZecBlock will count down once nodes carry the height.',
+                'Post-quantum privacy is a separate step. A draft ZIP adds ML-KEM encryption to payments; its design and date are still being discussed.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -175,21 +184,22 @@ export default async function QuantumPage() {
               ))}
             </ul>
             <div className="flex flex-wrap gap-4 mt-auto pt-5 text-caption">
-              <a href={TACHYON.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">tachyon.z.cash ↗</a>
+              <a href={IRONWOOD_PQ.privacyDraftZipUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy draft ZIP ↗</a>
             </div>
           </section>
         </div>
 
-        <section className="mb-8">
-          <h2 className="type-section text-primary font-sans mb-4">Get ready today</h2>
+        </section>
+
+        <section id="get-ready" className="mb-8 scroll-mt-28" aria-labelledby="get-ready-heading">
+          <ChapterHeader id="get-ready" eyebrow="GET_READY" title="What you can do today">
+            Steps any holder can take now, while the post-quantum upgrades roll out.
+          </ChapterHeader>
           <ol className="grid gap-4 md:grid-cols-3">
             {[
               { n: '1', title: 'Move ZEC into Ironwood', body: 'ZIP 2005 asks wallets to move funds, transparent included, into recoverable Ironwood notes.', href: '/ironwood', cta: 'Ironwood tracker' },
-              { n: '2', title: 'Avoid reusing transparent addresses', body: 'An address that has never spent keeps its public key behind a hash.', href: '/learn', cta: 'Learn Zcash' },
-              { n: '3', title: 'Follow Bonsai and Tachyon', body: phase === 'live' ? `Bonsai is live on ${networkNameInline} with NU8, and Tachyon is in development.`
-                : phase === 'scheduled' ? `Bonsai activates with NU8 at block #${nu8Height!.toLocaleString('en-US')}, and Tachyon is in development.`
-                : phase === 'testnet' ? 'Bonsai is live on testnet and comes to mainnet with NU8. Tachyon is in development.'
-                : 'Bonsai is live on this testnet, and Tachyon is in development. Both ship through network upgrades.', href: '/network/upgrades', cta: 'Network upgrades' },
+              { n: '2', title: 'Avoid reusing transparent addresses', body: 'Spending puts an address’s public key on-chain. Receiving payments and change on fresh addresses keeps more coins behind a hash.', href: '/learn', cta: 'Learn Zcash' },
+              { n: '3', title: 'Follow the network upgrades', body: 'Bonsai and Ironwood’s post-quantum soundness ship through network upgrades. Track activation heights and node readiness.', href: '/network/upgrades', cta: 'Network upgrades' },
             ].map(step => (
               <li key={step.n} className="card card-compact card-static flex flex-col">
                 <span className="w-7 h-7 rounded-full grid place-items-center font-mono text-sm mb-4"
@@ -200,9 +210,59 @@ export default async function QuantumPage() {
               </li>
             ))}
           </ol>
+
+          <div id="bonsai-wallets" className="card card-static mt-6 scroll-mt-28">
+            <h3 className="type-section text-primary font-sans">Wallets with Bonsai support</h3>
+            <p className="mt-2 text-sm text-secondary max-w-2xl">
+              Released software that can hold {CURRENCY} in post-quantum Bonsai coins. Bonsai coins are transparent: balances and payments are public.
+            </p>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-caption text-muted">
+                    <th scope="col" className="py-2 pr-4 font-normal">Wallet</th>
+                    <th scope="col" className="py-2 pr-4 font-normal">Bonsai support</th>
+                    <th scope="col" className="py-2 font-normal text-right">Release</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {BONSAI_WALLETS.map(w => (
+                    <tr key={w.name} className="border-t border-cipher-border/60 align-top">
+                      <td className="py-3 pr-4">
+                        <span className="flex items-center gap-3">
+                          {'src' in w.logo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- small self-hosted brand mark
+                            <img src={w.logo.src} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" loading="lazy" />
+                          ) : (
+                            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center">
+                              <span className="block h-6 w-6" style={{ background: 'rgb(var(--color-gold-rgb))' }} />
+                            </span>
+                          )}
+                          <span className="min-w-0">
+                            <span className={`block text-primary font-medium${'mark' in w.logo ? ' font-mono' : ''}`}>{w.name}</span>
+                            <span className="block text-caption text-muted">{w.kind}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 text-secondary">{w.support}</td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <a href={w.href} target="_blank" rel="noopener noreferrer" className="font-mono text-primary hover:underline">{w.version}</a>
+                        <span className="block text-caption text-muted">{w.released}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 text-caption text-muted">
+              Listed only with a public release that ships Bonsai. Hardware-wallet signing (Ledger, Keystone) is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+            </p>
+            <p className="mt-3 text-sm">
+              <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Learn how Bonsai works at bonsai.zakura.com ↗</a>
+            </p>
+          </div>
         </section>
 
-        <BalancesNote initial={initial} networkName={networkNameInline} />
       </div>
       <PageAbout path="/quantum" />
     </>

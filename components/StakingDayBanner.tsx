@@ -1,19 +1,14 @@
 'use client';
 
-import { readApiData } from '@/lib/api-client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { STAKING_DAY_PERIOD, STAKING_DAY_WINDOW, STAKING_ACTIVATION_HEIGHT } from '@/lib/config';
-import { getApiUrl } from '@/lib/api-config';
 import { Tooltip } from '@/components/Tooltip';
+import { useCrosslinkStatus, type CrosslinkStakingPeriod } from '@/hooks/useCrosslinkStatus';
 
-interface StakingDayInfo {
-  tipHeight: number;
-  positionInPeriod: number;
-  isStakingOpen: boolean;
-  blocksRemaining: number;
-  blocksUntilNextWindow: number;
-  periodNumber: number;
-}
+type StakingDayInfo = CrosslinkStakingPeriod;
+
+/** Staking-window rule shown in the tooltip and the Learn page wording. */
+const STAKING_RULE = `Stake, unstake and withdraw actions are accepted only in the staking window: the first ${STAKING_DAY_WINDOW.toLocaleString()} blocks of each ${STAKING_DAY_PERIOD.toLocaleString()}-block staking period. A bond that began unbonding can be withdrawn once the block that unbonded it is final, in a later staking period.`;
 
 function computeStakingDay(tipHeight: number): StakingDayInfo {
   const periodNumber = Math.floor(tipHeight / STAKING_DAY_PERIOD);
@@ -52,8 +47,8 @@ function fireNotification(period: number) {
   if (getPermState() !== 'granted') return;
   try {
     new Notification('Staking window is open', {
-      body: `Period #${period} — ${STAKING_DAY_WINDOW} blocks to stake, unstake, or withdraw.`,
-      icon: '/icon.png',
+      body: `Staking period #${period}: ${STAKING_DAY_WINDOW.toLocaleString()} blocks to stake, unstake or withdraw.`,
+      icon: '/brand/zecblock-mark.svg',
       tag: `staking-period-${period}`,
     });
   } catch {
@@ -61,8 +56,26 @@ function fireNotification(period: number) {
   }
 }
 
-export function StakingDayBanner() {
-  const [staking, setStaking] = useState<StakingDayInfo | null>(null);
+function isStakingInfo(value: unknown, tipHeight: number): value is StakingDayInfo {
+  const info = value as StakingDayInfo | null | undefined;
+  return !!info && info.tipHeight === tipHeight
+    && Number.isInteger(info.positionInPeriod) && Number.isInteger(info.periodNumber)
+    && typeof info.isStakingOpen === 'boolean'
+    && Number.isInteger(info.blocksRemaining) && Number.isInteger(info.blocksUntilNextWindow);
+}
+
+/**
+ * Staking-period status from the shared `/v1/crosslink` poll. `compact`
+ * renders one row (home consensus strip); the default is the full card.
+ */
+export function StakingDayBanner({ compact = false }: { compact?: boolean } = {}) {
+  const { data } = useCrosslinkStatus();
+  const tipHeight = typeof data?.tipHeight === 'number' ? data.tipHeight : null;
+  // The API computes the period from the same network config; recompute only
+  // if an older API omits it.
+  const staking: StakingDayInfo | null = tipHeight === null
+    ? null
+    : isStakingInfo(data?.stakingDay, tipHeight) ? data!.stakingDay! : computeStakingDay(tipHeight);
   const [notifyOn, setNotifyOn] = useState(false);
   const [perm, setPerm] = useState<PermState>('default');
   const prevOpenRef = useRef<boolean | null>(null);
@@ -72,32 +85,17 @@ export function StakingDayBanner() {
     setNotifyOn(getNotifyPref());
   }, []);
 
-  const fetchTip = useCallback(async () => {
-    try {
-      const res = await fetch(`${getApiUrl()}/v1/crosslink`);
-      if (!res.ok) return;
-      const data = await readApiData(res);
-      if (data && data.tipHeight != null) {
-        setStaking(computeStakingDay(data.tipHeight));
-      }
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    fetchTip();
-    const interval = setInterval(fetchTip, 15000);
-    return () => clearInterval(interval);
-  }, [fetchTip]);
-
   // Detect staking window transition: closed -> open
+  const isOpen = staking?.isStakingOpen ?? null;
+  const periodNumber = staking?.periodNumber ?? null;
   useEffect(() => {
-    if (!staking || !notifyOn) return;
+    if (isOpen === null || periodNumber === null || !notifyOn) return;
     const wasOpen = prevOpenRef.current;
-    prevOpenRef.current = staking.isStakingOpen;
-    if (wasOpen === false && staking.isStakingOpen) {
-      fireNotification(staking.periodNumber);
+    prevOpenRef.current = isOpen;
+    if (wasOpen === false && isOpen) {
+      fireNotification(periodNumber);
     }
-  }, [staking, notifyOn]);
+  }, [isOpen, periodNumber, notifyOn]);
 
   const handleNotifyToggle = useCallback(async () => {
     if (notifyOn) {
@@ -136,6 +134,40 @@ export function StakingDayBanner() {
     ? (staking.positionInPeriod / STAKING_DAY_WINDOW) * 100
     : ((staking.positionInPeriod - STAKING_DAY_WINDOW) / (STAKING_DAY_PERIOD - STAKING_DAY_WINDOW)) * 100;
 
+  if (compact) {
+    return (
+      <div className="card card-compact flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="type-label uppercase flex items-center gap-1.5 shrink-0">
+          <span className={`inline-flex rounded-full h-2 w-2 ${staking.isStakingOpen ? 'bg-cipher-green' : 'bg-muted/50'}`} aria-hidden="true" />
+          <span className={staking.isStakingOpen ? 'text-cipher-green' : 'text-muted'}>
+            {staking.isStakingOpen ? 'Staking window open' : staking.tipHeight < STAKING_ACTIVATION_HEIGHT ? `Staking opens at #${STAKING_ACTIVATION_HEIGHT.toLocaleString()}` : 'Staking window closed'}
+          </span>
+          <Tooltip content={STAKING_RULE} />
+        </span>
+        <span className="text-caption font-mono text-muted shrink-0">Period #{staking.periodNumber}</span>
+        <div
+          className="relative h-1.5 flex-1 min-w-[6rem] rounded-full bg-cipher-border-alpha/50 overflow-hidden"
+          role="progressbar"
+          aria-label={staking.isStakingOpen ? 'Staking window progress' : 'Time until the next staking window'}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(Math.max(0, Math.min(progressPercent, 100)))}
+        >
+          <div
+            className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ${staking.isStakingOpen ? 'bg-cipher-green' : 'bg-muted'}`}
+            style={{ width: `${Math.max(0, Math.min(progressPercent, 100))}%` }}
+          />
+        </div>
+        <span className={`text-caption font-mono shrink-0 tabular-nums ${staking.isStakingOpen ? 'text-cipher-green' : 'text-muted'}`}>
+          {staking.isStakingOpen
+            ? `${staking.blocksRemaining.toLocaleString()} blocks left`
+            : `Next window in ${staking.blocksUntilNextWindow.toLocaleString()} blocks`}
+        </span>
+        <NotifyButton perm={perm} notifyOn={notifyOn} onToggle={handleNotifyToggle} />
+      </div>
+    );
+  }
+
   return (
     <div className={`card p-4 border ${
       staking.isStakingOpen
@@ -154,11 +186,11 @@ export function StakingDayBanner() {
           )}
           <span className="text-xs font-mono font-semibold uppercase tracking-wider flex items-center gap-1">
             {staking.isStakingOpen ? (
-              <span className="text-cipher-green">Staking Window Open</span>
+              <span className="text-cipher-green">Staking window open</span>
             ) : (
-              <span className="text-muted"> {staking.tipHeight < STAKING_ACTIVATION_HEIGHT ? `Staking opens at #${STAKING_ACTIVATION_HEIGHT.toLocaleString()}` : 'Staking Window Closed'}</span>
+              <span className="text-muted"> {staking.tipHeight < STAKING_ACTIVATION_HEIGHT ? `Staking opens at #${STAKING_ACTIVATION_HEIGHT.toLocaleString()}` : 'Staking window closed'}</span>
             )}
-            <Tooltip content={`Staking actions (stake, unstake, withdraw) are only allowed during "Staking Day" windows. Every ${STAKING_DAY_PERIOD} blocks, a ${STAKING_DAY_WINDOW}-block window opens for staking operations.`} />
+            <Tooltip content={STAKING_RULE} />
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -168,7 +200,7 @@ export function StakingDayBanner() {
             onToggle={handleNotifyToggle}
           />
           <span className="text-caption font-mono text-muted">
-            Period #{staking.periodNumber}
+            Staking period #{staking.periodNumber}
           </span>
         </div>
       </div>

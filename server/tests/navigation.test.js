@@ -38,10 +38,21 @@ test('network-specific navigation keeps unsupported destinations out', () => {
     assert.ok(!links('testnet', 'footer').includes(path));
     assert.ok(!links('crosslink', 'footer').includes(path));
   }
-  for (const path of ['/chain', '/validators', '/bootstrap', '/fork-monitor', '/learn/crosslink']) {
+  for (const path of ['/chain', '/validators', '/learn/crosslink']) {
     assert.ok(links('crosslink').includes(path));
     assert.ok(!links('mainnet', 'footer').includes(path));
     assert.ok(!links('testnet', 'footer').includes(path));
+  }
+  // Retired Crosslink tools have no page (a real 404) and leave every menu and the footer.
+  for (const path of ['/bootstrap', '/fork-monitor']) {
+    assert.ok(!fs.existsSync(`app${path}`), `${path} must stay retired`);
+    for (const network of ['mainnet', 'testnet', 'crosslink']) assert.ok(!links(network, 'footer').includes(path), `${network}: ${path}`);
+  }
+  // Mainnet-style overviews and mainnet-data tools are not offered on Crosslink.
+  for (const path of ['/network', '/network/nodes', '/reorgs', '/charts', '/learn', '/tools/blend-check', '/tools/block-time-simulator']) {
+    assert.ok(links('mainnet', 'footer').includes(path), path);
+    assert.ok(links('testnet', 'footer').includes(path), path);
+    assert.ok(!links('crosslink', 'footer').includes(path), path);
   }
   for (const path of ['/network/block-speed', '/network/upgrades']) {
     assert.ok(links('mainnet').includes(path));
@@ -85,10 +96,7 @@ test('the masthead stays a shortlist: at most four menus and no list longer than
     ['Mining & forks', ['/mining', '/reorgs', '/network/block-speed']],
     ['Protocol', ['/network/upgrades', '/quantum', '/governance', '/calendar']],
   ]);
-  assert.deepEqual(groups('crosslink'), [
-    ['Live network', ['/network', '/network/nodes', '/validators', '/bootstrap']],
-    ['Mining & forks', ['/reorgs', '/fork-monitor']],
-  ]);
+  assert.deepEqual(groups('crosslink'), [[undefined, ['/validators']]]);
   // The first menu holds records to look up; analysis pages live in the other menus.
   assert.deepEqual(getNavigation('mainnet')[0].items.map(item => item.href), ['/blocks', '/txs', '/mempool', '/crosschain', '/exchanges', '/rich-list']);
   // One surviving group needs no sub-heading.
@@ -129,7 +137,8 @@ test('the tools hub lists every tool, so the menus and the footer link the hub o
   for (const network of ['mainnet', 'testnet', 'crosslink']) {
     const sitemap = getNavigation(network, 'footer').flatMap(category => category.items);
     const hubOnly = sitemap.filter(item => item.hubOnly);
-    assert.ok(hubOnly.length >= 7, network);
+    // Crosslink omits the tools built on mainnet shielding and block-speed data.
+    assert.ok(hubOnly.length >= (network === 'crosslink' ? 5 : 7), network);
     for (const item of hubOnly) {
       assert.equal(item.parent, '/tools', item.href);
       assert.ok(item.footerOnly && !item.nested, item.href);
@@ -180,9 +189,9 @@ test('the footer is one row of even columns that keeps every link and indents ch
   // One row at desktop width: the grid has six tracks, so a seventh column would wrap.
   assert.match(fs.readFileSync('components/Footer.tsx', 'utf8'), /lg:grid-cols-6/);
   assert.deepEqual(columns.map(column => [column.label, column.items.length]), [
-    ['Explorer', 6], ['Privacy', 6], ['Network', 11], ['Analytics', 6], ['Developers', 2], ['Learn', 4],
+    ['Explorer', 6], ['Privacy', 6], ['Network', 11], ['Analytics', 6], ['Developers', 3], ['Learn', 4],
   ]);
-  assert.deepEqual(columns.find(column => column.label === 'Developers').items.map(item => item.href), ['/docs', '/tools']);
+  assert.deepEqual(columns.find(column => column.label === 'Developers').items.map(item => item.href), ['/docs', '/tools', '/zipherd']);
   for (const network of ['mainnet', 'testnet', 'crosslink']) {
     const footer = getFooterColumns(network);
     assert.ok(footer.length <= 6, `${network}: ${footer.length} columns`);

@@ -93,6 +93,7 @@
             "network",
             "network_upgrades",
             "quantum",
+            "quantum_exposed",
             "block_speed",
             "addresses",
             "mempool",
@@ -116,6 +117,7 @@
             "unit_converter",
             "anchor_search",
             "block_time_simulator",
+            "zipherd",
             "docs",
             "learn",
             "newsletter",
@@ -570,6 +572,10 @@
                   "reorgs",
                   "orphaned_blocks",
                   "utxo_daily",
+                  "quantum_exposure_daily",
+                  "post_quantum_blocks",
+                  "post_quantum_sources",
+                  "post_quantum_transactions",
                   "value_pools_daily",
                   "swap_daily",
                   "labels"
@@ -4684,6 +4690,60 @@
     "method": "GET",
     "path": "/v1/quantum/stats",
     "description": "Post-quantum (Bonsai) migration from legacy transparent addresses and Bonsai share of recent block space.",
+    "category": "shielded-pools",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
+    "path": "/v1/quantum/moves",
+    "description": "Latest transactions moving value into post-quantum (Bonsai) coins, with source and the part from already-exposed public keys.",
+    "category": "shielded-pools",
+    "query": [
+      "limit"
+    ],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
+    "path": "/v1/quantum/exposure",
+    "description": "Quantum-exposed transparent balance split by holder type (exchange, mining pool, other labelled service, unlabelled) and by time since the coins last moved.",
+    "category": "shielded-pools",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": null,
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
+    "path": "/v1/quantum/daily",
+    "description": "Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part from already-exposed keys.",
     "category": "shielded-pools",
     "query": [],
     "listKey": null,

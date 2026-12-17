@@ -74,6 +74,10 @@
 .requestHeading button:hover { color: var(--color-shielded-ink); }
 .hint { font-size: var(--text-caption); line-height: 1.6; color: var(--color-text-muted); margin-top: 10px; }
 .schema summary { font-size: var(--text-caption); color: var(--color-text-secondary); margin-top: 12px; }
+.problemList { display: grid; grid-template-columns: minmax(220px, max-content) 1fr; gap: 10px 16px; font-size: var(--text-data); color: var(--color-text-secondary); line-height: 1.5; }
+.problemList dt span { color: var(--color-text-muted); margin-left: 6px; }
+.problemList > div:target dt code { color: var(--color-text-primary); }
+@media (max-width: 640px) { .problemList { grid-template-columns: 1fr; gap: 2px; } .problemList dd { margin-bottom: 8px; } }
 .errorList { display: grid; grid-template-columns: 64px 1fr; gap: 10px; font-size: var(--text-data); color: var(--color-text-secondary); line-height: 1.5; }
 @media (max-width: 1023px) {
   .page { padding: 28px 20px 48px; }

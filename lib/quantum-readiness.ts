@@ -137,7 +137,11 @@ export const BONSAI = {
   asOf: 'December 7, 2026',
 } as const;
 
-export const TACHYON = { url: 'https://tachyon.z.cash' } as const;
+/**
+ * Ironwood's post-quantum path. Soundness: in-place upgrade announced by Zcash Labs for January 2027 (no height yet).
+ * Privacy: a separate step, only a draft ZIP so far, with no date.
+ */
+export const IRONWOOD_PQ = { soundTarget: 'January 2027', privacyDraftZipUrl: 'https://github.com/zcash/zips/pull/1499' } as const;
 
 /** NU8 (Bonsai) activated on the public Zcash testnet at this block on 2026-12-11. */
 export const PUBLIC_TESTNET_NU8_HEIGHT = 4_726_000;

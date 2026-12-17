@@ -184,6 +184,12 @@
       "core": true
     },
     {
+      "id": "quantum-exposed",
+      "routeGroup": "/quantum/exposed",
+      "path": "/quantum/exposed",
+      "core": true
+    },
+    {
       "id": "governance",
       "routeGroup": "/governance",
       "path": "/governance",

@@ -6,7 +6,6 @@ import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { LoadingRegion, Skeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
@@ -179,44 +178,44 @@ function TileSkeleton() {
   );
 }
 
+type TileKind = 'exposedMoved' | 'addresses' | 'cost' | 'signingBudget';
+
+const TILES: Record<TileKind, { title: string; render: (n: PostQuantumNetworkData) => ReactNode }> = {
+  exposedMoved: { title: 'Moved from previously exposed keys', render: n => <ExposedMoved data={n.exposedMoved} /> },
+  addresses: { title: 'Addresses that have held Bonsai coins', render: n => <Addresses data={n.addresses} /> },
+  cost: { title: 'Cost of a post-quantum signature', render: n => <Cost data={n.cost} /> },
+  signingBudget: { title: 'How often Bonsai keys are used', render: n => <SigningBudget data={n.signingBudget} /> },
+};
+
 /**
- * Post-quantum (Bonsai) network figures from /v1/quantum/stats `network`:
- * exposed ZEC moved, signing budget, address count and transaction cost.
- * Shares the cached request with QuantumStats. Empty before NU8.
+ * A card of post-quantum (Bonsai) network figures from /v1/quantum/stats
+ * `network`, stacked so it can sit beside a chart. The page shows two: adoption
+ * (exposed ZEC moved, addresses) and cost (transaction cost, signing budget).
+ * Shares the cached request with the flows and block-space sections.
  */
-function PostQuantumNetworkContent() {
+export function PostQuantumTiles({ id, eyebrow, title, tiles }: { id: string; eyebrow: string; title: string; tiles: readonly TileKind[] }) {
   const { data, loading, error } = useApiQuery<{ network?: PostQuantumNetworkData | null }>(
     '/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
   const network = data?.network ?? null;
   const unavailable = !loading && (error || !network);
-  const share = useQuantumShare<HTMLElement>('Post-quantum network', 'pq-network');
+  const share = useQuantumShare<HTMLElement>(title, id);
 
   return (
-    <section ref={share.ref} id="pq-network" className="card card-static mb-8 scroll-mt-28" aria-labelledby="pq-network-heading">
-      <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_NETWORK</p>{share.control}</div>
-      <h2 id="pq-network-heading" className="type-section text-primary font-sans">Post-quantum network</h2>
+    <section ref={share.ref} id={id} className="card card-static flex flex-col h-full scroll-mt-28" aria-labelledby={`${id}-heading`}>
+      <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> {eyebrow}</p>{share.control}</div>
+      <h3 id={`${id}-heading`} className="type-section text-primary font-sans">{title}</h3>
       {unavailable ? <p className="mt-6 text-xs font-mono text-muted">Post-quantum network data is temporarily unavailable.</p>
         : !network ? (
-          <LoadingRegion label="Loading post-quantum network data" className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <TileSkeleton /><TileSkeleton /><TileSkeleton /><TileSkeleton />
+          <LoadingRegion label="Loading post-quantum network data" className="mt-5 grid gap-4 flex-1">
+            {tiles.map(t => <TileSkeleton key={t} />)}
           </LoadingRegion>
         ) : (
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Tile title={`Exposed ${CURRENCY} moved to post-quantum`}><ExposedMoved data={network.exposedMoved} /></Tile>
-            <Tile title="Signing budget"><SigningBudget data={network.signingBudget} /></Tile>
-            <Tile title="Bonsai addresses"><Addresses data={network.addresses} /></Tile>
-            <Tile title="Cost of post-quantum signatures"><Cost data={network.cost} /></Tile>
+          <div className="mt-5 grid gap-4 flex-1">
+            {tiles.map(t => <Tile key={t} title={TILES[t].title}>{TILES[t].render(network)}</Tile>)}
           </div>
         )}
-      <p className="mt-4 text-caption text-muted">
-        Canonical blocks only. Amounts in {CURRENCY}; days are UTC days of the block.
-      </p>
+      <p className="mt-4 text-caption text-muted">Canonical blocks only; days are UTC days of the block.</p>
       {share.attribution}
     </section>
   );
-}
-
-/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
-export function PostQuantumNetwork() {
-  return usePostQuantumVisible() ? <PostQuantumNetworkContent /> : null;
 }

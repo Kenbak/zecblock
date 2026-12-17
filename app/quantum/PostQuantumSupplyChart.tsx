@@ -7,7 +7,6 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { poolDateAxis } from '@/lib/pool-display';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { CURRENCY } from '@/lib/config';
@@ -63,11 +62,11 @@ function PostQuantumSupplyChartContent() {
   const share = useQuantumShare<HTMLElement>('Post-quantum supply over time', 'pq-supply');
 
   return (
-    <section ref={share.ref} id="pq-supply" className="card card-static mb-8 scroll-mt-28" aria-labelledby="pq-supply-heading">
+    <section ref={share.ref} id="pq-supply" className="card card-static h-full scroll-mt-28" aria-labelledby="pq-supply-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_SUPPLY</p>
-          <h2 id="pq-supply-heading" className="type-section text-primary font-sans">Post-quantum supply over time</h2>
+          <h3 id="pq-supply-heading" className="type-section text-primary font-sans">How much {CURRENCY} is in Bonsai coins</h3>
           <p className="mt-3 type-metric tabular-nums" style={{ color: PQ }}>
             {shown ? formatCompactZec(BigInt(shown.zat)) : '—'} <span className="text-muted text-base">{CURRENCY}</span>
           </p>
@@ -115,7 +114,5 @@ function PostQuantumSupplyChartContent() {
   );
 }
 
-/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
-export function PostQuantumSupplyChart() {
-  return usePostQuantumVisible() ? <PostQuantumSupplyChartContent /> : null;
-}
+/** Shown inside the post-quantum chapters, which are hidden on mainnet until the first Bonsai coin. */
+export const PostQuantumSupplyChart = PostQuantumSupplyChartContent;

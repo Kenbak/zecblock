@@ -115,3 +115,20 @@ test('NU8 appears on the calendar only once the serving node schedules it', () =
   assert.equal(nu8.anchor.height, 3700000);
   assert.equal(nu8.href, '/network/upgrades#nu8');
 });
+
+test('a target month claims no day, hour or block, and stays upcoming until the month ends', () => {
+  const pq = byId('ironwood-pq-sound');
+  assert.equal(pq.kind, 'upgrade');
+  assert.equal(pq.monthOnly, true);
+  assert.equal(pq.dateOnly, true);
+  assert.equal(pq.height, null);
+  assert.equal(pq.heightEstimated, false);
+  assert.equal(pq.time, Date.parse('2027-01-01T00:00:00Z'));
+  assert.equal(calendar.formatCalendarDate(pq), 'January 2027 · target');
+  const sources = calendar.calendarSources({ nu7Height: 3_543_405 });
+  const late = calendar.resolveCalendar(sources, snapshot, Date.parse('2027-01-31T23:00:00Z')).find(e => e.id === 'ironwood-pq-sound');
+  assert.equal(late.status, 'upcoming');
+  const after = calendar.resolveCalendar(sources, snapshot, Date.parse('2027-02-01T00:00:00Z')).find(e => e.id === 'ironwood-pq-sound');
+  assert.equal(after.status, 'past');
+  assert.ok(!calendar.heightAnchors([pq], null, null).length);
+});

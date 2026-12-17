@@ -128,10 +128,11 @@ async function run(pool, xClient, { now = new Date(), logger = console, render, 
       const result = await collectors.nu7Candidates(reader,now);
       return pacing ? { candidates: result.candidates.filter(c => c.evidence.nu7Kind === 'activation'), decisions: result.decisions } : result;
     });
-    // NU8 follows the same rule: "is live" may break pacing, the rest waits.
+    // NU8 follows the same rule: "is live" and the short-window countdowns may
+    // break pacing, the rest waits.
     if (collectors.nu8Candidates && !liveOnly) await collect('nu8', async () => {
       const result = await collectors.nu8Candidates(reader,now);
-      return pacing ? { candidates: result.candidates.filter(c => c.evidence.nu8Kind === 'activation'), decisions: result.decisions } : result;
+      return pacing ? { candidates: result.candidates.filter(c => ['activation', 'countdown'].includes(c.evidence.nu8Kind)), decisions: result.decisions } : result;
     });
     if (!pacing && !liveOnly && now.getUTCHours() >= 6 && Date.parse(`${now.toISOString().slice(0,10)}T06:00:00Z`) >= Date.parse(activatedAt)) {
       const target = addDays(now.toISOString().slice(0,10), -1);

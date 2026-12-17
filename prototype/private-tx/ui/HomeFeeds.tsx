@@ -19,6 +19,8 @@ type FeedTx = {
   has_sapling: boolean; has_orchard: boolean; has_ironwood: boolean; has_sprout: boolean;
   value_balance_sapling: string | null; value_balance_orchard: string | null; value_balance_ironwood: string | null;
   total_output: string | null;
+  // Post-quantum (Bonsai) flow; absent in feeds published before NU8 support.
+  has_bonsai?: boolean; bonsai_flow?: 'into' | 'out' | 'within' | null;
 };
 export type Feed = {
   snapshotTip: number;
@@ -41,6 +43,7 @@ const listItem = (tx: FeedTx): TransactionListItem => ({
   has_ironwood: tx.has_ironwood, has_sprout: tx.has_sprout, is_coinbase: tx.is_coinbase, value_balance: null,
   value_balance_sapling: tx.value_balance_sapling, value_balance_orchard: tx.value_balance_orchard,
   value_balance_ironwood: tx.value_balance_ironwood, total_output: tx.total_output, flow_type: null,
+  has_bonsai: tx.has_bonsai === true, bonsai_flow: tx.bonsai_flow ?? null,
 });
 
 // The same text the real table's RelativeTime renders, so nothing changes at the swap.

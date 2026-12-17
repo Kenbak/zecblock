@@ -18,7 +18,7 @@ function cadenceQuery(rows, [currentHeight, window]) {
   return { rows: [{ end_height: String(tip), block_count: String(inWindow.length), end_timestamp: at(tip) === null ? null : String(at(tip)), start_timestamp: at(tip - window) === null ? null : String(at(tip - window)) }] };
 }
 
-async function request(path, { snapshots = null, trends = [], archive = null, archiveCanonical = true, blockRows = blocks(), subsidy = 1.5625, redisClient = null, rpc } = {}) {
+async function request(path, { snapshots = null, trends = [], archive = null, archiveCanonical = true, blockRows = blocks(), subsidy = 1.5625, redisClient = null, rpc, trendSupplyColumn = true, seen = [] } = {}) {
   const routes = new Map();
   registerNetworkAnalyticsRoutes({ get: (path, handler) => routes.set(path, handler) });
   const pool = { async query(sql, params) {
@@ -26,7 +26,12 @@ async function request(path, { snapshots = null, trends = [], archive = null, ar
     if (sql.includes('FROM chain_supply_archive_state')) return { rows: [{ verified_height: '3500000', verified_hash: 'a'.repeat(64) }] };
     if (sql.includes('FROM chain_supply_daily')) return { rows: archive };
     if (sql.includes('FROM chain_snapshots')) return { rows: snapshots };
-    if (sql.includes('FROM privacy_trends_daily')) return { rows: trends };
+    if (sql.includes('information_schema.columns')) return { rows: trendSupplyColumn ? [{}] : [] };
+    if (sql.includes('FROM privacy_trends_daily')) {
+      seen.push(sql);
+      if (!trendSupplyColumn && /,\s*chain_supply\s/.test(sql)) throw new Error('column "chain_supply" does not exist');
+      return { rows: trends };
+    }
     if (sql.includes('WITH tip AS (SELECT max(height) AS h FROM blocks')) return cadenceQuery(blockRows, params);
     throw new Error(`Unexpected SQL: ${sql}`);
   } };
@@ -89,6 +94,16 @@ test('missing and invalid supply is unavailable, never silently zero or carried 
   const { body } = await request('/api/network/emission');
   assert.equal(body.circulating, null);
   assert.equal(body.supplyHistorySource, 'none');
+});
+
+test('a privacy_trends_daily without chain_supply (Crosslink) gives unknown supply, not a 500', async () => {
+  const seen = [];
+  const { status, body } = await request('/api/network/emission', { trendSupplyColumn: false, seen,
+    trends: [{ date: '2026-09-01', pool_size: '1', chain_supply: null }, { date: '2026-09-02', pool_size: '1', chain_supply: null }] });
+  assert.equal(status, 200);
+  assert.match(seen[0], /NULL::bigint AS chain_supply/);
+  assert.equal(body.circulating, null);
+  assert.ok(body.dailyEmission.every(point => point.emission === null));
 });
 
 test('daily issuance is scheduled subsidy per target day, not an extrapolated cadence sample', async () => {

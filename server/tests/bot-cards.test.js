@@ -31,11 +31,11 @@ test('all scheduled editorial types render attributed, bounded ZecBlock PNGs', a
 
 test('cards keep direction, truncated amounts, routes and the neutral migration wording', () => {
   const shield = byType('flow_shield').evidence.card, deshield = byType('flow_deshield').evidence.card;
-  assert.equal(shield.hero, '+899.99'); assert.equal(shield.tone, 'in'); assert.equal(shield.visual.direction, 'down');
-  assert.equal(shield.line, 'entered Ironwood (≈ $1.33M)');
-  assert.equal(deshield.hero, '−899.99'); assert.equal(deshield.tone, 'out'); assert.equal(deshield.visual.direction, 'up');
-  const odd = p.flowStory({ ...byType('flow_shield').evidence, flow_type: 'shield', amount_zat: '51205000000', sample_count: 10000, greater_count: 4, equal_count: 2 });
-  assert.equal(odd.evidence.card.hero, '+512.05');
+  assert.equal(shield.hero, '+8,999.99'); assert.equal(shield.tone, 'in'); assert.equal(shield.visual.direction, 'down');
+  assert.equal(shield.line, 'entered Ironwood (≈ $13.34M)');
+  assert.equal(deshield.hero, '−8,999.99'); assert.equal(deshield.tone, 'out'); assert.equal(deshield.visual.direction, 'up');
+  const odd = p.flowStory({ ...byType('flow_shield').evidence, flow_type: 'shield', amount_zat: '512050000000', sample_count: 10000, greater_count: 4, equal_count: 2 });
+  assert.equal(odd.evidence.card.hero, '+5,120.50');
   assert.deepEqual(byType('swap').evidence.card.visual, { kind: 'swap', from: 'zec', to: 'sol' });
   assert.equal(byType('migration').evidence.card.tone, 'ironwood');
   assert.match(byType('migration').evidence.card.qualifier, /not new shielding/);

@@ -31,7 +31,7 @@ test('editorial SQL: canonical flows, provider samples, UTC dates and atomic pub
       INSERT INTO blocks SELECT i,md5(i::text),extract(epoch FROM timestamptz '2026-09-29T06:00:00Z'),100 FROM generate_series(0,400) i;
       UPDATE blocks SET timestamp=extract(epoch FROM timestamptz '2026-09-29T07:50:00Z') WHERE height=400;
       INSERT INTO transactions(txid,block_height,block_time,value_balance_ironwood)
-        SELECT repeat('0',32)||md5(i::text),i,timestamp,CASE WHEN i=400 THEN -89999975000 WHEN i<200 THEN -100000000 ELSE 1000000000000 END FROM blocks b CROSS JOIN LATERAL (SELECT b.height AS i) q;
+        SELECT repeat('0',32)||md5(i::text),i,timestamp,CASE WHEN i=400 THEN -899999975000 WHEN i<200 THEN -100000000 ELSE 1000000000000 END FROM blocks b CROSS JOIN LATERAL (SELECT b.height AS i) q;
       INSERT INTO shielded_flows SELECT txid,block_height,block_time,CASE WHEN value_balance_ironwood<0 THEN 'shield' ELSE 'deshield' END,abs(value_balance_ironwood),'ironwood' FROM transactions;
       INSERT INTO cross_chain_swaps SELECT i,'sol','zec',CASE WHEN i=2000 THEN 2000000 ELSE 100 END,repeat('b',64),'SUCCESS',
         CASE WHEN i=2000 THEN timestamptz '2026-09-29T07:55:00Z' ELSE timestamptz '2026-09-28T20:00:00Z' END FROM generate_series(0,2000) i;
@@ -77,7 +77,7 @@ test('editorial SQL: canonical flows, provider samples, UTC dates and atomic pub
       INSERT INTO privacy_trends_daily SELECT d,490000000000000,1700000000000000,CASE WHEN d='2026-09-28' THEN 401000000000000 ELSE 380000000000000 END
         FROM generate_series('2026-06-01'::date,'2026-09-29'::date,interval '1 day') d;`);
     const priced=(await data.liveCandidates(reader,now,withPrice)).candidates.find(c=>c.type==='flow_shield');
-    assert.match(priced.content,/899\.99 ZEC \(\$1\.11M\) just entered Ironwood/);assert.match(priced.content,/Ironwood now holds 4\.06M ZEC/);
+    assert.match(priced.content,/8,999\.99 ZEC \(\$11\.15M\) just entered Ironwood/);assert.match(priced.content,/Ironwood now holds 4\.06M ZEC/);
     assert.equal(priced.evidence.price_usd,1240);assert.equal(priced.evidence.price_quote.source,'coingecko');
     const unpriced=(await data.liveCandidates(reader,now,withoutPrice)).candidates.find(c=>c.type==='flow_shield');
     assert.doesNotMatch(unpriced.content,/\$/);assert.equal(unpriced.evidence.usd,null);

@@ -6,7 +6,6 @@ import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
@@ -147,9 +146,9 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
   return (
     <section ref={share.ref} id="pq-flows" className="card card-static flex flex-col scroll-mt-28" aria-labelledby="pq-flows-heading">
       <div className="flex items-start justify-between gap-3"><Eyebrow>POST_QUANTUM_FLOWS</Eyebrow>{share.control}</div>
-      <h2 id="pq-flows-heading" className="type-section text-primary font-sans">Flows in and out of post-quantum</h2>
+      <h3 id="pq-flows-heading" className="type-section text-primary font-sans">Where it comes from and goes</h3>
       <p className="mt-2 text-sm text-secondary">
-        Where {CURRENCY} entering post-quantum Bonsai coins came from, and where it went when it left.
+        The supply above changes as {CURRENCY} enters and leaves Bonsai coins. This splits each move by source and destination.
       </p>
       {unavailable ? <p className="mt-6 text-xs font-mono text-muted">Flow data is temporarily unavailable.</p>
         : !t ? (loading ? <ChartSkeleton height={HEIGHT} /> : <p className="mt-6 text-xs font-mono text-muted">Flow data is temporarily unavailable.</p>)
@@ -195,15 +194,24 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
   );
 }
 
+function useQuantumStats() {
+  return useApiQuery<QuantumStats>('/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
+}
+
+/** Flows in and out of Bonsai coins (/v1/quantum/stats `flows`). Empty before NU8. */
+export function PostQuantumFlowsSection() {
+  const { data, loading, error } = useQuantumStats();
+  return <PostQuantumFlows flows={data?.flows} loading={loading} unavailable={!loading && (!!error || !data)} />;
+}
+
 /**
- * Post-quantum views from /v1/quantum/stats: flows in and out of Bonsai coins,
- * and how much recent block space and fees Bonsai transactions take. Both are
- * empty before NU8.
+ * How much recent block space and fees Bonsai transactions take
+ * (/v1/quantum/stats `blockSpace`). Shares the cached request with the flows.
  */
-function QuantumStatsContent() {
+export function BlockSpaceSection() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
-  const { data, loading, error } = useApiQuery<QuantumStats>('/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
+  const { data, loading, error } = useQuantumStats();
 
   const blocks = useMemo(() => (data?.blockSpace.blocks ?? []).map(b => ({
     height: b.height,
@@ -216,13 +224,9 @@ function QuantumStatsContent() {
   const unavailable = !loading && (error || !data);
 
   return (
-    <div className="grid gap-6 mb-8">
-      {/* Full width: the Sankey needs room for labels on both sides. */}
-      <PostQuantumFlows flows={data?.flows} loading={loading} unavailable={!!unavailable} />
-
-      <section ref={spaceShare.ref} id="pq-space" className="card card-static flex flex-col scroll-mt-28" aria-labelledby="pq-space-heading">
+      <section ref={spaceShare.ref} id="pq-space" className="card card-static flex flex-col h-full scroll-mt-28" aria-labelledby="pq-space-heading">
         <div className="flex items-start justify-between gap-3"><Eyebrow>BLOCK_SPACE</Eyebrow>{spaceShare.control}</div>
-        <h2 id="pq-space-heading" className="type-section text-primary font-sans">Post-quantum share of block space</h2>
+        <h3 id="pq-space-heading" className="type-section text-primary font-sans">Share of block space</h3>
         <p className="mt-2 text-sm text-secondary">
           Bonsai signatures are about 7.8 KB, so post-quantum transactions take far more space than ordinary ones.
         </p>
@@ -258,11 +262,5 @@ function QuantumStatsContent() {
         </p>
         {spaceShare.attribution}
       </section>
-    </div>
   );
-}
-
-/** Hidden on mainnet until the first Bonsai coin exists (see usePostQuantumVisible). */
-export function QuantumStats() {
-  return usePostQuantumVisible() ? <QuantumStatsContent /> : null;
 }

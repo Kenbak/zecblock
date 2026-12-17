@@ -3,8 +3,27 @@
 const network = require('../../lib/crosslink-network.json');
 
 const HEX_KEY = /^[a-f0-9]{64}$/i;
+// zfinv1 + 128 base64url chars: a raw-order 32-byte key then a 64-byte
+// signature (crosslink_monolith FinalizerAddress::encode).
+const FINALIZER_ADDRESS = /^zfinv1[A-Za-z0-9_-]{128}$/;
 const RECENCY_MAX_AGE_SECONDS = 60;
 const CONNECTION_WINDOW_SECONDS = 300;
+
+/** Reverse a 32-byte display-order hex key to raw byte order. */
+function rawKeyFromDisplay(hex) {
+  return Buffer.from(hex, 'hex').reverse().toString('hex');
+}
+
+/**
+ * The member's `zfinv1` address when it is structurally valid and carries
+ * this member's raw key, else null. An address cannot be derived from a key
+ * (it embeds a signature), so a missing or malformed one stays null.
+ */
+function finalizerAddressFor(value, rawKey) {
+  if (typeof value !== 'string' || !FINALIZER_ADDRESS.test(value)) return null;
+  const embeddedKey = Buffer.from(value.slice(6), 'base64url').subarray(0, 32).toString('hex');
+  return embeddedKey === rawKey ? value : null;
+}
 
 function nonnegativeInteger(value) {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -12,9 +31,12 @@ function nonnegativeInteger(value) {
 }
 
 /**
- * v14 RosterMember serializes its raw [u8;32] key directly as hex. Tenderlink
- * sorts Reverse((stake, raw key)) and only the first ACTIVE_ROSTER_MAX_N vote.
- * Preserve all candidates and their stake; membership is a separate field.
+ * From v20 the roster RPCs print finalizer keys byte-reversed (display order),
+ * like every other RPC. ZecBlock stores and compares raw keys (header signers,
+ * staking delegatees), so each roster key is reversed back once here, before
+ * deduplication and sorting. Tenderlink sorts Reverse((stake, raw key)) and
+ * only the first ACTIVE_ROSTER_MAX_N vote. Preserve all candidates and their
+ * stake; membership is a separate field.
  */
 function buildCrosslinkRoster(raw) {
   if (!Array.isArray(raw)) return null;
@@ -25,12 +47,15 @@ function buildCrosslinkRoster(raw) {
     const identity = member?.pub_key ?? member?.identity ?? member?.public_key;
     const stake = nonnegativeInteger(member?.voting_power ?? member?.stake_zats ?? member?.stake);
     if (typeof identity !== 'string' || !HEX_KEY.test(identity) || stake === null) return null;
-    const key = identity.toLowerCase();
+    const key = rawKeyFromDisplay(identity);
     if (identities.has(key)) return null;
     identities.add(key);
     totalStakeZats += stake;
     if (!Number.isSafeInteger(totalStakeZats)) return null;
-    roster.push({ identity: key, stake_zats: stake, stake_zec: stake / 1e8 });
+    roster.push({
+      identity: key, stake_zats: stake, stake_zec: stake / 1e8,
+      finalizer_address: finalizerAddressFor(member?.finalizer_address, key),
+    });
   }
   roster.sort((a, b) => b.stake_zats - a.stake_zats || (a.identity < b.identity ? 1 : a.identity > b.identity ? -1 : 0));
   const active = roster.slice(0, network.activeRosterLimit);
@@ -51,7 +76,7 @@ function buildCrosslinkRoster(raw) {
     totalStakeZec: totalStakeZats / 1e8,
     activeStakeZats,
     activeStakeZec: activeStakeZats / 1e8,
-    rosterSource: 'native-v14-next-bft-roster',
+    rosterSource: 'native-v21-next-tfc-roster',
   };
 }
 
@@ -66,7 +91,7 @@ function unavailable(reason) {
 }
 
 /**
- * PubKeyID serde reverses bytes, unlike RosterMember.pub_key. Recency is a
+ * PubKeyID serde prints display order (reversed bytes), as the roster now does. Recency is a
  * union across retained Tenderlink rounds, not a positionally aligned roster.
  * A changed roster, incomplete snapshot, or stale node observation cannot
  * establish current voting/connection totals. These observations are local
@@ -87,7 +112,7 @@ function crosslinkLiveness(rosterData, snapshot, { nowSeconds = Math.floor(Date.
     if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !HEX_KEY.test(entry[0])) {
       return unavailable('invalid-recency-snapshot');
     }
-    const identity = Buffer.from(entry[0], 'hex').reverse().toString('hex');
+    const identity = rawKeyFromDisplay(entry[0]);
     if (statuses.has(identity)) return unavailable('invalid-recency-snapshot');
     const status = entry[1];
     const votes = status?.no_yes_votes_in_my_height;
@@ -132,4 +157,4 @@ function crosslinkLiveness(rosterData, snapshot, { nowSeconds = Math.floor(Date.
   };
 }
 
-module.exports = { buildCrosslinkRoster, crosslinkLiveness };
+module.exports = { buildCrosslinkRoster, crosslinkLiveness, rawKeyFromDisplay, finalizerAddressFor };

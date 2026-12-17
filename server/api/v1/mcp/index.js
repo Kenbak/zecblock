@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { toolTitle } = require('./titles');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { createInternalClient } = require('../lib/internal-client');
@@ -52,8 +53,8 @@ function createMcpRouter(config, dependencies = {}) {
     });
     for (const tool of getTools(config.network)) {
       server.registerTool(tool.name, {
-        description: tool.description, inputSchema: tool.schema,
-        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+        title: toolTitle(tool.name), description: tool.description, inputSchema: tool.schema,
+        annotations: { title: toolTitle(tool.name), readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       }, async (input, extra) => {
         try {
           const value = await read(tool, input, req, AbortSignal.any([signal, extra.signal]));
@@ -70,8 +71,8 @@ function createMcpRouter(config, dependencies = {}) {
     }
     for (const tool of sql.tools) {
       server.registerTool(tool.name, {
-        description: tool.description, inputSchema: tool.schema,
-        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        title: toolTitle(tool.name), description: tool.description, inputSchema: tool.schema,
+        annotations: { title: toolTitle(tool.name), readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       }, async (input, extra) => {
         try {
           const result = await tool.run(input, req, AbortSignal.any([signal, extra.signal]));

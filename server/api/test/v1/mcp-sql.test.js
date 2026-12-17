@@ -57,9 +57,16 @@ test('SQL tools appear only when enabled on mainnet; the catalogue needs no key'
   // The server instructions must match the keyless tool: agents give up when told a key is required.
   assert.match(c.getInstructions(), /No key is needed/); assert.doesNotMatch(c.getInstructions(), /key required/i);
   assert.ok(tools.every(tool => tool.annotations.readOnlyHint === true && tool.annotations.destructiveHint === false));
+  assert.deepEqual(tools.map(tool => tool.title).sort(), ['Run read-only SQL', 'SQL dataset catalogue']);
   const catalogue = (await c.callTool({ name: 'sql_catalogue', arguments: {} })).structuredContent;
   assert.ok(catalogue.datasets.some(dataset => dataset.id === 'address_activity'), 'extended datasets are listed');
   assert.ok(catalogue.examples.length > 0 && catalogue.rules.includes('zatoshis'));
+  // transaction-actions.md: action counts are documented as counts, not payments.
+  const transactions = catalogue.datasets.find(dataset => dataset.id === 'transactions');
+  assert.deepEqual(transactions.columns.slice(-2), ['orchard_actions', 'ironwood_actions']);
+  assert.match(transactions.description, /integer counts of the Orchard and Ironwood actions/);
+  assert.match(transactions.description, /not payments/);
+  assert.match(catalogue.rules, /ironwood_actions are integer counts/);
   assert.equal(api.state.admissions.length, 0); assert.equal(api.state.executed.length, 0);
 });
 

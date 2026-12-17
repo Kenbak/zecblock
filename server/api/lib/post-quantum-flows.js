@@ -207,6 +207,6 @@ async function readPostQuantumFlows(pool) {
 }
 
 module.exports = {
-  KINDS, BLOCK_FLOW_SQL, classifyTransaction, utcDay, bonsaiFlowOf, touchesShielded, apportion,
+  KINDS, FLOW_COLUMNS, BLOCK_FLOW_SQL, classifyTransaction, utcDay, bonsaiFlowOf, touchesShielded, apportion,
   newFlows, addAmount, addTransaction, finishFlows, readPostQuantumFlows,
 };

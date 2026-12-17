@@ -10,6 +10,7 @@ import { FactBox } from '@/components/ui/FactBox';
 import type { ActiveTab, RawTxData, TransactionData } from '@/app/tx/[txid]/components/types';
 import { CopyButton } from '@/components/CopyButton';
 import { RawTransaction } from './RawTransaction';
+import { PostQuantumPanel } from './PostQuantumPanel';
 import { PrivateRecordContext } from './private-record-context';
 import { exactZec } from './private-record-facts';
 
@@ -112,6 +113,7 @@ export function TransactionView({ record, data, partial, loadingFull, onLoadFull
 
       <div id="result-facts" role="tabpanel">
         {activeTab === 'summary' && <>
+          <PostQuantumPanel classification={classification} />
           <TxOverview data={data} classification={classification} />
           {hasSprout && <Card className="mb-6"><CardBody><div className="flex flex-wrap items-start gap-3" id="private-sprout-facts">
             <FactBox hug label="Sprout JoinSplits"><span className="text-sm font-mono text-primary">{joinsplitCount ?? 'Unavailable'}</span></FactBox>

@@ -12,19 +12,27 @@ import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { CURRENCY } from '@/lib/config';
 import { getApiUrl } from '@/lib/api-config';
 import { displayPubkey } from '@/lib/utils';
+import { formatRelativeTime } from '@/lib/format-numbers';
+import { MetricCard } from '@/components/ui/MetricCard';
 import { getFinalizerLabel, finalizerAvatarStyle, type FinalizerLabel } from '@/lib/finalizer-labels';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { CopyButton } from '@/components/CopyButton';
 import { HashLink } from '@/components/ui/HashLink';
+import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
+import { finalizerAddressMap } from '@/lib/finalizer-address';
 
 function FinalizerHero({
   pubkey,
+  address,
   label,
   rank,
   isActive,
   isSigningNow,
 }: {
+  /** Display-order key: what the node GUI and RPCs print. */
   pubkey: string;
+  /** zfinv1 address from the current roster, when the node reports one. */
+  address: string | null;
   label: FinalizerLabel | null;
   rank: number | null;
   isActive: boolean;
@@ -49,7 +57,7 @@ function FinalizerHero({
       <div className="flex items-start gap-4 sm:gap-5">
         {/* Deterministic avatar */}
         <div
-          className="shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-xl ring-1 ring-white/10 shadow-lg"
+          className="shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-xl ring-1 ring-cipher-border shadow-lg"
           style={finalizerAvatarStyle(pubkey)}
           aria-hidden
         />
@@ -64,7 +72,7 @@ function FinalizerHero({
             ) : (
               <Badge color="muted">Inactive</Badge>
             )}
-            {isSigningNow && <Badge color="orange">Signing now</Badge>}
+            {isSigningNow && <Badge color="orange">Signed latest TFC</Badge>}
           </div>
 
           {label?.description && (
@@ -95,8 +103,24 @@ function FinalizerHero({
             </a>
           )}
 
+          {/* Finalizer address: what delegators stake to */}
+          <p className="mt-4 type-label text-muted uppercase">Finalizer address</p>
+          {address ? (
+            <div className="mt-1 flex items-center gap-2 max-w-full">
+              <code className="font-mono text-xs sm:text-sm text-secondary block-hash-bg px-3 py-1.5 rounded border border-cipher-border min-w-0 break-all flex-1">
+                {address}
+              </code>
+              <CopyButton text={address} size="md" label="finalizer address" />
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-muted">
+              Not known. The node reports a zfinv1 address only for current roster members.
+            </p>
+          )}
+
           {/* Pubkey row */}
-          <div className="mt-3 flex items-center gap-2 max-w-full">
+          <p className="mt-4 type-label text-muted uppercase">Public key</p>
+          <div className="mt-1 flex items-center gap-2 max-w-full">
             <code
               className="font-mono text-xs sm:text-sm text-secondary block-hash-bg px-3 py-1.5 rounded border border-cipher-border min-w-0 truncate sm:break-all sm:whitespace-normal flex-1"
               title={pubkey}
@@ -109,10 +133,11 @@ function FinalizerHero({
             >
               {showFullPubkey ? 'short' : 'full'}
             </button>
-            <CopyButton text={pubkey} size="md" label="Copy pubkey" />
+            <CopyButton text={pubkey} size="md" label="public key" />
           </div>
-          <p className="mt-1.5 text-caption text-muted font-mono">
-            Shown in GUI byte order — matches your Crosslink desktop app.
+          <p className="mt-1.5 text-caption text-muted">
+            The address (zfinv1…) is what you stake to; it contains this key plus the finalizer&apos;s signature.
+            The key is shown as the Crosslink node GUI and RPCs print it. Links accept it in either byte order.
           </p>
         </div>
       </div>
@@ -156,22 +181,6 @@ interface Participation {
   recent: { height: number; signed: boolean }[];
 }
 
-function timeAgo(epochSecs: number | null): string {
-  if (!epochSecs) return '—';
-  const diff = Math.floor(Date.now() / 1000 - epochSecs);
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
-interface CrosslinkStats {
-  tipHeight: number;
-  finalizedHeight: number;
-  totalStakeZec: number;
-  finalizerCount: number;
-}
-
 interface BftTip {
   votedBlockHash: string | null;
   signatureCount: number;
@@ -183,17 +192,17 @@ export default function FinalizerPage() {
   const pubkey = (params.pubkey as string).toLowerCase();
   const [data, setData] = useState<FinalizerDetail | null>(null);
   const [actions, setActions] = useState<StakeAction[]>([]);
-  const [stats, setStats] = useState<CrosslinkStats | null>(null);
   const [bftTip, setBftTip] = useState<BftTip | null>(null);
   const [participation, setParticipation] = useState<Participation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Shared /v1/crosslink poll: stake totals and the roster's zfinv1 addresses.
+  const { data: crosslink } = useCrosslinkStatus();
 
   const fetchData = useCallback(async () => {
     try {
-      const [finRes, crossRes, bftRes, partRes] = await Promise.all([
+      const [finRes, bftRes, partRes] = await Promise.all([
         fetch(`${getApiUrl()}/v1/crosslink/finalizers/${pubkey}`),
-        fetch(`${getApiUrl()}/v1/crosslink`),
         fetch(`${getApiUrl()}/v1/crosslink/bft-tip`),
         fetch(`${getApiUrl()}/v1/crosslink/finalizers/${pubkey}/participation?window=500`),
       ]);
@@ -206,16 +215,6 @@ export default function FinalizerPage() {
       setData(json.finalizer);
       setActions(json.stakeActions);
 
-      if (crossRes.ok) {
-        const j = await readApiData(crossRes);
-        if (j)
-          setStats({
-            tipHeight: j.tipHeight,
-            finalizedHeight: j.finalizedHeight,
-            totalStakeZec: j.totalStakeZec,
-            finalizerCount: j.finalizerCount,
-          });
-      }
       if (bftRes.ok) {
         const j = await readApiData(bftRes);
         if (j)
@@ -254,7 +253,7 @@ export default function FinalizerPage() {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <PageHeader eyebrow="FINALIZER" title="Crosslink Finalizer" subtitle={<span className="font-mono break-all">{pubkey}</span>} />
         <LoadingRegion label="Loading finalizer details">
           <MetricSkeletons labels={['Voting power', 'Rank', 'Share', 'First seen']} className="sm:grid-cols-4 mb-4" />
@@ -267,7 +266,7 @@ export default function FinalizerPage() {
 
   if (error || !data) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Card className="text-center">
           <CardBody className="py-16">
             <h1 className="type-page font-sans text-primary mb-3">
@@ -286,14 +285,22 @@ export default function FinalizerPage() {
 
   const guiPubkey = displayPubkey(data.pub_key);
   const label = getFinalizerLabel(data.pub_key);
+  // Signer keys and data.pub_key are both raw hex; the URL may use either byte order.
+  const rawPubkey = data.pub_key.toLowerCase();
   const isSigningNow = bftTip?.signers.some(
-    (s) => s.pub_key?.toLowerCase() === pubkey,
+    (s) => s.pub_key?.toLowerCase() === rawPubkey,
   );
+  const rosterMember = crosslink?.roster?.find((member) => member.identity.toLowerCase() === rawPubkey);
+  const address = finalizerAddressMap(crosslink?.roster).get(rawPubkey) ?? null;
+  // A voting member's share is of voting stake; a candidate's is of all delegated stake.
+  const voting = rosterMember?.votingEligible === true;
+  const shareBase = voting ? crosslink?.activeStakeZec : crosslink?.totalStakeZec;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <FinalizerHero
         pubkey={guiPubkey}
+        address={address}
         label={label}
         rank={data.rank}
         isActive={data.is_active}
@@ -302,40 +309,44 @@ export default function FinalizerPage() {
 
       {/* Key stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-4">
-        <Stat label="Voting Power" value={`${data.voting_power_zec.toFixed(4)}`} sub={CURRENCY} />
-        <Stat label="Rank" value={data.rank ? `#${data.rank}` : '—'} />
-        <Stat
+        <MetricCard size="compact" label="Voting Power" value={`${data.voting_power_zec.toFixed(4)}`} hint={CURRENCY} />
+        <MetricCard size="compact" label="Rank" value={data.rank ? `#${data.rank}` : '—'} />
+        <MetricCard
+          size="compact"
           label="Share"
           value={
-            stats && stats.totalStakeZec > 0
-              ? `${((data.voting_power_zec / stats.totalStakeZec) * 100).toFixed(1)}%`
+            typeof shareBase === 'number' && shareBase > 0
+              ? `${((data.voting_power_zec / shareBase) * 100).toFixed(1)}%`
               : '—'
           }
-          sub="of total stake"
+          hint={voting ? 'of voting stake' : 'of delegated stake'}
         />
-        <Stat
+        <MetricCard
+          size="compact"
           label="First Seen"
           value={data.first_seen_height ? `#${data.first_seen_height}` : '—'}
-          sub="block"
+          hint="block"
         />
       </div>
 
       {/* Activity */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-4">
-        <Stat label="Last Updated" value={timeAgo(data.updated_at)} />
-        <Stat
+        <MetricCard size="compact" label="Last Updated" value={data.updated_at ? formatRelativeTime(data.updated_at) : '—'} />
+        <MetricCard
+          size="compact"
           label="Last Seen"
           value={data.last_seen_height ? `#${data.last_seen_height}` : '—'}
-          sub="block"
+          hint="block"
         />
-        <Stat
+        <MetricCard
+          size="compact"
           label="Unique Delegators"
           value={`${new Set(actions.filter((a) => a.bond_key).map((a) => a.bond_key)).size}`}
-          sub="bond keys"
+          hint="bond keys"
         />
       </div>
 
-      {/* BFT voting participation */}
+      {/* TFC signing participation */}
       {participation && participation.window_size > 0 && (
         <ParticipationPanel participation={participation} />
       )}
@@ -440,13 +451,13 @@ function ParticipationPanel({ participation }: { participation: Participation })
                 {'>'}
               </span>
               <h2 className="text-sm font-semibold font-mono text-secondary lowercase tracking-tight">
-                BFT_VOTING_PARTICIPATION
+                TFC_SIGNING_PARTICIPATION
               </h2>
             </div>
             <p className="text-xs text-muted">
-              Extracted from each PoW block&apos;s fat_pointer_to_bft_block signer list. Per
-              ShieldedLabs, these signatures represent ≥67% stake quorum on the referenced PoW
-              block&apos;s finalization.
+              Each PoW block references the latest Trailing Finality Certificate (TFC) it observed.
+              This counts how often this finalizer signed that certificate. A TFC needs signatures
+              from 2/3+ of voting stake.
             </p>
           </div>
           <div className="text-right">
@@ -467,7 +478,7 @@ function ParticipationPanel({ participation }: { participation: Participation })
           />
         </div>
 
-        {/* Sparkline of the last ~50 observed BFT-carrying blocks */}
+        {/* Sparkline of the last ~50 observed blocks that reference a TFC */}
         {ordered.length > 0 && (
           <>
             <div className="flex items-center justify-between text-caption font-mono text-muted mb-1">
@@ -510,18 +521,6 @@ function ParticipationPanel({ participation }: { participation: Participation })
         </div>
       </CardBody>
     </Card>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="card p-4">
-      <span className="text-caption font-mono text-muted uppercase tracking-wider block mb-1">
-        {label}
-      </span>
-      <span className="text-lg sm:text-2xl font-mono font-semibold text-primary">{value}</span>
-      {sub && <span className="ml-1 text-xs text-muted">{sub}</span>}
-    </div>
   );
 }
 

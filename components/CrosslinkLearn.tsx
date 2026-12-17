@@ -1,8 +1,14 @@
-'use client';
-
 import Link from 'next/link';
 import { Card, CardBody } from '@/components/ui/Card';
-import { STAKING_DAY_PERIOD, STAKING_DAY_WINDOW } from '@/lib/config';
+import { CROSSLINK_LATEST_RELEASE_URL, CROSSLINK_SOURCE_URL } from '@/lib/crosslink-links';
+import crosslinkNetwork from '@/lib/crosslink-network.json';
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+const PERIOD = fmt(crosslinkNetwork.stakingPeriod);
+const WINDOW = fmt(crosslinkNetwork.stakingWindow);
+const ROSTER_LIMIT = crosslinkNetwork.activeRosterLimit;
+/** From this height a bond can be withdrawn only once the block that unbonded it is final. */
+const WITHDRAW_AFTER_FINALITY_HEIGHT = 213_000;
 
 const Icons = {
   Shield: ({ className = "w-4 h-4" }: { className?: string }) => (
@@ -61,7 +67,7 @@ export function CrosslinkLearn() {
     <div className="min-h-screen">
       {/* HERO */}
       <div className="border-b border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-10 sm:py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
               <p className="text-xs text-muted font-mono uppercase tracking-widest mb-3">
@@ -71,13 +77,14 @@ export function CrosslinkLearn() {
                 What is Crosslink?
               </h1>
               <p className="text-secondary leading-relaxed mb-4">
-                Crosslink is an upgrade to Zcash that adds a <strong className="text-primary">Proof-of-Stake finality gadget</strong> on
-                top of Proof-of-Work. It strengthens the network by making confirmed blocks irreversible, while keeping PoW
-                as the foundation of consensus.
+                Crosslink is an upgrade to Zcash that adds <strong className="text-primary">Proof-of-Stake finality</strong> on
+                top of Proof-of-Work. Miners still produce every block; finalizers sign
+                {' '}<strong className="text-primary">Trailing Finality Certificates (TFCs)</strong> that make those blocks irreversible.
               </p>
               <p className="text-secondary leading-relaxed mb-6">
-                This is the <strong className="text-primary">v14 Round 3 Feature Net</strong> — a reset testnet
-                with staking opening at block 20,736 and Crosslink activation at block 36,288.
+                This explorer follows the Crosslink feature net, a test network whose cTAZ coins have no value.
+                Staking opened at block {fmt(crosslinkNetwork.stakingActivationHeight)} and Crosslink finality
+                activated at block {fmt(crosslinkNetwork.crosslinkActivationHeight)}.
               </p>
 
               <div className="flex flex-wrap gap-3">
@@ -89,13 +96,13 @@ export function CrosslinkLearn() {
                   <span>View Finalizers</span>
                 </Link>
                 <a
-                  href="https://github.com/ShieldedLabs/crosslink_monolith/releases/tag/v14"
+                  href={CROSSLINK_LATEST_RELEASE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm border border-cipher-border hover:border-cipher-gold text-secondary hover:text-primary rounded-lg transition-colors"
                 >
                   <Icons.ExternalLink className="w-3.5 h-3.5" />
-                  <span>Download Desktop App</span>
+                  <span>Latest release</span>
                 </a>
               </div>
             </div>
@@ -105,7 +112,7 @@ export function CrosslinkLearn() {
               <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-cipher-border-alpha/50 bg-cipher-surface/30">
                 <span className="w-2.5 h-2.5 rounded-full bg-danger/60" />
                 <span className="w-2.5 h-2.5 rounded-full bg-warning/60" />
-                <span className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+                <span className="w-2.5 h-2.5 rounded-full bg-cipher-green/60" />
                 <span className="text-caption font-mono text-muted ml-2">crosslink architecture</span>
               </div>
               <div className="p-5 sm:p-6 font-mono text-sm space-y-4">
@@ -117,8 +124,8 @@ export function CrosslinkLearn() {
                 <div className="ml-1.5 border-l-2 border-cipher-border-alpha/30 h-4" />
                 <div className="flex items-center gap-3">
                   <span className="w-3 h-3 rounded-full bg-cipher-purple" />
-                  <span className="text-cipher-purple">Finality Gadget</span>
-                  <span className="text-muted">finalizers vote to confirm</span>
+                  <span className="text-cipher-purple">TFC</span>
+                  <span className="text-muted">finalizers sign a certificate</span>
                 </div>
                 <div className="ml-1.5 border-l-2 border-cipher-border-alpha/30 h-4" />
                 <div className="flex items-center gap-3">
@@ -128,7 +135,7 @@ export function CrosslinkLearn() {
                 </div>
                 <div className="mt-4 pt-4 border-t border-cipher-border-alpha/30 text-muted text-xs leading-relaxed">
                   Stakers delegate cTAZ to finalizers, who gain voting power.
-                  Once 2/3+ of stake agrees, a block becomes finalized.
+                  Once finalizers holding 2/3+ of voting stake sign a TFC, the blocks it covers are final.
                 </div>
               </div>
             </div>
@@ -137,7 +144,7 @@ export function CrosslinkLearn() {
       </div>
 
       {/* ROLES */}
-      <div className="max-w-6xl mx-auto px-4 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <h2 className="text-xs font-mono text-muted lowercase tracking-tight mb-6">{'>'} ROLES</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card variant="glass" className="border-l-2 border-l-cipher-gold/30">
@@ -147,8 +154,8 @@ export function CrosslinkLearn() {
               </div>
               <h3 className="font-semibold text-primary mb-2">Miner</h3>
               <p className="text-sm text-secondary leading-relaxed">
-                Produce new blocks using Proof-of-Work. Every block earns <strong className="text-primary">5 cTAZ</strong> for
-                the miner. The desktop app CPU-mines by default.
+                Produce new blocks using Proof-of-Work and earn the block reward. Finality never
+                replaces mining: every block is still mined.
               </p>
             </CardBody>
           </Card>
@@ -160,11 +167,11 @@ export function CrosslinkLearn() {
               </div>
               <h3 className="font-semibold text-primary mb-2">Finalizer</h3>
               <p className="text-sm text-secondary leading-relaxed">
-                Run a validator node that votes to finalize blocks.
-                Top 100 finalizers by stake are active. Your node must stay online.
+                Run a node that signs TFCs. Up to {ROSTER_LIMIT} finalizers with the most delegated stake
+                form the voting roster; the rest remain candidates. Your node must stay online.
               </p>
               <Link href="/validators" className="inline-flex items-center gap-1 text-sm text-cipher-purple hover:text-primary mt-3 transition-colors">
-                <span>View Active Roster</span>
+                <span>View the roster</span>
                 <Icons.ChevronRight className="w-3 h-3" />
               </Link>
             </CardBody>
@@ -175,53 +182,54 @@ export function CrosslinkLearn() {
               <div className="w-10 h-10 rounded-xl bg-brand-gold/10 flex items-center justify-center mb-4">
                 <Icons.Users className="w-5 h-5 text-cipher-gold" />
               </div>
-              <h3 className="font-semibold text-primary mb-2">Staker (Protocol Guardian)</h3>
+              <h3 className="font-semibold text-primary mb-2">Staker</h3>
               <p className="text-sm text-secondary leading-relaxed">
-                Lock cTAZ in a delegation bond to a finalizer. Your stake earns a share of
-                the <strong className="text-primary">5 cTAZ</strong> block reward distributed to stakers.
-                Staking uses shielded funds for privacy.
+                Lock cTAZ in a delegation bond to a finalizer. Your stake adds to that finalizer&apos;s
+                voting power and earns a share of staking rewards.
               </p>
             </CardBody>
           </Card>
         </div>
       </div>
 
-      {/* STAKING DAY */}
+      {/* STAKING PERIOD */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Layers className="w-5 h-5 text-cipher-gold" />
-            <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} STAKING_DAY</h2>
+            <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} STAKING_PERIOD</h2>
           </div>
           <p className="text-secondary mb-8 max-w-2xl">
-            Staking actions are only allowed during recurring windows called &ldquo;Staking Days&rdquo; — designed
-            to protect user privacy by grouping actions into defined time periods.
+            Staking actions happen in the staking window of each staking period: the first {WINDOW} blocks
+            of every {PERIOD}-block period.
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card variant="compact">
               <CardBody>
-                <h3 className="font-semibold text-primary mb-4">How It Works</h3>
+                <h3 className="font-semibold text-primary mb-4">How it works</h3>
                 <div className="space-y-3 text-sm">
                   <div className="flex items-start gap-3">
                     <span className="w-6 h-6 rounded-md bg-cipher-hover flex items-center justify-center flex-shrink-0 mt-0.5 font-mono text-xs text-muted font-semibold">1</span>
                     <div>
-                      <div className="font-medium text-primary">Window Opens</div>
-                      <div className="text-xs text-secondary mt-0.5">Every <strong>{STAKING_DAY_PERIOD}</strong> blocks, a {STAKING_DAY_WINDOW}-block staking window opens</div>
+                      <div className="font-medium text-primary">Window opens</div>
+                      <div className="text-xs text-secondary mt-0.5">Each staking period starts with a {WINDOW}-block staking window.</div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
                     <span className="w-6 h-6 rounded-md bg-cipher-hover flex items-center justify-center flex-shrink-0 mt-0.5 font-mono text-xs text-muted font-semibold">2</span>
                     <div>
-                      <div className="font-medium text-primary">Perform Actions</div>
-                      <div className="text-xs text-secondary mt-0.5">Stake, unstake, or withdraw bonds during the open window</div>
+                      <div className="font-medium text-primary">Stake or unstake</div>
+                      <div className="text-xs text-secondary mt-0.5">Create a delegation bond, or start unbonding one, while the window is open.</div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
                     <span className="w-6 h-6 rounded-md bg-cipher-hover flex items-center justify-center flex-shrink-0 mt-0.5 font-mono text-xs text-muted font-semibold">3</span>
                     <div>
-                      <div className="font-medium text-primary">Window Closes</div>
-                      <div className="text-xs text-secondary mt-0.5">Wait for the next cycle. Retargeting (moving stake between finalizers) can be done anytime.</div>
+                      <div className="font-medium text-primary">Withdraw after finality</div>
+                      <div className="text-xs text-secondary mt-0.5">
+                        Withdraw in the window of a later staking period, once the block that unbonded the bond is final.
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -230,7 +238,7 @@ export function CrosslinkLearn() {
 
             <Card variant="compact">
               <CardBody>
-                <h3 className="font-semibold text-primary mb-4">Why Staking Days?</h3>
+                <h3 className="font-semibold text-primary mb-4">Why staking windows?</h3>
                 <div className="space-y-3 text-sm text-secondary leading-relaxed">
                   <p>
                     <strong className="text-primary">Privacy protection:</strong> Grouping staking actions into windows
@@ -241,8 +249,9 @@ export function CrosslinkLearn() {
                     monitor and defend against manipulation.
                   </p>
                   <p>
-                    <strong className="text-primary">Withdrawal safety:</strong> Coins in a bond cannot be spent until
-                    you unstake on one Staking Day and withdraw on the next — preventing flash-stake attacks.
+                    <strong className="text-primary">Withdrawal waits for finality:</strong> From block {fmt(WITHDRAW_AFTER_FINALITY_HEIGHT)},
+                    a bond that began unbonding can be withdrawn only once the block that unbonded it is final,
+                    and still only in a later staking period.
                   </p>
                 </div>
               </CardBody>
@@ -252,20 +261,27 @@ export function CrosslinkLearn() {
       </div>
 
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
-          <h2 className="text-xs font-mono text-muted lowercase tracking-tight mb-3">{'>'} V14_NETWORK_SCHEDULE</h2>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <h2 className="text-xs font-mono text-muted lowercase tracking-tight mb-3">{'>'} NETWORK_PARAMETERS</h2>
           <p className="text-secondary leading-relaxed">
-            Round 3 starts from a new genesis. Staking opens at block 20,736,
-            the first roster forms at block 34,560, and Crosslink activates at block 36,288.
-            Staking periods span 10,368 blocks, with a 3,456-block staking window.
-            Before activation, the network runs on Proof-of-Work.
+            Staking opened at block {fmt(crosslinkNetwork.stakingActivationHeight)}, the first roster formed at
+            block {fmt(crosslinkNetwork.rosterHeight)} and Crosslink finality activated at
+            block {fmt(crosslinkNetwork.crosslinkActivationHeight)}. Staking periods span {PERIOD} blocks,
+            with a {WINDOW}-block staking window, and up to {ROSTER_LIMIT} finalizers vote.
+          </p>
+          <p className="text-secondary leading-relaxed mt-3">
+            Each node release stops at an end-of-support height about two weeks after it ships.
+            Keep your node on the{' '}
+            <a href={CROSSLINK_LATEST_RELEASE_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:text-cipher-gold">
+              latest release
+            </a>.
           </p>
         </div>
       </div>
 
       {/* GLOSSARY */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Book className="w-5 h-5 text-cipher-gold" />
             <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} GLOSSARY</h2>
@@ -277,21 +293,21 @@ export function CrosslinkLearn() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card variant="compact">
               <CardBody>
-                <GlossaryItem term="PoW Tip" definition="The latest block mined by Proof-of-Work miners — the chain tip before finality confirmation." />
-                <GlossaryItem term="Finalized" definition="A block that has been confirmed by 2/3+ of finalizer voting power. It can never be reversed or reorganized." />
+                <GlossaryItem term="PoW Tip" definition="The latest block mined by Proof-of-Work miners, before finality." />
+                <GlossaryItem term="TFC (Trailing Finality Certificate)" definition="A certificate signed by finalizers holding 2/3+ of voting stake. It makes the PoW blocks it covers final. Earlier releases called these BFT blocks." />
+                <GlossaryItem term="Finalized" definition="A block covered by a TFC. It can never be reversed or reorganized." />
                 <GlossaryItem term="Finality Gap" definition="The number of blocks between the PoW tip and the last finalized block. A small gap means fast finalization." />
-                <GlossaryItem term="Finalizer" definition="A validator node that votes on blocks to confirm them as final. Runs alongside the Zebra node software." />
-                <GlossaryItem term="BFT (Byzantine Fault Tolerant)" definition="A consensus protocol where finalizers vote on blocks and reach agreement even if some nodes are offline or acting maliciously. Requires 2/3+ of voting power to finalize." />
+                <GlossaryItem term="Finalizer" definition={`A node that signs TFCs. Up to ${ROSTER_LIMIT} finalizers, chosen by delegated stake, vote at a time.`} />
               </CardBody>
             </Card>
 
             <Card variant="compact">
               <CardBody>
-                <GlossaryItem term="Delegation Bond" definition="cTAZ locked in a staking contract, delegated to a specific finalizer. Earns rewards proportional to total stake." />
-                <GlossaryItem term="Staking Day" definition={`A recurring ${STAKING_DAY_WINDOW}-block window (every ${STAKING_DAY_PERIOD} blocks) during which staking actions are allowed.`} />
-                <GlossaryItem term="cTAZ" definition="Crosslink TAZ — the native currency of the Crosslink feature net. The test currency used for mining and staking; it is not mainnet ZEC." />
-                <GlossaryItem term="Retarget" definition="Moving an existing delegation bond to a different finalizer. Unlike other staking actions, this can be done at any time." />
-                <GlossaryItem term="Voting Power" definition="A finalizer's influence when voting on blocks, proportional to the total cTAZ staked to it." />
+                <GlossaryItem term="Delegation Bond" definition="cTAZ locked and delegated to a specific finalizer, adding to its voting power." />
+                <GlossaryItem term="Staking Period" definition={`A recurring ${PERIOD}-block cycle. Its first ${WINDOW} blocks are the staking window, when stake, unstake and withdraw actions are accepted.`} />
+                <GlossaryItem term="cTAZ" definition="Crosslink TAZ: the test currency of the Crosslink feature net, used for mining and staking. It is not mainnet ZEC and has no value." />
+                <GlossaryItem term="Retarget" definition="Moving an existing delegation bond to a different finalizer." />
+                <GlossaryItem term="Voting Power" definition="A finalizer's weight when signing TFCs, proportional to the cTAZ delegated to it." />
               </CardBody>
             </Card>
           </div>
@@ -300,18 +316,18 @@ export function CrosslinkLearn() {
 
       {/* GET STARTED */}
       <div className="border-t border-cipher-border">
-        <div className="max-w-6xl mx-auto px-4 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-3 mb-2">
             <Icons.Zap className="w-5 h-5 text-cipher-gold" />
             <h2 className="text-xs font-mono text-muted lowercase tracking-tight">{'>'} GET_STARTED</h2>
           </div>
           <p className="text-secondary mb-8 max-w-2xl">
-            Join the Crosslink feature net and start earning cTAZ.
+            Join the Crosslink feature net with the latest node release.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <a
-              href="https://github.com/ShieldedLabs/crosslink_monolith/releases/tag/v14"
+              href={CROSSLINK_LATEST_RELEASE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="card card-compact card-interactive flex items-center gap-3 !p-4"
@@ -320,8 +336,8 @@ export function CrosslinkLearn() {
                 <Icons.ExternalLink className="w-5 h-5" />
               </span>
               <div>
-                <div className="text-sm font-medium text-primary">Download App</div>
-                <div className="text-xs text-muted mt-0.5">Desktop miner + wallet</div>
+                <div className="text-sm font-medium text-primary">Latest Release</div>
+                <div className="text-xs text-muted mt-0.5">Node and desktop app</div>
               </div>
             </a>
 
@@ -339,20 +355,20 @@ export function CrosslinkLearn() {
             </Link>
 
             <Link
-              href="/"
+              href="/chain"
               className="card card-compact card-interactive flex items-center gap-3 !p-4"
             >
               <span className="w-10 h-10 rounded-xl bg-brand-gold/10 flex items-center justify-center flex-shrink-0 text-cipher-gold">
                 <Icons.Layers className="w-5 h-5" />
               </span>
               <div>
-                <div className="text-sm font-medium text-primary">Explorer</div>
-                <div className="text-xs text-muted mt-0.5">Blocks, txs & staking</div>
+                <div className="text-sm font-medium text-primary">Chain & TFCs</div>
+                <div className="text-xs text-muted mt-0.5">Blocks and their finality</div>
               </div>
             </Link>
 
             <a
-              href="https://github.com/ShieldedLabs/crosslink_monolith"
+              href={CROSSLINK_SOURCE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="card card-compact card-interactive flex items-center gap-3 !p-4"

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "endpointId": "zecrocks-mainnet",
+  "hostname": "zero.zec.rocks",
+  "sourceUrl": "https://github.com/zecrocks/zero-shim-deploy",
+  "baseline": {
+    "authority": "reproduced",
+    "commit": "b94de2dcdff6e402da335bfbe2b6847cb3cec32d",
+    "referenceUrl": "https://github.com/Kenbak/zecblock/actions/runs/49982203097",
+    "pcrs": {
+      "PCR0": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+      "PCR1": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+      "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+    }
+  },
+  "observation": {
+    "checkedAt": "2026-12-17T05:31:12.548Z",
+    "reachable": true,
+    "evidence": "verified",
+    "tlsBinding": "matched",
+    "release": "reproduced_match",
+    "errorCode": null,
+    "attestedAt": "2026-12-17T05:31:12.980Z",
+    "pcrs": {
+      "PCR0": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+      "PCR1": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+      "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+    },
+    "certificateFingerprint": "9c76656824c4b629843590a537702f8f8dabd415bc206811c44d993f9c35ee51",
+    "documentSha256": "d031f13fd13464237199a766d5658cef67acd2a4658f5cddf59d90897f3f0fae",
+    "claimedCommit": "b94de2dcdff6e402da335bfbe2b6847cb3cec32d",
+    "verifier": "cipherscan-nitro-v1:ba0d0c57de673c8576c91a8730775a87575f5c10"
+  },
+  "evidence": {
+    "cautionCommit": "8fdb4e2bcc852a5810ad6dfcf0e28b1c99424adf",
+    "cautionBinarySha256": "6bddee691bbd0a227015274fc5fcdd5e1a5a3391d2884200c4d72ffeb77fc1c9",
+    "sourceArchiveSha256": "cd796cb4391c5ccd6d87f24b9f2fc2a6e9b84a6bab9d610f993cb4bb664b8dc1",
+    "manifestSha256": "b99ff1c03c9d7bc1bbc0486cee91c3a9784c6f4f8d362fab39424e870eb3d066",
+    "trustedStateSha256": "9842fce485af500b5c2a0cbd3eed7c0678697aa1984a4bdd010e714f061be8cc",
+    "verifiedAt": "2026-12-17T05:31:12.540579857+00:00"
+  },
+  "activation": "Review build evidence, then copy baseline into the registry; this job cannot publish or activate a release."
+}

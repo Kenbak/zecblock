@@ -572,6 +572,10 @@
                   "reorgs",
                   "orphaned_blocks",
                   "utxo_daily",
+                  "quantum_exposure_daily",
+                  "post_quantum_blocks",
+                  "post_quantum_sources",
+                  "post_quantum_transactions",
                   "value_pools_daily",
                   "swap_daily",
                   "labels"

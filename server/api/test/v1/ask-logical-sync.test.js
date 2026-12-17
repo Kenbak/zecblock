@@ -659,6 +659,61 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    assert.equal(await errors(),errorsBefore);
    assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
   });
+  await admission.test('post-quantum summaries replicate only reviewed columns, follow job rewrites and roll back in order',async()=>{
+   const strip=text=>text.replace(/^\\set.*$/gm,''),read=name=>strip(fs.readFileSync(path.join(__dirname,'../../../deploy/ask-analytics',name),'utf8'));
+   const fixtureSource=name=>read(name).replaceAll("'zcash_explorer_mainnet'","'ask_logical_fixture'").replaceAll('ask_core_replicator','ask_fixture_replicator');
+   const subscribed=async()=>(await target.query("SELECT count(*)::int AS n FROM pg_subscription_rel WHERE srsubstate='r'")).rows[0].n;
+   const errors=async()=>(await target.query("SELECT apply_error_count::int+sync_error_count::int AS n FROM pg_stat_subscription_stats WHERE subname='ask_public_core_v1'")).rows[0].n;
+   const refreshed=async()=>{await signal();await wait(async()=>(await target.query("SELECT sampled_at>clock_timestamp()-interval '120 seconds' AS fresh FROM analytics_feed_meta.signal")).rows[0].fresh);assert.equal((await refreshAdmission(target)).state,'verified');};
+   const columns=async name=>(await target.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum",[name])).rows.map(r=>r.attname);
+   for(const name of ['supply-issuance-v1.sql','mining-v1.sql','reorgs-v1.sql','swaps-v1.sql','value-pools-v1.sql','value-pools-v2.sql','value-pools-v3.sql','utxo-daily-v1.sql','post-quantum-v1.sql'])await target.query(read(name));
+   // The explorer's tables (migrations 057, 059, 062), private columns and the job state included.
+   await source.query(`CREATE TABLE quantum_exposure_daily(day date PRIMARY KEY,height integer NOT NULL,exposed_zat bigint NOT NULL,exposed_addresses bigint NOT NULL,exposed_outputs bigint NOT NULL,exchange_zat bigint NOT NULL,idle_5y_zat bigint NOT NULL,breakdown jsonb NOT NULL,captured_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE post_quantum_flow_blocks(height integer,block_hash text,block_time bigint NOT NULL,bonsai_txs integer NOT NULL,bonsai_bytes bigint NOT NULL,bonsai_fees_zat bigint NOT NULL,PRIMARY KEY(height,block_hash));
+    CREATE TABLE post_quantum_flow_amounts(height integer,block_hash text,kind text,pool text,amount_zat bigint NOT NULL,tx_count integer NOT NULL,PRIMARY KEY(height,block_hash,kind,pool));
+    CREATE TABLE post_quantum_legacy_sources(height integer,block_hash text,address text,amount_zat bigint,key_was_exposed boolean NOT NULL DEFAULT false,PRIMARY KEY(height,block_hash,address));
+    CREATE TABLE post_quantum_tx_flows(height integer,block_hash text,txid text,tx_index integer NOT NULL,flow text NOT NULL,with_shielded boolean NOT NULL,PRIMARY KEY(height,block_hash,txid));
+    CREATE TABLE post_quantum_flow_state(id smallint PRIMARY KEY,version text,coverage_from integer,through_height integer)`);
+   const tip=(await source.query('SELECT height::int,hash,timestamp::text FROM blocks ORDER BY height DESC LIMIT 1')).rows[0];
+   const breakdown=JSON.stringify({byEntity:[{key:'exchange',zat:'6',addresses:1},{key:'mining',zat:'1',addresses:1},{key:'other',zat:'1',addresses:1},{key:'unlabelled',zat:'2',addresses:2}],byIdle:[{key:'lt1y',zat:'7'},{key:'1to3y',zat:'1'},{key:'3to5y',zat:'1'},{key:'5yPlus',zat:'1'}]});
+   for(const [sql,params] of [
+     ['INSERT INTO quantum_exposure_daily VALUES(DATE \'2026-12-16\',$1,10,5,0,6,1,$2::jsonb)',[tip.height,breakdown]],
+     ["INSERT INTO post_quantum_flow_blocks VALUES($1,$2,$3,1,300,10),($1,'reorged',$3,1,1,1)",[tip.height,tip.hash,tip.timestamp]],
+     ["INSERT INTO post_quantum_flow_amounts VALUES($1,$2,'fromLegacy','',500,1),($1,$2,'toFee','',10,1),($1,'reorged','fromLegacy','',9,1)",[tip.height,tip.hash]],
+     ["INSERT INTO post_quantum_legacy_sources VALUES($1,$2,'t1exposed',400,true),($1,$2,'t1fresh',100,false)",[tip.height,tip.hash]],
+     ["INSERT INTO post_quantum_tx_flows VALUES($1,$2,'pq-tx',1,'into',false)",[tip.height,tip.hash]],
+     ["INSERT INTO post_quantum_flow_state VALUES(1,'pq-flows-v2',1,$1)",[tip.height]]])await source.query(sql,params);
+   const before=await subscribed(),errorsBefore=await errors();
+   await source.query(fixtureSource('post-quantum-source-v1.sql'));
+   await target.query('ALTER SUBSCRIPTION ask_public_core_v1 REFRESH PUBLICATION WITH(copy_data=true)');
+   await wait(async()=>await subscribed()===before+5);
+   // The flow job rewrites a re-checked height in one transaction; the hourly snapshot replaces today's row.
+   await source.query(`BEGIN;DELETE FROM post_quantum_legacy_sources WHERE height=${tip.height};INSERT INTO post_quantum_legacy_sources VALUES(${tip.height},'${tip.hash}','t1exposed',450,true),(${tip.height},'${tip.hash}','t1fresh',50,false);COMMIT`);
+   await source.query("UPDATE quantum_exposure_daily SET exposed_zat=11,captured_at=now() WHERE day=DATE '2026-12-16'");
+   await wait(async()=>(await target.query("SELECT exposed_zat::text AS e FROM public.quantum_exposure_daily")).rows[0]?.e==='11');
+   await wait(async()=>(await target.query("SELECT amount_zat::text AS a FROM public.post_quantum_legacy_sources WHERE address='t1exposed'")).rows[0]?.a==='450');
+   await refreshed();
+   assert.equal(await errors(),errorsBefore);
+   assert.deepEqual(await columns('public.quantum_exposure_daily'),['day','height','exposed_zat','exposed_addresses','exposed_outputs','breakdown']);
+   assert.deepEqual(await columns('public.post_quantum_legacy_sources'),['height','block_hash','address','amount_zat','key_was_exposed']);
+   assert.equal((await target.query("SELECT to_regclass('public.post_quantum_flow_state') IS NULL AS absent")).rows[0].absent,true);
+   await target.query(read('post-quantum-grant-v1.sql'));
+   assert.deepEqual((await reader.query("SELECT dataset,ready FROM analytics_public.dataset_coverage WHERE dataset IN('quantum_exposure_daily','post_quantum_blocks','post_quantum_sources','post_quantum_transactions') ORDER BY dataset")).rows.map(r=>[r.dataset,r.ready]),
+    [['post_quantum_blocks',true],['post_quantum_sources',true],['post_quantum_transactions',true],['quantum_exposure_daily',true]]);
+   assert.deepEqual((await reader.query('SELECT height::int,bonsai_transactions::int,from_legacy::text,from_exposed::text,to_fee::text FROM analytics_public.post_quantum_blocks_query')).rows,[{height:tip.height,bonsai_transactions:1,from_legacy:'500',from_exposed:'450',to_fee:'10'}]);
+   assert.deepEqual((await reader.query('SELECT address,amount::text,key_was_exposed FROM analytics_public.post_quantum_sources_query ORDER BY address')).rows,[{address:'t1exposed',amount:'450',key_was_exposed:true},{address:'t1fresh',amount:'50',key_was_exposed:false}]);
+   assert.deepEqual((await reader.query('SELECT txid,flow FROM analytics_public.post_quantum_transactions_query')).rows,[{txid:'pq-tx',flow:'into'}]);
+   assert.deepEqual((await reader.query('SELECT date::text,exposed::text,exchange::text,idle_5y_plus::text FROM analytics_public.quantum_exposure_daily_query')).rows,[{date:'2026-12-16',exposed:'11',exchange:'6',idle_5y_plus:'1'}]);
+   for(const sql of ['SELECT * FROM public.post_quantum_flow_blocks','SELECT * FROM public.quantum_exposure_daily','SELECT breakdown FROM analytics_public.quantum_exposure_daily_query','SELECT block_hash FROM analytics_public.post_quantum_sources_query']){const attack=await reader.connect();try{await assert.rejects(attack.query(sql));}finally{attack.release();}}
+   await assert.rejects(target.query(read('post-quantum-v1-rollback.sql')),/removed from the subscription/);
+   await source.query(fixtureSource('post-quantum-source-v1-rollback.sql'));
+   await target.query('ALTER SUBSCRIPTION ask_public_core_v1 REFRESH PUBLICATION WITH(copy_data=false)');
+   for(const name of ['post-quantum-v1-rollback.sql','utxo-daily-v1-rollback.sql','value-pools-v1-rollback.sql','swaps-v1-rollback.sql','reorgs-v1-rollback.sql','mining-v1-rollback.sql','supply-issuance-v1-rollback.sql'])await target.query(read(name));
+   assert.equal((await target.query("SELECT to_regclass('public.post_quantum_flow_blocks') IS NULL AND to_regclass('public.quantum_exposure_daily') IS NULL AS gone")).rows[0].gone,true);
+   await refreshed();
+   assert.equal(await errors(),errorsBefore);
+   assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
+  });
   await admission.test('transaction action counts re-publish transactions in place, backfill without dirtying admission and roll back in order',async()=>{
    const strip=text=>text.replace(/^\\set.*$/gm,''),read=name=>strip(fs.readFileSync(path.join(__dirname,'../../../deploy/ask-analytics',name),'utf8'));
    const fixtureSource=name=>read(name).replaceAll("'zcash_explorer_mainnet'","'ask_logical_fixture'").replaceAll('ask_core_replicator','ask_fixture_replicator');

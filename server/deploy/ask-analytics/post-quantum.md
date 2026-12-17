@@ -1,6 +1,6 @@
 # Post-quantum datasets (batch 7)
 
-Proposal, not applied. The owner approves each rollout step.
+Applied 2026-12-17 (steps 0–10, explorer a6c37c09). The owner approves each rollout step.
 `quantum_exposure_daily`, `post_quantum_blocks`, `post_quantum_sources` and
 `post_quantum_transactions` ship `published:false` in
 `lib/ask/research-catalogue.js` until step 11. `value_pools_daily` gains `fdldf`
@@ -100,7 +100,9 @@ All amounts are integer zatoshis. Rows of a block count only while its `(height,
 8. **Verify as the reader with its limits.** Set them before the role: `SET LOCAL temp_file_limit='16MB'; SET LOCAL work_mem='1MB'; SET LOCAL ROLE ask_public_reader;`. Then check:
    - each view equals the same query on mainnet, row for row, through the store's admitted height;
    - `sum(from_legacy)` and `sum(from_exposed)` match `/v1/quantum/daily` `exposedMoves`.
+   - 2026-12-17 result: through height 3,685,610, all four views equal mainnet row for row (same counts and MD5): 2 / 710 / 8 / 55 rows, each in at most 15 ms under the reader limits. `sum(from_legacy)` 22,333,509 and `sum(from_exposed)` 12,145,509 equal `exposedMoves`.
 9. **`value-pools-v4.sql`** on the store. Check as the reader that `fdldf` at the latest date equals `/v1/network/stats` `supply.fdldfZat` at that height.
+   - 2026-12-17 result: applied; the reader grant is kept. The latest completed date (2026-12-16) precedes NU8, so `fdldf` is NULL there; the first non-NULL row is 2026-12-17, once that date completes.
 10. **Live `sql_query`** still rejects the four datasets.
 11. **Publish PR:**
     - flip `published`;

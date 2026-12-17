@@ -30,27 +30,24 @@ function viewColumns(view){
  return parts.map(p=>{p=p.trim().replace(/\s+/g,' ');const alias=/\bAS\s+([a-z0-9_]+)$/i.exec(p);return alias?alias[1]:p.split('.').pop();});
 }
 
-test('post-quantum datasets stay unpublished until the host rollout is verified',async()=>{
+// Published 2026-12-17 after the host rollout was verified (post-quantum.md).
+test('post-quantum datasets are published extended datasets with guidance',async()=>{
  const {cases,pendingCases}=require('../../v1/lib/ask-research-eval-cases');
  for(const id of ids){
-  assert.equal(isPublished(id),false,id);assert.equal(isPublished(id,preview),true,id);
-  assert.ok(!catalogueFor(true).some(d=>d.id===id),id);
-  assert.ok(catalogueFor(true,preview).some(d=>d.id===id)&&!catalogueFor(false,preview).some(d=>d.id===id),id);
-  await assert.rejects(compileResearchSQL({version:3,sql:`SELECT * FROM ${id}`,limit:1},{extended:true}),/not admitted/);
-  assert.deepEqual((await compileResearchSQL({version:3,sql:`SELECT * FROM ${id}`,limit:1},{extended:true,...preview})).datasets,[id]);
+  assert.equal(isPublished(id),true,id);
+  assert.ok(catalogueFor(true).some(d=>d.id===id)&&!catalogueFor(false).some(d=>d.id===id),id);
+  await assert.rejects(compileResearchSQL({version:3,sql:`SELECT * FROM ${id}`,limit:1}),/not admitted/);
+  assert.deepEqual((await compileResearchSQL({version:3,sql:`SELECT * FROM ${id}`,limit:1},{extended:true})).datasets,[id]);
   assert.ok(!coreGatedIds.includes(id)&&!canonicalIds.includes(id),id);
   assert.ok(coreViews.includes(`${id}_query`),id);
+  assert.ok(cases.some(c=>(c.requires||[]).includes(id)),id);
  }
- // Guidance and examples wait with their datasets; only the CTE name list mentions them.
- assert.doesNotMatch(instructionsFor(true).split('CTE names must also avoid')[0],/quantum_exposure_daily|post_quantum_/);
- assert.match(instructionsFor(true,preview),/read quantum_exposure_daily \(one snapshot per UTC date from 2026-12-16\)/);
- assert.match(instructionsFor(true,preview),/never SUM its balances across dates/);
- assert.match(instructionsFor(true,preview),/from_exposed divided by from_legacy/);
- assert.ok(!examplesFor(true).some(e=>(e.datasets||[]).some(id=>ids.includes(id))));
- assert.deepEqual(pendingCases.map(c=>c.id),['post_quantum_exposed_moves_2026_12']);
- assert.ok(!cases.some(c=>(c.requires||[]).some(id=>ids.includes(id))));
- const reference=pendingCases[0].referenceSQL;
- assert.deepEqual((await compileResearchSQL({version:3,sql:reference,limit:10},{extended:true,...preview})).datasets,['post_quantum_blocks']);
+ assert.match(instructionsFor(true),/read quantum_exposure_daily \(one snapshot per UTC date from 2026-12-16\)/);
+ assert.match(instructionsFor(true),/never SUM its balances across dates/);
+ assert.match(instructionsFor(true),/from_exposed divided by from_legacy/);
+ assert.doesNotMatch(instructionsFor(false),/read post_quantum_blocks/);
+ assert.deepEqual(examplesFor(true).filter(e=>(e.datasets||[]).some(id=>ids.includes(id))).map(e=>e.id),['post-quantum-daily','quantum-exposure-latest']);
+ assert.deepEqual(pendingCases.map(c=>c.id),[]);
 });
 
 test('catalogue columns are exactly the view columns and semantics are stated',()=>{
@@ -79,7 +76,7 @@ test('examples compile in preview; the raw tables stay unreachable',async()=>{
  const examples=sqlExamples.filter(e=>(e.datasets||[]).some(id=>ids.includes(id)));
  assert.deepEqual(examples.map(e=>e.id),['post-quantum-daily','quantum-exposure-latest']);
  for(const example of examples){
-  const compiled=await compileResearchSQL({version:3,sql:example.sql,limit:50},{extended:true,...preview});
+  const compiled=await compileResearchSQL({version:3,sql:example.sql,limit:50},{extended:true});
   assert.deepEqual(compiled.datasets,example.datasets,example.id);
   assert.equal(displaySQL(compiled.request.sql).includes('analytics_public'),false);
  }
@@ -121,8 +118,7 @@ test('value-pools v4 only appends fdldf; its rollback restores v3 with the grant
  assert.equal(body(poolsV4Rollback),body(poolsV3));
  assert.match(poolsV4Rollback,/DROP VIEW analytics_public\.value_pools_daily_query;\nSET LOCAL ROLE ask_public_view_owner;/);
  assert.match(poolsV4Rollback,/GRANT SELECT ON analytics_public\.value_pools_daily_query TO ask_public_reader;\nCOMMIT;\n$/);
- // The published catalogue gains fdldf only with the release after v4 is applied.
- assert.doesNotMatch(researchCatalogue.find(d=>d.id==='value_pools_daily').columns,/fdldf/);
+ assert.match(researchCatalogue.find(d=>d.id==='value_pools_daily').columns,/, chain_supply, fdldf$/);
 });
 
 test('post-quantum views: canonical blocks only, flow pivot, exposure split and gating',{skip:process.env.ASK_EVAL_TEST_POSTGRES!=='1',timeout:60000},async t=>{

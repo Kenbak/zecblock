@@ -44,11 +44,14 @@ test('value_pools_daily is a published extended dataset with guidance',async()=>
 
 test('catalogue columns are exactly the view columns and semantics are stated',()=>{
  const entry=researchCatalogue.find(d=>d.id===id);
- assert.deepEqual(viewColumns(view),entry.columns.split(', '));
- assert.deepEqual(viewColumns(view2),entry.columns.split(', '));
- assert.deepEqual(viewColumns(view3),entry.columns.split(', '));
+ // v4 (post-quantum.md) appended fdldf; earlier views end at chain_supply.
+ const before=entry.columns.split(', ').filter(c=>c!=='fdldf');
+ assert.deepEqual(viewColumns(view),before);
+ assert.deepEqual(viewColumns(view2),before);
+ assert.deepEqual(viewColumns(view3),before);
+ assert.deepEqual(viewColumns(/CREATE OR REPLACE VIEW analytics_public\.value_pools_daily_query[\s\S]*?;\n/.exec(deploy('value-pools-v4.sql'))[0]),entry.columns.split(', '));
  assert.ok(coreViews.includes('value_pools_daily_query'));
- for(const re of [/from 2026-09-28/,/getblockchaininfo/,/including the lockbox/,/equal to supply_daily\.chain_supply/,/zero before NU7 activation/,/zatoshis and are stocks: never sum/,/absent, not zero/,/did not monitor is NULL/])assert.match(entry.description,re);
+ for(const re of [/from 2026-09-28/,/getblockchaininfo/,/including both lockboxes/,/ZIP 1018 FDLDF lockbox, funded from NU8/,/equal to supply_daily\.chain_supply/,/zero before NU7 activation/,/zatoshis and are stocks: never sum/,/absent, not zero/,/did not monitor is NULL/])assert.match(entry.description,re);
  // The node's circulating_supply_zat includes the lockbox; supply_daily.circulating_supply does not.
  assert.doesNotMatch(entry.columns,/circulating/);
 });

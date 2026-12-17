@@ -14,10 +14,15 @@ enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. On 202
 mainnet Zec.rocks moved from `tee.unsafe.zec.rocks` (no longer answering) to `zero.zec.rocks`,
 built from `https://github.com/zecrocks/zero-shim-deploy` at
 `34d8d33c1be787b89695ee73dc7217c42a99e062` (enclave from `zero@29192de`, zero-indexer
-v0.2.0, tag `deploy-f9afb8be-34d8d33`, resolved on 2026-12-16), reproduced in run
-49861118227 with its reviewed hub address `100.22.84.100:443`. The previous baseline
+v0.2.0, tag `deploy-f9afb8be-34d8d33`), reproduced in run 49861118227 with its reviewed
+hub address `100.22.84.100:443`. Later on 2026-12-16 it redeployed at
+`b94de2dcdff6e402da335bfbe2b6847cb3cec32d` (enclave from `zero@15206e1`, zero-indexer
+v0.3.0, tag `deploy-f9afb8be-b94de2d`, resolved with `git ls-remote --tags` on 2026-12-16),
+with the same hub address, backend and framework inputs, and was reproduced in run
+49982203097 on 2026-12-17 with its reviewed hub address `100.22.84.100:443`. The
+v0.2.0 baseline (tag `deploy-f9afb8be-34d8d33`, run 49861118227) and the one before it
 (tag `deploy-fdb613db-095f65d` → `095f65d5032afd69b00256b4980a15b983a97e25`, run
-48317707386) keeps its evidence under `attestation-builds/`. Testnet `deploy-a67b428a-656c99f` →
+48317707386) keep their evidence under `attestation-builds/`. Testnet `deploy-a67b428a-656c99f` →
 `656c99fcfb4168e6f1685e8239c918bcc20c07b2` (2026-10-08 gRPC-Web release from
 `zero@5d14c1d`, run 42061984480) was resolved on 2026-11-05. Caution's hub is
 reproduced at `717f6848f5a4403f6fb7255580b9368e80a77fdc` (zero-indexer v0.2.0) from
@@ -31,7 +36,8 @@ repository is no longer public at `git.caution.co` (a mirror remains at
 from `https://git.caution.co/public/enclave-builder` at `dfed19e`. Reproduction now builds the
 CLI from `https://git.caution.co/public/cli` at `8fdb4e2`, which pins that enclave-builder commit.
 Superseded baselines (`deploy-fdb613db-e0c834c`, `deploy-fdb613db-a606726`,
-`deploy-a67b428a-da024a0`, `deploy-fdb613db-095f65d`) keep their evidence under `attestation-builds/`.
+`deploy-a67b428a-da024a0`, `deploy-fdb613db-095f65d`, `deploy-f9afb8be-34d8d33`) keep their
+evidence under `attestation-builds/`.
 These are deployment-source tags, not an inferred application semver. The manifest's
 `version: 1.0` is not used as the software release label. Tags are reviewed metadata;
 commits and independent measurements remain the identity anchor. New releases and

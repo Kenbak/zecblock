@@ -5,7 +5,7 @@ import { CURRENCY } from '@/lib/config';
 import { formatCompactZec } from '@/lib/quantum-readiness';
 import { useQuantumShare } from './QuantumShare';
 
-interface Bucket { key: string; addresses: number; outputs: number; zat: string }
+interface Bucket { key: string; addresses: number; outputs: number; coins?: number; zat: string }
 interface Breakdown { asOf: string; totalZat: string; byEntity: Bucket[]; byIdle: Bucket[] }
 interface Snapshot { date: string; exposedZat: string }
 
@@ -80,6 +80,7 @@ function StackedBar({ title, rows, total }: { title: string; rows: Array<{ key: 
 function countLabel(b: Bucket) {
   const parts = [];
   if (b.addresses) parts.push(`${b.addresses.toLocaleString('en-US')} address${b.addresses === 1 ? '' : 'es'}`);
+  if (b.coins) parts.push(`${b.coins.toLocaleString('en-US')} coin${b.coins === 1 ? '' : 's'}`);
   if (b.outputs) parts.push(`${b.outputs.toLocaleString('en-US')} key-in-script output${b.outputs === 1 ? '' : 's'}`);
   return parts.join(' + ') || 'none';
 }
@@ -136,7 +137,7 @@ export function ExposureBreakdown() {
             }))} />
           </div>
           <p className="mt-4 text-caption text-muted">
-            Labels identify a known service, not proof of who owns an address; exchange wallets ZecBlock has not labelled count as unlabelled, so the exchange share is a minimum. Idle time is the address&apos;s last activity, or for coins whose key is in the output script, the coin&apos;s age. As of {new Date(data.asOf).toUTCString().replace(' GMT', ' UTC')}.
+            Labels identify a known service, not proof of who owns an address; exchange wallets ZecBlock has not labelled count as unlabelled, so the exchange share is a minimum. Idle time is each unspent coin&apos;s age: how long since it was received. As of {new Date(data.asOf).toUTCString().replace(' GMT', ' UTC')}.
           </p>
         </>
       )}

@@ -42,7 +42,15 @@ export const POOL_PAGE_NAMES: Readonly<Record<string, string>> = {
 /** Slugs with no ZecBlock registry label of their own: thin on our data, so noindex and out of the sitemap. */
 export const NOINDEX_POOL_SLUGS: ReadonlySet<string> = new Set(['2miners-solo']);
 
-export const poolPageTitle = (name: string) => `${name} Zcash Mining Pool: Score, Fees & Orphan Rate | ZecBlock`;
+/** True when the name already says "pool" as its own word ("ZEC Mining Pool", "Sluicey Pool"; not "Molepool"). */
+const endsWithPool = (name: string) => /\spool$/i.test(name.trim());
+
+/** "Luxor mining pool", but "ZEC Mining Pool" rather than "ZEC Mining Pool mining pool". */
+export const poolHeading = (name: string) => (endsWithPool(name) ? name : `${name} mining pool`);
+
+export const poolPageTitle = (name: string) => endsWithPool(name)
+  ? `${name}: Zcash Pool Score, Fees & Orphan Rate | ZecBlock`
+  : `${name} Zcash Mining Pool: Score, Fees & Orphan Rate | ZecBlock`;
 export const poolPageDescription = (name: string) =>
   `${name} on Zcash: quality score and grade from zcashmining.net, empty blocks, job freshness, effective fee, payout method, and ZecBlock's measured orphan rate and block share.`;
 

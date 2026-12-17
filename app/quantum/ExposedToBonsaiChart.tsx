@@ -67,6 +67,9 @@ export function ExposedToBonsaiChart() {
   // null: older rows are still being rebuilt with their amounts.
   const unavailable = (!loading && !!error && !data) || data?.exposedMoves === null;
 
+  // An API without the series (the frontend can deploy first) would otherwise read as "nothing moved yet".
+  if (data && data.exposedMoves === undefined) return null;
+
   return (
     <section ref={share.ref} id="pq-exposed-moves" className="card card-static scroll-mt-28" aria-labelledby="pq-exposed-moves-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">

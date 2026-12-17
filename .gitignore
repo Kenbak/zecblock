@@ -59,6 +59,7 @@ artifacts/perf/*.json
 /docs/*
 !/docs/ttfb-performance.md
 !/docs/load-test-results.md
+!/docs/privacy-decoys.md
 server/DEPLOYMENT.md
 
 # test directories

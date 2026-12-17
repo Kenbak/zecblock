@@ -116,6 +116,7 @@ test('packed transport preserves exact legacy bytes, metadata and 512-action bou
 
 test('memo download is one batch ahead, publishes completed transactions early and avoids duplicates', async () => {
   const { options, requests } = setup(1);
+  options.decoysPerTransaction = 0; // Pipeline batching without padding; padding is covered below.
   options.scanner.filterCompactBlocks = async () => Array.from({ length: 201 }, (_, i) => ({ txid: fixtureId(i), height: 1, timestamp: 0 }));
   const snapshots = []; options.onMessages = messages => snapshots.push(messages.length);
   const phases = []; options.onPhase = phase => phases.push(phase);
@@ -230,6 +231,7 @@ test('compact filtering continues during a stalled memo download; completion wai
 
 test('slow memo decryption bounds discovery backlog and cancellation wakes the blocked producer', async () => {
   const { options, controller, requests } = setup(90000);
+  options.decoysPerTransaction = 0; // Pipeline batching without padding; padding is covered below.
   let filtered = 0;
   options.scanner.filterCompactBlocks = async blocks => { filtered++; return Array.from({ length: 100 }, (_, i) => ({ txid: fixtureId(blocks[0].height + i), height: blocks[0].height, timestamp: 0 })); };
   let release; const held = new Promise(resolve => { release = resolve; });

@@ -1,5 +1,7 @@
 import { compactTxIdToDisplay } from './scan-records';
 import { readCompactRange } from './scan-stream';
+import { DecoyPool, buildPaddedRequest, normalizeDecoys, realPerRequest, secureRandomInt, MAX_BATCH } from './decoy-padding';
+import type { RandomInt } from './decoy-padding';
 import type { CompactBlock, ScanMemo, ScanTransaction, MemoOutput } from './scan-records';
 
 const RANGE_SIZE = 10000;
@@ -18,9 +20,19 @@ export async function scanInbox(options: {
   onPhase?: (phase: ScanPhase) => void;
   onProgress: (processed: number, matches: number) => void;
   onMessages: (messages: ScanMemo[]) => void;
+  /** Decoy ids per real transaction in raw-transaction requests (0 disables padding). */
+  decoysPerTransaction?: number;
+  /** Random source for decoy sampling and shuffling; tests inject a seeded one. */
+  random?: RandomInt;
+  /** Totals of real and decoy ids requested, for measuring the privacy cost. */
+  onFetchStats?: (stats: { requests: number; realIds: number; decoyIds: number }) => void;
 }): Promise<{ matches: number; messages: ScanMemo[] }> {
   const { apiUrl, startHeight, endHeight, scanner, onProgress, onMessages } = options;
   const fetcher = options.fetcher || fetch;
+  const decoys = normalizeDecoys(options.decoysPerTransaction);
+  const random = options.random || secureRandomInt;
+  const decoyPool = new DecoyPool();
+  const stats = { requests: 0, realIds: 0, decoyIds: 0 };
   if (!Number.isSafeInteger(startHeight) || !Number.isSafeInteger(endHeight) || startHeight < 1 || endHeight < startHeight) {
     throw new Error('Invalid scan block range');
   }
@@ -84,9 +96,15 @@ export async function scanInbox(options: {
     while (!memoQueue.length && !compactDone) { signal.throwIfAborted(); await changed(); }
     signal.throwIfAborted();
     if (!memoQueue.length) return null;
-    const batch = memoQueue.splice(0, 100);
+    const batch = memoQueue.splice(0, decoys ? realPerRequest(decoys) : MAX_BATCH);
     notify();
-    const raw = await post('/api/tx/raw/batch', { txids: batch.map(tx => tx.txid) });
+    // Never ask for only the matching ids: mix in decoys from the same scan and shuffle.
+    const request = decoys
+      ? buildPaddedRequest(batch.map(tx => tx.txid), decoyPool, decoys, seen, random)
+      : { txids: batch.map(tx => tx.txid), decoyCount: 0 };
+    stats.requests += 1; stats.realIds += batch.length; stats.decoyIds += request.decoyCount;
+    options.onFetchStats?.({ ...stats });
+    const raw = await post('/api/tx/raw/batch', { txids: request.txids });
     return { batch, raw };
   })().then(value => ({ value, error: null })).catch((error: unknown) => ({ value: null, error }));
   const consumeMemos = async () => {
@@ -101,7 +119,9 @@ export async function scanInbox(options: {
       const { batch } = downloaded;
       pendingMemos = nextMemos();
       const byId = new Map<string, string>();
-      for (const tx of downloaded.raw.transactions || []) if (typeof tx.hex === 'string' && tx.hex) byId.set(tx.txid, tx.hex);
+      // Only real ids are kept; decoy transactions are discarded unread and may be missing.
+      const wanted = new Set(batch.map(tx => tx.txid));
+      for (const tx of downloaded.raw.transactions || []) if (wanted.has(tx.txid) && typeof tx.hex === 'string' && tx.hex) byId.set(tx.txid, tx.hex);
       if (batch.some(tx => !byId.has(tx.txid))) throw new Error('Some matching transactions are unavailable; retry the scan');
       const metadata = new Map(batch.map(tx => [tx.txid, tx]));
       const published = new Set<string>();
@@ -144,6 +164,8 @@ export async function scanInbox(options: {
       const matching = await scanner.filterCompactBlocks(blocks);
       signal.throwIfAborted();
       const fresh = matching.filter(tx => { if (seen.has(tx.txid)) return false; seen.add(tx.txid); return true; });
+      // Every shielded transaction in the streamed range is a candidate decoy; `seen` keeps real ones out.
+      if (decoys) for (const block of blocks) for (const tx of block.vtx || []) if (typeof tx.hash === 'string' && tx.hash) decoyPool.add(tx.hash);
       matches += fresh.length;
       onProgress(start - startHeight, matches);
       for (let offset = 0; offset < fresh.length;) {

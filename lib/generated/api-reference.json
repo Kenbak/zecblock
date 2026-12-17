@@ -4721,7 +4721,7 @@
   {
     "method": "GET",
     "path": "/v1/quantum/daily",
-    "description": "Per UTC day, Bonsai (post-quantum) transactions as a share of all transactions.",
+    "description": "Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part from already-exposed keys.",
     "category": "shielded-pools",
     "query": [],
     "listKey": null,

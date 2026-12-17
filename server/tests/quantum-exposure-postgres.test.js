@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, shapeTxRate } = require('../api/lib/quantum-exposure');
+const { readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, readExposedMovesDaily, shapeTxRate } = require('../api/lib/quantum-exposure');
 const { snapshotExposure } = require('../lib/quantum-exposure-snapshot');
 const MIGRATION_062 = fs.readFileSync(path.join(__dirname, '../deploy/migrations/062_quantum_exposure_daily.sql'), 'utf8');
 
@@ -66,7 +66,7 @@ test('exposed balance splits by holder and by idle time; hidden-key, empty and B
 }));
 
 test('Bonsai transaction rate counts summarised canonical blocks per UTC day; missing table means no history', () => withDatabase(async (db) => {
-  assert.deepEqual(await readBonsaiTxRate(db), { daily: [], exposure: [] });
+  assert.deepEqual(await readBonsaiTxRate(db), { daily: [], exposure: [], exposedMoves: [] });
   await db.query(`CREATE TABLE post_quantum_flow_blocks(height int, block_hash text, block_time bigint, bonsai_txs int, bonsai_bytes bigint, bonsai_fees_zat bigint)`);
   const d1 = Date.parse('2026-12-15T10:00:00Z') / 1000;
   const d2 = Date.parse('2026-12-16T10:00:00Z') / 1000;
@@ -76,6 +76,27 @@ test('Bonsai transaction rate counts summarised canonical blocks per UTC day; mi
   // Block 4 has no summary row yet and the orphaned summary row has no canonical block.
   assert.deepEqual(daily.map((d) => [d.date, d.blocks, d.transactions, d.bonsaiTransactions, d.pct]),
     [['2026-12-15', 2, 40, 4, 10], ['2026-12-16', 1, 20, 5, 25]]);
+}));
+
+test('legacy moves into Bonsai group by UTC day of the canonical block, with the exposed-key part', () => withDatabase(async (db) => {
+  await db.query(`CREATE TABLE post_quantum_legacy_sources(height int, block_hash text, address text, amount_zat bigint, key_was_exposed boolean)`);
+  assert.deepEqual(await readExposedMovesDaily(db), []);
+  const d1 = Date.parse('2026-12-17T03:40:00Z') / 1000;
+  const d2 = Date.parse('2026-12-18T23:59:00Z') / 1000;
+  await db.query(`INSERT INTO blocks VALUES (1,'a',$1,2), (2,'b',$1,2), (3,'c',$2,2)`, [d1, d2]);
+  await db.query(`INSERT INTO post_quantum_legacy_sources VALUES
+    (1,'a','t1x',1000,true), (1,'a','t1y',500,false), (2,'b','t1x',250,true),
+    (3,'c','t1z',90000000000,false),
+    (3,'orphan','t1x',777,true)`);
+  // The orphaned row has no canonical block; t1x counts once on its day.
+  assert.deepEqual(await readExposedMovesDaily(db), [
+    { date: '2026-12-17', movedZat: '1750', fromExposedZat: '1250', addresses: 2, exposedAddresses: 1 },
+    { date: '2026-12-18', movedZat: '90000000000', fromExposedZat: '0', addresses: 1, exposedAddresses: 0 },
+  ]);
+  // A row still waiting for its amount (before migration 059's rebuild) withholds the series.
+  await db.query(`INSERT INTO post_quantum_legacy_sources VALUES (3,'c','t1w',NULL,NULL)`);
+  assert.equal(await readExposedMovesDaily(db), null);
+  assert.equal((await readBonsaiTxRate(db)).exposedMoves, null);
 }));
 
 test('a day without transactions has no rate rather than zero', () => {

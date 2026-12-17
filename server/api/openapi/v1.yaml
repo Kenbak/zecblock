@@ -12773,7 +12773,10 @@ paths:
   /v1/quantum/daily:
     get:
       operationId: get_quantum_Daily
-      summary: Per UTC day, Bonsai (post-quantum) transactions as a share of all transactions.
+      summary: >-
+        Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the exposed
+        transparent balance, and legacy transparent ZEC moved into Bonsai with the part from
+        already-exposed keys.
       tags:
         - shielded-pools
       x-cipherscan-legacy-path: /api/quantum/daily
@@ -12782,7 +12785,10 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Per UTC day, Bonsai (post-quantum) transactions as a share of all transactions.
+          description: >-
+            Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the
+            exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part
+            from already-exposed keys.
           content:
             application/json:
               schema:

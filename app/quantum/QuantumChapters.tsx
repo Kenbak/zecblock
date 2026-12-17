@@ -8,6 +8,7 @@ import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { PostQuantumFlowsSection, BlockSpaceSection } from './QuantumStats';
 import { PostQuantumTiles } from './PostQuantumNetwork';
 import { BonsaiMoves } from './BonsaiMoves';
+import { ExposedToBonsaiChart } from './ExposedToBonsaiChart';
 import { BonsaiTxRate } from './BonsaiTxRate';
 import { PostQuantumRateChart } from './PostQuantumRateChart';
 
@@ -62,6 +63,7 @@ export function PostQuantumChapters() {
           <PostQuantumRateChart />
           <BonsaiTxRate />
         </div>
+        <div className="mb-6"><ExposedToBonsaiChart /></div>
         <div className="mb-6"><PostQuantumFlowsSection /></div>
         <BonsaiMoves />
       </section>

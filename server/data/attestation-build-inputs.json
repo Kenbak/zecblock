@@ -7,7 +7,7 @@
     "zecrocks-mainnet": {
       "app_source": {
         "branch": "main",
-        "commit": "34d8d33c1be787b89695ee73dc7217c42a99e062",
+        "commit": "b94de2dcdff6e402da335bfbe2b6847cb3cec32d",
         "urls": [
           "https://github.com/zecrocks/zero-shim-deploy"
         ]

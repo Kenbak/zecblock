@@ -99,6 +99,8 @@
             "mempool",
             "nodes",
             "mining",
+            "mining_orphans",
+            "mining_concentration",
             "reorgs",
             "charts",
             "cards",

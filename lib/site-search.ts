@@ -39,7 +39,7 @@ const ALIASES: Record<string, string[]> = {
   '/rich-list': ['rich list', 'richlist', 'whales', 'holders', 'balances'],
   '/reorgs': ['orphan', 'orphaned', 'reorg', 'reorganization', 'competing', 'stale', 'fork'],
   '/chain': ['finalized', 'finality', 'tfc', 'tfcs', 'trailing finality certificate', 'finality certificate', 'bft', 'chain view'],
-  '/pools': ['pool stats', 'shielded pool stats', 'shielded supply', 'statistics', 'sapling', 'orchard', 'sprout', 'balance'],
+  '/pools': ['pool', 'pool stats', 'shielded pool stats', 'shielded supply', 'statistics', 'sapling', 'orchard', 'sprout', 'balance'],
   '/turnstile': ['deshield', 'deshielded', 'unshield', 'unshielded'],
   '/ironwood': ['upgrade', 'quantum'],
   '/privacy': ['index', 'usage'],

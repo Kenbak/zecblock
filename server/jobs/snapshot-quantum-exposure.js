@@ -19,7 +19,10 @@ loadEnv(__dirname);
 const { getPool } = require('../lib/db-pool');
 const { snapshotExposure } = require('../lib/quantum-exposure-snapshot');
 
-const pool = getPool({ max: 2 });
+// The coin-age idle bands read every unspent coin of every exposed address
+// (~27 s on mainnet in December 2026), beyond the shared default timeout.
+const SNAPSHOT_TIMEOUT_MS = 180_000;
+const pool = getPool({ max: 2, statement_timeout: SNAPSHOT_TIMEOUT_MS, query_timeout: SNAPSHOT_TIMEOUT_MS });
 const LOCK_ID = 839331;
 
 async function main() {

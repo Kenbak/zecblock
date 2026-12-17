@@ -8,8 +8,7 @@ records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-Three active baselines are independently reproduced; mainnet Zec.rocks awaits a rebuild
-of its zero-indexer v0.3.0 deployment. fastz.cash tag `deploy-1` →
+All four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
 `87ecfb8d7fa97bee81d5856f5425a325134cb6c7` (`https://github.com/zcashlabs/fastz-zero-indexer-shim`,
 enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. On 2026-12-16
 mainnet Zec.rocks moved from `tee.unsafe.zec.rocks` (no longer answering) to `zero.zec.rocks`,
@@ -19,8 +18,8 @@ v0.2.0, tag `deploy-f9afb8be-34d8d33`), reproduced in run 49861118227 with its r
 hub address `100.22.84.100:443`. Later on 2026-12-16 it redeployed at
 `b94de2dcdff6e402da335bfbe2b6847cb3cec32d` (enclave from `zero@15206e1`, zero-indexer
 v0.3.0, tag `deploy-f9afb8be-b94de2d`, resolved with `git ls-remote --tags` on 2026-12-16),
-with the same hub address, backend and framework inputs. Those inputs are pinned; it has
-no baseline until a reproduction run succeeds, so its release reads `unconfirmed`. The
+with the same hub address, backend and framework inputs, and was reproduced in run
+49982203097 on 2026-12-17 with its reviewed hub address `100.22.84.100:443`. The
 v0.2.0 baseline (tag `deploy-f9afb8be-34d8d33`, run 49861118227) and the one before it
 (tag `deploy-fdb613db-095f65d` → `095f65d5032afd69b00256b4980a15b983a97e25`, run
 48317707386) keep their evidence under `attestation-builds/`. Testnet `deploy-a67b428a-656c99f` →

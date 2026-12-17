@@ -7,7 +7,25 @@
     "hostname": "zero.zec.rocks",
     "sourceUrl": "https://github.com/zecrocks/zero-shim-deploy",
     "hubId": "caution-hub",
-    "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113"
+    "referenceUrl": "https://forum.zcashcommunity.com/t/zero-indexer-protecting-network-privacy-for-zcash-users/57113",
+    "baseline": {
+      "authority": "reproduced",
+      "commit": "b94de2dcdff6e402da335bfbe2b6847cb3cec32d",
+      "referenceUrl": "https://github.com/Kenbak/zecblock/blob/aea4831878858a7dcbc1d2e7c009e59db7782ab2/server/data/attestation-builds/zecrocks-mainnet-49982203097/README.md",
+      "pcrs": {
+        "PCR0": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+        "PCR1": "673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272",
+        "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a"
+      },
+      "tag": "deploy-f9afb8be-b94de2d",
+      "tagReferenceUrl": "https://github.com/zecrocks/zero-shim-deploy/tree/b94de2dcdff6e402da335bfbe2b6847cb3cec32d",
+      "tagReviewedAt": "2026-12-17",
+      "hubConfiguration": {
+        "hostname": "hub.zcash.caution.co",
+        "address": "100.22.84.100:443",
+        "referenceUrl": "https://github.com/Kenbak/zecblock/blob/aea4831878858a7dcbc1d2e7c009e59db7782ab2/server/data/attestation-builds/zecrocks-mainnet-49982203097/README.md"
+      }
+    }
   },
   {
     "id": "fastz-mainnet",

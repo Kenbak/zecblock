@@ -84,7 +84,8 @@ export default async function PoolPage({ params }: { params: Params }) {
   const mapping = QUALITY_SLUGS[slug];
   const names = mapping.registry;
   const [detail, ranking, orphanRows, lag] = await Promise.all([getPoolQualityDetail(slug), getPoolQuality(), getOrphanRows(), getLag()]);
-  const name = detail.available ? detail.pool.name : POOL_PAGE_NAMES[slug];
+  // The page's own name, as in its title and Markdown version; zcashmining.net may spell it differently.
+  const name = POOL_PAGE_NAMES[slug] ?? (detail.available ? detail.pool.name : slug);
   const url = `${getBaseUrl()}/mining/pool/${slug}`;
   const checks = detail.available ? [...detail.pool.checksDetail].sort((a, b) => b.max - a.max) : [];
   const groups = groupScores(checks);

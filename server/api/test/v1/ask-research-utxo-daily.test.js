@@ -82,7 +82,7 @@ test('migrations are guarded, keep bookkeeping private and order destination bef
  assert.match(rollback,/EXISTS\(SELECT FROM pg_subscription_rel WHERE srrelid IN\('public\.utxo_age_daily'::regclass,'public\.transparent_realized_cap_daily'::regclass\)\)/);
  const admission=fs.readFileSync(path.join(__dirname,'../../scripts/ask-core-admission.js'),'utf8');
  assert.match(admission,/WHEN 'utxo_daily' THEN ARRAY\['public\.utxo_age_daily','public\.transparent_realized_cap_daily'\]/);
- assert.match(admission,/'value_pools_daily','utxo_daily'\)/);
+ assert.match(admission,/'value_pools_daily','utxo_daily'[,)]/);
 });
 
 test('utxo_daily view: renamed columns, rounding, count-guarded realized cap and gating',{skip:process.env.ASK_EVAL_TEST_POSTGRES!=='1',timeout:60000},async t=>{

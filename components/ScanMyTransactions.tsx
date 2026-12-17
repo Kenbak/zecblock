@@ -87,6 +87,8 @@ type ScanResult = ScanMemo;
 export function ScanMyTransactions() {
   const [viewingKey, setViewingKey] = useState('');
   const [scanPeriod, setScanPeriod] = useState<'1h' | '6h' | '24h' | '7d' | 'birthday'>('1h');
+  // Decoys per matching transaction when downloading full transactions (0 = off).
+  const [decoys, setDecoys] = useState(9);
   const [birthdayBlock, setBirthdayBlock] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -144,6 +146,7 @@ export function ScanMyTransactions() {
         },
         onMessages: setScanResults,
         onPhase: setScanPhase,
+        decoysPerTransaction: decoys,
       });
       setScanProgress(100);
       if (!result.matches) setScanError(`Scanned ${total.toLocaleString()} blocks but found no transactions matching your viewing key.`);
@@ -237,6 +240,26 @@ export function ScanMyTransactions() {
               />
               <p className="text-caption sm:text-xs text-muted mt-2 font-mono">
                 Starts with <code className="text-cipher-gold">{VIEWING_KEY_PREFIX}</code> ({isMainnet ? 'mainnet' : 'testnet'}) — never leaves your browser
+              </p>
+            </div>
+
+            {/* Decoy protection */}
+            <div>
+              <label className="block text-xs sm:text-sm font-semibold text-secondary mb-2 sm:mb-3 uppercase tracking-wider">
+                Decoy Protection
+              </label>
+              <select
+                value={decoys}
+                onChange={(e) => setDecoys(Number(e.target.value))}
+                disabled={scanning}
+                className="input-field disabled:opacity-50"
+              >
+                <option value={9}>Standard: server has a 1 in 10 guess</option>
+                <option value={19}>Strong: 1 in 20 (more data to download)</option>
+                <option value={0}>Off: fastest, server sees exactly which transactions are yours</option>
+              </select>
+              <p className="text-caption sm:text-xs text-muted mt-2 font-mono">
+                Your transactions are downloaded mixed with random decoys from the same blocks, so the server can&apos;t tell which ones are yours.
               </p>
             </div>
 

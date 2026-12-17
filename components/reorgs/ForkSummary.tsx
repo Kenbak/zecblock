@@ -106,7 +106,7 @@ export function ForkSummary({
           <CardBody>
             <div className="flex items-baseline justify-between gap-3 mb-4">
               <h2 className="text-caption font-mono uppercase tracking-wider text-muted">Who lost races · {window.toUpperCase()}</h2>
-              <Link href={`/mining?orphans=${window}#orphans`} prefetch={false} className="text-caption font-mono text-cipher-gold hover:underline">All pools on Mining →</Link>
+              <Link href={`/mining/orphans?orphans=${window}`} prefetch={false} className="text-caption font-mono text-cipher-gold hover:underline">All pools on Mining →</Link>
             </div>
             {pools.length === 0 ? (
               <p className="py-6 text-sm text-muted">{selected ? 'No competing blocks in this window.' : 'Per-pool rates are unavailable.'}</p>

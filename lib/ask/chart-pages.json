@@ -37,7 +37,7 @@
     "description": "Share of each day’s blocks mined by the largest pool.",
     "unit": "%",
     "window": "All available history",
-    "source": "/mining#hashrate"
+    "source": "/mining/concentration#hashrate"
   },
   {
     "id": "search-interest",
@@ -117,7 +117,7 @@
     "description": "Blocks mined by each pool.",
     "unit": "Blocks",
     "window": "7 days",
-    "source": "/mining#distribution"
+    "source": "/mining/concentration"
   },
   {
     "id": "miner-rewards",

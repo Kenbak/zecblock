@@ -81,6 +81,7 @@
   ],
   "GET /v1/mining/orphan-rates": [],
   "GET /v1/mining/orphan-rates/daily": [
+    "byPool",
     "days"
   ],
   "GET /v1/mining/observation-lag": [],

@@ -1,5 +1,11 @@
 /** zcashmining.net pool quality: shared constants and types (client-safe). */
 
+/** When the scores were built, as a fixed UTC time (an age would freeze when the page is cached). */
+export function scoresAsOf(builtAt: string) {
+  const d = new Date(builtAt);
+  return Number.isNaN(d.getTime()) ? '' : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
 export const QUALITY_SOURCE = {
   name: 'zcashmining.net',
   url: 'https://zcashmining.net/',
@@ -25,6 +31,20 @@ export const QUALITY_SLUGS: Readonly<Record<string, { registry: string[]; operat
   foundry: { registry: ['Foundry USA'], operator: 'Foundry USA' },
   molepool: { registry: ['Molepool'], operator: 'Molepool' },
 };
+
+/** Display names for the pool pages, one per slug. */
+export const POOL_PAGE_NAMES: Readonly<Record<string, string>> = {
+  sluicey: 'Sluicey', zecminingpool: 'ZEC Mining Pool', luxor: 'Luxor', kupool: 'KuPool', kryptex: 'Kryptex',
+  antpool: 'AntPool', '2miners': '2Miners', '2miners-solo': '2Miners Solo', f2pool: 'F2Pool', viabtc: 'ViaBTC',
+  foundry: 'Foundry USA', molepool: 'Molepool',
+};
+
+/** Slugs with no ZecBlock registry label of their own: thin on our data, so noindex and out of the sitemap. */
+export const NOINDEX_POOL_SLUGS: ReadonlySet<string> = new Set(['2miners-solo']);
+
+export const poolPageTitle = (name: string) => `${name} Zcash Mining Pool: Score, Fees & Orphan Rate | ZecBlock`;
+export const poolPageDescription = (name: string) =>
+  `${name} on Zcash: quality score and grade from zcashmining.net, empty blocks, job freshness, effective fee, payout method, and ZecBlock's measured orphan rate and block share.`;
 
 export const RATER_SLUG = 'zecminingpool';
 

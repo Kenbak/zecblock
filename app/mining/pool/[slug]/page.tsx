@@ -16,7 +16,7 @@ import { PoolShareChart } from '@/components/mining/pool/PoolShareChart';
 import { PoolOrphanStrip } from '@/components/mining/pool/PoolOrphanStrip';
 import { PoolLag, type PoolLagData, type LagSummary } from '@/components/mining/pool/PoolLag';
 import {
-  formatAge, formatPercent, groupScores, median, orphanMetric, orphanTotals, qualityMetric,
+  formatPercent, groupScores, median, orphanMetric, orphanTotals, qualityMetric,
   type Measured, type OrphanRow,
 } from '@/components/mining/pool/pool-metrics';
 import {
@@ -26,19 +26,11 @@ import {
   QUALITY_SOURCE,
   type QualityPool,
 } from '@/lib/zcashmining-server';
+import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle, scoresAsOf } from '@/lib/zcashmining';
 
 export const revalidate = 300;
 /** Only the allowlisted slugs exist; anything else is a real 404, not a soft 200. */
 export const dynamicParams = false;
-
-const SLUG_NAMES: Readonly<Record<string, string>> = {
-  sluicey: 'Sluicey', zecminingpool: 'ZEC Mining Pool', luxor: 'Luxor', kupool: 'KuPool', kryptex: 'Kryptex',
-  antpool: 'AntPool', '2miners': '2Miners', '2miners-solo': '2Miners Solo', f2pool: 'F2Pool', viabtc: 'ViaBTC',
-  foundry: 'Foundry USA', molepool: 'Molepool',
-};
-
-/** Slugs with no ZecBlock registry label of their own: thin on our data, so noindex. */
-const NOINDEX_SLUGS = new Set(['2miners-solo']);
 
 type Params = Promise<{ slug: string }>;
 
@@ -48,13 +40,13 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const name = SLUG_NAMES[slug];
+  const name = POOL_PAGE_NAMES[slug];
   if (!name) return {};
   return buildPageMetadata({
-    title: `${name} Zcash Mining Pool: Score, Fees & Orphan Rate | ZecBlock`,
-    description: `${name} on Zcash: quality score and grade from zcashmining.net, empty blocks, job freshness, effective fee, payout method, and ZecBlock's measured orphan rate and block share.`,
+    title: poolPageTitle(name),
+    description: poolPageDescription(name),
     path: `/mining/pool/${slug}`,
-    index: !NOINDEX_SLUGS.has(slug),
+    index: !NOINDEX_POOL_SLUGS.has(slug),
     networks: ['mainnet'],
     imageAlt: `${name} Zcash mining pool on ZecBlock`,
   });
@@ -92,7 +84,7 @@ export default async function PoolPage({ params }: { params: Params }) {
   const mapping = QUALITY_SLUGS[slug];
   const names = mapping.registry;
   const [detail, ranking, orphanRows, lag] = await Promise.all([getPoolQualityDetail(slug), getPoolQuality(), getOrphanRows(), getLag()]);
-  const name = detail.available ? detail.pool.name : SLUG_NAMES[slug];
+  const name = detail.available ? detail.pool.name : POOL_PAGE_NAMES[slug];
   const url = `${getBaseUrl()}/mining/pool/${slug}`;
   const checks = detail.available ? [...detail.pool.checksDetail].sort((a, b) => b.max - a.max) : [];
   const groups = groupScores(checks);
@@ -219,7 +211,7 @@ export default async function PoolPage({ params }: { params: Params }) {
 
       <p className="text-caption text-muted font-mono">
         Score and checks by <a href={QUALITY_SOURCE.url} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-cipher-gold">{QUALITY_SOURCE.name} ↗</a>
-        {detail.available && <>, {detail.window.blocks.toLocaleString()} blocks (heights {detail.window.firstHeight.toLocaleString()}–{detail.window.lastHeight.toLocaleString()}), updated {formatAge(detail.ageSeconds)}</>}.
+        {detail.available && <>, {detail.window.blocks.toLocaleString()} blocks (heights {detail.window.firstHeight.toLocaleString()}–{detail.window.lastHeight.toLocaleString()}), as of {scoresAsOf(detail.builtAt)}</>}.
         {' '}Orphans, share and header-time gaps measured by ZecBlock.
       </p>
     </div>

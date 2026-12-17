@@ -130,6 +130,84 @@
       "core": true
     },
     {
+      "id": "mining-orphans",
+      "routeGroup": "/mining/orphans",
+      "path": "/mining/orphans",
+      "core": true
+    },
+    {
+      "id": "mining-concentration",
+      "routeGroup": "/mining/concentration",
+      "path": "/mining/concentration",
+      "core": true
+    },
+    {
+      "id": "mining-pool-sluicey",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/sluicey",
+      "core": true
+    },
+    {
+      "id": "mining-pool-zecminingpool",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/zecminingpool",
+      "core": true
+    },
+    {
+      "id": "mining-pool-luxor",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/luxor",
+      "core": true
+    },
+    {
+      "id": "mining-pool-kupool",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/kupool",
+      "core": true
+    },
+    {
+      "id": "mining-pool-kryptex",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/kryptex",
+      "core": true
+    },
+    {
+      "id": "mining-pool-antpool",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/antpool",
+      "core": true
+    },
+    {
+      "id": "mining-pool-2miners",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/2miners",
+      "core": true
+    },
+    {
+      "id": "mining-pool-f2pool",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/f2pool",
+      "core": true
+    },
+    {
+      "id": "mining-pool-viabtc",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/viabtc",
+      "core": true
+    },
+    {
+      "id": "mining-pool-foundry",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/foundry",
+      "core": true
+    },
+    {
+      "id": "mining-pool-molepool",
+      "routeGroup": "/mining/pool/[slug]",
+      "path": "/mining/pool/molepool",
+      "core": true
+    },
+    {
       "id": "charts",
       "routeGroup": "/charts",
       "path": "/charts",

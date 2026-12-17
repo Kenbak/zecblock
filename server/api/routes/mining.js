@@ -110,7 +110,15 @@ router.get('/api/mining/orphan-rates/daily', async (req, res) => {
   try {
     const { pool, callZebraRPC } = req.app.locals;
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
-    const data = await orphanRateDaily(pool, { days, byPool, nu7Height: schedule?.nu7Height ?? null });
+    const nu7Height = schedule?.nu7Height ?? null;
+    // The per-pool view attributes every block in the window, so share one
+    // result across visitors for a minute instead of rescanning per request.
+    const cacheKey = byPool ? `mining:orphan-rates-daily-v1:pools:${days}:${nu7Height ?? 'none'}` : null;
+    let data = cacheKey ? await getFromCache(cacheKey) : null;
+    if (!data) {
+      data = await orphanRateDaily(pool, { days, byPool, nu7Height });
+      if (cacheKey) await setCache(cacheKey, data, 60);
+    }
     res.set('Cache-Control', 'public, max-age=60');
     res.json(data);
   } catch (error) {
@@ -304,7 +312,9 @@ router.get('/api/mining/pool-ranking', async (req, res) => {
 // ============================================================================
 router.get('/api/mining/hashrate-share', async (req, res) => {
   try {
-    const period = req.query.period || '30d';
+    // Unknown periods share the 7-day series instead of each getting a cache entry.
+    const requested = req.query.period || '30d';
+    const period = requested === 'all' || Object.hasOwn(HASHRATE_SHARE_DAYS, requested) ? requested : '7d';
     const cacheKey = `mining:history-v4:hashrate-share:${period}`;
 
     const cached = await getFromCache(cacheKey);

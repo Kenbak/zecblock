@@ -8,7 +8,7 @@ import { SortableDataTable, type SortableColumn } from '@/components/ui/Sortable
 import { useTheme } from '@/contexts/ThemeContext';
 import { categoryColor } from '@/lib/category-colors';
 import { zatToZec } from '@/lib/format-numbers';
-import { QUALITY_SOURCE, type QualityPool } from '@/lib/zcashmining';
+import { QUALITY_SOURCE, scoresAsOf, type QualityPool } from '@/lib/zcashmining';
 import type { QualitySnapshot } from '@/lib/zcashmining-server';
 import { PoolGradeBadge } from './PoolGradeBadge';
 import { orphanRate, scoreGroups, type PoolRow } from './useMiningPools';
@@ -31,12 +31,6 @@ function Dash({ title }: { title: string }) {
 function zec(zat: string) {
   const v = zatToZec(Number(zat));
   return Number.isFinite(v) ? `${v >= 100 ? v.toFixed(0) : v.toFixed(2)} ZEC` : '—';
-}
-
-function relativeAge(seconds: number) {
-  if (seconds < 120) return `${seconds}s ago`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)} min ago`;
-  return `${Math.round(seconds / 3600)} h ago`;
 }
 
 /** Four-part bar: how the score splits across block quality, work & fees, transparency and network health. */
@@ -232,7 +226,7 @@ export function PoolsTable({ rows, set, period, loading, quality, totalBlocks }:
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted font-mono">
         {quality.available ? <span>
           Score: <a href={QUALITY_SOURCE.url} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-cipher-gold">{QUALITY_SOURCE.name} ↗</a>
-          {' '}· {quality.window.blocks.toLocaleString()} blocks · updated {relativeAge(quality.ageSeconds)}
+          {' '}· {quality.window.blocks.toLocaleString()} blocks · as of {scoresAsOf(quality.builtAt)}
         </span> : <span>Quality scores are unavailable right now.</span>}
         {quality.available && quality.stale && <Badge color="orange" variant="subtle">stale</Badge>}
         <span>Blocks, share and orphans: ZecBlock{totalBlocks != null && set === 'production' ? ` · ${totalBlocks.toLocaleString()} blocks in ${period}` : ''}.</span>

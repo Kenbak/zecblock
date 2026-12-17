@@ -205,7 +205,7 @@ export function MiningSoftwareSection() {
         branding="compact"
         compact
         exportDisabled={!data?.totalBlocks}
-        shareText="Mining software markers on ZecBlock. Self-reported observations, not authenticated client identity. https://zecblock.com/mining#software"
+        shareText="Mining software markers on ZecBlock. Self-reported observations, not authenticated client identity. https://zecblock.com/mining/concentration#software"
         fileName="zecblock-mining-software.png"
         footerNote={
           data

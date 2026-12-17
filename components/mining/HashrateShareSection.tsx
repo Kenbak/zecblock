@@ -104,7 +104,7 @@ export function HashrateShareSection() {
   const chartControls = (
     <div className="flex items-center gap-1.5 flex-wrap justify-end">
       <ChartModeToggle mode={chartMode} onChange={setChartMode} />
-      <PeriodSelector value={period} onChange={setPeriod} />
+      <PeriodSelector value={period} onChange={setPeriod} labels={{ '24h': 'Today' }} />
     </div>
   );
 

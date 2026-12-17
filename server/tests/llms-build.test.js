@@ -91,6 +91,7 @@ const NO_MARKDOWN = {
   '/governance/[slug]': 'covered per round through the sitemap governance paths',
   '/charts/[slug]': 'covered per chart from the chart catalog',
   '/newsletter/[slug]': 'covered per issue from content/newsletter',
+  '/mining/pool/[slug]': 'covered per indexed pool from the sitemap pool paths',
 };
 
 test('every page route has a Markdown version or a recorded reason not to', () => {

@@ -83,6 +83,8 @@ export function DistributionSection() {
         <SectionHeader card label="Mining pool distribution" actions={<PeriodSelector value={period} onChange={setPeriod} />} />
         {loading ? (
           <ChartSkeleton height={360} />
+        ) : !dist ? (
+          <p className="text-sm text-muted py-8 text-center">Pool distribution is unavailable right now.</p>
         ) : (
           <div>
             <p className="text-xs text-muted mb-6">Share of {total.toLocaleString()} observed blocks in {period}, attributed by coinbase payout{byOperator ? ', with brands of the same company counted together' : ''}. Small {byOperator ? 'operators' : 'pools'} are grouped as Other.</p>

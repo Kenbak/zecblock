@@ -16,6 +16,7 @@ import { getTools } from '@/server/api/v1/mcp/catalog';
 import { markdownPathFor } from './paths';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
 import { PAGE_ABOUT } from '@/lib/page-about';
+import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle } from '@/lib/zcashmining';
 
 export const SITE_URL = 'https://zecblock.com';
 // Public API origin only; never a configured server-side origin.
@@ -81,7 +82,12 @@ const PAGES: PageEntry[] = [
   { path: '/network/wallet-servers', section: 'Network and mining', title: 'Zcash Wallet Servers: Live Lightwalletd Status | ZecBlock', description: 'Live checks of public Zcash wallet servers, including fastz.cash and zec.rocks: which answer, their block height, software and if their tip matches our index.' },
   { path: '/network/block-speed', section: 'Network and mining', title: 'Zcash Block Speed: 75-Second Blocks to 25 with NU7 | ZecBlock', description: 'Daily measured Zcash block times and NU7’s 25-second target: how many blocks are fast or slow, first confirmation, time until received funds are spendable and blocks per hour.' },
   { path: '/network/upgrades', section: 'Network and mining', title: 'Zcash Network Upgrades: Changes & Trackers | ZecBlock', description: 'Explore major changes in every Zcash network upgrade, from Overwinter to NU7: block speed, NSM reserve and fees, shielded pools, transactions and funding.', tools: ['chain_info'] },
-  { path: '/mining', section: 'Network and mining', title: 'Zcash Mining Statistics & Pool Distribution | ZecBlock', description: 'Explore Zcash hashrate, observed orphan rates, mining pool shares, block production, fees, and miner reward flows. Compare 24h, 7d, and 30d orphan observations.' },
+  { path: '/mining', section: 'Network and mining', title: 'Zcash Mining Statistics & Pool Distribution | ZecBlock', description: 'Explore Zcash hashrate, observed orphan rates, mining pool shares, block production, fees, and miner reward flows. Compare mining pools by quality score, blocks found and orphan rate.' },
+  { path: '/mining/orphans', section: 'Network and mining', title: 'Zcash Orphan Rate: Orphaned Blocks by Pool and Day | ZecBlock', description: 'How often Zcash blocks lose the race to a competing block: daily observed orphan rate, 24h to 30d and before/since NU7 windows, per-pool orphans and late blocks, and header time vs first seen.' },
+  { path: '/mining/concentration', section: 'Network and mining', title: 'Zcash Mining Pool Concentration & Nakamoto Coefficient | ZecBlock', description: 'Who finds Zcash blocks: share of blocks by mining pool and operator, the Nakamoto coefficient, each pool’s share over time, and the mining software markers in recent blocks.' },
+  ...Object.entries(POOL_PAGE_NAMES).filter(([slug]) => !NOINDEX_POOL_SLUGS.has(slug)).map(([slug, name]): PageEntry => ({
+    path: `/mining/pool/${slug}`, section: 'Network and mining', title: poolPageTitle(name), description: poolPageDescription(name),
+  })),
   { path: '/zodl', section: 'Network and mining', title: 'Zcash Miner ZODL Leaderboard | ZecBlock', description: 'Compare unspent Zcash mining rewards and their first transfers by pool, including shielding and labeled exchange flows. Transfers do not prove sales.' },
   { path: '/calendar', section: 'Network and mining', title: 'Zcash Calendar: Upgrades, Votes & Key Blocks | ZecBlock', description: 'Every important Zcash block and date in one timeline: network upgrades, halvings, coinholder votes, grant deadlines and snapshots, with estimated blocks for what is ahead.', tools: ['network_halving'] },
   { path: '/usage-clock', section: 'Network and mining', title: 'The Rhythm of Zcash | ZecBlock', description: 'Explore Zcash\'s daily activity rhythm on a 24-hour clock and compare when transactions happen with where network nodes operate.' },

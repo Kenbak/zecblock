@@ -120,6 +120,12 @@ function count(value) {
   return n;
 }
 
+// Public pool label for an orphan-rate row: payout address first, then coinbase
+// tag, else Unknown. Shared with the per-pool daily series (orphan-rate-daily.js).
+function orphanPoolName(minerAddress, tag) {
+  return getPoolName(minerAddress) || POOL_BY_TAG[tag]?.name || 'Unknown';
+}
+
 function formatWindow(period, selected) {
   const { window_start: start, window_end: end, history_start: historyStart } = selected[0];
   const pools = new Map();
@@ -133,7 +139,7 @@ function formatWindow(period, selected) {
     orphanedBlocks += orphaned;
     lateOrphanedBlocks += late;
     if (canonical + orphaned === 0) continue;
-    const name = getPoolName(row.miner_address) || POOL_BY_TAG[row.tag]?.name || 'Unknown';
+    const name = orphanPoolName(row.miner_address, row.tag);
     const pool = pools.get(name) || { name, canonicalBlocks: 0, orphanedBlocks: 0, lateOrphanedBlocks: 0 };
     pool.canonicalBlocks += canonical;
     pool.orphanedBlocks += orphaned;
@@ -202,4 +208,4 @@ async function orphanRates(pool, { nu7Height = null } = {}) {
   return formatOrphanRates((await pool.query(ORPHAN_RATES_SQL, [height])).rows, height);
 }
 
-module.exports = { orphanRates, formatOrphanRates, observerLocations, ORPHAN_RATES_SQL };
+module.exports = { orphanRates, formatOrphanRates, observerLocations, orphanPoolName, ORPHAN_RATES_SQL };

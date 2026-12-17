@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { resolveGovernanceRequest } from './lib/governance-request';
 import { getConfiguredNetwork } from './lib/network';
 import { CHART_CATALOG } from './lib/chart-catalog';
+import { QUALITY_SLUGS } from './lib/zcashmining';
 import { isValidName, normalizeName } from './lib/name-validation';
 import { isValidAddressSyntax } from './lib/address-syntax';
 
@@ -242,6 +243,15 @@ export async function proxy(request: NextRequest) {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, follow' },
     });
   }
+  // Pool pages exist only for the allowlisted zcashmining.net slugs, on mainnet.
+  // Decide here: /mining's loading boundary would otherwise stream a soft 200.
+  const poolPath = governancePath.match(/^\/mining\/pool\/([^/]+)\/?$/);
+  if (poolPath && (!Object.hasOwn(QUALITY_SLUGS, poolPath[1]) || (getConfiguredNetwork() ?? 'testnet') !== 'mainnet')) {
+    return new NextResponse(proxyErrorPage('Pool not found', 'This mining pool is not in the ZecBlock pool ranking.', { href: '/mining#ranking', label: 'Pool ranking' }), {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, follow' },
+    });
+  }
   // Mainnet-only page: decide 404 before the root loading boundary can stream 200.
   if (/^\/calendar\/?$/.test(governancePath) && (getConfiguredNetwork() ?? 'testnet') !== 'mainnet') {
     return new NextResponse(proxyErrorPage('Page not found', 'The Zcash calendar is available on mainnet.', { href: '/', label: 'Explorer home' }), {
@@ -290,5 +300,5 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Canonical lowercase tx URLs and well-formed addresses bypass Proxy; only
   // uppercase aliases and malformed identifiers need it.
-  matcher: ['/:indexNowKey([a-zA-Z0-9-]{8,128}\\.txt)', '/wp-content/:path*', '/feed', '/comments/feed', '/name/:path*', '/api/:path*', '/tx/:txid((?=[a-fA-F0-9]{0,63}[A-F])[a-fA-F0-9]{64})', '/tx/:txid((?![a-fA-F0-9]{64}(?:/|$))[^/]+)', '/address/:address((?!(?:t[123m][1-9A-HJ-NP-Za-km-z]{33}|zs1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|ztestsapling1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|(?:u|utest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{13,507}|(?:tex|textest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38})(?:/|$))[^/]+)', '/block/:path*', '/blocks', '/governance/:path*', '/calendar', '/charts/:slug', '/network/block-speed/:path*', '/network/upgrades/:path*', '/network/wallet-servers/:path*'],
+  matcher: ['/:indexNowKey([a-zA-Z0-9-]{8,128}\\.txt)', '/wp-content/:path*', '/feed', '/comments/feed', '/name/:path*', '/api/:path*', '/tx/:txid((?=[a-fA-F0-9]{0,63}[A-F])[a-fA-F0-9]{64})', '/tx/:txid((?![a-fA-F0-9]{64}(?:/|$))[^/]+)', '/address/:address((?!(?:t[123m][1-9A-HJ-NP-Za-km-z]{33}|zs1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|ztestsapling1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{75}|(?:u|utest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{13,507}|(?:tex|textest)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{38})(?:/|$))[^/]+)', '/block/:path*', '/blocks', '/governance/:path*', '/calendar', '/charts/:slug', '/mining/pool/:slug', '/network/block-speed/:path*', '/network/upgrades/:path*', '/network/wallet-servers/:path*'],
 };

@@ -49,7 +49,7 @@ const FEED_META: Record<HomeFeedType, { sectionLabel: string; menuLabel: string;
   transactions: { sectionLabel: 'RECENT_TRANSACTIONS', menuLabel: 'Recent Transactions', viewAllHref: '/txs', icon: TransactionSectionIcon },
   reorgs: { sectionLabel: 'RECENT_REORGS', menuLabel: 'Forks & Reorgs', viewAllHref: '/reorgs', icon: ReorgSectionIcon },
   miners: { sectionLabel: 'TOP_MINERS', menuLabel: 'Top Miners (24h)', viewAllHref: '/mining', icon: MiningSectionIcon },
-  software: { sectionLabel: 'MINING_SOFTWARE', menuLabel: 'Mining Software (30d)', viewAllHref: '/mining#software', icon: SoftwareSectionIcon },
+  software: { sectionLabel: 'MINING_SOFTWARE', menuLabel: 'Mining Software (30d)', viewAllHref: '/mining/concentration#software', icon: SoftwareSectionIcon },
   ironwood: { sectionLabel: 'IRONWOOD_PROGRESS', menuLabel: 'Ironwood Migration', viewAllHref: '/ironwood', icon: MigrationIcon },
   poolsChart: { sectionLabel: 'SHIELDED_POOLS', menuLabel: 'Shielded Pool Trend', viewAllHref: '/pools', icon: ShieldedIcon },
   pqStats: { sectionLabel: 'POST_QUANTUM_STATS', menuLabel: 'Post-quantum Stats', viewAllHref: '/quantum', icon: PostQuantumStatsFeedIcon },

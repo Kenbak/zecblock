@@ -101,6 +101,8 @@ const nextConfig: NextConfig = {
         destination: 'https://zecblock.com/:path*',
         permanent: true,
       },
+      // Orphan-rate windows moved from the mining hub to their own page.
+      { source: '/mining', has: [{ type: 'query', key: 'orphans', value: '(?<window>24h|7d|30d|pre-nu7|nu7)' }], destination: '/mining/orphans?orphans=:window', permanent: true },
       // Ask was renamed Zift; shared #r= research links keep their fragment.
       { source: '/ask', destination: '/zift', permanent: true },
       {

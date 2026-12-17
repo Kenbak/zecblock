@@ -95,6 +95,13 @@ function getQueryConstraint(route, name) {
     if (schema) return { required: false, schema, description: schema.description };
   }
 
+  if (route === '/v1/mining/orphan-rates/daily') {
+    if (name === 'days') return { required: false, schema: { type: 'integer', minimum: 7, maximum: 90, default: 60 }, description: 'UTC days charted, ending with today so far.' };
+    if (name === 'byPool') return { required: false, schema: { type: 'string', enum: ['true', 'false'], default: 'false' }, description: 'true adds pools: the same daily series per attributed pool (same attribution as /v1/mining/orphan-rates).' };
+  }
+  if (route === '/v1/mining/hashrate-share' && name === 'period') {
+    return { required: false, schema: { type: 'string', enum: ['24h', 'today', '3d', '7d', '30d', '90d', '6m', '1y', 'all'], default: '30d' }, description: 'Most recent completed UTC days plus today so far; 24h and today mean since 00:00 UTC only; 6m is 180 days; all reads the daily history rollups.' };
+  }
   if (route === '/v1/shielded-pools/sources') {
     if (name === 'pool') return { required: true, schema: { type: 'string', enum: ['sprout', 'sapling', 'orchard', 'ironwood'] }, description: 'Shielded pool.' };
     if (name === 'period') return { required: false, schema: { type: 'string', enum: ['today', '7d', '30d', '90d', '1y', 'all'], default: '30d' }, description: 'Most recent completed UTC days plus today so far; today is since 00:00 UTC. Not combined with from/to.' };

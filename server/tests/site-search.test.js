@@ -48,22 +48,23 @@ test('everyday words find the page that owns the topic', () => {
 test('topics without a page of their own find the section that shows them', () => {
   for (const [query, href] of [
     ['halving', '/network#issuance'], ['supply', '/network#issuance'], ['hashrate', '/mining#metrics'], ['hash rate', '/mining#metrics'],
-    ['fee', '/network#network-fees'], ['fees', '/network#network-fees'], ['orphan rate', '/mining#orphans'],
-    ['mining pools', '/mining#distribution'], ['shielded transactions', '/txs?type=shielded'], ['mcp', '/docs/mcp'],
+    ['fee', '/network#network-fees'], ['fees', '/network#network-fees'], ['orphan rate', '/mining/orphans'],
+    ['mining pools', '/mining#ranking'], ['shielded transactions', '/txs?type=shielded'], ['mcp', '/docs/mcp'],
     ['shielded rate', '/txs?view=activity'], ['shielded share', '/txs?view=activity'], ['daily transactions', '/txs?view=activity'],
   ]) assert.equal(top(query), href, query);
   // The page about orphans is offered next to the per-pool rate.
   assert.ok(hrefs('orphan').includes('/reorgs'));
-  assert.ok(hrefs('orphan').includes('/mining#orphans'));
+  assert.ok(hrefs('orphan').includes('/mining/orphans'));
 });
 
 test('every search destination is a real page and a real section', () => {
   const sources = {
     '/network#issuance': 'components/network/MiningIssuance.tsx',
     '/network#network-fees': 'app/network/NetworkClient.tsx',
-    '/mining#metrics': 'app/mining/page.tsx',
-    '/mining#distribution': 'app/mining/page.tsx',
-    '/mining#orphans': 'components/mining/OrphanRateSection.tsx',
+    '/mining#ranking': 'app/mining/MiningPageClient.tsx',
+    '/mining#metrics': 'app/mining/MiningPageClient.tsx',
+    '/mining#distribution': 'components/mining/MiningSummaries.tsx',
+    '/mining#orphans': 'components/mining/MiningSummaries.tsx',
     '/pools#flows': 'app/pools/page.tsx',
   };
   for (const section of SITE_SECTIONS) {

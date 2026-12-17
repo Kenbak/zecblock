@@ -2128,22 +2128,40 @@
     "description": "Daily observed orphan rate for the last 7 to 90 UTC days, with dated coverage and NU7 events for charting.",
     "category": "mining",
     "query": [
+      "byPool",
       "days"
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Same orphan definition and snapshot rules as /v1/mining/orphan-rates, bucketed by UTC day of the block-header timestamp. Optional days is an integer from 7 to 90 (default 60); other values return 400. Each day has date, canonicalBlocks, orphanedBlocks, raceOrphanedBlocks, lateOrphanedBlocks, rate (fraction, or null when indexed history does not cover the day or it has no canonical blocks; observed zero stays zero), raceRate (same null rule, race orphans only, see /v1/mining/orphan-rates) and partial (true for the current day); top-level raceWindowSeconds is 2. events lists capture (competing-block capture began), observers (dated public changes in observer coverage) and nu7 (activation header time, only once the serving node reports an NU7 height and that block is indexed), limited to the charted range. Coverage changes mean rates before and after an observers event are not directly comparable. HTTP cache lifetime is 60 seconds; read failures return 503/no-store.",
+    "note": "Same orphan definition and snapshot rules as /v1/mining/orphan-rates, bucketed by UTC day of the block-header timestamp. Optional days is an integer from 7 to 90 (default 60); other values return 400. Each day has date, canonicalBlocks, orphanedBlocks, raceOrphanedBlocks, lateOrphanedBlocks, rate (fraction, or null when indexed history does not cover the day or it has no canonical blocks; observed zero stays zero), raceRate (same null rule, race orphans only, see /v1/mining/orphan-rates) and partial (true for the current day); top-level raceWindowSeconds is 2. Optional byPool (true or false, default false; other values return 400) adds pools: [{ pool, days }] from the same SQL snapshot, where pool is the public label used by /v1/mining/orphan-rates (payout address, then coinbase tag, else Unknown, which is included) and days has the same fields and null rules per pool for exactly the dates of the top-level days; pools are sorted by canonical blocks in the range, descending. Without byPool the response has no pools field. events lists capture (competing-block capture began), observers (dated public changes in observer coverage) and nu7 (activation header time, only once the serving node reports an NU7 height and that block is indexed), limited to the charted range. Coverage changes mean rates before and after an observers event are not directly comparable. HTTP cache lifetime is 60 seconds; read failures return 503/no-store.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
+      {
+        "name": "byPool",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "true",
+            "false"
+          ],
+          "default": "false"
+        },
+        "description": "true adds pools: the same daily series per attributed pool (same attribution as /v1/mining/orphan-rates)."
+      },
       {
         "name": "days",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 90,
+          "default": 60
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "UTC days charted, ending with today so far."
       }
     ],
     "requestBody": null
@@ -5094,7 +5112,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "Each series point is one UTC day of block-header time: date, totalBlocks, pools (share of that day's canonical blocks per attributed pool) and partial (true for the current UTC day, counted since 00:00 UTC). period (default 30d) selects the most recent N completed UTC days plus today so far: 24h and today mean today only; 3d, 7d, 30d, 90d, 6m (180) and 1y (365) days; all reads the daily history rollups. Unrecognised periods fall back to 7d. Responses are cached for up to 10 minutes.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5103,9 +5121,21 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "today",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most recent completed UTC days plus today so far; 24h and today mean since 00:00 UTC only; 6m is 180 days; all reads the daily history rollups."
       }
     ],
     "requestBody": null

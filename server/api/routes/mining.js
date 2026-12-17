@@ -13,7 +13,7 @@ const { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPo
 const { logSafeError } = require('../lib/safe-log');
 const { orphanRates } = require('../lib/orphan-rates');
 const { observationLag } = require('../lib/observation-lag');
-const { orphanRateDaily, parseDays } = require('../lib/orphan-rate-daily');
+const { orphanRateDaily, parseDays, parseByPool } = require('../lib/orphan-rate-daily');
 const { networkSchedule } = require('../lib/network-schedule');
 const minerBehavior = require('../lib/miner-behavior');
 
@@ -55,6 +55,12 @@ function parsePeriod(period) {
     'all': null,
   };
   return Object.hasOwn(map, period) ? map[period] : map['7d'];
+}
+
+// Completed UTC days before today for /api/mining/hashrate-share; today so far is always added.
+const HASHRATE_SHARE_DAYS = { '24h': 0, today: 0, '3d': 3, '7d': 7, '30d': 30, '90d': 90, '6m': 180, '1y': 365 };
+function hashrateShareDays(period) {
+  return Object.hasOwn(HASHRATE_SHARE_DAYS, period) ? HASHRATE_SHARE_DAYS[period] : HASHRATE_SHARE_DAYS['7d'];
 }
 
 function resolvePoolName(address, tag) {
@@ -99,10 +105,20 @@ router.get('/api/mining/orphan-rates', async (req, res) => {
 router.get('/api/mining/orphan-rates/daily', async (req, res) => {
   const days = parseDays(req.query.days);
   if (days === null) return res.status(400).json({ success: false, error: 'days must be an integer from 7 to 90' });
+  const byPool = parseByPool(req.query.byPool);
+  if (byPool === null) return res.status(400).json({ success: false, error: 'byPool must be true or false' });
   try {
     const { pool, callZebraRPC } = req.app.locals;
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
-    const data = await orphanRateDaily(pool, { days, nu7Height: schedule?.nu7Height ?? null });
+    const nu7Height = schedule?.nu7Height ?? null;
+    // The per-pool view attributes every block in the window, so share one
+    // result across visitors for a minute instead of rescanning per request.
+    const cacheKey = byPool ? `mining:orphan-rates-daily-v1:pools:${days}:${nu7Height ?? 'none'}` : null;
+    let data = cacheKey ? await getFromCache(cacheKey) : null;
+    if (!data) {
+      data = await orphanRateDaily(pool, { days, byPool, nu7Height });
+      if (cacheKey) await setCache(cacheKey, data, 60);
+    }
     res.set('Cache-Control', 'public, max-age=60');
     res.json(data);
   } catch (error) {
@@ -296,16 +312,17 @@ router.get('/api/mining/pool-ranking', async (req, res) => {
 // ============================================================================
 router.get('/api/mining/hashrate-share', async (req, res) => {
   try {
-    const period = req.query.period || '30d';
-    const cacheKey = `mining:history-v3:hashrate-share:${period}`;
+    // Unknown periods share the 7-day series instead of each getting a cache entry.
+    const requested = req.query.period || '30d';
+    const period = requested === 'all' || Object.hasOwn(HASHRATE_SHARE_DAYS, requested) ? requested : '7d';
+    const cacheKey = `mining:history-v4:hashrate-share:${period}`;
 
     const cached = await getFromCache(cacheKey);
     if (cached) return res.json(cached);
 
-    const interval = parsePeriod(period);
-    const whereClause = interval
-      ? `WHERE timestamp >= EXTRACT(EPOCH FROM NOW() - INTERVAL '${interval}')`
-      : '';
+    // N completed UTC days plus today so far (24h/today: today only), on the
+    // database clock; unknown periods keep the historical 7-day fallback.
+    const completedDays = hashrateShareDays(period);
 
     // Historical rollups are built slowly off-request; never scan the entire
     // block table and its attribution regexes for an all-history chart.
@@ -314,16 +331,19 @@ router.get('/api/mining/hashrate-share', async (req, res) => {
       FROM analytics_history_daily a JOIN blocks b ON b.height=a.anchor_height AND b.hash=a.anchor_hash
       CROSS JOIN LATERAL jsonb_each_text(a.mining_pool_blocks) p ORDER BY a.date
     `) : await pool.query(`
+      WITH clock AS (SELECT floor(extract(epoch FROM now()))::bigint / 86400 AS today)
       SELECT
         (to_timestamp(timestamp) AT TIME ZONE 'UTC')::date::text as day,
+        to_char(to_timestamp(clock.today * 86400) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS today,
         miner_address,
         ${getPoolTagSql()} AS pool_tag,
         COUNT(*) as block_count
-      FROM blocks
-      ${whereClause}
-      GROUP BY day, miner_address, pool_tag
+      FROM blocks CROSS JOIN clock
+      WHERE timestamp >= (clock.today - $1::integer) * 86400
+      GROUP BY day, clock.today, miner_address, pool_tag
       ORDER BY day
-    `);
+    `, [completedDays]);
+    const today = result.rows[0]?.today ?? new Date().toISOString().slice(0, 10);
 
     // Aggregate: for each day, compute share per pool
     const dayMap = new Map();
@@ -343,7 +363,8 @@ router.get('/api/mining/hashrate-share', async (req, res) => {
       for (const [name, count] of Object.entries(pools)) {
         shares[name] = total > 0 ? count / total : 0;
       }
-      series.push({ date, totalBlocks: total, pools: shares });
+      // partial: the current UTC day, counted since 00:00 UTC.
+      series.push({ date, totalBlocks: total, pools: shares, partial: date === today });
     }
 
     // Collect all pool names seen

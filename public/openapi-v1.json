@@ -8927,13 +8927,30 @@
         ],
         "parameters": [
           {
+            "name": "byPool",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            },
+            "description": "true adds pools: the same daily series per attributed pool (same attribution as /v1/mining/orphan-rates)."
+          },
+          {
             "name": "days",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 7,
+              "maximum": 90,
+              "default": 60
             },
-            "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+            "description": "UTC days charted, ending with today so far."
           }
         ],
         "x-cipherscan-legacy-path": "/api/mining/orphan-rates/daily",
@@ -20774,9 +20791,21 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "24h",
+                "today",
+                "3d",
+                "7d",
+                "30d",
+                "90d",
+                "6m",
+                "1y",
+                "all"
+              ],
+              "default": "30d"
             },
-            "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+            "description": "Most recent completed UTC days plus today so far; 24h and today mean since 00:00 UTC only; 6m is 180 days; all reads the daily history rollups."
           }
         ],
         "x-cipherscan-legacy-path": "/api/mining/hashrate-share",

@@ -36,10 +36,10 @@ const ARROW_KEY_OWNERS =
  * ←/→ on the keyboard do the same, except where the focused element uses
  * arrow keys itself.
  */
-function BlockNavButtons({ data }: { data: BlockData }) {
+function BlockNavButtons({ data, hasNext }: { data: BlockData; hasNext?: boolean }) {
   const router = useRouter();
   const prev = data.previousBlockHash ? data.height - 1 : null;
-  const next = data.nextBlockHash ? data.height + 1 : null;
+  const next = (hasNext ?? Boolean(data.nextBlockHash)) ? data.height + 1 : null;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -101,8 +101,11 @@ function BlockNavButtons({ data }: { data: BlockData }) {
 
 export function BlockPageHeader({
   data,
+  hasNext,
 }: {
   data: BlockData;
+  /** Whether a next block exists, for callers whose data has no next-block hash. */
+  hasNext?: boolean;
 }) {
   const isDeepOrFinalized = data.finality ? data.finality === 'Finalized' : data.confirmations > 6;
 
@@ -120,7 +123,7 @@ export function BlockPageHeader({
         >
           {data.isOrphaned ? 'Orphaned Zcash Block' : 'Zcash Block'} #{data.height.toLocaleString()}
         </h1>
-        {!data.isOrphaned && <BlockNavButtons data={data} />}
+        {!data.isOrphaned && <BlockNavButtons data={data} hasNext={hasNext} />}
       </div>
 
       {/* Facts (left) + Export (right), one row directly above the facts

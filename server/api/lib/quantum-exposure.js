@@ -146,17 +146,54 @@ function shapeTxRate(rows) {
   });
 }
 
+// Legacy transparent value moved into Bonsai coins per UTC day of the
+// (canonical) block, and the part from addresses whose public key was on-chain
+// before the move (migration 059). Same source as the "Moved from previously
+// exposed keys" total on /quantum/stats.
+const EXPOSED_MOVES_SQL = `
+  SELECT to_char(to_timestamp(b."timestamp") AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+         COALESCE(SUM(l.amount_zat), 0)::text AS moved_zat,
+         COALESCE(SUM(l.amount_zat) FILTER (WHERE l.key_was_exposed), 0)::text AS exposed_zat,
+         COUNT(DISTINCT l.address)::int AS addresses,
+         COUNT(DISTINCT l.address) FILTER (WHERE l.key_was_exposed)::int AS exposed_addresses,
+         COUNT(*) FILTER (WHERE l.amount_zat IS NULL)::int AS pending
+  FROM post_quantum_legacy_sources l
+  JOIN blocks b ON b.height = l.height AND b.hash = l.block_hash
+  GROUP BY 1
+  ORDER BY 1`;
+
 /**
- * Daily Bonsai transaction share ([] before the summary exists, pre-NU8) and
- * the daily exposed-balance snapshots ([] before migration 062).
+ * Per UTC day: legacy transparent ZEC moved into Bonsai and the part from
+ * already-exposed keys. [] before the summary table exists; null while rows
+ * from before migration 059 still lack an amount (the job rebuilds them), so a
+ * partial day is never shown as complete.
+ */
+async function readExposedMovesDaily(db) {
+  try {
+    const { rows } = await db.query(EXPOSED_MOVES_SQL);
+    if (rows.some((r) => Number(r.pending) > 0)) return null;
+    return rows.map((r) => ({
+      date: r.date, movedZat: r.moved_zat, fromExposedZat: r.exposed_zat,
+      addresses: Number(r.addresses), exposedAddresses: Number(r.exposed_addresses),
+    }));
+  } catch (e) {
+    if (e && e.code === '42P01') return []; // summary table not created yet
+    throw e;
+  }
+}
+
+/**
+ * Daily Bonsai transaction share ([] before the summary exists, pre-NU8), the
+ * daily exposed-balance snapshots ([] before migration 062) and the daily
+ * legacy -> Bonsai moves with their exposed-key part (see readExposedMovesDaily).
  */
 async function readBonsaiTxRate(db) {
   const txRate = db.query(TX_RATE_SQL).then((r) => shapeTxRate(r.rows), (e) => {
     if (e && e.code === '42P01') return []; // summary table not created yet
     throw e;
   });
-  const [daily, exposure] = await Promise.all([txRate, readExposureDaily(db)]);
-  return { daily, exposure };
+  const [daily, exposure, exposedMoves] = await Promise.all([txRate, readExposureDaily(db), readExposedMovesDaily(db)]);
+  return { daily, exposure, exposedMoves };
 }
 
 // ─── Daily exposure snapshot (migration 062) ───────────────────────────────
@@ -181,7 +218,7 @@ async function readExposureDaily(db) {
 
 module.exports = {
   EXPOSED_ADDRESS_FILTER, ENTITIES, IDLE_BUCKETS,
-  readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, readExposureDaily,
+  readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, readExposureDaily, readExposedMovesDaily,
   // exported for tests
-  shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL,
+  shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL, EXPOSED_MOVES_SQL,
 };

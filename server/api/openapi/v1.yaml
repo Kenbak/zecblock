@@ -382,6 +382,7 @@ paths:
                     - network
                     - network_upgrades
                     - quantum
+                    - quantum_exposed
                     - block_speed
                     - addresses
                     - mempool

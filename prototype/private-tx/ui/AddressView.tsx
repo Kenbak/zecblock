@@ -5,7 +5,12 @@ import { TransactionTable } from '@/app/address/[address]/components/Transaction
 import { getTypeInfo } from '@/app/address/[address]/components/helpers';
 import type { AddressData, Transaction } from '@/app/address/[address]/components/types';
 
-export type PrivateAddressTx = { txid: string; block_height: number; block_time: number; value_in: string; value_out: string };
+// The flags come with address records from version 2 on; older records
+// leave them out, and the row then reads as transparent.
+export type PrivateAddressTx = {
+  txid: string; block_height: number; block_time: number; value_in: string; value_out: string;
+  is_coinbase?: boolean; has_sapling?: boolean; has_orchard?: boolean; has_ironwood?: boolean; has_bonsai?: boolean;
+};
 export type PrivateAddress = {
   address: string; balance: string; total_received: string; total_sent: string; tx_count: number;
   first_seen: number; last_seen: number; pages: number; loadedPages: number; recentTruncated: boolean;
@@ -18,7 +23,10 @@ const zec = (zat: bigint) => Number(zat) / 1e8;
 function toAddressData(a: PrivateAddress): AddressData {
   const transactions: Transaction[] = a.transactions.map(tx => {
     const change = BigInt(tx.value_out) - BigInt(tx.value_in);
-    return { txid: tx.txid, blockHeight: tx.block_height, timestamp: tx.block_time, amount: Math.abs(zec(change)), type: change < 0n ? 'sent' : 'received' };
+    return {
+      txid: tx.txid, blockHeight: tx.block_height, timestamp: tx.block_time, amount: Math.abs(zec(change)), type: change < 0n ? 'sent' : 'received',
+      isCoinbase: tx.is_coinbase, hasSapling: tx.has_sapling, hasOrchard: tx.has_orchard, hasIronwood: tx.has_ironwood, hasBonsai: tx.has_bonsai,
+    };
   });
   return {
     address: a.address, balance: zec(BigInt(a.balance)), type: 'transparent', transactions, transactionCount: a.tx_count,

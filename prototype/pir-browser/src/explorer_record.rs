@@ -1344,7 +1344,19 @@ mod block_tests {
 
 // ---- transparent addresses ---------------------------------------------------------
 
-pub const ADDRESS_VERSION: u8 = 1;
+/// Version 2 adds a flags byte to each history entry; version 1 records
+/// (published before it) still decode, with no flags.
+pub const ADDRESS_VERSION: u8 = 2;
+const ADDRESS_VERSION_V1: u8 = 1;
+
+/// `AddressTx::flags` bits: what the transaction carries, for the history
+/// row's type badge (as the public address page's list rows).
+pub const ADDRESS_TX_COINBASE: u8 = 1 << 0;
+pub const ADDRESS_TX_SAPLING: u8 = 1 << 1;
+pub const ADDRESS_TX_ORCHARD: u8 = 1 << 2;
+pub const ADDRESS_TX_IRONWOOD: u8 = 1 << 3;
+/// NU8 post-quantum (Bonsai) inputs or outputs (`tu…` addresses).
+pub const ADDRESS_TX_BONSAI: u8 = 1 << 4;
 /// History entries per page; the first page travels with the summary.
 pub const ADDRESS_PAGE: usize = 50;
 
@@ -1368,6 +1380,22 @@ pub struct AddressTx {
     pub value_in: i64,
     /// Received by this address in the transaction (zatoshis).
     pub value_out: i64,
+    /// `ADDRESS_TX_*` bits; 0 when unknown (version 1 records).
+    pub flags: u8,
+}
+
+impl AddressTx {
+    /// `ADDRESS_TX_*` bits for a decoded transaction record.
+    pub fn flags_of(record: &Record) -> u8 {
+        let pq = |a: &Option<String>| a.as_deref().is_some_and(|a| a.starts_with("tu"));
+        let mut flags = 0;
+        if record.is_coinbase { flags |= ADDRESS_TX_COINBASE }
+        if record.has_sapling { flags |= ADDRESS_TX_SAPLING }
+        if record.has_orchard { flags |= ADDRESS_TX_ORCHARD }
+        if record.has_ironwood { flags |= ADDRESS_TX_IRONWOOD }
+        if record.inputs.iter().any(|i| pq(&i.address)) || record.outputs.iter().any(|o| pq(&o.address)) { flags |= ADDRESS_TX_BONSAI }
+        flags
+    }
 }
 
 /// A summary with the newest page of history, or (page > 0) one older page.
@@ -1411,13 +1439,15 @@ impl AddressRecord {
             put(&mut out, tx.time);
             put_signed(&mut out, tx.value_in);
             put_signed(&mut out, tx.value_out);
+            out.push(tx.flags);
         }
         out
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
         let mut r = Reader { bytes, at: 0 };
-        if r.byte()? != ADDRESS_VERSION {
+        let version = r.byte()?;
+        if version != ADDRESS_VERSION && version != ADDRESS_VERSION_V1 {
             return Err("unsupported address record version".into());
         }
         let kind = r.byte()?;
@@ -1431,7 +1461,9 @@ impl AddressRecord {
             record.pages = r.var32()?;
         }
         for _ in 0..r.var()? {
-            record.txs.push(AddressTx { txid: r.hash()?, height: r.var32()?, tx_index: r.var32()?, time: r.var()?, value_in: r.signed()?, value_out: r.signed()? });
+            let mut tx = AddressTx { txid: r.hash()?, height: r.var32()?, tx_index: r.var32()?, time: r.var()?, value_in: r.signed()?, value_out: r.signed()?, flags: 0 };
+            if version == ADDRESS_VERSION { tx.flags = r.byte()? }
+            record.txs.push(tx);
         }
         if r.at != bytes.len() {
             return Err("trailing bytes after address record".into());
@@ -1460,6 +1492,9 @@ impl AddressRecord {
             "transactions": self.txs.iter().map(|t| json!({
                 "txid": hex::encode(t.txid), "block_height": t.height, "tx_index": t.tx_index, "block_time": t.time,
                 "value_in": t.value_in.to_string(), "value_out": t.value_out.to_string(),
+                "is_coinbase": t.flags & ADDRESS_TX_COINBASE != 0, "has_sapling": t.flags & ADDRESS_TX_SAPLING != 0,
+                "has_orchard": t.flags & ADDRESS_TX_ORCHARD != 0, "has_ironwood": t.flags & ADDRESS_TX_IRONWOOD != 0,
+                "has_bonsai": t.flags & ADDRESS_TX_BONSAI != 0,
             })).collect::<Vec<_>>(),
         });
         if self.page == 0 {
@@ -1514,6 +1549,7 @@ pub fn parse_address_line(line: &str) -> Result<(String, AddressTx), String> {
         time: opt(f[4])?.unwrap_or(0),
         value_in: opt(f[5])?.unwrap_or(0),
         value_out: opt(f[6])?.unwrap_or(0),
+        flags: 0,
     }))
 }
 
@@ -1522,9 +1558,31 @@ mod address_tests {
     use super::*;
 
     #[test]
+    fn address_flags_round_trip_and_version_1_still_decodes() {
+        let tx = AddressTx { txid: [7; 32], height: 3_685_000, tx_index: 2, time: 1_797_480_000, value_in: 0, value_out: 100_000,
+            flags: ADDRESS_TX_IRONWOOD | ADDRESS_TX_BONSAI };
+        let record = AddressRecord { address: "tu1a4v794v9k287u637c420p20wtwlrm3pk77qd5h9shjxxet6cgycd9q6tqcufrqrej4epugf7qc8vzrn2kg2ep3f3".into(),
+            tx_count: 1, received: 100_000, pages: 0, txs: vec![tx.clone()], ..AddressRecord::default() };
+        let v2 = record.encode();
+        assert_eq!(AddressRecord::decode(&v2).unwrap(), record);
+        let json = record.to_json();
+        assert_eq!(json["transactions"][0]["has_bonsai"], true);
+        assert_eq!(json["transactions"][0]["has_ironwood"], true);
+        assert_eq!(json["transactions"][0]["has_orchard"], false);
+        // A version 1 record is the same bytes without the per-entry flags byte.
+        let mut v1 = v2[..v2.len() - 1].to_vec();
+        v1[0] = 1;
+        let old = AddressRecord::decode(&v1).unwrap();
+        assert_eq!(old.txs[0], AddressTx { flags: 0, ..tx });
+        assert_eq!(old.to_json()["transactions"][0]["has_bonsai"], false);
+        v1[0] = 3;
+        assert!(AddressRecord::decode(&v1).is_err());
+    }
+
+    #[test]
     fn address_pages_round_trip_and_fit() {
         let rows: Vec<AddressTx> = (0..123u32).map(|i| AddressTx { txid: [i as u8; 32], height: 1_000 + i, tx_index: i % 3, time: 1_700_000_000 + u64::from(i),
-            value_in: if i % 2 == 0 { 0 } else { 5_000 }, value_out: 2_000_000_000 }).collect();
+            value_in: if i % 2 == 0 { 0 } else { 5_000 }, value_out: 2_000_000_000, flags: (i % 32) as u8 }).collect();
         let records = AddressRecord::from_rows("t1TVdjqU1APVQmCRRnzbqfjz6wR2qtBnnoc", rows, true);
         assert_eq!(records.len(), 3);
         let summary = &records[0].1;

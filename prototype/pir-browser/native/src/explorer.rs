@@ -215,8 +215,8 @@ pub(super) fn encode_addresses(summaries: &Path, pages: Option<&Path>) -> Result
 /// into hash partitions on disk; pass two groups each partition in memory.
 pub(super) fn addresses_from_tx(records: &Path, summaries: &Path, pages: Option<&Path>) -> Result<(), String> {
     const PARTITIONS: usize = 64;
-    // Partition row after the address: txid 32, height 4, tx index 4, time 8, value in 8, value out 8.
-    const ROW: usize = 64;
+    // Partition row after the address: txid 32, height 4, tx index 4, time 8, value in 8, value out 8, flags 1.
+    const ROW: usize = 65;
     let start = Instant::now();
     let file = File::open(records).map_err(io_err)?;
     let data = unsafe { Mmap::map(&file) }.map_err(io_err)?;
@@ -237,6 +237,7 @@ pub(super) fn addresses_from_tx(records: &Path, summaries: &Path, pages: Option<
         let batch: Vec<Vec<(usize, Vec<u8>)>> = chunk.par_iter().map(|&(offset, len)| {
             let txid: [u8; 32] = data[offset..offset + 32].try_into().unwrap();
             let record = Record::decode(txid, &data[offset + 36..offset + 36 + len])?;
+            let flags = AddressTx::flags_of(&record);
             let mut per: std::collections::BTreeMap<&str, (i64, i64)> = Default::default();
             for input in &record.inputs {
                 if let (Some(address), Some(value)) = (&input.address, input.value) {
@@ -258,6 +259,7 @@ pub(super) fn addresses_from_tx(records: &Path, summaries: &Path, pages: Option<
                 row.extend_from_slice(&record.block_time.to_le_bytes());
                 row.extend_from_slice(&value_in.to_le_bytes());
                 row.extend_from_slice(&value_out.to_le_bytes());
+                row.push(flags);
                 let part = u64::from_le_bytes(sha2::Sha256::digest(address.as_bytes())[..8].try_into().unwrap()) as usize % PARTITIONS;
                 (part, row)
             }).collect())
@@ -290,6 +292,7 @@ pub(super) fn addresses_from_tx(records: &Path, summaries: &Path, pages: Option<
                 time: u64::from_le_bytes(r[40..48].try_into().unwrap()),
                 value_in: i64::from_le_bytes(r[48..56].try_into().unwrap()),
                 value_out: i64::from_le_bytes(r[56..64].try_into().unwrap()),
+                flags: r[64],
             };
             max_height = max_height.max(tx.height);
             groups.entry(address).or_default().push(tx);

@@ -1,0 +1,65 @@
+Potentially unsafe environment
+  `caution verify` reproduces enclave measurements on this machine. If this machine,
+  or the machine that built this CLI, is compromised, verification results can be forged.
+
+  [BUILD] Found package manager: apt-get, npm, pip
+  [BUILD] Untrusted OS: ubuntu
+    [RUN] Found package manager: apt-get, npm, pip
+    [RUN] Untrusted OS: ubuntu
+
+  Recommended: for verification you rely on, use a StageX-built CLI on a dedicated,
+  minimal machine with no package managers and no LD_PRELOAD.
+  Details: https://docs.caution.co/concepts/security-assumptions/#verifier-environment
+  Shown once per CLI build; review it again with `caution environment`.
+
+Verifying enclave attestation...
+Learn more: https://docs.caution.co/concepts/attestation/
+
+Challenge nonce (sent): 63a1cd235b569e4b04f18488e7e239e2b763f27075007a25b418431d979732d0
+Requesting attestation...
+
+Extracting remote attestation values...
+
+Remote PCR values (unverified until verification succeeds):
+  PCR0: 673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272
+  PCR1: 673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272
+  PCR2: 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+Remote user data (unverified): {\"tls\":{\"certfp\":\"9c76656824c4b629843590a537702f8f8dabd415bc206811c44d993f9c35ee51\",\"domain\":\"zero.zec.rocks\",\"mode\":\"tls\"}}
+
+Response manifest information (unsigned):
+  App source: https://github.com/zecrocks/zero-shim-deploy commit: b94de2dcdff6e402da335bfbe2b6847cb3cec32d
+    branch: main
+  Enclave source: https://git.caution.co/public/enclaveos/archive/9582e25239430070667fdd0a6b64d887f1c308df.tar.gz commit: 9582e25239430070667fdd0a6b64d887f1c308df
+  Framework source: https://git.caution.co/public/enclave-builder/archive/dfed19e4ee342ec0d5234669310ac1e89411e353.tar.gz commit: dfed19e4ee342ec0d5234669310ac1e89411e353
+
+Building from source tarball: /home/runner/work/_temp/attestation-result/source.tar.gz
+
+Checking enclave source is reachable on remote...
+  Enclave source preflight passed ✓
+
+Checking framework source is reachable on remote...
+  Framework source preflight passed ✓
+Output directory: /home/runner/work/_temp/attestation-result/build-cache/reproductions/local/tarball-cd796cb4391c5ccd-37dbec7fd4898f12-config-7635d006e8b4f0d4798d78c65d02e977a326db139bdbf4f9a6bfd5696281fc35/eif-stage/output
+Build log saved to: /home/runner/work/_temp/attestation-result/build-cache/reproductions/local/tarball-cd796cb4391c5ccd-37dbec7fd4898f12-config-7635d006e8b4f0d4798d78c65d02e977a326db139bdbf4f9a6bfd5696281fc35/eif-stage/build.log
+Docker build completed successfully
+
+Build artifacts available at: /home/runner/work/_temp/attestation-result/build-cache/reproductions/local/tarball-cd796cb4391c5ccd-37dbec7fd4898f12-config-7635d006e8b4f0d4798d78c65d02e977a326db139bdbf4f9a6bfd5696281fc35/eif-stage
+You can review everything that went into building this enclave:
+  • Containerfile.eif - The complete build recipe
+  • app/ - Your application files
+  • enclave/ - EnclaveOS source (attestation-service, init)
+  • run.sh - Generated startup script
+  • manifest.json - Build provenance information
+
+Expected PCR values:
+  PCR0: 673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272
+  PCR1: 673aaf856aa0439408620a08b10b26cf18b785fdfe92aa563277e863345a3a0bed3c49d7e8a1bcd2f0fa2677532f5272
+  PCR2: 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+
+Verifying attestation with bootproof-sdk...
+
+✓ Base Nitro attestation and expected PCR0/1/2 verified
+✓ TLS certificate binding verified
+✓ Attestation verification PASSED
+Trusted state: .caution/trusted_hashes.json
+Note: verified from a potentially unsafe environment. Run `caution environment` or see https://docs.caution.co/concepts/security-assumptions/#verifier-environment

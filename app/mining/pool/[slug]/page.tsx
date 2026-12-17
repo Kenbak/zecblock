@@ -26,7 +26,7 @@ import {
   QUALITY_SOURCE,
   type QualityPool,
 } from '@/lib/zcashmining-server';
-import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle, scoresAsOf } from '@/lib/zcashmining';
+import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolHeading, poolPageDescription, poolPageTitle, scoresAsOf } from '@/lib/zcashmining';
 
 export const revalidate = 300;
 /** Only the allowlisted slugs exist; anything else is a real 404, not a soft 200. */
@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     path: `/mining/pool/${slug}`,
     index: !NOINDEX_POOL_SLUGS.has(slug),
     networks: ['mainnet'],
-    imageAlt: `${name} Zcash mining pool on ZecBlock`,
+    imageAlt: `${poolHeading(name)} on ZecBlock`,
   });
 }
 
@@ -112,7 +112,7 @@ export default async function PoolPage({ params }: { params: Params }) {
 
   const schema = {
     '@context': 'https://schema.org', '@type': 'WebPage', '@id': `${url}#webpage`, url,
-    name: `${name} Zcash mining pool`, isPartOf: { '@id': `${getBaseUrl()}/#website` },
+    name: `${poolHeading(name)} on Zcash`, isPartOf: { '@id': `${getBaseUrl()}/#website` },
     about: { '@type': 'Organization', name, ...(detail.available && detail.pool.url ? { url: detail.pool.url } : {}) },
   };
 
@@ -122,7 +122,7 @@ export default async function PoolPage({ params }: { params: Params }) {
       <PageHeader
         eyebrow="MINING"
         eyebrowHref="/mining"
-        title={<span className="inline-flex items-center gap-3"><PoolLogo name={names[0] ?? name} className="h-8 w-8" />{name} mining pool</span>}
+        title={<span className="inline-flex items-center gap-3"><PoolLogo name={names[0] ?? name} className="h-8 w-8" />{poolHeading(name)}</span>}
         subtitle={detail.available ? detail.pool.verdict ?? undefined : `Pool quality data from ${QUALITY_SOURCE.name} is unavailable right now. ZecBlock's own measurements are below.`}
         actions={detail.available && detail.pool.url ? (
           <a href={detail.pool.url} target="_blank" rel="noopener noreferrer" className="text-sm font-mono text-secondary hover:text-cipher-gold">Visit pool ↗</a>

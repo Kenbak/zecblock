@@ -22,6 +22,8 @@ export interface NavigationItem {
   nested?: boolean;
   /** Listed on its parent's hub page only: kept out of the footer as well as the masthead. */
   hubOnly?: boolean;
+  /** Nested masthead link whose parent page links it too; left out of the footer to keep its columns even. */
+  notInFooter?: boolean;
   /** Only where post-quantum (NU8) payments run: Bonsai Testnet and private devnets. */
   postQuantumOnly?: boolean;
 }
@@ -73,7 +75,9 @@ const categories: NavigationCategory[] = [
     { href: '/network/wallet-servers', label: 'Wallet Servers', desc: 'Public sync servers, checked live', networks: mainnet, group: 'Live network' },
     { href: '/validators', label: 'Finalizers', desc: 'Voting roster, stake and staking periods', networks: crosslink, group: 'Live network' },
     // Orphans are a mining outcome and block time drives them, so these three sit together.
-    { href: '/mining', label: 'Mining', desc: 'Hashrate, pools and rewards', networks: standard, group: 'Mining & forks' },
+    { href: '/mining', label: 'Mining', desc: 'Pool ranking, hashrate and rewards', networks: standard, group: 'Mining & forks' },
+    { href: '/mining/orphans', label: 'Orphan Rate', desc: 'Orphaned blocks by pool and day', networks: mainnet, footerOnly: true, nested: true, notInFooter: true, parent: '/mining', group: 'Mining & forks' },
+    { href: '/mining/concentration', label: 'Pool Concentration', desc: 'Pool shares and Nakamoto coefficient', networks: mainnet, footerOnly: true, nested: true, notInFooter: true, parent: '/mining', group: 'Mining & forks' },
     { href: '/zodl', label: 'Miner ZODL', desc: 'Rewards held and moved', networks: mainnet, footerOnly: true, nested: true, parent: '/mining', group: 'Mining & forks' },
     { href: '/reorgs', label: 'Forks & Reorgs', desc: 'Orphaned blocks and reorganizations', networks: standard, group: 'Mining & forks' },
     { href: '/network/block-speed', label: 'Block Speed', desc: 'Daily block times and confirmations', networks: standard, group: 'Mining & forks' },
@@ -167,7 +171,7 @@ export const FOOTER_COLUMN_MAX = 11;
 export function getFooterColumns(network: NavigationNetwork): FooterColumn[] {
   return getNavigation(network, 'footer').flatMap(category => {
     // A hub page lists its own pages, so the footer links the hub once.
-    const items = category.items.filter(item => !item.hubOnly);
+    const items = category.items.filter(item => !item.hubOnly && !item.notInFooter);
     if (items.length <= FOOTER_COLUMN_MAX) return [{ id: category.id, label: category.label, items }];
     return groupNavigationItems(items).map(group => ({
       id: `${category.id}-${group.label ?? 'all'}`,

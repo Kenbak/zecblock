@@ -126,7 +126,7 @@ test('every page that left the masthead is still linked from the footer or its h
 test('specialist pages stay in the masthead as small links under their parent', () => {
   const nested = network => Object.fromEntries(Object.entries(getNestedNavigation(network)).map(([parent, items]) => [parent, items.map(item => item.href)]));
   assert.deepEqual(nested('mainnet'), {
-    '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/mining': ['/zodl'], '/charts': ['/pulse', '/usage-clock'],
+    '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/mining': ['/mining/orphans', '/mining/concentration', '/zodl'], '/charts': ['/pulse', '/usage-clock'],
   });
   assert.deepEqual(nested('testnet'), { '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/charts': ['/pulse'] });
   assert.deepEqual(nested('crosslink'), {});
@@ -198,7 +198,7 @@ test('the footer is one row of even columns that keeps every link and indents ch
     assert.equal(new Set(footer.map(column => column.id)).size, footer.length);
     for (const column of footer) assert.ok(column.items.length <= FOOTER_COLUMN_MAX, `${network}: ${column.label}`);
     // Regrouping loses and duplicates nothing except the pages a hub lists itself.
-    assert.deepEqual(footer.flatMap(column => column.items), getNavigation(network, 'footer').flatMap(category => category.items).filter(item => !item.hubOnly));
+    assert.deepEqual(footer.flatMap(column => column.items), getNavigation(network, 'footer').flatMap(category => category.items).filter(item => !item.hubOnly && !item.notInFooter));
     for (const column of footer) {
       const entries = nestNavigationItems(column.items);
       assert.equal(entries.reduce((count, entry) => count + 1 + entry.children.length, 0), column.items.length, `${network}: ${column.label}`);

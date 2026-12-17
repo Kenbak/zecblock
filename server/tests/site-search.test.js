@@ -119,8 +119,9 @@ test('ranking prefers the exact name, then pages over sections over charts', () 
   assert.equal(mining[0].href, '/mining');
   assert.ok(mining[0].score > mining[1].score);
   const pool = searchSite('pool', 'mainnet', 10);
-  assert.deepEqual(pool.slice(0, 2).map(match => match.kind), ['Page', 'Section']);
-  assert.equal(pool[0].href, '/pools');
+  // "pool" means the shielded pools first; mining pool pages follow, ahead of sections and charts.
+  assert.deepEqual(pool.slice(0, 2).map(match => match.href), ['/pools', '/mining/concentration']);
+  assert.equal(pool.find(match => match.kind !== 'Page').kind, 'Section');
   // A two-word query needs both words; a longer one tolerates a stray word.
   assert.equal(top('shielded banana'), undefined);
   assert.equal(top('zzzz'), undefined);

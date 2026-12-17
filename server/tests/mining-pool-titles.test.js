@@ -26,3 +26,10 @@ test('no pool page title or heading says "pool" twice in a row', () => {
     }
   }
 });
+
+test('the pool page heading uses the same name as its title', () => {
+  const page = fs.readFileSync('app/mining/pool/[slug]/page.tsx', 'utf8');
+  assert.match(page, /const name = POOL_PAGE_NAMES\[slug\] \?\?/);
+  assert.match(page, /title: poolPageTitle\(name\)/);
+  assert.match(page, /\{poolHeading\(name\)\}/);
+});

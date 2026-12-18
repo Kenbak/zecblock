@@ -175,12 +175,17 @@ async function reloadPair(pair) {
   self.postMessage({ type: 'tip', manifest: publication() });
 }
 
+let firstLoad = null;
+
 async function initialize() {
   await init();
   // Public parameters are fetched for every table before any search exists.
   tx.base = await open('base', '/manifest');
   if (!tx.base) throw new Error('no base publication');
-  await refresh().catch(() => {});
+  // Searches can arrive from a link before the other tables are open; they
+  // wait for this first load instead of failing or missing a block.
+  firstLoad = refresh().catch(() => {});
+  await firstLoad;
   self.postMessage({ type: 'ready', manifest: publication(), samples: [] });
   if (feed) self.postMessage({ type: 'feed', feed: feed.data });
   // The same public manifests for everyone, polled independently of searches.
@@ -370,6 +375,7 @@ async function withReload(run, pairs) {
 async function lookup({ requestId, txid, query }) {
   if (busy || !tx.base) return;
   busy = true;
+  await firstLoad;
   const term = String(query ?? txid ?? '').trim().toLowerCase();
   const original = /^t[13]/.test(String(query ?? txid ?? '').trim()) ? String(query ?? txid ?? '').trim() : term;
   const requests = wire = [];

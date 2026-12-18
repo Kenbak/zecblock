@@ -37,7 +37,8 @@ export function BlockView({ block, partial, loadingFull, onLoadFull }: { block: 
   const txSectionRef = useRef<HTMLDivElement | null>(null);
   return <div id="result-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 animate-fade-in">
     <h1 className="sr-only">Zcash block {block.height}</h1>
-    <BlockPageHeader data={data} />
+    {/* The record has no next-block hash; a later block exists when this one has more than one confirmation. */}
+    <BlockPageHeader data={data} hasNext={block.confirmations > 1} />
     <BlockFactsCard
       data={data}
       showMoreDetails={showMoreDetails}

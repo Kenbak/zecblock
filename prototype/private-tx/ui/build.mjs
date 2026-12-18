@@ -22,6 +22,7 @@ const safeAliases = new Map([
   ['@/components/Tooltip', localAdapter],
   ['@/components/ui/FactBox', resolve(HERE, 'adapters/fact-box.tsx')],
   ['@/components/ExportButton', resolve(HERE, 'adapters/export-button.tsx')],
+  ['@/components/crosslink/FinalizerAddress', resolve(HERE, 'adapters/finalizer-address.ts')],
   ['@/lib/address-labels', localAdapter],
   ['@/lib/config', configAdapter],
   ['@/lib/network', configAdapter],
@@ -42,7 +43,7 @@ const bundled = await build({
       plugin.onResolve({ filter: /^(react|react-dom)(\/.*)?$/ }, args => plugin.resolve(resolve(APP, 'node_modules', args.path), { kind: args.kind, resolveDir: APP }));
       plugin.onResolve({ filter: /^(next\/link|next\/image|next\/navigation|@\/)/ }, args => {
         if (safeAliases.has(args.path)) return { path: safeAliases.get(args.path) };
-        if (/^@\/lib\/api-|useTransactionPage/.test(args.path)) throw new Error(`Ordinary data fetching cannot enter the private UI: ${args.path}`);
+        if (/^@\/lib\/api-|useTransactionPage/.test(args.path)) throw new Error(`Ordinary data fetching cannot enter the private UI: ${args.path} from ${args.importer}`);
         if (args.path.startsWith('@/')) return plugin.resolve(resolve(ROOT, args.path.slice(2)), { kind: args.kind, resolveDir: args.resolveDir });
       });
       plugin.onResolve({ filter: /^\.\/(BridgeExplorerLinks|IconTooltip)$/ }, () => ({ path: localAdapter }));

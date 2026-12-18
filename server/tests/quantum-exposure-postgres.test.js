@@ -18,7 +18,7 @@ const SCHEMA = `
   CREATE TABLE addresses(address text PRIMARY KEY, balance bigint, total_sent bigint, last_seen bigint);
   CREATE TABLE address_labels(address text PRIMARY KEY, label text, category text);
   CREATE TABLE transparent_key_exposures(txid text, vout_index int, script_type text, derived_address text);
-  CREATE TABLE transaction_outputs(txid text, vout_index int, address text, value bigint);
+  CREATE TABLE transaction_outputs(txid text, vout_index int, address text, value bigint, spent boolean NOT NULL DEFAULT false);
   CREATE TABLE transaction_inputs(txid text, prev_txid text, prev_vout int);`;
 
 async function withDatabase(fn) {
@@ -39,7 +39,7 @@ async function withDatabase(fn) {
   }
 }
 
-test('exposed balance splits by holder and by idle time; hidden-key, empty and Bonsai addresses are left out', () => withDatabase(async (db) => {
+test('exposed balance splits by holder and by coin age; hidden-key, empty and Bonsai addresses are left out', () => withDatabase(async (db) => {
   await db.query(`INSERT INTO addresses VALUES
     ('t1exchange', 500, 10, $1),             -- spent, labelled exchange, active this year
     ('t1pool', 300, 5, $2),                  -- spent, mining pool, idle 2 years
@@ -56,13 +56,21 @@ test('exposed balance splits by holder and by idle time; hidden-key, empty and B
   await db.query(`INSERT INTO transparent_key_exposures VALUES ('p2pk', 0, 'pubkey', NULL), ('p2pk2', 0, 'pubkey', NULL)`);
   await db.query(`INSERT INTO transaction_outputs VALUES ('p2pk', 0, NULL, 1000), ('p2pk2', 0, NULL, 4000)`);
   await db.query(`INSERT INTO transaction_inputs VALUES ('spender', 'p2pk2', 0)`);
+  // The exchange address was active 10 days ago, but 400 of its 500 is a coin
+  // received 6 years ago: idle time is the coin's age, not the address's last
+  // activity. Its spent coin is ignored. Addresses without indexed coins fall
+  // back to their last activity, so the bands still sum to the total.
+  await db.query(`INSERT INTO transactions VALUES ('old', 20, 'h20', $1), ('new', 21, 'h21', $2)`, [NOW - 6 * YEAR, NOW - 10 * DAY]);
+  await db.query(`INSERT INTO transaction_outputs VALUES ('old', 0, 't1exchange', 400, false), ('new', 0, 't1exchange', 100, false), ('new', 1, 't1exchange', 999, true)`);
 
   const r = await readExposureBreakdown(db, { now: NOW });
   assert.equal(r.totalZat, '2100');
   const entity = Object.fromEntries(r.byEntity.map((e) => [e.key, [e.addresses, e.outputs, e.zat]]));
   assert.deepEqual(entity, { exchange: [1, 0, '500'], mining: [1, 0, '300'], other: [1, 0, '200'], unlabelled: [1, 1, '1100'] });
-  const idle = Object.fromEntries(r.byIdle.map((e) => [e.key, e.zat]));
-  assert.deepEqual(idle, { lt1y: '500', '1to3y': '300', '3to5y': '200', '5yPlus': '1100' });
+  assert.equal(r.idleBasis, 'coin_age');
+  const idle = Object.fromEntries(r.byIdle.map((e) => [e.key, [e.coins, e.outputs, e.zat]]));
+  assert.deepEqual(idle, { lt1y: [1, 0, '100'], '1to3y': [0, 0, '300'], '3to5y': [0, 0, '200'], '5yPlus': [1, 1, '1500'] });
+  assert.equal(r.byIdle.reduce((sum, b) => sum + BigInt(b.zat), 0n), BigInt(r.totalZat));
 }));
 
 test('Bonsai transaction rate counts summarised canonical blocks per UTC day; missing table means no history', () => withDatabase(async (db) => {

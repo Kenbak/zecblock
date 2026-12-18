@@ -6,8 +6,10 @@
  * - readExposureBreakdown: the exposed transparent balance (the same set as
  *   /api/transparent/exposed/summary) split by who holds it (exchange,
  *   mining pool, other labelled service, unlabelled) and by how long since
- *   the coins last moved. Exposed coins that have been idle for years are the
- *   ones least likely ever to move to post-quantum coins.
+ *   the coins last moved: each unspent coin's age, so receiving new coins
+ *   does not make an address's old coins look recent. Exposed coins that have
+ *   been idle for years are the ones least likely ever to move to
+ *   post-quantum coins.
  * - readBonsaiTxRate: per UTC day, Bonsai transactions as a share of all
  *   transactions, from the post-quantum summary (migration 057), plus the
  *   daily exposed-balance snapshots (migration 062).
@@ -43,13 +45,37 @@ const ADDRESS_SQL = `
   SELECT CASE WHEN l.category IN ('exchange', 'mining') THEN l.category
               WHEN l.category IS NOT NULL THEN 'other'
               ELSE 'unlabelled' END AS entity,
-         ${idleCase('a.last_seen')} AS idle,
          COUNT(*)::bigint AS addresses,
          COALESCE(SUM(a.balance), 0)::text AS zat
   FROM addresses a
   LEFT JOIN address_labels l ON l.address = a.address
   WHERE a.balance > 0 AND ${EXPOSED_ADDRESS_FILTER}
-  GROUP BY 1, 2`;
+  GROUP BY 1`;
+
+// Exposed address balances by the age of each unspent coin. Where an
+// address's stored balance differs from the sum of its unspent outputs, the
+// difference is counted at the address's last activity, so the bands always
+// sum to the exposed balance.
+const ADDRESS_IDLE_SQL = `
+  WITH exposed AS (
+    SELECT a.address, a.balance, a.last_seen FROM addresses a
+    WHERE a.balance > 0 AND ${EXPOSED_ADDRESS_FILTER}
+  ),
+  coins AS (
+    SELECT o.address, ${idleCase('t.block_time')} AS idle, COUNT(*)::bigint AS coins, SUM(o.value)::numeric AS zat
+    FROM exposed x
+    JOIN transaction_outputs o ON o.address = x.address AND o.spent = false
+    JOIN transactions t ON t.txid = o.txid
+    GROUP BY 1, 2
+  ),
+  per_address AS (SELECT address, SUM(zat) AS zat FROM coins GROUP BY 1),
+  rest AS (
+    SELECT ${idleCase('x.last_seen')} AS idle, 0::bigint AS coins, x.balance - COALESCE(p.zat, 0) AS zat
+    FROM exposed x LEFT JOIN per_address p ON p.address = x.address
+  )
+  SELECT idle, SUM(coins)::bigint AS coins, COALESCE(SUM(zat), 0)::text AS zat
+  FROM (SELECT idle, coins, zat FROM coins UNION ALL SELECT idle, coins, zat FROM rest WHERE zat <> 0) u
+  GROUP BY 1`;
 
 // Unspent pay-to-pubkey and bare-multisig outputs carry their key in the
 // script and have no address (so no label); idle time is the output's age.
@@ -69,8 +95,8 @@ const DIRECT_SQL = `
   GROUP BY 1`;
 
 /** Pure: folds the grouped rows into totals by entity and by idle time. */
-function shapeBreakdown(addressRows, directRows, now) {
-  const zero = () => ({ addresses: 0, outputs: 0, zat: 0n });
+function shapeBreakdown(addressRows, idleRows, directRows, now) {
+  const zero = () => ({ addresses: 0, outputs: 0, coins: 0, zat: 0n });
   const byEntity = Object.fromEntries(ENTITIES.map((k) => [k, zero()]));
   const byIdle = Object.fromEntries([...IDLE_BUCKETS.map((b) => b.key), 'unknown'].map((k) => [k, zero()]));
   let total = 0n;
@@ -78,10 +104,12 @@ function shapeBreakdown(addressRows, directRows, now) {
     const zat = BigInt(r.zat);
     const n = Number(r.addresses);
     const entity = byEntity[r.entity] ?? byEntity.unlabelled;
-    const idle = byIdle[r.idle] ?? byIdle.unknown;
     entity.addresses += n; entity.zat += zat;
-    idle.addresses += n; idle.zat += zat;
     total += zat;
+  }
+  for (const r of idleRows) {
+    const idle = byIdle[r.idle] ?? byIdle.unknown;
+    idle.coins += Number(r.coins); idle.zat += BigInt(r.zat);
   }
   for (const r of directRows) {
     const zat = BigInt(r.zat);
@@ -91,13 +119,15 @@ function shapeBreakdown(addressRows, directRows, now) {
     idle.outputs += n; idle.zat += zat;
     total += zat;
   }
-  const out = (o) => ({ addresses: o.addresses, outputs: o.outputs, zat: o.zat.toString() });
+  const out = ({ addresses, outputs, zat }) => ({ addresses, outputs, zat: zat.toString() });
   return {
     asOf: new Date(now * 1000).toISOString(),
     totalZat: total.toString(),
+    idleBasis: 'coin_age',
     byEntity: ENTITIES.map((key) => ({ key, ...out(byEntity[key]) })),
+    // Idle bands count unspent coins: one address can hold coins of several ages.
     byIdle: [...IDLE_BUCKETS.map((b) => b.key), 'unknown']
-      .map((key) => ({ key, ...out(byIdle[key]) }))
+      .map((key) => ({ key, addresses: 0, outputs: byIdle[key].outputs, coins: byIdle[key].coins, zat: byIdle[key].zat.toString() }))
       .filter((b) => b.key !== 'unknown' || b.zat !== '0'),
   };
 }
@@ -120,8 +150,10 @@ async function readLatestExposureBreakdown(db) {
 
 /** Live breakdown at the tip (job, and the API before the first snapshot). */
 async function readExposureBreakdown(db, { now = Math.floor(Date.now() / 1000) } = {}) {
-  const [addresses, direct] = await Promise.all([db.query(ADDRESS_SQL, [now]), db.query(DIRECT_SQL, [now])]);
-  return shapeBreakdown(addresses.rows, direct.rows, now);
+  const [addresses, idle, direct] = await Promise.all([
+    db.query(ADDRESS_SQL), db.query(ADDRESS_IDLE_SQL, [now]), db.query(DIRECT_SQL, [now]),
+  ]);
+  return shapeBreakdown(addresses.rows, idle.rows, direct.rows, now);
 }
 
 // Days are counted over summarised canonical blocks only, so a day still
@@ -220,5 +252,5 @@ module.exports = {
   EXPOSED_ADDRESS_FILTER, ENTITIES, IDLE_BUCKETS,
   readExposureBreakdown, readLatestExposureBreakdown, readBonsaiTxRate, readExposureDaily, readExposedMovesDaily,
   // exported for tests
-  shapeBreakdown, shapeTxRate, ADDRESS_SQL, DIRECT_SQL, TX_RATE_SQL, EXPOSED_MOVES_SQL,
+  shapeBreakdown, shapeTxRate, ADDRESS_SQL, ADDRESS_IDLE_SQL, DIRECT_SQL, TX_RATE_SQL, EXPOSED_MOVES_SQL,
 };

@@ -53,7 +53,8 @@ test('official SDK initializes the stateless endpoint and discovers only curated
   const api = await serve(t);
   const client = await api.client();
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 26);
+  assert.equal(tools.length, 27);
+  assert.ok(tools.some(tool => tool.name === 'mempool_waits'));
   assert.ok(['exchange_flows_daily', 'exchange_flow_events', 'exchange_flow_counterparties', 'exchange_flow_traces', 'exchange_balances'].every(name => tools.some(tool => tool.name === name)));
   assert.equal(tools.some(tool => /sql|broadcast|scan|private|ask/.test(tool.name)), false);
   for (const tool of tools) {

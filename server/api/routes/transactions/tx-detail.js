@@ -9,6 +9,7 @@ const { validate } = require('../../validation');
 const { decodeCoinbaseText } = require('../../coinbase-data');
 const { deps, checkStakingColumns } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
+const { readTransactionWait } = require('../../lib/confirmation-waits');
 const { isPqAddress } = require('../../lib/zcash-address');
 const { decodeBonsaiInputScript } = require('../../lib/bonsai-script');
 
@@ -434,6 +435,12 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
     } else {
       cacheControl = 'public, s-maxage=15, stale-while-revalidate=120';
     }
+    // Observed mempool-to-block wait (migration 063); null when uncovered,
+    // not canonical, coinbase, or before the migration.
+    const confirmationWait = tx.is_canonical && !tx.is_coinbase
+      ? await readTransactionWait(deps.pool, txid).catch(() => null)
+      : null;
+
     res.set('Cache-Control', cacheControl);
 
     res.json({
@@ -445,6 +452,7 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
       confirmations,
       isCanonical: tx.is_canonical,
       status,
+      confirmationWait,
       size: tx.size,
       version: tx.version,
       locktime: tx.locktime,

@@ -7,6 +7,10 @@ const router = express.Router();
 const { deps } = require('./_helpers');
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
+const { readConfirmationWaits, readFirstReceived, parseDays: parseWaitDays } = require('../../lib/confirmation-waits');
+
+const WAITS_CACHE_MS = 60_000;
+const waitsCache = new Map();
 
 // Runs `fn` over `items` with at most `limit` in flight at once, instead of
 // an unbounded Promise.all — caps concurrent Zebra RPC fan-out per request
@@ -224,6 +228,26 @@ router.get('/api/mempool', async (req, res) => {
  * Check if a specific transaction is in the mempool and return its details.
  * Used by the tx detail page to show a "pending" state instead of "not found".
  */
+// Historical confirmation waits recorded by our own observers (migration 063).
+router.get('/api/mempool/waits', async (req, res) => {
+  const days = parseWaitDays(req.query.days);
+  if (days === null) return res.status(400).json({ success: false, error: 'days must be an integer from 7 to 90' });
+  try {
+    const network = (process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase();
+    const cached = waitsCache.get(days);
+    let data = cached && cached.expires > Date.now() ? cached.data : null;
+    if (!data) {
+      data = await readConfirmationWaits(deps.pool, { network, days });
+      waitsCache.set(days, { data, expires: Date.now() + WAITS_CACHE_MS });
+    }
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json(data);
+  } catch (error) {
+    logSafeError('Confirmation waits failed:', error);
+    res.status(503).set('Cache-Control', 'no-store').json({ success: false, error: 'Confirmation waits unavailable' });
+  }
+});
+
 router.get('/api/mempool/tx/:txid', async (req, res) => {
   try {
     const { txid } = req.params;
@@ -255,6 +279,9 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
     }
 
     const size = tx.hex ? tx.hex.length / 2 : 0;
+    // Earliest live receipt by our observers; null before migration 063 or
+    // when no recorder saw it arrive.
+    const firstReceivedAt = await readFirstReceived(deps.pool, tx.txid).catch(() => null);
 
     const totalOutput = transparent.totalOutput;
 
@@ -268,6 +295,7 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
         version: tx.version,
         locktime: tx.locktime,
         firstSeen: Math.floor(Date.now() / 1000),
+        firstReceivedAt,
         vinCount: transparent.inputCount,
         voutCount: transparent.outputCount,
         bonsaiInputs: transparent.bonsaiInputs,

@@ -1,0 +1,25 @@
+[Unit]
+Description=Compute confirmation waits from our mempool receipts (migration 063)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/cipherscan
+Environment=NODE_PATH=/root/cipherscan/server/api/node_modules
+ExecStart=/usr/bin/node server/jobs/compute-confirmation-waits.js
+TimeoutStartSec=55
+Nice=15
+MemoryMax=256M
+UMask=0077
+# Hardening that needs no per-job path list: no privilege gain, private /tmp,
+# read-only /usr, /boot and /etc, and no kernel/cgroup changes. Still runs as
+# root; moving to a dedicated User= needs per-host ownership changes first.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true

@@ -2,6 +2,9 @@ import type { AppNetwork } from './network';
 import { tryPostQuantumHref } from './network';
 import type { UpgradeChange } from './upgrade-changes';
 
+/** Only builds that run a post-quantum faucet have a try page. */
+const tryHref = tryPostQuantumHref();
+
 const zip = (number: number) => ({
   label: `ZIP ${number}`,
   href: `https://zips.z.cash/zip-${String(number).padStart(4, '0')}`,
@@ -21,7 +24,7 @@ export function buildRecentUpgradeChanges(id: string, network: AppNetwork, activ
       sources: [{ label: 'Draft ZIP (Bonsai)', href: 'https://github.com/zcash/zips/pull/1518' }],
       links: [
         { label: 'Follow post-quantum coins and exposure', href: '/quantum' },
-        ...(network === 'testnet' ? [{ label: 'Try a post-quantum payment', href: tryPostQuantumHref() }] : []),
+        ...(network === 'testnet' && tryHref ? [{ label: 'Try a post-quantum payment', href: tryHref }] : []),
       ],
     },
     {

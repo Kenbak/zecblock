@@ -1,9 +1,8 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { CURRENCY } from '@/lib/config';
-import { BONSAI_TESTNET_NAME, isBonsaiTestnet, isPrivateDevnet, tryPostQuantumHref } from '@/lib/network';
-import { isTestnet } from '@/lib/config';
+import { BONSAI_TESTNET_NAME, isBonsaiTestnet, isPrivateDevnet } from '@/lib/network';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { TryPostQuantum } from './TryPostQuantum';
 import { EmbedSnippet } from './EmbedSnippet';
@@ -32,12 +31,9 @@ function Point({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export default function TryPostQuantumPage() {
-  // Public testnet has NU8 but no post-quantum faucet: send visitors to the
-  // Bonsai Testnet's page (temporary, so it can come back here later).
-  if (!available()) {
-    if (isTestnet) redirect(tryPostQuantumHref());
-    notFound();
-  }
+  // Only where a post-quantum faucet runs. Public testnet has none, and the
+  // Bonsai Testnet it used to send visitors to was retired on 2026-12-17.
+  if (!available()) notFound();
   const networkName = isBonsaiTestnet() ? BONSAI_TESTNET_NAME : (process.env.NEXT_PUBLIC_NETWORK_LABEL?.trim() || 'Testnet').replace(/\bDEVNET\b/, 'devnet');
   const base = getBaseUrl();
   const url = `${base}/try-post-quantum`;

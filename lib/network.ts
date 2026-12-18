@@ -46,12 +46,12 @@ export function isBonsaiTestnet(): boolean {
 
 /**
  * Where to try a post-quantum payment from this network: this site's own page
- * where post-quantum payments and a faucet run (Bonsai Testnet, private
- * devnets), otherwise the Bonsai Testnet's page. Public testnet has NU8 but no
- * post-quantum faucet, so it links out rather than through a redirect.
+ * where post-quantum payments and a faucet run (a Bonsai or private devnet
+ * build), otherwise nowhere. The Bonsai Testnet was retired on 2026-12-17 and
+ * public testnet has no post-quantum faucet, so there is no page to link to.
  */
-export function tryPostQuantumHref(): string {
-  return isBonsaiTestnet() || isPrivateDevnet() ? '/try-post-quantum' : 'https://bonsai-testnet.zecblock.com/try-post-quantum';
+export function tryPostQuantumHref(): string | null {
+  return isBonsaiTestnet() || isPrivateDevnet() ? '/try-post-quantum' : null;
 }
 
 /** The network's name in sentences and headings, e.g. "Bonsai Testnet". */

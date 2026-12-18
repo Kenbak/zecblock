@@ -17,7 +17,9 @@ const { parseVoteResults, ZEC_PER_VOTE_UNIT, NU7_ROUND_ID } = moduleUnderTest;
 const copyable = load('app/governance/CopyableValue.tsx', { '@/components/CopyButton': load('components/CopyButton.tsx') });
 const submissionsModule = load('lib/vote-submissions.ts');
 const resultBits = load('app/governance/ResultBits.tsx');
-const proposalList = load('app/governance/ProposalList.tsx', { './ResultBits': resultBits });
+const grantRounds = load('lib/grant-rounds.ts');
+const grantTally = load('app/governance/GrantTally.tsx', { './ResultBits': resultBits, '@/lib/grant-rounds': grantRounds, '@/lib/grant-ballot': load('lib/grant-ballot.ts') });
+const proposalList = load('app/governance/ProposalList.tsx', { './ResultBits': resultBits, './GrantTally': grantTally });
 const { VoteResults } = load('app/governance/nu7/VoteResults.tsx', { '@/lib/nu7-vote-results': moduleUnderTest, '@/lib/vote-submissions': submissionsModule, '../CopyableValue': copyable, '../ProposalList': proposalList, '../VoteHeader': load('app/governance/VoteHeader.tsx') });
 const fixture = () => [structuredClone(require('./fixtures/nu7/summary.json')), structuredClone(require('./fixtures/nu7/tally.json'))];
 

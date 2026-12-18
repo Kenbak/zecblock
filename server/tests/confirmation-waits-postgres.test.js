@@ -90,12 +90,16 @@ test('blocks are covered only while recording ran from the previous block', () =
   assert.deepEqual(blockCoverage({ seenAtMs: 5_000, prevSeenAtMs: 500 }, sessions), { covered: false, reason: 'not_watching' });
   assert.deepEqual(blockCoverage({ seenAtMs: 11_000, prevSeenAtMs: 2_000 }, sessions), { covered: false, reason: 'not_watching' });
   assert.deepEqual(blockCoverage({ seenAtMs: null, prevSeenAtMs: 2_000 }, sessions), { covered: false, reason: 'block_not_seen' });
+  // Without the previous receipt the watched interval is unknown, even inside a session.
+  assert.deepEqual(blockCoverage({ seenAtMs: 5_000, prevSeenAtMs: null }, sessions), { covered: false, reason: 'previous_not_seen' });
 });
 
 test('transactions keep their earliest live arrival; snapshots never measure a wait', () => {
   const block = { height: 10, seenAtMs: 100_000 };
   assert.equal(classifyTransaction(block, []).status, 'unseen');
   assert.equal(classifyTransaction(block, [{ observer: 'a', receivedAtMs: 1, source: 'snapshot', tipHeight: 8 }]).status, 'censored');
+  // A snapshot taken after the block reached us says nothing about the wait.
+  assert.equal(classifyTransaction(block, [{ observer: 'a', receivedAtMs: block.seenAtMs + 1, source: 'snapshot', tipHeight: 10 }]).status, 'unseen');
   const m = classifyTransaction(block, [
     { observer: 'b', receivedAtMs: 92_000, source: 'stream', tipHeight: 9, mempoolCount: 4 },
     { observer: 'a', receivedAtMs: 90_000, source: 'stream', tipHeight: 8, mempoolCount: 2 },
@@ -120,7 +124,7 @@ test('job classifies, uses only recorder observers, survives reorgs and feeds th
 
     const { rows: blocks } = await client.query('SELECT height, covered, uncovered_reason, observers FROM confirmation_wait_blocks ORDER BY height');
     assert.deepEqual(blocks.map((b) => [Number(b.height), b.covered, b.uncovered_reason, b.observers]),
-      [[99, false, 'not_watching', 2], [100, false, 'not_watching', 2], [101, false, 'not_watching', 2], [102, true, null, 2], [103, true, null, 2], [104, true, null, 2]]);
+      [[99, false, 'previous_not_seen', 2], [100, false, 'not_watching', 2], [101, false, 'not_watching', 2], [102, true, null, 2], [103, true, null, 2], [104, true, null, 2]]);
 
     const rows = Object.fromEntries((await client.query('SELECT * FROM transaction_waits')).rows.map((r) => [r.txid, r]));
     assert.equal(rows[txid(1)].status, 'measured');
@@ -152,7 +156,7 @@ test('job classifies, uses only recorder observers, survives reorgs and feeds th
     assert.equal(data.totals.byKind.transparent.waitSeconds.median, null, 'sparse groups have no percentiles');
     assert.equal(data.totals.byFeePerAction.from400To4999PerAction.transactions, 9);
     assert.equal(data.totals.byFeePerAction.atLeast5000PerAction.transactions, 17);
-    assert.deepEqual(data.coverage.blocks, { total: 6, covered: 3, uncovered: { notWatching: 3, blockNotSeen: 0 } });
+    assert.deepEqual(data.coverage.blocks, { total: 6, covered: 3, uncovered: { notWatching: 2, blockNotSeen: 0, previousNotSeen: 1 } });
     assert.deepEqual(data.coverage.transactions, { measured: 26, unseen: 2, censored: 1, inconsistent: 1, inUncoveredBlocks: 3 });
     assert.equal(data.coverage.observers.recordingNow, 0, 'heartbeat older than a minute relative to the database clock');
     assert.equal(data.points.length, 8);
@@ -167,6 +171,52 @@ test('job classifies, uses only recorder observers, survives reorgs and feeds th
     const b103 = (await client.query('SELECT hash FROM confirmation_wait_blocks WHERE height = 103')).rows[0];
     assert.equal(b103.hash, hash(9103));
     assert.equal((await client.query('SELECT status FROM transaction_waits WHERE txid = $1', [txid(5)])).rows[0].status, 'inconsistent');
+
+    // Tip rollback: block 104 leaves the chain and has no replacement yet.
+    // Its derived rows go at once, and the aggregates stop counting them.
+    const before = (await readConfirmationWaits(client, { network: 'mainnet', days: 7, now: NOW })).totals.overall.transactions;
+    const in104 = Number((await client.query('SELECT count(*) FROM transaction_waits WHERE block_height = 104 AND status = $1', ['measured'])).rows[0].count);
+    assert.ok(in104 > 0);
+    await client.query('DELETE FROM transactions WHERE block_height = 104');
+    await client.query('DELETE FROM blocks WHERE height = 104');
+    const rolled = await computeConfirmationWaits(client, { network: 'mainnet', now: NOW });
+    assert.equal(rolled.dropped, 1);
+    assert.equal((await client.query('SELECT max(height) AS h FROM confirmation_wait_blocks')).rows[0].h, '103');
+    assert.equal((await readConfirmationWaits(client, { network: 'mainnet', days: 7, now: NOW })).totals.overall.transactions, before - in104);
+
+    // A block nobody received still counts in coverage, placed by its header time.
+    await client.query(`INSERT INTO blocks VALUES (104, $1, $2, 2)`, [hash(8104), Math.floor((NOW - 60_000) / 1000)]);
+    await client.query(`INSERT INTO confirmation_wait_blocks (height, hash, network, header_time, block_seen_at, covered, uncovered_reason, transactions, observers)
+      VALUES (104, $1, 'mainnet', $2, NULL, false, 'block_not_seen', 1, 0)`, [hash(8104), at(NOW - 60_000)]);
+    const missing = await readConfirmationWaits(client, { network: 'mainnet', days: 7, now: NOW });
+    assert.equal(missing.coverage.blocks.uncovered.blockNotSeen, 1);
+    assert.equal(missing.coverage.transactions.inUncoveredBlocks, 4);
+
+    // Readiness counts recorded days (80% of blocks covered), not elapsed days.
+    const DAY = 86_400_000;
+    const today = Math.floor(NOW / DAY) * DAY;
+    for (let d = 1; d <= 7; d++) {
+      for (let i = 0; i < 5; i++) {
+        const h = 10 + d * 5 + i;
+        const t = today - d * DAY + 3_600_000 + i * 60_000;
+        await client.query('INSERT INTO blocks VALUES ($1,$2,$3,1)', [h, hash(h), Math.floor(t / 1000)]);
+        // Day 3 is 60% covered: not recorded.
+        const covered = !(d === 3 && i >= 3);
+        await client.query(`INSERT INTO confirmation_wait_blocks (height, hash, network, header_time, block_seen_at, covered, uncovered_reason, transactions, observers)
+          VALUES ($1, $2, 'mainnet', $3, $3, $4, $5, 0, 2)`, [h, hash(h), at(t), covered, covered ? null : 'not_watching']);
+      }
+    }
+    const partial = await readConfirmationWaits(client, { network: 'mainnet', days: 7, now: NOW });
+    assert.equal(partial.completeDays, 6);
+    assert.equal(partial.ready, false);
+    const day3 = partial.points.find((p) => p.date === new Date(today - 3 * DAY).toISOString().slice(0, 10));
+    assert.equal(day3.recorded, false);
+    assert.equal(day3.coveragePct, 60);
+    assert.equal(day3.medianSeconds, null);
+    await client.query(`UPDATE confirmation_wait_blocks SET covered = true, uncovered_reason = NULL WHERE height BETWEEN 25 AND 29`);
+    const full = await readConfirmationWaits(client, { network: 'mainnet', days: 7, now: NOW });
+    assert.equal(full.completeDays, 7);
+    assert.equal(full.ready, true);
   } finally {
     client.release();
   }

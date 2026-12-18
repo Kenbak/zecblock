@@ -50,12 +50,11 @@ CREATE TABLE IF NOT EXISTS public.mempool_receipts (
     mempool_count integer CHECK (mempool_count >= 0),
     removed_at timestamptz,
     removal text CHECK (removal IN ('mined', 'invalidated')),
-    readmissions integer NOT NULL DEFAULT 0 CHECK (readmissions >= 0),
     PRIMARY KEY (observer, txid),
     CHECK ((removed_at IS NULL) = (removal IS NULL))
 );
 COMMENT ON COLUMN public.mempool_receipts.first_received_at IS
-  'First receipt by this observer (stream: time the ADDED event arrived, before any RPC; snapshot: time of the reconcile, arrival unknown). Later readmissions keep it.';
+  'First receipt by this observer (stream: time the ADDED event arrived, before any RPC; snapshot: time of the reconcile, arrival unknown). A later re-admission keeps it.';
 COMMENT ON COLUMN public.mempool_receipts.mempool_count IS
   'Transactions in this observer''s mempool view at receipt, excluding this one. NULL when unknown.';
 CREATE INDEX IF NOT EXISTS mempool_receipts_txid_idx ON public.mempool_receipts (txid);
@@ -65,15 +64,19 @@ CREATE TABLE IF NOT EXISTS public.confirmation_wait_blocks (
     height bigint PRIMARY KEY CHECK (height >= 0),
     hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
     network text NOT NULL CHECK (network IN ('mainnet', 'testnet')),
+    header_time timestamptz NOT NULL,
     block_seen_at timestamptz,
     covered boolean NOT NULL,
-    uncovered_reason text CHECK (uncovered_reason IN ('not_watching', 'block_not_seen')),
+    uncovered_reason text CHECK (uncovered_reason IN ('not_watching', 'block_not_seen', 'previous_not_seen')),
     transactions integer NOT NULL CHECK (transactions >= 0),
     observers smallint NOT NULL DEFAULT 0 CHECK (observers >= 0),
     computed_at timestamptz NOT NULL DEFAULT now(),
     CHECK (covered = (uncovered_reason IS NULL))
 );
+COMMENT ON COLUMN public.confirmation_wait_blocks.header_time IS
+  'Miner-written header time. Used only to place blocks without a receipt in a reporting window, never as a wait endpoint.';
 CREATE INDEX IF NOT EXISTS confirmation_wait_blocks_seen_idx ON public.confirmation_wait_blocks (block_seen_at);
+CREATE INDEX IF NOT EXISTS confirmation_wait_blocks_window_idx ON public.confirmation_wait_blocks ((COALESCE(block_seen_at, header_time)));
 
 CREATE TABLE IF NOT EXISTS public.transaction_waits (
     txid text PRIMARY KEY CHECK (txid ~ '^[0-9a-f]{64}$'),
@@ -126,6 +129,21 @@ BEGIN
     WHERE rolname LIKE 'zecblock\_capture%' AND rolname NOT LIKE 'zecblock\_capture\_ext\_%'
   LOOP
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON public.mempool_observer_sessions, public.mempool_receipts TO %I', r.rolname);
+  END LOOP;
+END $$;
+
+-- Guard: no partner role may hold any privilege on these tables, whether
+-- granted directly, by default ACLs or through role membership.
+DO $$
+DECLARE r record; t text;
+BEGIN
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'zecblock\_capture\_ext\_%' LOOP
+    FOREACH t IN ARRAY ARRAY['public.mempool_observer_sessions', 'public.mempool_receipts',
+                             'public.confirmation_wait_blocks', 'public.transaction_waits'] LOOP
+      IF has_table_privilege(r.rolname, t, 'SELECT, INSERT, UPDATE, DELETE') THEN
+        RAISE EXCEPTION 'partner role % has privileges on %', r.rolname, t;
+      END IF;
+    END LOOP;
   END LOOP;
 END $$;
 COMMIT;

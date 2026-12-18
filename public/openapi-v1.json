@@ -614,6 +614,7 @@
                       "chart_block_fees",
                       "chart_tx_per_block",
                       "chart_fees",
+                      "chart_confirmation_waits",
                       "chart_node_storage",
                       "chart_protocol_commitments",
                       "chart_protocol_nullifiers",

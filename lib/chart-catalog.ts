@@ -81,6 +81,8 @@ export function catalogRows(chart: CatalogChart, payload: unknown): ChartRow[] {
   if (chart.id === 'block-time') raw = blockIntervals(raw as {height:number;timestamp:number}[]);
   if (!Array.isArray(raw)) return [];
   if (chart.requireVerifiedPools && !(payload as {hasVerifiedPerPoolBreakdown?:boolean}).hasVerifiedPerPoolBreakdown) return [];
+  // Same gate as /mempool: nothing to chart until seven recorded days exist.
+  if (chart.id === 'confirmation-waits' && (payload as {ready?:boolean}).ready !== true) return [];
   const rows: ChartRow[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;

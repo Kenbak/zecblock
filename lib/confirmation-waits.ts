@@ -10,6 +10,7 @@ export interface WaitPoint extends WaitStats {
   date: string;
   partial: boolean;
   recorded: boolean;
+  coveragePct: number | null;
   p10Seconds: number | null;
   medianSeconds: number | null;
   p90Seconds: number | null;

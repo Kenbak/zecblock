@@ -15,11 +15,14 @@
 const MIN_SAMPLE = 20;
 const MIN_SAMPLE_P99 = 100;
 const READY_DAYS = 7;
+// A UTC day is recorded when at least this share of its canonical blocks was covered.
+const RECORDED_DAY_COVERAGE = 0.8;
+const MAX_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 const FEE_BUCKET_SQL = `CASE
   WHEN fee_zat IS NULL OR conv_actions IS NULL THEN 'unknown'
-  WHEN fee_zat >= 5000 * conv_actions - 2 THEN 'atLeast5000PerAction'
+  WHEN fee_zat >= 5000 * conv_actions THEN 'atLeast5000PerAction'
   WHEN fee_zat >= 400 * conv_actions THEN 'from400To4999PerAction'
   ELSE 'under400PerAction' END`;
 const ACTIONS_BUCKET_SQL = `CASE
@@ -58,7 +61,8 @@ const METHODOLOGY = 'A wait starts when one of ZecBlock\'s own observer nodes fi
   + 'logical actions (transparent part approximated by max(inputs, outputs)); 400 zatoshis per action is the '
   + 'Zakura node policy and 5,000 the ZIP 317 conventional fee. Version 7 transactions have unknown actions. '
   + 'Percentiles are nearest-rank whole seconds, null below 20 measured transactions (p99 below 100). '
-  + 'Days are UTC days of the block receipt.';
+  + 'Days are UTC days of the block receipt. A day is recorded when at least 80% of its blocks were covered; '
+  + 'views need seven recorded complete days.';
 
 /** @returns {number|null} 7–90, default 7; null when invalid. */
 function parseDays(value) {
@@ -95,6 +99,16 @@ function stats(row) {
 
 const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+// Derived rows of blocks still on the canonical chain. A block nobody received
+// is placed in a day by its header time; waits always use receipt times.
+const CANONICAL_BLOCKS = `SELECT c.* FROM confirmation_wait_blocks c
+  JOIN blocks b ON b.height = c.height AND b.hash = c.hash
+ WHERE c.network = $1 AND COALESCE(c.block_seen_at, c.header_time) >= $2`;
+const CANONICAL_WAITS = `SELECT w.* FROM transaction_waits w
+  JOIN confirmation_wait_blocks c ON c.height = w.block_height
+  JOIN blocks b ON b.height = c.height AND b.hash = c.hash
+ WHERE w.network = $1 AND w.block_seen_at >= $2`;
+
 async function readConfirmationWaits(db, { network, days, now = Date.now() }) {
   const todayStart = Math.floor(now / DAY_MS) * DAY_MS;
   const from = new Date(todayStart - days * DAY_MS);
@@ -107,28 +121,32 @@ async function readConfirmationWaits(db, { network, days, now = Date.now() }) {
     count(*) FILTER (WHERE blocks_waited <= 2) AS b2,
     count(blocks_waited) AS bd`;
 
-  const [groups, points, statuses, blocks, meta] = await Promise.all([
+  const [groups, points, statuses, blocks, daily, meta] = await Promise.all([
     db.query(`
-      WITH w AS (SELECT * FROM transaction_waits WHERE network = $1 AND block_seen_at >= $2 AND status = 'measured')
+      WITH w AS (SELECT * FROM (${CANONICAL_WAITS}) x WHERE status = 'measured')
       SELECT 'overall' AS dim, 'all' AS bucket, ${agg} FROM w
       UNION ALL
       SELECT dim, bucket, ${agg} FROM (${dims}) g GROUP BY dim, bucket`, [network, from]),
     db.query(`
       SELECT to_char((block_seen_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day, ${agg}
-        FROM transaction_waits
-       WHERE network = $1 AND block_seen_at >= $2 AND status = 'measured'
+        FROM (${CANONICAL_WAITS}) w
+       WHERE status = 'measured'
        GROUP BY 1 ORDER BY 1`, [network, from]),
     db.query(`
-      SELECT status, count(*)::int AS n FROM transaction_waits
-       WHERE network = $1 AND block_seen_at >= $2 GROUP BY status`, [network, from]),
+      SELECT status, count(*)::int AS n FROM (${CANONICAL_WAITS}) w GROUP BY status`, [network, from]),
     db.query(`
       SELECT count(*)::int AS total,
              count(*) FILTER (WHERE covered)::int AS covered,
              count(*) FILTER (WHERE uncovered_reason = 'not_watching')::int AS not_watching,
              count(*) FILTER (WHERE uncovered_reason = 'block_not_seen')::int AS block_not_seen,
+             count(*) FILTER (WHERE uncovered_reason = 'previous_not_seen')::int AS previous_not_seen,
              COALESCE(sum(transactions) FILTER (WHERE NOT covered), 0)::int AS uncovered_tx
-        FROM confirmation_wait_blocks
-       WHERE network = $1 AND block_seen_at >= $2`, [network, from]),
+        FROM (${CANONICAL_BLOCKS}) c`, [network, from]),
+    // Daily coverage over the longest window decides which days count as recorded.
+    db.query(`
+      SELECT to_char((COALESCE(block_seen_at, header_time) AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+             count(*)::int AS total, count(*) FILTER (WHERE covered)::int AS covered
+        FROM (${CANONICAL_BLOCKS}) c GROUP BY 1`, [network, new Date(todayStart - MAX_DAYS * DAY_MS)]),
     db.query(`
       SELECT (SELECT min(block_seen_at) FROM confirmation_wait_blocks WHERE network = $1 AND covered) AS since,
              (SELECT count(DISTINCT observer)::int FROM mempool_observer_sessions
@@ -146,19 +164,29 @@ async function readConfirmationWaits(db, { network, days, now = Date.now() }) {
 
   const pointByDay = new Map(points.rows.map((r) => [r.day, r]));
   const sinceMs = meta.rows[0].since ? new Date(meta.rows[0].since).getTime() : null;
-  const firstFullDay = sinceMs == null ? null : Math.ceil(sinceMs / DAY_MS) * DAY_MS;
-  const completeDays = firstFullDay == null ? 0 : Math.max(0, Math.floor((todayStart - firstFullDay) / DAY_MS));
+  const coverageByDay = new Map(daily.rows.map((r) => [r.day, r]));
+  const isRecorded = (date) => {
+    const c = coverageByDay.get(date);
+    return Boolean(c && c.total > 0 && c.covered / c.total >= RECORDED_DAY_COVERAGE);
+  };
+  let completeDays = 0;
+  for (let t = todayStart - MAX_DAYS * DAY_MS; t < todayStart; t += DAY_MS) if (isRecorded(utcDay(t))) completeDays += 1;
   const series = [];
   for (let t = todayStart - days * DAY_MS; t <= todayStart; t += DAY_MS) {
     const date = utcDay(t);
-    const recorded = firstFullDay != null && t >= firstFullDay;
-    const row = pointByDay.get(date);
-    const day = stats(row);
-    // Flat copies for chart tooling (lib/chart-catalog.ts reads one level).
+    const recorded = isRecorded(date);
+    const c = coverageByDay.get(date);
+    const day = stats(pointByDay.get(date));
+    // Flat copies for chart tooling (lib/chart-catalog.ts reads one level);
+    // null on days with too little coverage to describe.
     series.push({
-      date, partial: t === todayStart, recorded, ...day,
-      p10Seconds: day.waitSeconds.p10, medianSeconds: day.waitSeconds.median, p90Seconds: day.waitSeconds.p90,
-      nextBlockPct: day.nextBlock.pct,
+      date, partial: t === todayStart, recorded,
+      coveragePct: c && c.total > 0 ? Math.round((c.covered / c.total) * 10000) / 100 : null,
+      ...day,
+      p10Seconds: recorded ? day.waitSeconds.p10 : null,
+      medianSeconds: recorded ? day.waitSeconds.median : null,
+      p90Seconds: recorded ? day.waitSeconds.p90 : null,
+      nextBlockPct: recorded ? day.nextBlock.pct : null,
     });
   }
 
@@ -175,7 +203,7 @@ async function readConfirmationWaits(db, { network, days, now = Date.now() }) {
     totals,
     points: series,
     coverage: {
-      blocks: { total: b.total, covered: b.covered, uncovered: { notWatching: b.not_watching, blockNotSeen: b.block_not_seen } },
+      blocks: { total: b.total, covered: b.covered, uncovered: { notWatching: b.not_watching, blockNotSeen: b.block_not_seen, previousNotSeen: b.previous_not_seen } },
       transactions: {
         measured: status.measured || 0,
         unseen: status.unseen || 0,
@@ -224,4 +252,5 @@ module.exports = {
   stats,
   MIN_SAMPLE,
   READY_DAYS,
+  RECORDED_DAY_COVERAGE,
 };

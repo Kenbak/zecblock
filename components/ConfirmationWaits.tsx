@@ -105,7 +105,8 @@ export function ConfirmationWaits() {
     <SectionHeader
       card
       label="CONFIRMATION_WAITS"
-      actions={data?.ready ? (
+      // While another period loads, the old data stays on screen: offer no export for it.
+      actions={data?.ready && data.window.days === DAYS[period] ? (
         <div className="flex flex-wrap items-center gap-1">
           <PeriodPillTags aria-label="Confirmation wait range" value={period} onChange={setPeriod}
             options={PERIODS.map((value) => ({ key: value, label: value.toUpperCase() }))} />

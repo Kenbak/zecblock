@@ -99,12 +99,12 @@ test('running tag and hub confirmation require a fresh reproduced match, while h
   const now = Date.now();
   const render = (change = {}, age = 0) => {
     const data = store.publicSnapshot(null, 'mainnet'); data.available = true;
-    const shim = data.endpoints.find(e => e.id === 'fastz-mainnet');
+    const shim = data.endpoints.find(e => e.id === 'zecrocks-mainnet');
     shim.latest = { checkedAt: new Date(now - age).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'reproduced_match', ...change };
     return renderToStaticMarkup(React.createElement(Client, {initialData:data, initialNow:now, network:'mainnet',apiUrl:'https://api.mainnet.cipherscan.app'}));
   };
   const fresh = render();
-  assert.match(fresh,/deploy-1/);
+  assert.match(fresh,/deploy-f9afb8be-b94de2d/);
   assert.match(fresh,/Running build · reproduced match/);
   assert.match(fresh,/Confirmed by matching reproduced build/);
   assert.match(fresh.replace(/<[^>]+>/g, ''),/Hub’s own check:Not checked yet/);
@@ -132,8 +132,8 @@ test('shim card separates its configured hub address from the deployment at the 
   const render = (pinnedHub) => {
     const data = store.publicSnapshot(null, 'mainnet'); data.available = true;
     // Scope the page to one shim card; other shims have no reviewed hub address.
-    data.endpoints = data.endpoints.filter(e => e.role !== 'shim' || e.id === 'fastz-mainnet');
-    const shim = data.endpoints.find(e => e.id === 'fastz-mainnet');
+    data.endpoints = data.endpoints.filter(e => e.role !== 'shim' || e.id === 'zecrocks-mainnet');
+    const shim = data.endpoints.find(e => e.id === 'zecrocks-mainnet');
     shim.latest = { checkedAt: new Date(now).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'reproduced_match' };
     shim.pinnedHub = pinnedHub;
     return renderToStaticMarkup(React.createElement(Client, {initialData:data, initialNow:now, network:'mainnet',apiUrl:'https://api.mainnet.cipherscan.app'})).split(/<[^>]+>/).join('');

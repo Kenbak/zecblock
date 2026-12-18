@@ -77,7 +77,7 @@ test('activated reproduced baselines match preserved measurements and provenance
 });
 
 test('reviewed hub configuration comes from the same preserved build as the active measurements', async () => {
-  const entry = store.registry.find((item) => item.id === 'fastz-mainnet');
+  const entry = store.registry.find((item) => item.id === 'zecrocks-mainnet');
   const evidenceDir = entry.baseline.referenceUrl.match(/\/attestation-builds\/([a-z0-9-]+)\/README\.md$/)[1];
   const manifest = JSON.parse(await readFile(new URL(`../data/attestation-builds/${evidenceDir}/built-manifest.json`, import.meta.url)));
   assert.equal(manifest.app_source.commit, entry.baseline.commit);

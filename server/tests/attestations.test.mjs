@@ -184,7 +184,7 @@ test('HTTPS transport rejects redirects, malformed/oversized bodies and slow res
 });
 
 test('current build confirmation expires and never survives a failed or different observation', () => {
-  const entry = store.registry.find(item => item.id === 'fastz-mainnet');
+  const entry = store.registry.find(item => item.id === 'zecrocks-mainnet');
   const endpoint = { ...entry, latest: success({ release: 'reproduced_match' }) };
   assert.equal(statuses.matchesReproducedBuild(endpoint, NOW), true);
   assert.equal(statuses.matchesReproducedBuild(endpoint, NOW + statuses.FRESH_FOR_MS), false);
@@ -234,7 +234,7 @@ test('hub deployment comparison needs two bound answers and reports certificate 
 });
 
 test('pinned hub observations are optional, validated and served only for configured shims', () => {
-  const entry = store.registry.find((item) => item.id === 'fastz-mainnet');
+  const entry = store.registry.find((item) => item.id === 'zecrocks-mainnet');
   const observations = new Map(store.registry.map((item) => [item.id, success()]));
   const next = store.nextSnapshot(null, observations, NOW, new Map([[entry.id, { ...success(), certificateFingerprint: 'c'.repeat(64) }]]));
   assert.ok(store.validateSnapshot(next));

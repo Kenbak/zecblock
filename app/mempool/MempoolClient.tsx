@@ -20,6 +20,7 @@ import { FilterGroup, FilterButton } from '@/components/ui/FilterGroup';
 import { MempoolBubbles, type MempoolBubblesHandle } from '@/components/MempoolBubbles';
 import { MempoolTreemap, type MempoolTreemapHandle } from '@/components/MempoolTreemap';
 import { ExportButton } from '@/components/ExportButton';
+import { ConfirmationWaits } from '@/components/ConfirmationWaits';
 
 interface MempoolTransaction {
   txid: string;
@@ -432,6 +433,10 @@ export default function MempoolClient() {
       )}
 
       {/* Info Card */}
+      <div className="mt-8 animate-fade-in-up stagger-5">
+        <ConfirmationWaits />
+      </div>
+
       <Card variant="glass" className="mt-8 animate-fade-in-up stagger-5">
         <CardBody>
           <SectionHeader label="ABOUT_MEMPOOL" />

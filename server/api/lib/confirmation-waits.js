@@ -153,7 +153,13 @@ async function readConfirmationWaits(db, { network, days, now = Date.now() }) {
     const date = utcDay(t);
     const recorded = firstFullDay != null && t >= firstFullDay;
     const row = pointByDay.get(date);
-    series.push({ date, partial: t === todayStart, recorded, ...(recorded || row ? stats(row) : stats(null)) });
+    const day = stats(row);
+    // Flat copies for chart tooling (lib/chart-catalog.ts reads one level).
+    series.push({
+      date, partial: t === todayStart, recorded, ...day,
+      p10Seconds: day.waitSeconds.p10, medianSeconds: day.waitSeconds.median, p90Seconds: day.waitSeconds.p90,
+      nextBlockPct: day.nextBlock.pct,
+    });
   }
 
   const status = Object.fromEntries(statuses.rows.map((r) => [r.status, r.n]));

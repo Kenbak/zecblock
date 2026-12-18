@@ -478,6 +478,12 @@
       "core": true
     },
     {
+      "id": "chart-confirmation-waits",
+      "routeGroup": "/charts/[slug]",
+      "path": "/charts/confirmation-waits",
+      "core": true
+    },
+    {
       "id": "chart-node-storage",
       "routeGroup": "/charts/[slug]",
       "path": "/charts/node-storage",

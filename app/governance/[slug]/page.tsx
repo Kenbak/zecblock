@@ -128,10 +128,10 @@ export default async function VotePage({ params }: Props) {
     {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
     {nu71 && published
       ? <div className="mt-6"><Nu71Results vote={vote} miners={miners} /></div>
-      : <ProposalList proposals={liveShares?.proposals ?? vote.proposals} published={published} live={Boolean(liveShares)} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} />}
+      : <ProposalList proposals={liveShares?.proposals ?? vote.proposals} published={published} live={Boolean(liveShares)} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} curated={curated?.proposals} />}
     {curated && <p className="mt-2 text-xs leading-relaxed text-muted">{curated.ballotNote} Disclosure: the team behind ZecBlock has applications in this round; every proposal receives the same presentation.</p>}
     {nu71 && vote.description && <details className="mt-4 text-xs text-muted"><summary className="cursor-pointer">Ballot instructions from the organizers</summary><p className="mt-2 max-w-3xl leading-relaxed text-secondary">{vote.description}</p></details>}
-    {curated && curated.proposals.length > 0 && <GrantProposalCatalog proposals={curated.proposals} source={curated.source} />}
+    {curated && curated.proposals.length > 0 && !published && !liveShares && <GrantProposalCatalog proposals={curated.proposals} source={curated.source} />}
     {(vote.state === 'active' || vote.state === 'upcoming') && <div className="mt-6"><HowToVote snapshotHeight={vote.round.snapshot_height} roundId={vote.id} /></div>}
     <details id="verify" className="group mt-6 rounded-xl border border-cipher-border">
       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-5">

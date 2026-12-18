@@ -53,7 +53,7 @@ export function GrantRoundStepper({ round, now, registered = false, header = tru
       })}
     </ol>
     <p className="flex flex-wrap justify-between gap-2 border-t border-cipher-border-subtle px-4 py-2.5 text-caption text-muted sm:px-5">
-      <span>Deadlines at 20:00 UTC · Voting start time to be confirmed</span>
+      <span>Deadlines at 20:00 UTC{registered || phase === 'voting' || phase === 'closed' ? '' : ' · Voting start time to be confirmed'}</span>
       <a href={round.callForProposals} target="_blank" rel="noopener noreferrer" className="hover:text-secondary">Official schedule (FPF) ↗</a>
     </p>
   </div>;
@@ -68,7 +68,7 @@ export function GrantRoundStats({ round }: { round: GrantRound }) {
       {[
         ['Proposals', String(totals.count), 'Each voted on individually'],
         ['Requested', formatUsdCompact(totals.requestedUsd), `${formatUsd(totals.requestedUsd)} · paid in ZEC`],
-        ['To pass', `${(PARTICIPATION_MINIMUM_ZEC / 1000).toLocaleString('en-US')}K ZEC`, 'participating, and more Yes than No'],
+        ['To pass', `${(PARTICIPATION_MINIMUM_ZEC / 1000).toLocaleString('en-US')}K ZEC`, 'participating · Accept > both Rejects'],
         ['Largest request', largest ? formatUsdCompact(largest.requestedUsd) : '—', largest?.title ?? ''],
       ].map(([label, value, note]) => <div key={label} className="bg-cipher-surface p-4">
         <dt className="font-mono text-caption uppercase tracking-wider text-muted">{label}</dt>

@@ -92,6 +92,32 @@ export function useTransactionPage(txid: string) {
 
   const transactionTimestamp = data?.timestamp;
 
+  // A just-confirmed transaction gets its measured wait from a job that runs
+  // each minute; refetch it a few times instead of showing nothing until reload.
+  const waitPending = Boolean(data && !data.isCoinbase && data.confirmationWait == null
+    && data.timestamp > 0 && Date.now() / 1000 - data.timestamp < 600);
+  useEffect(() => {
+    if (!waitPending) return;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(`${getApiUrl()}/v1/transactions/${txid}`);
+        if (res.ok) {
+          const wait = transformExpressTxData(await readApiData(res)).confirmationWait;
+          if (wait) {
+            setData((current) => (current ? { ...current, confirmationWait: wait } : current));
+            clearInterval(timer);
+          }
+        }
+      } catch {
+        /* keep the page as it is */
+      }
+      if (attempts >= 5) clearInterval(timer);
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [waitPending, txid]);
+
   useEffect(() => {
     if (!transactionTimestamp) return;
     const date = new Date(transactionTimestamp * 1000).toISOString().split('T')[0];

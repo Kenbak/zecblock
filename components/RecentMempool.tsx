@@ -1,6 +1,7 @@
 'use client';
 
-import { CURRENCY } from '@/lib/config';
+import { CURRENCY, isCrosslink } from '@/lib/config';
+import { formatWait, type ConfirmationWaits } from '@/lib/confirmation-waits';
 import { useState, useEffect, useCallback, memo, type ReactNode } from 'react';
 import { formatRelativeTime } from '@/lib/utils';
 import { formatZecPrecise, formatBytesCompact } from '@/lib/format-numbers';
@@ -112,6 +113,9 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
   // Shares the stats bar's /v1/mempool poll; WebSocket messages update the
   // list between polls.
   const mempoolQuery = useApiQuery<MempoolResponse>('/v1/mempool', undefined, { refreshInterval: 30_000 });
+  // Shares the /mempool section's cache entry; shown only once 7 days exist.
+  const waitsQuery = useApiQuery<ConfirmationWaits>('/v1/mempool/waits', { days: 7 }, { enabled: !isCrosslink, refreshInterval: 300_000 });
+  const typicalWait = waitsQuery.data?.ready ? waitsQuery.data.totals.overall.waitSeconds.median : null;
   const result = mempoolQuery.data;
   const settled = mempoolQuery.data !== null || mempoolQuery.error !== null;
 
@@ -159,7 +163,7 @@ export const RecentMempool = memo(function RecentMempool({ footer }: { footer?: 
   // honest signal than a fabricated block number: a few KB clears in one
   // block, a multi-MB backlog will take several.
   const summary = stats && stats.total > 0
-    ? `${stats.total.toLocaleString()} pending (${formatBytesCompact(stats.totalSizeBytes)}) · ${stats.shieldedPercentage}% shielded`
+    ? `${stats.total.toLocaleString()} pending (${formatBytesCompact(stats.totalSizeBytes)}) · ${stats.shieldedPercentage}% shielded${typicalWait != null ? ` · typical wait ${formatWait(typicalWait)}` : ''}`
     : null;
 
   if (txs.length === 0) {

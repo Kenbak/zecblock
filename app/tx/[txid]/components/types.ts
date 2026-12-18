@@ -27,6 +27,8 @@ export interface TransactionData {
   blockHash: string;
   timestamp: number;
   confirmations: number;
+  /** Observed mempool-to-block wait at ZecBlock's nodes; null when not recorded. */
+  confirmationWait?: import('@/lib/confirmation-waits').TransactionWait | null;
   inputs: any[];
   outputs: any[];
   totalInput: number;

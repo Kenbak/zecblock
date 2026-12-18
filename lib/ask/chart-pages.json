@@ -168,6 +168,14 @@
     "source": "/network#network-activity"
   },
   {
+    "id": "confirmation-waits",
+    "title": "Confirmation waits",
+    "description": "Daily median time from a transaction reaching ZecBlock’s nodes to its block reaching them, with the 10th–90th percentile range.",
+    "unit": "Seconds",
+    "window": "Latest 90 UTC days of recording",
+    "source": "/mempool#waits"
+  },
+  {
     "id": "node-storage",
     "title": "Explorer node storage",
     "description": "Disk space used by ZecBlock’s own node.",

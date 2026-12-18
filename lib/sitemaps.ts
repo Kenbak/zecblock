@@ -79,6 +79,7 @@ export const CORE_PATHS = [
   '/charts/block-fees',
   '/charts/tx-per-block',
   '/charts/fees',
+  '/charts/confirmation-waits',
   '/charts/node-storage',
   '/charts/price-vs-realized',
   '/charts/mvrv',

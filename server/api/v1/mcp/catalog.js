@@ -21,6 +21,7 @@ const tools = [
   ['transactions', '/v1/transactions', 'Recent public transaction records. Encrypted fields remain unavailable.', { limit, cursor }],
   ['transaction', '/v1/transactions/:txid', 'One transaction by its complete hash. Public facts do not reveal encrypted recipients or amounts.', { txid: hash }],
   ['mempool', '/v1/mempool', 'Observed pending transactions. This is a transient node observation.', {}],
+  ['mempool_waits', '/v1/mempool/waits', 'Historical confirmation waits measured by ZecBlock\'s own observer nodes: percentiles, next-block share and coverage, overall and by fee per action, kind, logical actions and mempool depth. Report coverage and ready; fees do not predict inclusion.', { days: z.number().int().min(7).max(90).optional() }, true],
   ['address', '/v1/addresses/:address', 'Public activity of a transparent address, including a post-quantum Bonsai (tu1) address. Does not accept private or viewing keys.', { address: z.string().regex(/^(?:t[123mn][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,253})$/), limit, cursor }],
   ['network_supply', '/v1/network/supply', 'Supply accounting with the source response units and availability.', {}],
   ['network_accounting', '/v1/network/accounting', 'Observed protocol fee, reserve and supply accounting. Unknown is not zero.', {}],

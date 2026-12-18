@@ -9,6 +9,7 @@ const TOOL_TITLES = Object.freeze({
   transactions: 'Recent transactions',
   transaction: 'Transaction details',
   mempool: 'Mempool',
+  mempool_waits: 'Confirmation waits',
   address: 'Address details',
   network_supply: 'ZEC supply',
   network_accounting: 'Supply accounting',

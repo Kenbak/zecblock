@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS public.mempool_receipts (
     removed_at timestamptz,
     removal text CHECK (removal IN ('mined', 'invalidated')),
     readmissions integer NOT NULL DEFAULT 0 CHECK (readmissions >= 0),
-    PRIMARY KEY (observer, txid)
+    PRIMARY KEY (observer, txid),
+    CHECK ((removed_at IS NULL) = (removal IS NULL))
 );
 COMMENT ON COLUMN public.mempool_receipts.first_received_at IS
   'First receipt by this observer (stream: time the ADDED event arrived, before any RPC; snapshot: time of the reconcile, arrival unknown). Later readmissions keep it.';

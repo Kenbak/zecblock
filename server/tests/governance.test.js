@@ -18,7 +18,10 @@ const nu7 = load('lib/nu7-vote-results.ts');
 const grantRounds = load('lib/grant-rounds.ts');
 const model = load('lib/governance.ts', { './nu7-vote-results': nu7, './grant-rounds': grantRounds });
 const { roundSchema, parseRoundVote, selectTrustedRounds, selectAnnouncement, TRUSTED_ENDORSER, roundHex, isGrantsRound, roundHref, GRANTS, REVIEWED_ROUND_IDS, votingWalletsFor } = model;
-const { ProposalList } = load('app/governance/ProposalList.tsx', { './ResultBits': load('app/governance/ResultBits.tsx') });
+const resultBits = load('app/governance/ResultBits.tsx');
+const grantBallot = load('lib/grant-ballot.ts');
+const grantTally = load('app/governance/GrantTally.tsx', { './ResultBits': resultBits, '@/lib/grant-rounds': grantRounds, '@/lib/grant-ballot': grantBallot });
+const { ProposalList } = load('app/governance/ProposalList.tsx', { './ResultBits': resultBits, './GrantTally': grantTally });
 function fixture() {
   const summary = structuredClone(require('./fixtures/nu7/summary.json'));
   const tally = structuredClone(require('./fixtures/nu7/tally.json'));
@@ -116,11 +119,11 @@ test('generic renderer supports 37 proposals, quantized ZEC and all-zero finaliz
   assert.doesNotMatch(html, /NaN|Infinity|Top choice|Approved/);
   const table = renderToStaticMarkup(React.createElement(ProposalList, { proposals: vote.proposals, published: true, zecPerUnit: vote.zecPerUnit, variant: 'grants' }));
   assert.equal((table.match(/<details/g) || []).length, 37);
-  assert.match(table, /Most support/);
+  assert.match(table, /Strongest lean/);
   assert.doesNotMatch(table, /NaN|Infinity/);
 });
 
-test('grant table counts every rejection option as No and falls back to rows for unclassified ballots', () => {
+test('grant table keeps both rejection options apart and leans on them combined', () => {
   const grant = { id: 1, title: 'Grant', description: '', options: [
     { index: 0, label: 'Accept', description: '', total_value: 6 },
     { index: 1, label: 'Reject - Do Not Support the Proposed Project', description: '', total_value: 2 },
@@ -128,11 +131,12 @@ test('grant table counts every rejection option as No and falls back to rows for
     { index: 3, label: 'Abstain', description: '', total_value: 1 },
   ] };
   const table = renderToStaticMarkup(React.createElement(ProposalList, { proposals: [grant], published: true, zecPerUnit: 0.125, variant: 'grants' }));
-  assert.match(table, /Accept <\/span>60\.0%/);
-  assert.match(table, /No <\/span>30\.0%/);
+  // A 60%, R 20%, L 10%, Ab 10%; lean = (6 - 2 - 1) / 9 = +33 points.
+  assert.match(table, /aria-label="Accept 60\.0%, Reject 20\.0%, Lower amount 10\.0%, Abstain 10\.0%"/);
+  assert.match(table, />\+33</);
   const odd = { ...grant, options: [{ index: 0, label: 'Option A', description: '', total_value: 1 }, { index: 1, label: 'Abstain', description: '', total_value: 1 }] };
   const rows = renderToStaticMarkup(React.createElement(ProposalList, { proposals: [odd], published: true, zecPerUnit: 0.125, variant: 'grants' }));
-  assert.doesNotMatch(rows, /Most support/);
+  assert.doesNotMatch(rows, /Strongest lean/);
   assert.match(rows, />Q1</);
 });
 
@@ -186,7 +190,9 @@ test('Q4 2026 itemized proposals match the organizer totals for every category',
   const totals = grantRounds.grantTotals(round);
   assert.equal(totals.count, round.statedTotals.proposals);
   assert.equal(totals.requestedUsd, round.statedTotals.requestedUsd);
-  const expected = { security: [15, 1_213_750], core: [8, 2_237_350], wallets: [9, 729_345], payments: [7, 470_380], tools: [12, 242_533], community: [3, 916_067], admin: [1, 58_000] };
+  // FPF's category table lists Tools at $242,533 with #76 at its earlier $1,690; the application, the
+  // review entry, the registered ballot and FPF's $5,867,355 grand total all use $1,620.
+  const expected = { security: [15, 1_213_750], core: [8, 2_237_350], wallets: [9, 729_345], payments: [7, 470_380], tools: [12, 242_463], community: [3, 916_067], admin: [1, 58_000] };
   for (const { category, count, requestedUsd } of totals.byCategory) assert.deepEqual([count, requestedUsd], expected[category], category);
   const issues = round.proposals.map(p => p.github).filter(n => n !== null);
   assert.equal(new Set(issues).size, issues.length);
@@ -358,4 +364,24 @@ test('live revealed-share counts render as shares, never ZEC, and fail closed on
     mutate(copy);
     assert.equal(model.parseLiveShares(round, copy), null);
   }
+});
+
+test('grant ballot rows join reviewed proposals by FPF issue number and parse both title formats', () => {
+  const { parseBallotTitle, parseBallotDescription, grantBallotInfo } = grantBallot;
+  assert.deepEqual({ ...parseBallotTitle('Vizor — Vizor (chainapsis) — $520,000 USD') }, { title: 'Vizor', applicant: 'Vizor (chainapsis)', requestedUsd: 520000 });
+  assert.deepEqual({ ...parseBallotTitle('Zcash Grants Hub — $3,050 USD (Daniel Goh)') }, { title: 'Zcash Grants Hub', applicant: 'Daniel Goh', requestedUsd: 3050 });
+  assert.deepEqual({ ...parseBallotTitle('Plain title') }, { title: 'Plain title', applicant: null, requestedUsd: null });
+  const description = 'Work.\n\n- Category: Explorers, Developer & Privacy Tools\n- GitHub: [Issue 92](https://github.com/Financial-Privacy-Foundation/ZcashCoinholderGrantsProgram/issues/92)';
+  assert.deepEqual({ ...parseBallotDescription(description) }, { github: 92, category: 'tools' });
+  const q4 = grantRounds.GRANT_ROUNDS[0].proposals;
+  const own = grantBallotInfo({ title: 'Zecblock — Kenbak — $125,000 USD', description }, q4);
+  assert.equal(own.ownApplication, true);
+  assert.equal(own.requestedUsd, 125000);
+  // A title match alone never borrows curated data.
+  const stranger = grantBallotInfo({ title: 'Zecblock — Someone — $1 USD', description: 'No issue link' }, q4);
+  assert.equal(stranger.ownApplication, false);
+  assert.equal(stranger.summary, null);
+  // The registered ballot and the application state $1,620 for #76; the round totals follow.
+  assert.equal(q4.find(p => p.github === 76).requestedUsd, 1620);
+  assert.equal(q4.reduce((n, p) => n + p.requestedUsd, 0), grantRounds.GRANT_ROUNDS[0].statedTotals.requestedUsd);
 });

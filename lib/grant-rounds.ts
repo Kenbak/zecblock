@@ -119,7 +119,7 @@ const Q4_2026_PROPOSALS: GrantProposal[] = [
   { github: 108, category: 'tools', requestedUsd: 3_000, applicant: 'Kylne700', title: 'zcrowd', summary: 'An offline tool showing how many earlier transactions look like yours before shielding or unshielding.' },
   { github: 115, category: 'tools', requestedUsd: 2_000, applicant: 'Ella Victor', title: 'ZTrace', summary: 'A scanner that finds where private Zcash wallet data leaks into logs, analytics and network requests.' },
   { github: 94, category: 'tools', requestedUsd: 1_500, applicant: 'Anukul Pandey', title: 'Zcash Testnet Developer Suite', summary: 'A proof-of-work testnet faucet and a testnet wallet setup tool.' },
-  { github: 76, category: 'tools', requestedUsd: 1_690, applicant: 'tidelit4', title: 'ZecHub Bounty Board Security & Maintenance', summary: 'Thirteen merged fixes to the ZecHub Bounty Board backend, a Namada dashboard price feed and wiki links.' },
+  { github: 76, category: 'tools', requestedUsd: 1_620, applicant: 'tidelit4', title: 'ZecHub Bounty Board Security & Maintenance', summary: 'Thirteen merged fixes to the ZecHub Bounty Board backend, a Namada dashboard price feed and wiki links.' },
   { github: 95, category: 'tools', requestedUsd: 200, applicant: 'Veevaa Bajaj', title: 'Zcash Testnet Donation Widget', summary: 'A zero-backend browser widget for shielded testnet donations via ZIP-321.' },
   // Community, Media & Mining
   { github: 72, category: 'community', requestedUsd: 550_000, applicant: 'RUH Youth Sports Foundation', title: 'Zcash Community Mining Lab: Privacy Infrastructure + Youth Leadership', summary: 'A Houston mining facility running nine Antminer Z15/Z15 Pro units mining ZEC.' },
@@ -143,10 +143,10 @@ export const GRANT_ROUNDS: readonly GrantRound[] = [
       reviewOpen: '2026-11-16', reviewClose: '2026-12-16T20:00:00Z',
       votingOpensOn: '2026-12-17', votingClose: '2026-12-29T20:00:00Z',
     },
-    ballotOptions: ['Yes — fund the proposal', 'No — do not fund the proposal', 'Abstain'],
-    ballotNote: 'Each proposal is voted on individually. A proposal needs at least 420,000 ZEC participating (Yes, No and Abstain combined) and more Yes than No to pass.',
+    ballotOptions: ['Accept', 'Reject — do not support the project', 'Reject — reconsider in a future round at a lower amount', 'Abstain'],
+    ballotNote: 'Each proposal is voted on individually. A proposal needs at least 420,000 ZEC participating (all options combined) and more Accept than both Reject options combined to pass; Abstain counts toward participation only.',
     proposals: Q4_2026_PROPOSALS,
-    statedTotals: { proposals: 55, requestedUsd: 5_867_425 },
+    statedTotals: { proposals: 55, requestedUsd: 5_867_355 },
   },
   {
     slug: 'retroactive-grants-q3-2026',

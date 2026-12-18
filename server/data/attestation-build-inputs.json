@@ -118,7 +118,7 @@
     "fastz-mainnet": {
       "app_source": {
         "branch": "main",
-        "commit": "87ecfb8d7fa97bee81d5856f5425a325134cb6c7",
+        "commit": "d9bead5ccd0cfe9c79065a280f420ef60a1472bd",
         "urls": [
           "https://github.com/zcashlabs/fastz-zero-indexer-shim"
         ]
@@ -200,7 +200,7 @@
             "spec": {
               "component": "tap-framer",
               "recipe_sha256": "e25cbc2432abef8c95e94c2190c2c6a61de04fd0a70eb4f7dc3eceedc245caf1",
-              "source_commit": "6735c71644f22a629f9b14fcb15cacbbd31885f9",
+              "source_commit": "dfed19e4ee342ec0d5234669310ac1e89411e353",
               "source_tree_sha256": "371bf6a507cf808baf2993bf2a6f4582a4e648ea12339bd350689a7a29b327d3",
               "target": "x86_64-unknown-linux-musl"
             }
@@ -217,9 +217,9 @@
       },
       "enclaveos_commit": "9582e25239430070667fdd0a6b64d887f1c308df",
       "framework_source": {
-        "commit": "6735c71644f22a629f9b14fcb15cacbbd31885f9",
+        "commit": "dfed19e4ee342ec0d5234669310ac1e89411e353",
         "type": "git_archive",
-        "url": "https://git.caution.co/public/platform/archive/6735c71644f22a629f9b14fcb15cacbbd31885f9.tar.gz"
+        "url": "https://git.caution.co/public/enclave-builder/archive/dfed19e4ee342ec0d5234669310ac1e89411e353.tar.gz"
       },
       "powered_by": "https://caution.co",
       "run_command": "export ZIS_BACKEND=152.233.83.84:443\nexport ZIS_BACKEND_TLS=iad.fastz.cash\nexport ZIS_HUB=100.22.84.100:443\nexport ZIS_HUB_TLS=hub.zcash.caution.co\nexport ZIS_LISTEN=0.0.0.0:8083\nexport ZIS_REQUIRE_DIVERSION=true\n/zero-indexer-shim",

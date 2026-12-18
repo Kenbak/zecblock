@@ -45,6 +45,7 @@ export function transformExpressTxData(txData: any): TransactionData {
     fee: txData.fee ?? null,
     feeZat: txData.feeZat ?? null,
     zip233AmountZat: txData.zip233AmountZat ?? null,
+    confirmationWait: txData.confirmationWait ?? null,
     size: parseInt(txData.size),
     version: parseInt(txData.version),
     locktime: parseInt(txData.locktime),

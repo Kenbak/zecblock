@@ -11,6 +11,7 @@ import { TxTypeBadge, TX_CATEGORY_CONFIG, type TxCategory } from '@/components/u
 import { RedactedAmount } from '@/components/ui/RedactedAmount';
 import { NetworkIcon } from '@/components/icons/common';
 import { FlowChain, type FlowNode } from './FlowChain';
+import { formatWait, waitVerdict, type ConfirmationWaits } from '@/lib/confirmation-waits';
 
 /** Shape of `/v1/mempool/:txid` → `transaction` (server/api/routes/transactions/tx-mempool.js). */
 export interface MempoolTx {
@@ -28,6 +29,8 @@ export interface MempoolTx {
   ironwoodActions?: number;
   totalOutput?: number;
   outputs?: Array<{ address: string | null; value: number; bonsai?: boolean }>;
+  /** Earliest live receipt by ZecBlock's own nodes (ISO), or null when none recorded it arriving. */
+  firstReceivedAt?: string | null;
 }
 
 interface MempoolPendingViewProps {
@@ -119,7 +122,32 @@ function useNow(enabled: boolean) {
   return now;
 }
 
-function LifecycleCard({ txid, confirming }: { txid: string; confirming: boolean }) {
+/** "Waiting 42s · typical 33s · 9 in 10 under 80s", only once seven days of waits exist. */
+function WaitComparison({ firstReceivedAt, now }: { firstReceivedAt: string; now: number }) {
+  const waitsQuery = useApiQuery<ConfirmationWaits>('/v1/mempool/waits', { days: 7 }, { enabled: !isCrosslink, refreshInterval: 300_000 });
+  const waits = waitsQuery.data;
+  const since = Date.parse(firstReceivedAt);
+  if (!waits?.ready || !Number.isFinite(since)) return null;
+  const overall = waits.totals.overall;
+  const elapsed = Math.max(0, Math.floor((now - since) / 1000));
+  const verdict = waitVerdict(elapsed, overall);
+  if (!verdict) return null;
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm" role="status">
+      <span className="font-mono tabular-nums text-primary">Waiting {formatWait(elapsed)}</span>
+      <span className="text-muted">·</span>
+      <span className="text-secondary">typical {formatWait(overall.waitSeconds.median)}</span>
+      <span className="text-muted">·</span>
+      <span className="text-secondary">9 in 10 under {formatWait(overall.waitSeconds.p90)}</span>
+      <Badge color={verdict === 'slower' ? 'orange' : 'green'} variant="subtle">
+        {verdict === 'slower' ? 'Slower than usual' : 'Normal'}
+      </Badge>
+      <Link href="/mempool#waits" className="text-caption text-muted hover:text-primary transition-colors">Last 7 days →</Link>
+    </div>
+  );
+}
+
+function LifecycleCard({ txid, confirming, firstReceivedAt }: { txid: string; confirming: boolean; firstReceivedAt?: string | null }) {
   // Same resources the stats bar already polls, so these share its cache entries.
   const tipQuery = useApiQuery<Array<{ height?: number | string; timestamp?: number; block_time?: number }>>(
     '/v1/blocks', { limit: 1 }, { refreshInterval: 15_000 },
@@ -207,6 +235,7 @@ function LifecycleCard({ txid, confirming }: { txid: string; confirming: boolean
             )}
           </div>
         )}
+        {!confirming && firstReceivedAt && <WaitComparison firstReceivedAt={firstReceivedAt} now={now} />}
       </CardBody>
     </Card>
   );
@@ -254,7 +283,7 @@ export function MempoolPendingView({ txid, mempoolTx: tx, mempoolConfirming }: M
       </div>
 
       <div className="mb-4 animate-fade-in-up">
-        <LifecycleCard txid={txid} confirming={mempoolConfirming} />
+        <LifecycleCard txid={txid} confirming={mempoolConfirming} firstReceivedAt={tx.firstReceivedAt} />
       </div>
 
       <Card className="animate-fade-in-up stagger-2">

@@ -473,6 +473,9 @@
   ],
   "POST /v1/transactions/broadcast": [],
   "GET /v1/mempool": [],
+  "GET /v1/mempool/waits": [
+    "days"
+  ],
   "GET /v1/mempool/:txid": [],
   "GET /v1/hub/queue/:txid": [],
   "GET /v1/transactions/:txid/raw": [],

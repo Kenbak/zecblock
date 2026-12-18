@@ -1,0 +1,10 @@
+[Unit]
+Description=Compute confirmation waits every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:20 UTC
+Persistent=false
+Unit=zecblock-confirmation-waits.service
+
+[Install]
+WantedBy=timers.target

@@ -13,6 +13,7 @@ import { getFinalizerLabel } from '@/lib/finalizer-labels';
 import { FinalizerAddress, useFinalizerAddresses } from '@/components/crosslink/FinalizerAddress';
 import { formatTimestamp } from './format-timestamp';
 import { removedFromCirculation } from './zip233';
+import { formatWait } from '@/lib/confirmation-waits';
 import type { TransactionData, TxClassification } from './types';
 
 /**
@@ -128,6 +129,15 @@ export function TxOverview({ data }: TxOverviewProps) {
             <FactBox hug label="Timestamp" tooltip="When this transaction was mined">
               <span className="text-sm text-primary whitespace-nowrap">{formatTimestamp(data.timestamp)}</span>
             </FactBox>
+
+            {data.confirmationWait?.status === 'measured' && data.confirmationWait.seconds != null && (
+              <FactBox hug label="Observed wait" tooltip="Time from this transaction reaching ZecBlock’s nodes to its block reaching them">
+                <Link href="/mempool#waits" className="text-sm font-mono text-primary whitespace-nowrap tabular-nums hover:underline">
+                  {formatWait(data.confirmationWait.seconds)}
+                  {data.confirmationWait.blocks != null ? ` · ${data.confirmationWait.blocks} ${data.confirmationWait.blocks === 1 ? 'block' : 'blocks'}` : ''}
+                </Link>
+              </FactBox>
+            )}
 
             {data.fee == null ? (
               <FactBox hug label="Fee" tooltip="The indexer couldn't determine this transaction's fee.">

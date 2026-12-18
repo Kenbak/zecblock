@@ -95,6 +95,9 @@ function getQueryConstraint(route, name) {
     if (schema) return { required: false, schema, description: schema.description };
   }
 
+  if (route === '/v1/mempool/waits' && name === 'days') {
+    return { required: false, schema: { type: 'integer', minimum: 7, maximum: 90, default: 7 }, description: 'Completed UTC days of block receipt, plus today so far.' };
+  }
   if (route === '/v1/mining/orphan-rates/daily') {
     if (name === 'days') return { required: false, schema: { type: 'integer', minimum: 7, maximum: 90, default: 60 }, description: 'UTC days charted, ending with today so far.' };
     if (name === 'byPool') return { required: false, schema: { type: 'string', enum: ['true', 'false'], default: 'false' }, description: 'true adds pools: the same daily series per attributed pool (same attribution as /v1/mining/orphan-rates).' };

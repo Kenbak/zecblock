@@ -18,6 +18,9 @@ import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './Quantum
 import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
 import { getUpgradeStats } from '@/lib/network-upgrades-server';
 
+/** Only builds that run a post-quantum faucet have a try page. */
+const tryHref = tryPostQuantumHref();
+
 export const revalidate = 300;
 
 const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
@@ -149,9 +152,7 @@ export default async function QuantumPage() {
               <Fact value={`~${BONSAI.ledgerSignSeconds} s`} label="Signing on a Ledger Nano S Plus" />
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
-              {isTestnet && (tryPostQuantumHref().startsWith('/')
-                ? <Link href={tryPostQuantumHref()} className="text-primary hover:underline">Try a post-quantum payment →</Link>
-                : <a href={tryPostQuantumHref()} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Try a post-quantum payment ↗</a>)}
+              {isTestnet && tryHref && <Link href={tryHref} className="text-primary hover:underline">Try a post-quantum payment →</Link>}
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">bonsai.zakura.com ↗</a>
               <a href={BONSAI.repo} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Specification ↗</a>
               <a href="https://zakura.com/nu8/" target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Zakura NU8 dashboard ↗</a>

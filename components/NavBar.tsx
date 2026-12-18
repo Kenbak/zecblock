@@ -9,7 +9,7 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { SearchBar } from '@/components/SearchBar';
 import { DonateButton } from '@/components/DonateButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { NETWORK, NETWORK_LABEL, isMainnet, isCrosslink, MAINNET_URL, TESTNET_URL, CROSSLINK_URL, BONSAI_TESTNET_URL } from '@/lib/config';
+import { NETWORK, NETWORK_LABEL, isMainnet, isCrosslink, MAINNET_URL, TESTNET_URL, CROSSLINK_URL } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 
 // The Bonsai Testnet is built in testnet mode; it is its own entry, not "Testnet".
@@ -342,15 +342,6 @@ export function NavBar() {
                     >
                       Crosslink
                     </a>
-                    <a
-                      href={BONSAI_TESTNET_URL}
-                      aria-current={onBonsaiTestnet ? 'true' : undefined}
-                      className={`block px-3 py-2 rounded-md text-caption font-mono transition-colors ${
-                        onBonsaiTestnet ? 'text-primary bg-cipher-hover' : 'text-secondary dropdown-item'
-                      }`}
-                    >
-                      Bonsai Testnet
-                    </a>
                   </div>
                 )}
               </div>
@@ -557,15 +548,6 @@ export function NavBar() {
                       }`}
                     >
                       Crosslink
-                    </a>
-                    <a
-                      href={BONSAI_TESTNET_URL}
-                      aria-current={onBonsaiTestnet ? 'true' : undefined}
-                      className={`text-caption font-mono px-2.5 py-1.5 rounded-md transition ${
-                        onBonsaiTestnet ? 'bg-cipher-hover text-primary' : 'text-muted hover:text-primary'
-                      }`}
-                    >
-                      Bonsai Testnet
                     </a>
                   </div>
 

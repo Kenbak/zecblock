@@ -4,14 +4,14 @@ import { CURRENCY } from '@/lib/config';
 import { ChartWatermark } from '@/components/ChartWatermark';
 import { ChartSkeleton, Skeleton } from '@/components/ui/Skeleton';
 
-import { memo, type ReactNode } from 'react';
-import {  AreaChart, Area, XAxis, CartesianGrid,  ResponsiveContainer  } from 'recharts';
+import { memo, useId, useMemo, type ReactNode } from 'react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from 'recharts';
 import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatChartDate, tooltipDate } from '@/lib/chart-dates';
-import { formatZecCompact } from '@/lib/format-numbers';
+import { formatZecCompact, zatToZec } from '@/lib/format-numbers';
 
 interface PoolPoint {
   date: string;
@@ -24,20 +24,39 @@ interface PoolPoint {
   shieldedSupplyPct: number | null;
 }
 
+interface PoolOverview { deltas?: { shielded?: { '30d'?: number | null } } }
+
 // The card's height is HOME_FEED_CARD_HEIGHT (matched to the table feeds);
 // this number only sizes the loading skeleton.
 const CARD_HEIGHT_PX = 336.5;
 
-// Same stacking order as the full PoolDistributionChart (Ironwood on top,
-// Sprout at the base) — Sprout's balance is tiny (long-mined-out pool) but
-// omitting it made this chart's stack sum less than the "Shielded" total
-// stated right above it.
-const SERIES = [
+// Largest pool first, as in the /pools breakdown.
+const POOLS = [
   { key: 'ironwood', label: 'Ironwood' },
   { key: 'orchard', label: 'Orchard' },
   { key: 'sapling', label: 'Sapling' },
   { key: 'sprout', label: 'Sprout' },
 ] as const;
+
+function signedCompact(zec: number) {
+  const sign = zec > 0 ? '+' : zec < 0 ? '−' : '';
+  return `${sign}${formatZecCompact(Math.abs(zec))}`;
+}
+
+/** Fits the axis to the window so day-to-day movement is visible; rounds to a readable step. */
+function fittedDomain(values: number[]): [number, number] {
+  const min = Math.min(...values), max = Math.max(...values);
+  const pad = Math.max((max - min) * 0.25, max * 0.002);
+  const step = 10 ** Math.floor(Math.log10(Math.max(pad, 1)));
+  return [Math.max(0, Math.floor((min - pad) / step) * step), Math.ceil((max + pad) / step) * step];
+}
+
+/** Three round values inside the domain, clear of its edges (the bottom edge meets the date labels). */
+function innerTicks([lo, hi]: [number, number]) {
+  const span = hi - lo;
+  const step = 10 ** Math.floor(Math.log10(Math.max(span / 4, 1)));
+  return [0.2, 0.5, 0.8].map((f) => Math.round((lo + span * f) / step) * step);
+}
 
 function MiniTooltip({
   active,
@@ -46,121 +65,139 @@ function MiniTooltip({
   colors,
 }: {
   active?: boolean;
-  payload?: Array<{ dataKey?: string; value?: number; payload?: Record<string, unknown> }>;
+  payload?: Array<{ value?: number; payload?: Record<string, unknown> }>;
   label?: string;
   colors: ReturnType<typeof getChartColors>;
 }) {
-  if (!active || !payload?.length) return null;
+  const point = payload?.[0]?.payload as PoolPoint | undefined;
+  if (!active || !point) return null;
   return (
-    <div
-      className="rounded-lg border px-3 py-2 text-xs font-mono shadow-lg"
-      style={getChartTooltipStyle(colors)}
-    >
+    <div className="rounded-lg border px-3 py-2 text-xs font-mono shadow-lg" style={getChartTooltipStyle(colors)}>
       <p className="mb-1.5 text-caption uppercase tracking-wider text-muted">{tooltipDate(payload, label)}</p>
-      {SERIES.map(({ key, label: seriesLabel }) => {
-        const entry = payload.find((p) => p.dataKey === key);
-        if (!entry) return null;
-        return (
-          <p key={key} className="tabular-nums text-secondary">
-            <span style={{ color: colors[key] }}>{seriesLabel}</span>: {formatZecCompact(Number(entry.value ?? 0))} {CURRENCY}
-          </p>
-        );
-      })}
+      <p className="mb-1 tabular-nums text-cipher-shielded">
+        {formatZecCompact(point.shielded)} {CURRENCY}
+        {point.shieldedSupplyPct != null && <span className="text-muted"> · {point.shieldedSupplyPct.toFixed(1)}%</span>}
+      </p>
+      {POOLS.map(({ key, label: poolLabel }) => (
+        <p key={key} className="tabular-nums text-secondary">
+          <span style={{ color: colors[key] }}>{poolLabel}</span>: {formatZecCompact(Number(point[key] ?? 0))}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function Shell({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
+      {children}
+      {footer && <div className="px-4 py-3 border-t border-cipher-border text-center shrink-0">{footer}</div>}
     </div>
   );
 }
 
 /**
- * Homepage-sized shielded-pool trend widget — a chart, not a table. Fixed
- * height regardless of data volume (no overflow risk), 30 days by default
- * (matches "recent activity" framing of the other Customize options rather
- * than the full-page PoolDistributionChart's default "all time"). Skips
- * Recharts' own <Legend/> in favor of a tiny custom row — a full legend eats
- * too much of this widget's limited vertical budget.
+ * Homepage shielded-supply widget, built like the post-quantum card beside it:
+ * one headline number, one quiet line, one 30-day line. The axis is fitted to
+ * the window because the total moves by fractions of a percent; a stacked,
+ * zero-based pool chart showed one flat block. Per-pool balances are in the
+ * tooltip; /pools has the full breakdown.
  */
 export const ShieldedPoolMiniChart = memo(function ShieldedPoolMiniChart({ footer }: { footer?: ReactNode } = {}) {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
-  const { data: apiRes, loading } = useApiQuery<{ points: PoolPoint[] }>('/v1/shielded-pools/history', { period: '30d' });
-  const points = apiRes?.points ?? [];
-  const latest = points[points.length - 1];
+  const gradientId = `shielded-mini-${useId().replace(/:/g, '')}`;
+  const { data: apiRes, loading, error } = useApiQuery<{ points: PoolPoint[] }>('/v1/shielded-pools/history', { period: '30d' });
+  // Same request as the homepage's post-quantum visibility check, so it is shared.
+  const { data: overview } = useApiQuery<PoolOverview>('/v1/shielded-pools/overview');
+  const points = useMemo(() => (apiRes?.points ?? []).filter((p) => Number.isFinite(p.shielded)), [apiRes]);
+  const latest = points.at(-1);
+  const domain = useMemo(() => (points.length > 1 ? fittedDomain(points.map((p) => p.shielded)) : null), [points]);
+  // First, middle and last day, like the post-quantum card beside it.
+  const dateTicks = useMemo(() => (points.length > 2 ? [points[0].date, points[Math.floor((points.length - 1) / 2)].date, points[points.length - 1].date] : undefined), [points]);
+  const delta30Zat = overview?.deltas?.shielded?.['30d'];
+  const delta30 = delta30Zat != null && Number.isFinite(delta30Zat) ? zatToZec(delta30Zat) : null;
 
   if (loading) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
-        <div className="p-4 flex-1 min-h-0"><Skeleton className="h-5 w-36 mb-4" /><ChartSkeleton height={CARD_HEIGHT_PX - 110} /></div>
-        {footer && <div className="px-4 py-3 border-t border-cipher-border text-center">{footer}</div>}
-      </div>
+      <Shell footer={footer}>
+        <div className="px-4 pt-4 flex-1 min-h-0" aria-busy="true">
+          <Skeleton className="h-3 w-32 mb-2" />
+          <Skeleton className="h-8 w-40 mb-4" />
+          <ChartSkeleton height={CARD_HEIGHT_PX - 160} />
+        </div>
+      </Shell>
     );
   }
 
-  if (points.length === 0) {
+  if (!latest) {
     return (
-      <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
+      <Shell footer={footer}>
         <div className="flex-1 flex items-center justify-center px-4 text-center text-sm text-muted font-mono">
-          No shielded pool history available
+          {error ? 'Shielded supply history is temporarily unavailable' : 'No shielded pool history available'}
         </div>
-        {footer && <div className="px-4 py-3 border-t border-cipher-border text-center">{footer}</div>}
-      </div>
+      </Shell>
     );
   }
 
   return (
-    <div className="card p-0 overflow-hidden flex flex-col" style={{ height: HOME_FEED_CARD_HEIGHT }}>
+    <Shell footer={footer}>
       <div className="px-4 pt-4 flex-1 min-h-0 flex flex-col">
-        {latest && (
-          <div className="grid grid-cols-3 gap-3 pb-2 mb-2 border-b border-cipher-border/50 shrink-0">
-            <div>
-              <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Shielded</span>
-              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.shielded)} {CURRENCY}</span>
-            </div>
-            <div>
-              <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Transparent</span>
-              <span className="text-sm font-mono font-semibold text-primary tabular-nums">{formatZecCompact(latest.transparent)} {CURRENCY}</span>
-            </div>
-            <div>
-              <span className="text-caption font-mono text-muted uppercase tracking-widest block mb-0.5">Shielded %</span>
-              <span className="text-sm font-mono font-semibold text-primary tabular-nums">
-                {latest.shieldedSupplyPct != null ? `${latest.shieldedSupplyPct.toFixed(1)}%` : '—'}
-              </span>
-            </div>
-          </div>
-        )}
-        <div className="flex items-center gap-3 mb-1 shrink-0">
-          {SERIES.map(({ key, label }) => (
-            <span key={key} className="inline-flex items-center gap-1.5 text-caption font-mono text-muted uppercase tracking-wider">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colors[key] }} />
-              {label}
+        <div className="shrink-0 pb-2">
+          <span className="text-caption font-mono text-muted uppercase tracking-widest">Shielded supply</span>
+          <div className="mt-0.5 flex items-baseline gap-1.5">
+            <span className="text-2xl sm:text-3xl font-semibold font-mono text-cipher-shielded tabular-nums">
+              {formatZecCompact(latest.shielded)}
             </span>
-          ))}
+            <span className="text-sm text-muted font-mono">{CURRENCY}</span>
+          </div>
+          <p className="mt-1 text-xs font-mono text-muted tabular-nums">
+            {latest.shieldedSupplyPct != null && <><span className="text-cipher-shielded">{latest.shieldedSupplyPct.toFixed(1)}%</span> of issued {CURRENCY}</>}
+            {latest.shieldedSupplyPct != null && delta30 != null && <span className="mx-2 text-cipher-border">·</span>}
+            {delta30 != null && <><span className={delta30 > 0 ? 'text-cipher-green' : delta30 < 0 ? 'text-cipher-orange' : 'text-primary'}>{signedCompact(delta30)}</span> in 30 days</>}
+          </p>
         </div>
-        {/* height="100%" (not a fixed px value) — this fills whatever space
-            is left after the stats/legend rows above, so the outer
-            HOME_FEED_CARD_HEIGHT is what's exact, not this chart's own size. */}
-        <div className="flex-1 min-h-0">
-          <ResponsiveContainer initialDimension={{ width: 500, height: 300 }} width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <div className="flex-1 min-h-0 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none">
+          <ResponsiveContainer initialDimension={{ width: 500, height: 200 }} width="100%" height="100%">
+            <AreaChart data={points} margin={{ top: 8, right: 0, left: 8, bottom: 0 }}>
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={colors.shielded} stopOpacity={0.25} />
+                  <stop offset="100%" stopColor={colors.shielded} stopOpacity={0} />
+                </linearGradient>
+              </defs>
               <CartesianGrid stroke={colors.gridStroke} vertical={false} />
               <XAxis
                 dataKey="date"
                 stroke={colors.axis}
                 tick={{ fill: colors.axis, fontSize: 12 }}
                 tickFormatter={(v) => formatChartDate(String(v))}
+                ticks={dateTicks}
                 interval="preserveStartEnd"
+                minTickGap={32}
                 tickLine={false}
                 axisLine={false}
               />
-              <Tooltip content={<MiniTooltip colors={colors} />} />
-              <Area type="linear" dataKey="ironwood" stackId="1" stroke={colors.ironwood} fill={colors.ironwood} fillOpacity={0.65} isAnimationActive={false} />
-              <Area type="linear" dataKey="orchard" stackId="1" stroke={colors.orchard} fill={colors.orchard} fillOpacity={0.6} isAnimationActive={false} />
-              <Area type="linear" dataKey="sapling" stackId="1" stroke={colors.sapling} fill={colors.sapling} fillOpacity={0.6} isAnimationActive={false} />
-              <Area type="linear" dataKey="sprout" stackId="1" stroke={colors.sprout} fill={colors.sprout} fillOpacity={0.5} isAnimationActive={false} />
+              {/* The axis is fitted, not zero-based, so its values are shown. */}
+              <YAxis
+                orientation="right"
+                width={52}
+                domain={domain ?? ['auto', 'auto']}
+                ticks={domain ? innerTicks(domain) : undefined}
+                tick={{ fill: colors.axis, fontSize: 12 }}
+                tickFormatter={(v) => formatZecCompact(Number(v))}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip content={<MiniTooltip colors={colors} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '2 4' }} />
+              <Area type="linear" dataKey="shielded" stroke={colors.shielded} strokeWidth={2} fill={`url(#${gradientId})`} dot={false}
+                baseValue={domain ? domain[0] : undefined}
+                activeDot={{ r: 3, fill: colors.shielded, strokeWidth: 0 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
         <ChartWatermark className="shrink-0" />
       </div>
-      {footer && <div className="px-4 py-3 border-t border-cipher-border text-center shrink-0">{footer}</div>}
-    </div>
+    </Shell>
   );
 });

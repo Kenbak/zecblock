@@ -25,13 +25,14 @@ function ExposureTrend() {
   return (
     <p className="mt-2 text-sm text-secondary">
       The exposed total is {delta === BigInt(0) ? <>unchanged</> : <>
-        <span className={delta < BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange'}>{delta < BigInt(0) ? 'down' : 'up'} {formatCompactZec(abs)} {CURRENCY}</span>
+        <span className="text-primary">{delta < BigInt(0) ? 'down' : 'up'} {formatCompactZec(abs)} {CURRENCY}</span>
       </>} since daily tracking began on {dayLabel(first.date)}.
     </p>
   );
 }
 
-const ORANGE = 'var(--color-orange-rgb)';
+// Exposed ZEC is gold across /quantum (the transparent-pool squares use it too).
+const EXPOSED_RGB = 'var(--color-gold-rgb)';
 // One hue, darker = longer idle / less likely to move: sequential, not categorical.
 const IDLE: Record<string, { label: string; opacity: number }> = {
   lt1y: { label: 'Under 1 year', opacity: 0.3 },
@@ -41,9 +42,9 @@ const IDLE: Record<string, { label: string; opacity: number }> = {
   unknown: { label: 'Unknown', opacity: 0.12 },
 };
 const ENTITY: Record<string, { label: string; color: string }> = {
-  exchange: { label: 'Exchanges', color: `rgb(${ORANGE})` },
-  mining: { label: 'Mining pools', color: 'rgb(var(--color-gold-rgb))' },
-  other: { label: 'Other services', color: 'rgb(var(--color-purple-rgb))' },
+  exchange: { label: 'Exchanges', color: `rgb(${EXPOSED_RGB})` },
+  mining: { label: 'Mining pools', color: `rgb(${EXPOSED_RGB} / 0.6)` },
+  other: { label: 'Other services', color: `rgb(${EXPOSED_RGB} / 0.35)` },
   unlabelled: { label: 'Unlabelled', color: 'rgb(var(--color-border-rgb))' },
 };
 
@@ -119,12 +120,12 @@ export function ExposureBreakdown() {
           <ExposureTrend />
           {exchange && exchange.zat !== '0' ? (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
-              <span className="font-mono tabular-nums" style={{ color: `rgb(${ORANGE})` }}>{formatCompactZec(BigInt(exchange.zat))} {CURRENCY}</span>
+              <span className="font-mono tabular-nums text-primary">{formatCompactZec(BigInt(exchange.zat))} {CURRENCY}</span>
               {' '}({formatPct(pct(exchange.zat, total))} of exposed coins) sits on {exchange.addresses.toLocaleString('en-US')} labelled exchange address{exchange.addresses === 1 ? '' : 'es'}.
             </p>
           ) : idle5 && idle5.zat !== '0' && (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
-              <span className="font-mono tabular-nums" style={{ color: `rgb(${ORANGE})` }}>{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>
+              <span className="font-mono tabular-nums text-primary">{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>
               {' '}({formatPct(pct(idle5.zat, total))} of exposed coins) has not moved in five years or more.
             </p>
           )}
@@ -133,7 +134,7 @@ export function ExposureBreakdown() {
               key: b.key, label: ENTITY[b.key]?.label ?? b.key, color: ENTITY[b.key]?.color ?? ENTITY.unlabelled.color, zat: b.zat, count: countLabel(b),
             }))} />
             <StackedBar title="By time since the coins last moved" total={total} rows={data.byIdle.map((b) => ({
-              key: b.key, label: IDLE[b.key]?.label ?? b.key, color: `rgb(${ORANGE} / ${IDLE[b.key]?.opacity ?? 0.12})`, zat: b.zat, count: countLabel(b),
+              key: b.key, label: IDLE[b.key]?.label ?? b.key, color: `rgb(${EXPOSED_RGB} / ${IDLE[b.key]?.opacity ?? 0.12})`, zat: b.zat, count: countLabel(b),
             }))} />
           </div>
           <p className="mt-4 text-caption text-muted">

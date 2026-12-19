@@ -54,7 +54,8 @@ export function toZat(value: unknown): bigint | null {
 
 function share(part: bigint | null, whole: bigint | null): number | null {
   if (part === null || whole === null || whole <= BigInt(0)) return null;
-  return Number((part * BigInt(1_000_000)) / whole) / 1_000_000;
+  // 1e-9 of the whole (1e-7 %): an early post-quantum share is not truncated to 0.
+  return Number((part * BigInt(1_000_000_000)) / whole) / 1_000_000_000;
 }
 
 function sum(values: Array<bigint | null>): bigint | null {
@@ -114,8 +115,14 @@ export function formatCompactZec(zat: bigint | null): string {
   return zec.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
+/** A 0–1 share as a percent. Whole percents from 1%; below that, two significant digits, so a non-zero share never reads 0%. */
 export function formatShare(value: number | null): string {
-  return value === null ? '—' : `${Math.round(value * 100)}%`;
+  if (value === null || !Number.isFinite(value)) return '—';
+  const pct = value * 100;
+  if (pct === 0) return '0%';
+  if (pct >= 1) return `${Math.round(pct)}%`;
+  if (pct < 0.0001) return '<0.0001%';
+  return `${pct.toLocaleString('en-US', { maximumSignificantDigits: 2 })}%`;
 }
 
 /**

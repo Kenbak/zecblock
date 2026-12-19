@@ -6,15 +6,10 @@ import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { poolDateAxis } from '@/lib/pool-display';
-import { useApiQuery } from '@/hooks/useApiQuery';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
-import { CURRENCY } from '@/lib/config';
-import { BONSAI_REFRESH_MS } from '@/lib/quantum-readiness';
-import { useQuantumShare } from './QuantumShare';
-import { buildBonsaiRate, formatRate, type PoolHistory, type RatePoint } from '@/lib/post-quantum-rate';
+import { formatRate, type RatePoint } from '@/lib/post-quantum-rate';
 
 const HEIGHT = 180;
-const PQ = 'rgb(var(--color-pq-rgb))';
 
 function dayLabel(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -34,10 +29,10 @@ export function RatePanel({ title, caption, color, points, gradientId, empty, lo
   return (
     <div className="min-w-0">
       {showTitle && <h3 className="text-sm text-secondary font-sans mb-2">{title}</h3>}
-      <p className="type-metric tabular-nums" style={{ color }}>{formatRate(latest?.pct ?? null)}</p>
+      <p className="type-metric tabular-nums text-primary">{formatRate(latest?.pct ?? null)}</p>
       <p className="text-caption text-muted mt-1 font-mono">
         {latest ? <>{caption} · {dayLabel(latest.date)}</> : caption}
-        {change !== null && Math.abs(change) >= 0.00005 && <> · <span className={change > 0 ? 'text-cipher-green' : 'text-cipher-orange'}>{change > 0 ? '+' : '−'}{formatRate(Math.abs(change)).replace('%', '')} pts</span> {changeLabel}</>}
+        {change !== null && Math.abs(change) >= 0.00005 && <> · <span className="text-primary">{change > 0 ? '+' : '−'}{formatRate(Math.abs(change)).replace('%', '')} pts</span> {changeLabel}</>}
       </p>
       <div className="mt-4 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none">
         {loading && !points.length ? <ChartSkeleton height={HEIGHT} />
@@ -64,41 +59,5 @@ export function RatePanel({ title, caption, color, points, gradientId, empty, lo
           </ResponsiveContainer>}
       </div>
     </div>
-  );
-}
-
-/**
- * The post-quantum rate, like the shielded rate for privacy: the share of
- * transparent ZEC held in Bonsai coins, per UTC day. Ironwood is left out:
- * it is not post-quantum sound yet. Shown inside the Bonsai adoption
- * chapter, which is hidden on mainnet until the first Bonsai coin exists.
- */
-export function PostQuantumRateChart() {
-  const { data, loading, error } = useApiQuery<PoolHistory>('/v1/shielded-pools/history', { period: 'all' }, { refreshInterval: BONSAI_REFRESH_MS });
-  const rates = useMemo(() => buildBonsaiRate(data), [data]);
-  const share = useQuantumShare<HTMLElement>('Post-quantum rate', 'pq-rate');
-  const unavailable = !loading && !!error && !data;
-
-  return (
-    <section ref={share.ref} id="pq-rate" className="card card-static h-full scroll-mt-28" aria-labelledby="pq-rate-heading">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_RATE</p>
-          <h3 id="pq-rate-heading" className="type-section text-primary font-sans">Post-quantum rate</h3>
-          <p className="mt-2 text-sm text-secondary max-w-2xl">Share of transparent {CURRENCY} held in Bonsai coins, day by day.</p>
-        </div>
-        {share.control}
-      </div>
-      {unavailable ? <p className="mt-6 text-xs font-mono text-muted">Pool history is temporarily unavailable.</p> : (
-        <div className="mt-6">
-          <RatePanel title={`Transparent ${CURRENCY} in Bonsai coins`} caption="of the transparent pool" color={PQ} gradientId="pqRateBonsai" showTitle={false} changeLabel="since the first Bonsai coin"
-            points={rates} loading={loading} empty="Not enough days yet. The line starts with the first Bonsai coin." />
-        </div>
-      )}
-      <p className="mt-4 text-caption text-muted">
-        End of each UTC day, from ZecBlock&apos;s pool history. Bonsai coins are part of the transparent pool.
-      </p>
-      {share.attribution}
-    </section>
   );
 }

@@ -15,7 +15,7 @@ import { useQuantumShare } from './QuantumShare';
 
 const HEIGHT = 220;
 const PQ = 'rgb(var(--color-pq-rgb))';
-const EXPOSED = 'rgb(var(--color-orange-rgb))';
+const EXPOSED = 'rgb(var(--color-gold-rgb))';
 
 /** Rounds the axis top up to a round step (2.5 -> 3, 1,234 -> 2,000). */
 function niceCeil(max: number) {
@@ -79,7 +79,7 @@ export function ExposedToBonsaiChart() {
           <p className="mt-2 text-sm text-secondary max-w-2xl">
             Transparent {CURRENCY} moved into Bonsai coins from addresses whose public key was already on-chain, added up day by day.
           </p>
-          <p className="mt-3 type-metric tabular-nums" style={{ color: EXPOSED }}>
+          <p className="mt-3 type-metric tabular-nums text-primary">
             {shown ? formatCompactZec(BigInt(shown.exposedZat)) : '—'} <span className="text-muted text-base">{CURRENCY}</span>
           </p>
           <p className="text-caption text-muted mt-1 font-mono">

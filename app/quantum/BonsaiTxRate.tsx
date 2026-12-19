@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { BONSAI_REFRESH_MS } from '@/lib/quantum-readiness';
 import { useQuantumShare } from './QuantumShare';
-import { RatePanel } from './PostQuantumRateChart';
+import { RatePanel } from './RatePanel';
 import type { RatePoint } from '@/lib/post-quantum-rate';
 
 interface Daily { daily: Array<{ date: string; transactions: number; bonsaiTransactions: number; pct: number | null }> }

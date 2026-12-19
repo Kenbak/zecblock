@@ -66,7 +66,7 @@ function ExposedMoved({ data }: { data: PostQuantumNetworkData['exposedMoved'] }
   if (data.sourceAddresses === 0) return <Pending>No legacy transparent {CURRENCY} has moved to post-quantum yet.</Pending>;
   return (
     <>
-      <Headline className="text-cipher-pq">{formatCompactZec(BigInt(data.fromExposedKeysZat))} <span className="text-muted text-base">{CURRENCY}</span></Headline>
+      <Headline className="text-primary">{formatCompactZec(BigInt(data.fromExposedKeysZat))} <span className="text-muted text-base">{CURRENCY}</span></Headline>
       <Note>
         From {plural(data.exposedSourceAddresses, 'address', 'addresses')} whose public key was on-chain before the move,
         of {zec(data.movedZat)} moved from {plural(data.sourceAddresses, 'legacy address', 'legacy addresses')}.

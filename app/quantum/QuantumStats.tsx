@@ -136,8 +136,10 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
   const inZat = t ? BigInt(t.fromShielded.zat) + BigInt(t.fromLegacy.zat) + BigInt(t.fromMining.zat) : BigInt(0);
   const outZat = zatOf('toShielded') + zatOf('toLegacy') + zatOf('toFee');
   const sankey = useMemo(() => (flows ? sankeyData(flows) : null), [flows]);
-  const poolColors: Record<string, string> = { sapling: colors.sapling, ironwood: colors.ironwood, orchard: colors.orchard, sprout: colors.sprout };
-  const groupColor = groupColors(theme, colors.shielded);
+  // Post-quantum is the only accent here: sources and destinations stay gray
+  // (their names carry the pool), so the page does not turn into a rainbow.
+  const poolColors: Record<string, string> = {};
+  const groupColor = Object.fromEntries(Object.keys(groupColors(theme, colors.shielded)).map(k => [k, colors.axis])) as ReturnType<typeof groupColors>;
   const names: Record<string, string> = {
     fromShielded: 'From shielded pools', fromLegacy: 'From legacy transparent', fromMining: 'From mining',
     toShielded: 'Into shielded pools', toLegacy: 'To legacy transparent', toFee: 'Fees paid',
@@ -157,7 +159,7 @@ function PostQuantumFlows({ flows, loading, unavailable }: { flows?: QuantumStat
           <div className="mt-5">
             <PoolFlowSankey data={sankey!} poolName="post-quantum" poolColor={PQ} poolColors={poolColors}
               groupColor={groupColor} inGroups={PQ_IN_GROUPS} outGroups={PQ_OUT_GROUPS}
-              positive={PQ} negative={colors.deshielding} ink={colors.tooltipText} muted={colors.axis} />
+              positive={PQ} negative={colors.axis} ink={colors.tooltipText} muted={colors.axis} />
           </div>
           {t.fromLegacy.transactions > 0 && (
             <p className="mt-2 text-caption font-mono text-muted">

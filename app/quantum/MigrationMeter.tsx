@@ -53,7 +53,7 @@ export function MigrationMeter() {
         <>
           <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
             <p className="tabular-nums">
-              <span className="font-mono text-4xl sm:text-5xl font-semibold tracking-tight text-cipher-pq">{meterZec(bonsaiZat)}</span>
+              <span className="font-mono text-4xl sm:text-5xl font-semibold tracking-tight text-primary">{meterZec(bonsaiZat)}</span>
               <span className="ml-2 font-mono text-base text-muted">{CURRENCY}</span>
               <span className="block mt-1 text-caption text-muted">in Bonsai coins</span>
             </p>

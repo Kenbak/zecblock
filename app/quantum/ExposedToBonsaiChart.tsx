@@ -79,7 +79,7 @@ export function ExposedToBonsaiChart() {
           <p className="mt-2 text-sm text-secondary max-w-2xl">
             Transparent {CURRENCY} moved into Bonsai coins from addresses whose public key was already on-chain, added up day by day.
           </p>
-          <p className="mt-3 type-metric tabular-nums" style={{ color: EXPOSED }}>
+          <p className="mt-3 type-metric tabular-nums text-primary">
             {shown ? formatCompactZec(BigInt(shown.exposedZat)) : '—'} <span className="text-muted text-base">{CURRENCY}</span>
           </p>
           <p className="text-caption text-muted mt-1 font-mono">

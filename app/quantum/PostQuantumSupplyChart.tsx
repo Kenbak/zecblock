@@ -121,12 +121,12 @@ function PostQuantumSupplyChartContent({ embedded = false }: { embedded?: boolea
         <div>
           <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_SUPPLY</p>
           <h3 id="pq-supply-heading" className="type-section text-primary font-sans">How much {CURRENCY} is in Bonsai coins</h3>
-          <p className="mt-3 type-metric tabular-nums" style={{ color: PQ }}>
+          <p className="mt-3 type-metric tabular-nums text-primary">
             {shown ? formatCompactZec(BigInt(shown.zat)) : '—'} <span className="text-muted text-base">{CURRENCY}</span>
           </p>
           <p className="text-caption text-muted mt-1 font-mono">
             {shown ? (hovered ? dayLabel(shown.date) : `in Bonsai coins · ${dayLabel(shown.date)}`) : 'No post-quantum coins yet'}
-            {!hovered && change !== null && change !== BigInt(0) && <> · <span className={change > BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange'}>{change > BigInt(0) ? '+' : '−'}{formatCompactZec(change > BigInt(0) ? change : -change)}</span> this range</>}
+            {!hovered && change !== null && change !== BigInt(0) && <> · <span className="text-primary">{change > BigInt(0) ? '+' : '−'}{formatCompactZec(change > BigInt(0) ? change : -change)}</span> this range</>}
           </p>
         </div>
         <div className="flex items-center gap-2">

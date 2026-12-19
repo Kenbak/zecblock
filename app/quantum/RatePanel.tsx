@@ -29,10 +29,10 @@ export function RatePanel({ title, caption, color, points, gradientId, empty, lo
   return (
     <div className="min-w-0">
       {showTitle && <h3 className="text-sm text-secondary font-sans mb-2">{title}</h3>}
-      <p className="type-metric tabular-nums" style={{ color }}>{formatRate(latest?.pct ?? null)}</p>
+      <p className="type-metric tabular-nums text-primary">{formatRate(latest?.pct ?? null)}</p>
       <p className="text-caption text-muted mt-1 font-mono">
         {latest ? <>{caption} · {dayLabel(latest.date)}</> : caption}
-        {change !== null && Math.abs(change) >= 0.00005 && <> · <span className={change > 0 ? 'text-cipher-green' : 'text-cipher-orange'}>{change > 0 ? '+' : '−'}{formatRate(Math.abs(change)).replace('%', '')} pts</span> {changeLabel}</>}
+        {change !== null && Math.abs(change) >= 0.00005 && <> · <span className="text-primary">{change > 0 ? '+' : '−'}{formatRate(Math.abs(change)).replace('%', '')} pts</span> {changeLabel}</>}
       </p>
       <div className="mt-4 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none">
         {loading && !points.length ? <ChartSkeleton height={HEIGHT} />

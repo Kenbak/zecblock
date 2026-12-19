@@ -25,7 +25,7 @@ function ExposureTrend() {
   return (
     <p className="mt-2 text-sm text-secondary">
       The exposed total is {delta === BigInt(0) ? <>unchanged</> : <>
-        <span className={delta < BigInt(0) ? 'text-cipher-green' : 'text-cipher-orange'}>{delta < BigInt(0) ? 'down' : 'up'} {formatCompactZec(abs)} {CURRENCY}</span>
+        <span className="text-primary">{delta < BigInt(0) ? 'down' : 'up'} {formatCompactZec(abs)} {CURRENCY}</span>
       </>} since daily tracking began on {dayLabel(first.date)}.
     </p>
   );
@@ -120,12 +120,12 @@ export function ExposureBreakdown() {
           <ExposureTrend />
           {exchange && exchange.zat !== '0' ? (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
-              <span className="font-mono tabular-nums" style={{ color: `rgb(${EXPOSED_RGB})` }}>{formatCompactZec(BigInt(exchange.zat))} {CURRENCY}</span>
+              <span className="font-mono tabular-nums text-primary">{formatCompactZec(BigInt(exchange.zat))} {CURRENCY}</span>
               {' '}({formatPct(pct(exchange.zat, total))} of exposed coins) sits on {exchange.addresses.toLocaleString('en-US')} labelled exchange address{exchange.addresses === 1 ? '' : 'es'}.
             </p>
           ) : idle5 && idle5.zat !== '0' && (
             <p className="mt-6 text-lg sm:text-xl font-sans text-primary">
-              <span className="font-mono tabular-nums" style={{ color: `rgb(${EXPOSED_RGB})` }}>{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>
+              <span className="font-mono tabular-nums text-primary">{formatCompactZec(BigInt(idle5.zat))} {CURRENCY}</span>
               {' '}({formatPct(pct(idle5.zat, total))} of exposed coins) has not moved in five years or more.
             </p>
           )}

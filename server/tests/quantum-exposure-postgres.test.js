@@ -80,10 +80,17 @@ test('Bonsai transaction rate counts summarised canonical blocks per UTC day; mi
   const d2 = Date.parse('2026-12-16T10:00:00Z') / 1000;
   await db.query(`INSERT INTO blocks VALUES (1,'a',$1,10), (2,'b',$1,30), (3,'c',$2,20), (4,'d',$2,99)`, [d1, d2]);
   await db.query(`INSERT INTO post_quantum_flow_blocks VALUES (1,'a',$1,1,0,0), (2,'b',$1,3,0,0), (3,'c',$2,5,0,0), (3,'orphan',$2,50,0,0)`, [d1, d2]);
+  // Block 2's reward went to a Bonsai address: it is in bonsai_txs but is not a user transaction.
+  await db.query(`ALTER TABLE transactions ADD COLUMN is_coinbase boolean NOT NULL DEFAULT false, ADD COLUMN has_bonsai boolean NOT NULL DEFAULT false`);
+  await db.query(`INSERT INTO transactions(txid, block_height, block_hash, block_time, is_coinbase, has_bonsai) VALUES
+    ('cb1', 1, 'a', $1, true, false), ('cb2', 2, 'b', $1, true, true), ('cb3', 3, 'c', $2, true, false)`, [d1, d2]);
   const { daily } = await readBonsaiTxRate(db);
+  // Block rewards are left out of both sides: one per block in the total, the Bonsai one in the count.
   // Block 4 has no summary row yet and the orphaned summary row has no canonical block.
-  assert.deepEqual(daily.map((d) => [d.date, d.blocks, d.transactions, d.bonsaiTransactions, d.pct]),
-    [['2026-12-15', 2, 40, 4, 10], ['2026-12-16', 1, 20, 5, 25]]);
+  assert.deepEqual(daily.map((d) => [d.date, d.blocks, d.transactions, d.bonsaiTransactions]),
+    [['2026-12-15', 2, 38, 3], ['2026-12-16', 1, 19, 5]]);
+  assert.equal(daily[0].pct, (3 / 38) * 100);
+  assert.equal(daily[1].pct, (5 / 19) * 100);
 }));
 
 test('legacy moves into Bonsai group by UTC day of the canonical block, with the exposed-key part', () => withDatabase(async (db) => {

@@ -25,7 +25,7 @@ export function BonsaiTxRate() {
           <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> BONSAI_TX_RATE</p>
           <h3 id="pq-tx-rate-heading" className="type-section text-primary font-sans">Transactions using Bonsai</h3>
           <p className="mt-2 text-sm text-secondary max-w-2xl">
-            Share of each UTC day&apos;s transactions that spend or create Bonsai coins.
+            Share of each UTC day&apos;s transactions, block rewards excluded, that spend or create Bonsai coins.
             {latest ? <> Latest day: {latest.bonsaiTransactions.toLocaleString('en-US')} of {latest.transactions.toLocaleString('en-US')}.</> : null}
           </p>
         </div>
@@ -37,7 +37,7 @@ export function BonsaiTxRate() {
           : <RatePanel title="Share of transactions" caption="of all transactions" color="rgb(var(--color-pq-rgb))" gradientId="pqTxRate" showTitle={false}
               points={points} loading={loading} empty="Not enough days yet. The line starts with the first Bonsai transaction." />}
       </div>
-      <p className="mt-4 text-caption text-muted">Counts include block-reward transactions. The latest day may still be in progress.</p>
+      <p className="mt-4 text-caption text-muted">Block-reward transactions are left out, as on the homepage. The latest day may still be in progress.</p>
       {share.attribution}
     </section>
   );

@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { PageHeader } from '@/components/ui/SectionHeader';
 import { Badge } from '@/components/ui/Badge';
 import { PageAbout } from '@/components/HomeAbout';
 import { CURRENCY, isMainnet, isTestnet } from '@/lib/config';
@@ -104,13 +103,12 @@ export default async function QuantumPage() {
     <>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
-        <PageHeader eyebrow="POST_QUANTUM" title="Quantum readiness"
-          subtitle={`How exposed ${CURRENCY} is to a future quantum computer, how much has moved to post-quantum coins, and what comes next. Live ${networkNameInline} data.`}
-          actions={<Badge color="muted" variant="subtle">{networkName}</Badge>} />
+        {/* One page header: the roadmap hero carries the H1, the intro and the network badge. */}
+        <QuantumHero initial={initial} bonsaiPhase={phase}
+          badge={<Badge color="muted" variant="subtle">{networkName}</Badge>}
+          intro={`How exposed ${CURRENCY} is to a future quantum computer, how much has moved to post-quantum coins, and what comes next. Live ${networkNameInline} data.`} />
 
         <QuantumSectionNav />
-
-        <QuantumHero initial={initial} bonsaiPhase={phase} />
 
         <section id="today" className="mb-12 scroll-mt-28" aria-labelledby="today-heading">
           <ChapterHeader id="today" eyebrow="TODAY" title={`Where ${CURRENCY} stands today`}>

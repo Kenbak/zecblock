@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, type ReactNode } from 'react';
-import { CURRENCY, isMainnet } from '@/lib/config';
+import { CURRENCY } from '@/lib/config';
 import { isBonsaiTestnet } from '@/lib/network';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { BONSAI, BONSAI_REFRESH_MS, IRONWOOD_PQ, type BonsaiPhase, buildQuantumReadiness, formatCompactZec, formatShare, type QuantumReadiness } from '@/lib/quantum-readiness';
@@ -154,21 +154,14 @@ function HashTree() {
 }
 
 // How the intro sentence describes Bonsai in each phase.
-const BONSAI_HERO_STATE: Record<BonsaiPhase, string> = {
-  live: isMainnet ? 'live' : 'live on this testnet',
-  scheduled: 'scheduled for NU8',
-  testnet: 'live on testnet and coming to mainnet with NU8',
-  'bonsai-testnet': 'live on this testnet',
-};
-
-export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai-testnet' : 'testnet' }: { initial: QuantumInitial; bonsaiPhase?: BonsaiPhase }) {
+export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai-testnet' : 'testnet', intro, badge }: { initial: QuantumInitial; bonsaiPhase?: BonsaiPhase; intro: string; badge?: ReactNode }) {
   const data = useQuantumReadiness(initial);
   const ironwoodKnown = data.pools.ironwood !== null;
   const hasBonsai = data.bonsaiZat !== null && data.bonsaiZat > BigInt(0);
   const countdown = useNu8Countdown();
   const bonsaiStatus = bonsaiStatusLabel(bonsaiPhase, countdown);
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-cipher-border bg-cipher-card px-5 py-6 sm:px-8 sm:py-8 mb-12">
+    <section className="relative overflow-hidden rounded-2xl border border-cipher-border bg-cipher-card px-5 py-6 sm:px-8 sm:py-8 mb-8">
       {/* Lattice backdrop: hash-based security, drawn as a quiet grid that fades out. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: 'linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)', backgroundSize: '28px 28px', maskImage: 'radial-gradient(ellipse at 80% 0%, black 10%, transparent 70%)', WebkitMaskImage: 'radial-gradient(ellipse at 80% 0%, black 10%, transparent 70%)' }} />
@@ -177,13 +170,14 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
       <div className="relative">
         <div className="grid lg:grid-cols-[1fr_220px] gap-6 items-end">
           <div>
-            <p className="type-label uppercase mb-4" style={{ color: gold }}>Post-quantum roadmap</p>
-            <p className="font-sans text-2xl sm:text-4xl font-semibold tracking-tight text-primary max-w-3xl leading-[1.1]">
+            <div className="flex items-center gap-3 mb-4">
+              <p className="type-label text-muted uppercase"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM</p>
+              {badge}
+            </div>
+            <h1 className="font-sans text-2xl sm:text-4xl font-semibold tracking-tight text-primary max-w-3xl leading-[1.1]">
               Zcash is going <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${gold}, ${ironwood})` }}>post&#8209;quantum</span>.
-            </p>
-            <p className="type-prose text-secondary mt-4 max-w-xl">
-              Ironwood notes are built to be recoverable after a quantum transition. Hash-based signatures for transparent ZEC are {BONSAI_HERO_STATE[bonsaiPhase]}, and Zcash Labs targets {IRONWOOD_PQ.soundTarget} for making Ironwood post-quantum sound without anyone moving coins.
-            </p>
+            </h1>
+            <p className="type-prose text-secondary mt-4 max-w-xl">{intro}</p>
           </div>
           <div className="hidden lg:block -mb-4"><HashTree /></div>
         </div>

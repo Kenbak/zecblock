@@ -10,7 +10,7 @@
  *   does not make an address's old coins look recent. Exposed coins that have
  *   been idle for years are the ones least likely ever to move to
  *   post-quantum coins.
- * - readBonsaiTxRate: per UTC day, Bonsai transactions as a share of all
+ * - readBonsaiTxRate: per UTC day, Bonsai transactions as a share of all non-coinbase
  *   transactions, from the post-quantum summary (migration 057), plus the
  *   daily exposed-balance snapshots (migration 062).
  *
@@ -158,15 +158,22 @@ async function readExposureBreakdown(db, { now = Math.floor(Date.now() / 1000) }
 
 // Days are counted over summarised canonical blocks only, so a day still
 // being summarised is a share of its summarised blocks, never an undercount.
-// Both sides include block-reward (coinbase) transactions.
+// Block-reward (coinbase) transactions are left out of both sides, as on the
+// homepage's post-quantum card: every block has exactly one, so the total is
+// transaction_count - 1, and a reward paid to a Bonsai address (counted in
+// bonsai_txs) is subtracted, looked up only for blocks with Bonsai activity.
 const TX_RATE_SQL = `
   SELECT to_char(to_timestamp(b."timestamp") AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
-         SUM(b.transaction_count)::bigint AS transactions,
-         SUM(s.bonsai_txs)::bigint AS bonsai_transactions,
+         SUM(b.transaction_count - 1)::bigint AS transactions,
+         SUM(s.bonsai_txs - COALESCE(cb.n, 0))::bigint AS bonsai_transactions,
          COUNT(*)::int AS blocks
   FROM post_quantum_flow_blocks s
   JOIN blocks b ON b.height = s.height AND b.hash = s.block_hash
-  WHERE b.transaction_count IS NOT NULL
+  LEFT JOIN LATERAL (
+    SELECT COUNT(*)::int AS n FROM transactions t
+    WHERE t.block_height = s.height AND t.is_coinbase AND t.has_bonsai
+  ) cb ON s.bonsai_txs > 0
+  WHERE b.transaction_count IS NOT NULL AND b.transaction_count >= 1
   GROUP BY 1
   ORDER BY 1`;
 

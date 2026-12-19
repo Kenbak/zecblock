@@ -12796,7 +12796,7 @@ paths:
     get:
       operationId: get_quantum_Daily
       summary: >-
-        Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the exposed
+        Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase transactions, the exposed
         transparent balance, and legacy transparent ZEC moved into Bonsai with the part from
         already-exposed keys.
       tags:
@@ -12808,7 +12808,7 @@ paths:
       responses:
         '200':
           description: >-
-            Per UTC day: Bonsai (post-quantum) transactions as a share of all transactions, the
+            Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase transactions, the
             exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part
             from already-exposed keys.
           content:

@@ -15,7 +15,7 @@ import { useQuantumShare } from './QuantumShare';
 
 const HEIGHT = 220;
 const PQ = 'rgb(var(--color-pq-rgb))';
-const EXPOSED = 'rgb(var(--color-orange-rgb))';
+const EXPOSED = 'rgb(var(--color-gold-rgb))';
 
 /** Rounds the axis top up to a round step (2.5 -> 3, 1,234 -> 2,000). */
 function niceCeil(max: number) {

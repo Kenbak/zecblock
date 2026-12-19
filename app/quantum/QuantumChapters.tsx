@@ -4,13 +4,12 @@ import type { ReactNode } from 'react';
 import { usePostQuantumVisible } from '@/hooks/usePostQuantumVisible';
 import { PageSectionNav, type PageSection } from '@/components/PageSectionNav';
 import { CURRENCY } from '@/lib/config';
-import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
 import { PostQuantumFlowsSection, BlockSpaceSection } from './QuantumStats';
 import { PostQuantumTiles } from './PostQuantumNetwork';
 import { BonsaiMoves } from './BonsaiMoves';
 import { ExposedToBonsaiChart } from './ExposedToBonsaiChart';
 import { BonsaiTxRate } from './BonsaiTxRate';
-import { PostQuantumRateChart } from './PostQuantumRateChart';
+import { MigrationMeter } from './MigrationMeter';
 
 /** A chapter opener: eyebrow, heading and one line that ties it to the previous chapter. */
 export function ChapterHeader({ id, eyebrow, title, children }: { id: string; eyebrow: string; title: string; children: ReactNode }) {
@@ -55,13 +54,10 @@ export function PostQuantumChapters() {
         <ChapterHeader id="pq-adoption" eyebrow="BONSAI_ADOPTION" title="Bonsai adoption">
           How much {CURRENCY} has moved into post-quantum Bonsai coins, where it came from, and the latest transactions.
         </ChapterHeader>
+        <MigrationMeter />
         <div className="grid gap-6 lg:grid-cols-3 mb-6">
-          <div className="lg:col-span-2 min-w-0"><PostQuantumSupplyChart /></div>
-          <PostQuantumTiles id="pq-network" eyebrow="ADOPTION" title="Who has moved" tiles={['exposedMoved', 'addresses']} />
-        </div>
-        <div className="mb-6 grid gap-6 lg:grid-cols-2">
-          <PostQuantumRateChart />
-          <BonsaiTxRate />
+          <div className="lg:col-span-2 min-w-0"><BonsaiTxRate /></div>
+          <PostQuantumTiles id="pq-network" eyebrow="ADOPTION" title="Who has moved" tiles={['addresses']} />
         </div>
         <div className="mb-6"><ExposedToBonsaiChart /></div>
         <div className="mb-6"><PostQuantumFlowsSection /></div>

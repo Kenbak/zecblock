@@ -43,7 +43,7 @@ function Scrub({ active, payload, onScrub }: { active?: boolean; payload?: Array
  * outputs (created minus spent), served with the pool history. Before the
  * first Bonsai coin there is no series and the card says so.
  */
-function PostQuantumSupplyChartContent() {
+function PostQuantumSupplyChartContent({ embedded = false }: { embedded?: boolean }) {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const [range, setRange] = useState<Range>('90d');
@@ -52,7 +52,13 @@ function PostQuantumSupplyChartContent() {
   const { data, loading, error } = useApiQuery<{ postQuantum?: PostQuantumPoint[] | null }>(
     '/v1/shielded-pools/history', { period: range }, { refreshInterval: BONSAI_REFRESH_MS });
 
-  const points = useMemo(() => (data?.postQuantum ?? []).map(p => ({ ...p, t: Date.parse(`${p.date}T00:00:00Z`) })), [data]);
+  // Bonsai coins start at NU8: drop the empty days before the first coin
+  // (keeping one zero day as the baseline) so the chart shows the growth.
+  const points = useMemo(() => {
+    const all = (data?.postQuantum ?? []).map(p => ({ ...p, t: Date.parse(`${p.date}T00:00:00Z`) }));
+    const first = all.findIndex(p => p.zec > 0);
+    return first > 0 ? all.slice(first - 1) : all;
+  }, [data]);
   const axis = useMemo(() => poolDateAxis(points.map(p => p.date), width - 70), [points, width]);
   const hovered = hoveredDate ? points.find(p => p.date === hoveredDate) ?? null : null;
   const latest = points.at(-1) ?? null;
@@ -60,6 +66,54 @@ function PostQuantumSupplyChartContent() {
   const first = points[0] ?? null;
   const change = latest && first ? BigInt(latest.zat) - BigInt(first.zat) : null;
   const share = useQuantumShare<HTMLElement>('Post-quantum supply over time', 'pq-supply');
+  const pills = <PeriodPillTags options={RANGES.map(r => ({ key: r, label: r === 'all' ? 'All' : r.toUpperCase() }))} value={range}
+    onChange={r => { setRange(r); setHoveredDate(null); }} aria-label="Time range" />;
+  const chart = (
+    <>
+      <div className="mt-5 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none" onMouseLeave={() => setHoveredDate(null)}>
+          {loading && !points.length ? <ChartSkeleton height={HEIGHT} />
+            : !points.length ? <p className="flex items-center justify-center text-xs font-mono text-muted" style={{ height: HEIGHT }} role="status">
+              {error ? 'Post-quantum history is temporarily unavailable.' : 'No post-quantum coins yet. The chart starts with the first Bonsai coin after NU8.'}
+            </p>
+            : <ResponsiveContainer width="100%" height={HEIGHT} initialDimension={{ width: 700, height: HEIGHT }} onResize={w => setWidth(w)}>
+              <AreaChart data={points} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+                <defs>
+                  <linearGradient id="pqFade" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={PQ} stopOpacity={0.25} />
+                    <stop offset="100%" stopColor={PQ} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke={colors.gridStroke} />
+                <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={axis.ticks} tickFormatter={axis.format}
+                  tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} minTickGap={32} interval="preserveStartEnd" />
+                <YAxis width={52} tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} tickCount={4} domain={[0, niceCeil]}
+                  tickFormatter={(v: number) => formatCompactZec(BigInt(Math.round(v * 1e8)))} />
+                <ChartTooltip content={<Scrub onScrub={setHoveredDate} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '2 4' }} isAnimationActive={false} />
+                <Area type="stepAfter" dataKey="zec" stroke={PQ} strokeWidth={2} fill="url(#pqFade)" dot={false}
+                  activeDot={{ r: 3, fill: PQ, strokeWidth: 0 }} isAnimationActive={false} />
+              </AreaChart>
+            </ResponsiveContainer>}
+        </div>
+        <p className="mt-3 text-caption text-muted">
+          Unspent {CURRENCY} in post-quantum Bonsai coins at the end of each UTC day, from indexed chain data. Bonsai coins are part of the transparent pool and stay public.
+        </p>
+    </>
+  );
+
+  // Inside the migration meter card: the history only, under the meter's headline.
+  if (embedded) {
+    return (
+      <div id="pq-supply" className="scroll-mt-28">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-secondary font-sans">
+            {hovered ? <><span className="font-mono tabular-nums text-cipher-pq">{formatCompactZec(BigInt(hovered.zat))} {CURRENCY}</span> <span className="text-muted">on {dayLabel(hovered.date)}</span></> : 'Over time'}
+          </p>
+          {pills}
+        </div>
+        {chart}
+      </div>
+    );
+  }
 
   return (
     <section ref={share.ref} id="pq-supply" className="card card-static h-full scroll-mt-28" aria-labelledby="pq-supply-heading">
@@ -76,39 +130,12 @@ function PostQuantumSupplyChartContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <PeriodPillTags options={RANGES.map(r => ({ key: r, label: r === 'all' ? 'All' : r.toUpperCase() }))} value={range}
-            onChange={r => { setRange(r); setHoveredDate(null); }} aria-label="Time range" />
+          {pills}
           {share.control}
         </div>
       </div>
 
-      <div className="mt-5 [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none" onMouseLeave={() => setHoveredDate(null)}>
-        {loading && !points.length ? <ChartSkeleton height={HEIGHT} />
-          : !points.length ? <p className="flex items-center justify-center text-xs font-mono text-muted" style={{ height: HEIGHT }} role="status">
-            {error ? 'Post-quantum history is temporarily unavailable.' : 'No post-quantum coins yet. The chart starts with the first Bonsai coin after NU8.'}
-          </p>
-          : <ResponsiveContainer width="100%" height={HEIGHT} initialDimension={{ width: 700, height: HEIGHT }} onResize={w => setWidth(w)}>
-            <AreaChart data={points} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
-              <defs>
-                <linearGradient id="pqFade" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={PQ} stopOpacity={0.25} />
-                  <stop offset="100%" stopColor={PQ} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke={colors.gridStroke} />
-              <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={axis.ticks} tickFormatter={axis.format}
-                tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} minTickGap={32} interval="preserveStartEnd" />
-              <YAxis width={52} tickLine={false} axisLine={false} tick={{ fill: colors.axis, fontSize: 12 }} tickCount={4} domain={[0, niceCeil]}
-                tickFormatter={(v: number) => formatCompactZec(BigInt(Math.round(v * 1e8)))} />
-              <ChartTooltip content={<Scrub onScrub={setHoveredDate} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '2 4' }} isAnimationActive={false} />
-              <Area type="stepAfter" dataKey="zec" stroke={PQ} strokeWidth={2} fill="url(#pqFade)" dot={false}
-                activeDot={{ r: 3, fill: PQ, strokeWidth: 0 }} isAnimationActive={false} />
-            </AreaChart>
-          </ResponsiveContainer>}
-      </div>
-      <p className="mt-3 text-caption text-muted">
-        Unspent {CURRENCY} in post-quantum Bonsai coins at the end of each UTC day, from indexed chain data. Bonsai coins are part of the transparent pool and stay public.
-      </p>
+      {chart}
       {share.attribution}
     </section>
   );

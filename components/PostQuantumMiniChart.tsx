@@ -13,6 +13,8 @@ import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { formatChartDate, tooltipDate } from '@/lib/chart-dates';
 import { CURRENCY } from '@/lib/config';
 import { BONSAI_REFRESH_MS, formatCompactZec } from '@/lib/quantum-readiness';
+import { formatRate } from '@/lib/post-quantum-rate';
+import { PostQuantumMeterBar, meterZec, postQuantumPercent } from '@/components/PostQuantumMeter';
 
 // Card height is HOME_FEED_CARD_HEIGHT; this only sizes the loading skeleton.
 const CARD_HEIGHT_PX = 336.5;
@@ -78,6 +80,9 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
     '/v1/shielded-pools/history', { period: '30d' }, { refreshInterval: BONSAI_REFRESH_MS });
   const { data: stats } = useApiQuery<{ network?: QuantumNetwork | null }>(
     '/v1/quantum/stats', undefined, { refreshInterval: 60_000 });
+  // Same cached request the post-quantum visibility check already makes.
+  const { data: overview } = useApiQuery<{ current?: { bonsai?: number | null; transparent?: number | null } }>(
+    '/v1/shielded-pools/overview', undefined, { refreshInterval: BONSAI_REFRESH_MS });
 
   const points = useMemo(() => history?.postQuantum ?? [], [history]);
   const latest = points.at(-1) ?? null;
@@ -121,6 +126,8 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
   const today = network?.activity?.today ?? null;
   const share = shareLabel(today?.share);
   const addresses = network?.addresses?.total ?? null;
+  const asZat = (v: number | null | undefined) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : null);
+  const pct = postQuantumPercent(asZat(overview?.current?.bonsai), asZat(overview?.current?.transparent));
 
   return (
     <Shell footer={footer}>
@@ -130,11 +137,22 @@ export const PostQuantumMiniChart = memo(function PostQuantumMiniChart({ footer 
             <span className="text-caption font-mono text-muted uppercase tracking-widest">Post-quantum supply</span>
             <div className="mt-0.5 flex items-baseline gap-1.5">
               <span className="text-2xl sm:text-3xl font-semibold font-mono text-cipher-pq tabular-nums">
-                {formatCompactZec(BigInt(latest.zat))}
+                {meterZec(BigInt(latest.zat))}
               </span>
               <span className="text-sm text-muted font-mono">{CURRENCY}</span>
             </div>
           </div>
+          {pct !== null && (
+            <div className="text-right">
+              <span className="block text-lg sm:text-xl font-semibold font-mono text-primary tabular-nums">{formatRate(pct)}</span>
+              <span className="block text-caption font-mono text-muted">of transparent {CURRENCY}</span>
+            </div>
+          )}
+          {pct !== null && (
+            <div className="w-full">
+              <PostQuantumMeterBar pct={pct} compact label={`of transparent ${CURRENCY} in Bonsai coins`} />
+            </div>
+          )}
           {/* One quiet line, not a second stat block: today's activity and adoption. */}
           {(today || addresses !== null) && (
             <p className="w-full text-xs font-mono text-muted tabular-nums">

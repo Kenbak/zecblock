@@ -67,7 +67,7 @@ function BonsaiMovesContent() {
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-secondary">{sourceLabel(m)}</span>
           {m.exposedSourceAddresses > 0 && (
-            <Badge color="orange" variant="subtle">Exposed key</Badge>
+            <Badge color="gold" variant="subtle">Exposed key</Badge>
           )}
         </div>
       ),

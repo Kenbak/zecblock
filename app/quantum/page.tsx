@@ -169,7 +169,7 @@ export default async function QuantumPage() {
             </div>
             <h3 className="type-section text-primary font-sans mb-3">Ironwood: post-quantum soundness</h3>
             <p className="type-prose text-secondary">
-              Zcash Labs targets {IRONWOOD_PQ.soundTarget} for an in-place upgrade that makes Ironwood post-quantum sound: a quantum computer could not counterfeit shielded ZEC. There is no new pool, so Ironwood holders would not need to move their coins.
+              Zcash Labs plans an in-place upgrade that makes Ironwood post-quantum sound: a quantum computer could not counterfeit shielded ZEC. There is no new pool, so Ironwood holders would not need to move their coins.
             </p>
             <ul className="mt-5 space-y-3">
               {[

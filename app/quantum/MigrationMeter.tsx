@@ -37,7 +37,7 @@ export function MigrationMeter() {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> POST_QUANTUM_MIGRATION</p>
-          <h3 id="pq-migration-heading" className="type-section text-primary font-sans">Transparent {CURRENCY} moved to post-quantum</h3>
+          <h3 id="pq-migration-heading" className="type-section text-primary font-sans">Transparent {CURRENCY} in Bonsai coins</h3>
         </div>
         {share.control}
       </div>

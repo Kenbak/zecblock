@@ -118,7 +118,6 @@ export function ExposedHolders(props: Props) {
       <div className="flex items-start justify-between gap-3"><p className="type-label text-muted uppercase mb-2"><span className="opacity-50" aria-hidden="true">{'>'}</span> EXPOSED_BALANCES</p>{share.control}</div>
       <Heading id="exposed-holders-heading" className="type-section text-primary font-sans">Largest exposed balances</Heading>
       {/* The full page explains exposure in its own introduction. */}
-      {!full && <p className="mt-2 text-sm text-secondary max-w-3xl">The largest addresses behind the on-chain-key total above.</p>}
       {full && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <nav className="filter-group flex" aria-label="Minimum balance">
@@ -155,8 +154,8 @@ export function ExposedHolders(props: Props) {
           {total !== null && total > MAX_OFFSET && <> The list pages through the largest {MAX_OFFSET.toLocaleString('en-US')}.</>}
         </p>
       ) : (
-        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <p className="text-caption text-muted">Entity labels identify a known service, not proof of who owns an address.</p>
+        <div className="mt-4 flex justify-end">
+          {/* The label caveat is stated once, in the exposure breakdown just above. */}
           <Link href={EXPOSED_PATH} className="text-caption text-primary hover:underline whitespace-nowrap">
             {total !== null ? `View all ${total.toLocaleString('en-US')} exposed addresses →` : 'View all exposed addresses →'}
           </Link>

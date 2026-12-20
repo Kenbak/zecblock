@@ -81,7 +81,8 @@ export const API_COMPARISON: ApiComparisonRow[] = [
 ];
 
 export function apiComparisonMarkdown(): string {
-  const cell = (value: string) => value.replace(/\|/g, '\\|');
+  // Backslashes first, then pipes, so a cell cannot break the table.
+  const cell = (value: string) => value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
   return [
     `Checked against each provider's documentation on ${CHECKED_ON}.`,
     '',

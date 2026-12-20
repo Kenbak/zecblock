@@ -19,7 +19,7 @@ const { validate } = require('../validation');
 const { applyListCacheHeaders, createListCache } = require('../list-cache');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
-const { bonsaiSupply } = require('../lib/bonsai-supply');
+const { bonsaiSupply, bonsaiTopAddresses } = require('../lib/bonsai-supply');
 
 const disabledListCache = createListCache({ enabled: false });
 
@@ -226,7 +226,7 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
       cacheable: true,
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => {
-        const [addressResult, directResult, bonsaiResult] = await measure('db_summary', () => Promise.all([
+        const [addressResult, directResult, bonsaiResult, bonsaiTop] = await measure('db_summary', () => Promise.all([
           pool.query(
             `SELECT COUNT(*) AS total_addresses,
                     COALESCE(SUM(a.balance), 0) AS total_balance
@@ -279,6 +279,8 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
           // to a hash-based key, so never part of the exposure above. The same
           // per-block figure every endpoint reports (lib/bonsai-supply).
           bonsaiSupply(pool, chainTip.height),
+          // Its ten largest addresses, for the concentration figure.
+          bonsaiTopAddresses(pool),
         ]));
 
         const { total_addresses, total_balance } = addressResult.rows[0];
@@ -305,6 +307,7 @@ router.get('/api/transparent/exposed/summary', async (req, res) => {
             output_count: bonsaiResult.outputs,
             address_count: bonsaiResult.addresses,
             total_balance: bonsaiResult.zat,
+            top_addresses: bonsaiTop,
           },
           combined_total_balance: reusableBalance + directBalance,
           combined_total_balance_zec: (reusableBalance + directBalance) / 1e8,

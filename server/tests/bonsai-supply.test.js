@@ -36,3 +36,26 @@ test('without a tip it is reused for 30 seconds; a failed read is not cached', a
   assert.equal((await bonsaiSupply(pool, null, 20_000)).zat, '5');
   assert.equal((await bonsaiSupply(pool, null, 40_000)).zat, '6');
 });
+
+test('top Bonsai addresses: exact zatoshi strings, largest first, limited to ten', async () => {
+  const { bonsaiTopAddresses, BONSAI_TOP_ADDRESS_LIMIT } = require('../api/lib/bonsai-supply');
+  let seen;
+  const pool = {
+    async query(sql, params) {
+      seen = { sql, params };
+      return { rows: [
+        { address: 'tu1big', zat: '14028966993', outputs: 1 },
+        { address: 'tu1next', zat: '6026245419', outputs: 5 },
+      ] };
+    },
+  };
+  const rows = await bonsaiTopAddresses(pool);
+  assert.equal(BONSAI_TOP_ADDRESS_LIMIT, 10);
+  assert.deepEqual(seen.params, [10]);
+  assert.match(seen.sql, /script_type = 'pq_bonsai' AND spent = false AND address IS NOT NULL/);
+  assert.match(seen.sql, /ORDER BY SUM\(value\) DESC, address/);
+  assert.deepEqual(rows, [
+    { address: 'tu1big', balance: '14028966993', output_count: 1 },
+    { address: 'tu1next', balance: '6026245419', output_count: 5 },
+  ]);
+});

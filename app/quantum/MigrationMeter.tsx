@@ -9,6 +9,7 @@ import { formatRate } from '@/lib/post-quantum-rate';
 import { BONSAI_REFRESH_MS, buildQuantumReadiness, formatCompactZec } from '@/lib/quantum-readiness';
 import { useQuantumShare } from './QuantumShare';
 import { PostQuantumSupplyChart } from './PostQuantumSupplyChart';
+import { BonsaiConcentration } from './BonsaiConcentration';
 
 /**
  * Opens the Bonsai adoption chapter: how much transparent ZEC has moved into
@@ -66,6 +67,8 @@ export function MigrationMeter() {
           <div className="mt-6">
             <PostQuantumMeterBar pct={pct} label={`of transparent ${CURRENCY} in Bonsai coins`} />
           </div>
+
+          <BonsaiConcentration summary={exposed.data ?? null} />
 
           <div className="mt-8 pt-6 border-t border-cipher-border">
             <PostQuantumSupplyChart embedded />

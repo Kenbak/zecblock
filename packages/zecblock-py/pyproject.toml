@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zecblock"
+version = "0.1.0"
+description = "Zcash block explorer API client for ZecBlock: blocks, transactions, addresses, mempool and shielded pools. No API key needed."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "Atmosphere Labs" }]
+keywords = ["zcash", "zec", "zcash-api", "block-explorer", "blockchain-api", "zecblock"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://zecblock.com/docs"
+Source = "https://github.com/Kenbak/zecblock/tree/main/packages/zecblock-py"
+OpenAPI = "https://zecblock.com/openapi-v1.json"
+
+[tool.setuptools]
+packages = ["zecblock"]

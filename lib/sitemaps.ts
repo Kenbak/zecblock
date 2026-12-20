@@ -114,6 +114,7 @@ export const CORE_PATHS = [
 
 export const CONTENT_PATHS = [
   '/docs/mcp',
+  '/docs/zcash-apis',
   '/zipherd',
   '/learn',
   '/newsletter',

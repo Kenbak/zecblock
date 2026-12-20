@@ -8,6 +8,7 @@
 // has a document and that titles and descriptions match the page metadata
 // (server/tests/llms-docs.test.js).
 
+import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
 import { getAllNewsletters } from '@/lib/newsletter';
@@ -124,6 +125,7 @@ const PAGES: PageEntry[] = [
 
   { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Free Zcash REST API with no key: blocks, transactions, addresses, the mempool and shielded pools. Endpoint reference, curl examples, pagination and OpenAPI 3.1.' },
   { path: '/zipherd', section: 'Developers', title: 'zipherd: the Shielded Zcash Wallet Server | ZecBlock', description: 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Benchmarks, post-quantum support and install.' },
+  { path: '/docs/zcash-apis', section: 'Developers', title: 'Zcash APIs Compared: Keys, Limits, Shielded Data | ZecBlock', description: 'Compare Zcash block explorer APIs: ZecBlock, Blockchair, Trezor Blockbook, SoChain and Zebra RPC. API keys, rate limits, shielded data, testnet and OpenAPI or MCP.', body: apiComparisonMarkdown() },
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
   { path: '/about', section: 'About', title: 'About ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },

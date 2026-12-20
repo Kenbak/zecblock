@@ -70,7 +70,9 @@ function getTransactionStatus(meta: TxMeta | null): TransactionStatus {
 
 function getStatusDescription(status: TransactionStatus, meta: TxMeta | null): string {
   if (status === 'Confirmed' && meta) {
-    return `Included in canonical Zcash block #${formatNumber(meta.blockHeight)} with ${formatNumber(meta.confirmations)} confirmation${meta.confirmations === 1 ? '' : 's'}.`;
+    // No confirmation count: this text is cached server HTML and the count
+    // would be stale (e.g. "2") next to the live count in the page details.
+    return `Included in canonical Zcash block #${formatNumber(meta.blockHeight)}.`;
   }
 
   if (status === 'Pending') {
@@ -260,11 +262,13 @@ export default async function TxLayout({ params, children }: Props) {
     });
   }
 
-  if (status === 'Confirmed' || status === 'Pending') {
+  // Confirmations are left out on purpose: a confirmed count goes stale in
+  // the cached HTML. Pending transactions have 0 until mined.
+  if (status === 'Pending') {
     variableMeasured.push({
       '@type': 'PropertyValue',
       name: 'Confirmations',
-      value: tx?.confirmations ?? 0,
+      value: 0,
     });
   }
 

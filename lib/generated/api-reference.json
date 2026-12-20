@@ -1539,7 +1539,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "3000000"
       },
       {
         "name": "summary",
@@ -5823,7 +5824,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg"
       },
       {
         "name": "cursor",
@@ -6940,7 +6942,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79"
       }
     ],
     "requestBody": null

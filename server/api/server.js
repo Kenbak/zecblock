@@ -10,6 +10,7 @@ const express = require('express');
 const cors = require('cors');
 const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
 const { createLegacyHostHeaders } = require('./legacy-host');
+const { apiIndex, setIndexHeaders } = require('./v1/lib/discovery');
 const { createCorsOptionsDelegate } = require('./cors-policy');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -958,6 +959,12 @@ app.get('/api/grpc-status', (req, res) => {
 // ============================================================================
 // ERROR HANDLING
 // ============================================================================
+
+// Bare API host root: point to /v1 and the docs instead of a 404.
+app.get('/', (req, res) => {
+  setIndexHeaders(res);
+  res.json(apiIndex(process.env.ZCASH_NETWORK || process.env.NETWORK));
+});
 
 // 404 handler
 app.use((req, res) => {

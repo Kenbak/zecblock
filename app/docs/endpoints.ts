@@ -25,6 +25,7 @@ export interface Parameter {
   in: string;
   required: boolean;
   description?: string;
+  example?: string;
   schema: Schema;
 }
 export interface ApiEndpoint {
@@ -50,7 +51,7 @@ export const categoryNames: Record<string, string> = {
   names: 'Names', search: 'Search', scan: 'Wallet scanning', reorgs: 'Forks & reorgs', crosslink: 'Crosslink',
 };
 export const categoryId = (category: string) => `category-${category}`;
-// Values illustrate request syntax; identifiers and credentials stay explicit placeholders.
+// Values illustrate request syntax; credentials, and identifiers without a contract example, stay explicit placeholders.
 export function parameterValue(param: Parameter): string {
   if (param.name === 'cursor') return '<cursor-from-meta.page>';
   if (param.in === 'header') return '<ownership-token>';
@@ -88,7 +89,11 @@ export function getEndpoints(baseUrl: string): ApiEndpoint[] {
     const requestBody = route.requestBody as Schema | null;
     const query = parameters.filter(p => p.in === 'query' && p.required).map(p => `${p.name}=${parameterValue(p)}`);
     if (route.pagination === 'cursor') query.push('limit=25');
-    const url = baseUrl.replace(/\/$/, '') + route.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '<$1>') + (query.length ? `?${query.join('&')}` : '');
+    const url = baseUrl.replace(/\/$/, '') + route.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, name: string) => {
+      // A real value where the contract has one (core endpoints), else a placeholder.
+      const example = parameters.find(p => p.in === 'path' && p.name === name)?.example;
+      return typeof example === 'string' ? example : `<${name}>`;
+    }) + (query.length ? `?${query.join('&')}` : '');
     const headers = route.ownershipToken && route.method === 'DELETE' ? " \\\n  -H 'X-Node-Token: <ownership-token>'" : '';
     return {
       id: (anchors as Record<string, string>)[`${route.method} ${route.path}`] || `${route.method.toLowerCase()}-${route.path.slice(4).replace(/[^a-zA-Z0-9]+/g, '-')}`,

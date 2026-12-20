@@ -36,8 +36,8 @@ export type LlmsSection =
   | 'Newsletter';
 
 export const SECTION_ORDER: LlmsSection[] = [
-  'Explorer', 'Data pages', 'Network and mining', 'Privacy and shielded pools', 'Charts and valuation',
-  'Governance', 'Tools', 'Developers', 'About', 'Newsletter',
+  'Explorer', 'Developers', 'Data pages', 'Network and mining', 'Privacy and shielded pools', 'Charts and valuation',
+  'Governance', 'Tools', 'About', 'Newsletter',
 ];
 
 export interface LlmsDoc {
@@ -122,7 +122,7 @@ const PAGES: PageEntry[] = [
   { path: '/tools/unit-converter', section: 'Tools', title: 'ZEC / Zatoshi Unit Converter | ZecBlock', description: 'Convert between ZEC and zatoshis (1 ZEC = 100,000,000 zatoshis). Free Zcash unit converter for developers and users.' },
   { path: '/tools/anchor-search', section: 'Tools', title: 'Anchor Root Search - Wallet Debugging Tool | ZecBlock', description: 'Search for Sapling and Orchard commitment tree anchor roots across canonical and orphaned blocks. Helps debug wallet sync issues and fork detection.' },
 
-  { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Explore the ZecBlock v1 public API reference: Zcash endpoints, request bodies, pagination, exact amounts, error handling and OpenAPI downloads.' },
+  { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Free Zcash REST API with no key: blocks, transactions, addresses, the mempool and shielded pools. Endpoint reference, curl examples, pagination and OpenAPI 3.1.' },
   { path: '/zipherd', section: 'Developers', title: 'zipherd: the Shielded Zcash Wallet Server | ZecBlock', description: 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Benchmarks, post-quantum support and install.' },
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
@@ -219,19 +219,55 @@ function chartDoc(chart: CatalogChart): LlmsDoc {
   return { path, markdownPath: markdownPathFor(path), section: 'Charts and valuation', title, description: chart.description, markdown };
 }
 
-function docsMarkdown(entry: PageEntry): string {
-  const categories = getEndpointsByCategory(PUBLIC_API_URL).map(({ name, endpoints }) => [
-    `### ${name}`,
+/** Example requests shown first in /docs.md, llms.txt and docs/zcash-api.md. All keyless GETs. */
+export const API_QUICKSTART: Array<{ label: string; path: string }> = [
+  { label: 'Latest blocks', path: '/v1/blocks?limit=5' },
+  { label: 'One block by height or hash', path: '/v1/blocks/3000000' },
+  { label: 'One transaction', path: '/v1/transactions/19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79' },
+  { label: 'A transparent address: balance and history', path: '/v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg' },
+  { label: 'Mempool', path: '/v1/mempool' },
+  { label: 'Shielded pool balances and transparent supply', path: '/v1/shielded-pools/overview' },
+];
+
+// Chain data first; the Zift (Ask) endpoints need configured AI and go last.
+const LAST_CATEGORIES = new Set(['ask', 'crosslink']);
+
+/**
+ * The API reference body shared by /docs.md and the repository's
+ * docs/zcash-api.md (kept identical by server/tests/llms-build.test.js).
+ */
+export function apiReferenceMarkdown(): string {
+  const categories = getEndpointsByCategory(PUBLIC_API_URL);
+  const ordered = [...categories.filter(c => !LAST_CATEGORIES.has(c.key)), ...categories.filter(c => LAST_CATEGORIES.has(c.key))];
+  return [
+    '## Quickstart',
     '',
-    ...endpoints.map(endpoint => `- \`${endpoint.method} ${endpoint.path}\`: ${endpoint.description}`),
-  ].join('\n'));
-  return pageMarkdown(entry, `${SITE_URL}${entry.path}`, [
-    `Base URL: ${PUBLIC_API_URL}. Amounts are exact zatoshi decimal strings (1 ZEC = 100,000,000 zatoshis). The full OpenAPI description is at ${SITE_URL}/openapi-v1.json.`,
+    `Mainnet base URL: ${PUBLIC_API_URL}/v1. Testnet: https://api.testnet.zecblock.com/v1. Public reads need no API key and no account.`,
+    '',
+    '```bash',
+    ...API_QUICKSTART.flatMap(({ label, path }) => [`# ${label}`, `curl '${PUBLIC_API_URL}${path}'`, '']).slice(0, -1),
+    '```',
+    '',
+    '## Conventions',
+    '',
+    '- Responses are JSON with `data` and `meta`. Lists page with the cursor in `meta.page`.',
+    '- Amounts are in zatoshis (1 ZEC = 100,000,000 zatoshis). Exact amount fields are decimal strings; unknown or encrypted amounts are not zero.',
+    '- Shielded amounts, recipients and memos are encrypted on chain and stay private. A Unified Address does not reveal shielded history.',
+    '- Responses carry `RateLimit-*` headers. On HTTP 429, wait for `Retry-After`.',
+    `- OpenAPI 3.1 description: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL} (no authentication).`,
     '',
     '## Endpoints',
     '',
-    categories.join('\n\n'),
-  ].join('\n'));
+    ordered.map(({ name, endpoints }) => [
+      `### ${name}`,
+      '',
+      ...endpoints.map(endpoint => `- \`${endpoint.method} ${endpoint.path}\`: ${endpoint.description}`),
+    ].join('\n')).join('\n\n'),
+  ].join('\n');
+}
+
+function docsMarkdown(entry: PageEntry): string {
+  return pageMarkdown(entry, `${SITE_URL}${entry.path}`, apiReferenceMarkdown());
 }
 
 function mcpMarkdown(entry: PageEntry): string {
@@ -313,13 +349,15 @@ export function renderLlmsTxt(): string {
   const lines = [
     '# ZecBlock',
     '',
-    '> ZecBlock is an open-source Zcash blockchain explorer and analytics site, formerly CipherScan. It shows public Zcash mainnet data: blocks, transactions, addresses, shielded pools, mining, network health, privacy analytics, cross-chain swaps and governance votes.',
+    '> ZecBlock is an open-source Zcash blockchain explorer and analytics site, formerly CipherScan, with a free public Zcash REST API (no key needed). It shows public Zcash mainnet data: blocks, transactions, addresses, shielded pools, mining, network health, privacy analytics, cross-chain swaps and governance votes.',
+    '',
+    `Zcash API: ${PUBLIC_API_URL}/v1 (testnet: https://api.testnet.zecblock.com/v1). Public reads need no API key and no account. Start with ${API_QUICKSTART.slice(0, 3).map(({ path }) => `${PUBLIC_API_URL}${path}`).join(', ')}. Endpoint reference with examples: ${SITE_URL}/docs.md. OpenAPI 3.1: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL}.`,
     '',
     `zecblock.com is the site. The source code is at https://github.com/Kenbak/zecblock and the project posts on X as https://x.com/zecblock.`,
     '',
     'Every page has a Markdown version at its URL with `.md` appended; the homepage is https://zecblock.com/index.md. Transaction, block, address and name pages share one Markdown description per page type. These files describe what each page shows and contain no live chain figures.',
     '',
-    `For current data, use the public REST API (${PUBLIC_API_URL}/v1, reference: ${SITE_URL}/docs.md) or the read-only MCP server (${MCP_URL}, setup: ${SITE_URL}/docs/mcp.md). Amounts are exact zatoshi decimal strings (1 ZEC = 100,000,000 zatoshis). Shielded amounts, addresses and memos are encrypted on chain; unknown or encrypted amounts are not zero.`,
+    `For current data, use the REST API above or the MCP server (setup: ${SITE_URL}/docs/mcp.md). Exact amount fields are zatoshi decimal strings (1 ZEC = 100,000,000 zatoshis). Shielded amounts, addresses and memos are encrypted on chain; unknown or encrypted amounts are not zero.`,
   ];
   for (const section of SECTION_ORDER) {
     const sectionDocs = docs.filter(doc => doc.section === section);
@@ -334,7 +372,6 @@ export function renderLlmsTxt(): string {
     '## Optional',
     '',
     `- [llms-full.txt](${SITE_URL}/llms-full.txt): every Markdown document above in one file.`,
-    `- [OpenAPI description](${SITE_URL}/openapi-v1.json): machine-readable API schema (large).`,
     `- [Newsletter RSS](${SITE_URL}/newsletter/rss): weekly issues as a feed.`,
     `- [Sitemap](${SITE_URL}/sitemap.xml): every indexable HTML page.`,
     '',

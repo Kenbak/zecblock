@@ -35,4 +35,7 @@ test('parameter and JSON examples preserve types and leave credentials and ident
   assert.equal(docs.parameterUsage({name:'direction',in:'query',schema:{enum:['inflow','outflow']}},''),'direction=inflow');
   assert.equal(docs.parameterValue({name:'cursor',in:'query',schema:{}}),'<cursor-from-meta.page>');
   assert.match(endpoints.find(e => e.path === '/v1/privacy/blend-check').example,/amount=1/);
+  // Core endpoints carry a real public identifier from the contract examples, so the curl runs as is.
+  assert.match(endpoints.find(e => e.path === '/v1/transactions/:txid').example, /\/v1\/transactions\/[0-9a-f]{64}'$/);
+  assert.match(endpoints.find(e => e.path === '/v1/addresses/:address').example, /\/v1\/addresses\/t1[1-9A-HJ-NP-Za-km-z]{33}'$/);
 });

@@ -14,7 +14,7 @@ const ts = require('typescript');
 const root = resolve(import.meta.dirname, '../..');
 const TXID = 'ab'.repeat(32);
 
-function loadLayout(hubAnswer) {
+function loadLayout(hubAnswer, resolution = { state: 'absent' }) {
   const filename = resolve(root, 'app/tx/[txid]/layout.tsx');
   const output = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
@@ -32,7 +32,7 @@ function loadLayout(hubAnswer) {
       getBaseUrl: () => 'https://zecblock.com',
       getNetwork: () => 'mainnet',
       getHubQueueStatus: async () => hubAnswer,
-      getTxResolution: async () => ({ state: 'absent' }),
+      getTxResolution: async () => resolution,
       truncateHash: (hash) => hash.slice(0, 8),
       formatNumber: String,
     },
@@ -77,4 +77,20 @@ test('an unavailable hub renders the client shell instead of a 404', async () =>
   assert.equal(metadata.index, false);
   assert.match(metadata.title, /Status Unknown/);
   assert.deepEqual(shells, ['transaction hub queue', 'transaction hub queue metadata']);
+});
+
+test('a confirmed tx bakes no confirmation count into cached server HTML', async () => {
+  // The ISR copy is served long after render; a baked count read "2" while
+  // the live details said 231 (reported 2026-12-20).
+  const meta = {
+    txid: TXID, status: 'confirmed', blockHeight: 3_697_674, timestamp: 1_797_794_489,
+    confirmations: 2, isCoinbase: false, hasShielded: true, orchardActions: 0,
+  };
+  const { layout } = loadLayout(null, { state: 'found', meta });
+  const html = renderToStaticMarkup(await layout.default({ params, children: null }));
+  assert.match(html, /Included in canonical Zcash block #3697674\./);
+  assert.doesNotMatch(html, /confirmation/i);
+  const metadata = await layout.generateMetadata({ params });
+  assert.doesNotMatch(metadata.description, /confirmation/i);
+  assert.equal(metadata.index, true);
 });

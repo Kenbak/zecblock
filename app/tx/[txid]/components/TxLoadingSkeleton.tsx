@@ -3,7 +3,6 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 import { Card, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { formatRelativeTime } from '@/lib/utils';
 import type { TxMeta } from '@/lib/seo';
 
 
@@ -43,7 +42,9 @@ export function TxLoadingSkeleton({ initialMeta = null }: { initialMeta?: TxMeta
             <Badge color={statusColor(initialMeta.status)}>{statusLabel(initialMeta.status)}</Badge>
             {initialMeta.status === 'confirmed' && (
               <span className="text-xs font-mono text-secondary">
-                Block #{initialMeta.blockHeight.toLocaleString()} · {initialMeta.confirmations.toLocaleString()} confirmation{initialMeta.confirmations === 1 ? '' : 's'} · {formatRelativeTime(initialMeta.timestamp)}
+                {/* initialMeta is baked into cached server HTML: no confirmation
+                    count or "minutes ago", which would be stale. */}
+                Block #{initialMeta.blockHeight.toLocaleString()} · {new Date(initialMeta.timestamp * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC
               </span>
             )}
             {initialMeta.hasShielded && <Badge color="shielded">SHIELDED</Badge>}

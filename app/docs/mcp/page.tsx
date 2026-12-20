@@ -40,6 +40,7 @@ export default function McpPage() {
       <pre className={styles.code}><code>{`codex mcp add zecblock --url ${endpoint}`}</code></pre>
       <p>For a client with an MCP configuration file:</p>
       <pre className={styles.code}><code>{JSON.stringify({ mcpServers: { zecblock: { url: endpoint } } }, null, 2)}</code></pre>
+      <p>Also listed in the <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=com.zecblock/zcash" rel="noopener">MCP Registry</a> as <code>com.zecblock/zcash</code> and on <a href="https://glama.ai/mcp/connectors/com.zecblock/zcash" rel="noopener">Glama</a>, where you can browse the tools and their quality score.</p>
       <p>Try asking “What is the latest indexed Zcash block?”, “Show the public pool balances” or “Look up this transaction” with its complete hash. Answers come from your chosen assistant; inspect the returned source URL and metadata.</p>
     </section>
     <section className={styles.guide}>

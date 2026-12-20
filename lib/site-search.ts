@@ -105,6 +105,7 @@ export const SITE_SECTIONS: readonly Section[] = [
   { href: '/pools#flows', label: 'Shielding Flows', desc: 'Public value entering and leaving shielded pools', page: 'Shielded Pools', aliases: ['shield', 'deshield', 'inflow', 'outflow', 'net flow'], networks: standard },
   { href: '/txs?view=activity', label: 'Daily Activity', desc: 'Transactions per day and the share that is shielded', page: 'Transactions', aliases: ['shielded rate', 'shielded share', 'shielded percentage', 'shielded tx share', 'transaction volume', 'daily transactions', 'tx count'], networks: standard },
   { href: '/txs?type=shielded', label: 'Shielded Transactions', desc: 'Public shielding flows and shielded activity', page: 'Transactions', aliases: ['shielded tx', 'shielded txs'], networks: standard },
+  { href: '/docs/zcash-apis', label: 'Zcash APIs compared', desc: 'API keys, limits and shielded data across Zcash APIs', page: 'API Docs', aliases: ['blockchair', 'blockbook', 'sochain', 'zcash api comparison', 'free zcash api'], networks: mainnet },
   { href: '/docs/mcp', label: 'MCP Server', desc: 'Give an AI assistant access to public Zcash data', page: 'API Docs', aliases: ['mcp', 'ai agent', 'model context protocol'], networks: mainnet },
 ];
 

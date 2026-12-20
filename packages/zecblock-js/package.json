@@ -1,0 +1,17 @@
+{
+  "name": "zecblock",
+  "version": "0.1.0",
+  "description": "Zcash block explorer API client for ZecBlock: blocks, transactions, addresses, mempool and shielded pools. No API key needed.",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
+  "files": ["index.js", "index.d.ts", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "keywords": ["zcash", "zec", "zcash-api", "block-explorer", "blockchain-api", "shielded", "zecblock"],
+  "homepage": "https://zecblock.com/docs",
+  "repository": { "type": "git", "url": "https://github.com/Kenbak/zecblock.git", "directory": "packages/zecblock-js" },
+  "author": "Atmosphere Labs",
+  "license": "MIT"
+}

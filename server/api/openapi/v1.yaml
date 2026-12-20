@@ -3034,6 +3034,59 @@ paths:
                     items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: GET /v1/blocks?limit=2
+                  value:
+                    data:
+                      - height: '3698127'
+                        hash: 00000000005471916b54945043b90e49c3f54abaa055ab6b44dd7cafe41ab351
+                        timestamp: '1797805907'
+                        transaction_count: 1
+                        size: 1647
+                        difficulty: '124500378.550792'
+                        miner_address: t1SqwRAAdSig6dE4EBPLonAait219VmkUjP
+                        coinbase_hex: f09f8cb80464…
+                        total_fees: '0'
+                        miner_pool: Foundry USA
+                        intervalSeconds: 12
+                      - height: '3698126'
+                        hash: 00000000000c4dc15816f20a77da5d4c93f2dc0480dd84c1d1f704c9d5b0d622
+                        timestamp: '1797805895'
+                        transaction_count: 4
+                        size: 20967
+                        difficulty: '124152440.330732'
+                        miner_address: t1PEp2GJLSdhDfCKqc2J211WKDUS1NfoQNy
+                        coinbase_hex: 04f09f8cb814…
+                        total_fees: '32000'
+                        miner_pool: F2Pool
+                        intervalSeconds: 38
+                    meta:
+                      requestId: 2686aaea-b625-4ff6-ada2-e25aa14650e2
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.397Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
+                      page:
+                        limit: 2
+                        hasNext: true
+                        hasPrev: false
+                        nextCursor: eyJ2IjoxLCJyb3V0ZSI6Ii92MS9ibG9ja3MiLCJmaWx0ZXJzIjoiZTNiMGM0NDI5OGZjMWMxNCIsImRpcmVjdGlvbiI6Im5leHQiLCJjdXJzb3IiOjM2OTgxMjZ9
+                        prevCursor: null
+                        total: 3698127
         '400':
           description: Validation error.
           content:
@@ -3114,6 +3167,7 @@ paths:
           required: true
           schema:
             type: string
+          example: '3000000'
         - name: summary
           in: query
           required: false
@@ -3142,6 +3196,152 @@ paths:
                         items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: GET /v1/blocks/3000000
+                  value:
+                    data:
+                      height: '3000000'
+                      hash: 0000000000573729e4db33678233e5dc0cc721c9c09977c64dcaa3f6344de8e9
+                      timestamp: '1752983473'
+                      transaction_count: 2
+                      size: 2610
+                      difficulty: '66944785.8332788'
+                      previous_block_hash: 000000000100d7a23789afe04fc272f38b5567a2245bc0000395622e8ab722f4
+                      version: 4
+                      merkle_root: 68ebce8d63c457a542b68df3f43086dd42948e822c7e1cfe5f27bb9587e5b26a
+                      final_sapling_root: 3457d06cc06b574938a81a76950904559217e21ba3ad90218bc270127d02bfcb
+                      final_orchard_root: 54157d80f3a5a45e93850880fc97207919a922a6499747192594e607e2174222
+                      final_ironwood_root: null
+                      bits: 1c020141
+                      nonce: 22ab070000000000000000000002000000000000000000000000000003d14950
+                      solution: 00096b3698c892636dd3420c9c3ec812acd41f4e09047a08b36083a2355ebfc3…
+                      total_fees: '30000'
+                      miner_address: t1at7nVNsv6taLRrNRvnQdtfLNRDfsGc3Ak
+                      coinbase_hex: 00…
+                      firstSeenAt: null
+                      next_block_hash: 0000000001b1ad038009d4b0db585e12a19146697c60399fd7884d41e5df4daa
+                      confirmations: 698128
+                      transactions:
+                        - txid: edd4a71c318cdeeed66a464a8728993b42c96885fa39d9aecf0a4948ba0d7980
+                          block_height: '3000000'
+                          block_hash: 0000000000573729e4db33678233e5dc0cc721c9c09977c64dcaa3f6344de8e9
+                          block_time: '1752983473'
+                          size: 141
+                          version: 4
+                          locktime: '0'
+                          vin_count: 1
+                          vout_count: 2
+                          value_balance: '0'
+                          value_balance_sapling: '0'
+                          value_balance_orchard: '0'
+                          value_balance_ironwood: '0'
+                          has_sapling: false
+                          has_orchard: false
+                          has_ironwood: false
+                          has_sprout: false
+                          ironwood_actions: 0
+                          orchard_actions: 0
+                          sapling_spend_count: 0
+                          sapling_output_count: 0
+                          fee: '0'
+                          total_input: '0'
+                          total_output: '137530000'
+                          is_coinbase: true
+                          tx_index: 0
+                          has_bonsai: false
+                          bonsai_flow: null
+                          inputs: []
+                          outputs:
+                            - txid: edd4a71c318cdeeed66a464a8728993b42c96885fa39d9aecf0a4948ba0d7980
+                              address: t1at7nVNsv6taLRrNRvnQdtfLNRDfsGc3Ak
+                              value: '125030000'
+                              vout_index: 0
+                              spent: true
+                            - txid: edd4a71c318cdeeed66a464a8728993b42c96885fa39d9aecf0a4948ba0d7980
+                              address: t3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow
+                              value: '12500000'
+                              vout_index: 1
+                              spent: true
+                        - txid: 43e966e190f8a63dda0add470e9439b2163f3c89a857488b966d6af2ee716851
+                          block_height: '3000000'
+                          block_hash: 0000000000573729e4db33678233e5dc0cc721c9c09977c64dcaa3f6344de8e9
+                          block_time: '1752983473'
+                          size: 981
+                          version: 4
+                          locktime: '2999988'
+                          vin_count: 6
+                          vout_count: 2
+                          value_balance: '0'
+                          value_balance_sapling: '0'
+                          value_balance_orchard: '0'
+                          value_balance_ironwood: '0'
+                          has_sapling: false
+                          has_orchard: false
+                          has_ironwood: false
+                          has_sprout: false
+                          ironwood_actions: 0
+                          orchard_actions: 0
+                          sapling_spend_count: 0
+                          sapling_output_count: 0
+                          fee: '30000'
+                          total_input: '101551526'
+                          total_output: '101521526'
+                          is_coinbase: false
+                          tx_index: 1
+                          has_bonsai: false
+                          bonsai_flow: null
+                          inputs:
+                            - txid: 43e966e190f8a63dda0add470e9439b2163f3c89a857488b966d6af2ee716851
+                              prev_txid: 8ecb5b8f32d6a179d030167a935f2de3c6425af61bc57801cc5ba99d4b020f02
+                              prev_vout: 1
+                              address: t1Zd8MrprYqgXCbdKpUrzBf2GzrtRC2KkUn
+                              value: '1094357'
+                              vout_index: 0
+                            - txid: 43e966e190f8a63dda0add470e9439b2163f3c89a857488b966d6af2ee716851
+                              prev_txid: fbbe18787833ae179d08c7b34e7c95bcb4db12791cd390e6fe277763a1396f5f
+                              prev_vout: 0
+                              address: t1Jhz17D4uoiBdFVekQmzxHrVqozG1h18Xp
+                              value: '17174461'
+                              vout_index: 1
+                          outputs:
+                            - txid: 43e966e190f8a63dda0add470e9439b2163f3c89a857488b966d6af2ee716851
+                              address: t1bDM9tosJNwpcy6F1ayz7PWh2zSb9gjCHE
+                              value: '1521526'
+                              vout_index: 0
+                              spent: true
+                            - txid: 43e966e190f8a63dda0add470e9439b2163f3c89a857488b966d6af2ee716851
+                              address: t1P2rQC3My1Ps4gks6ihnf7Zm6MzcwTENjE
+                              value: '100000000'
+                              vout_index: 1
+                              spent: true
+                      transactionCount: 2
+                      isOrphaned: false
+                      miner_pool: ViaBTC
+                      miner_pool_url: https://www.viabtc.com
+                      miner_pool_region: US/CN
+                      miner_pool_is_funding_stream: false
+                      miner_pool_attribution: payout-address
+                      coinbase_text: .
+                    meta:
+                      requestId: 0170e788-83c5-4277-b947-46d53cf325bb
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.471Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:
@@ -12796,9 +12996,9 @@ paths:
     get:
       operationId: get_quantum_Daily
       summary: >-
-        Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase transactions, the exposed
-        transparent balance, and legacy transparent ZEC moved into Bonsai with the part from
-        already-exposed keys.
+        Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase transactions,
+        the exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part
+        from already-exposed keys.
       tags:
         - shielded-pools
       x-cipherscan-legacy-path: /api/quantum/daily
@@ -12808,9 +13008,9 @@ paths:
       responses:
         '200':
           description: >-
-            Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase transactions, the
-            exposed transparent balance, and legacy transparent ZEC moved into Bonsai with the part
-            from already-exposed keys.
+            Per UTC day: Bonsai (post-quantum) transactions as a share of all non-coinbase
+            transactions, the exposed transparent balance, and legacy transparent ZEC moved into
+            Bonsai with the part from already-exposed keys.
           content:
             application/json:
               schema:
@@ -12922,6 +13122,65 @@ paths:
                         items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: GET /v1/shielded-pools/overview
+                  value:
+                    data:
+                      current:
+                        sprout: 1222421094946
+                        sapling: 24727976332031
+                        orchard: 23444467074689
+                        ironwood: 442077093356224
+                        transparent: 1210735391492218
+                        lockbox: 8410862345277
+                        fdldf: 54699991248
+                        nsmBurned: 41900823465
+                        shielded: 491471957857890
+                        chainSupply: 1710672734603328
+                        updatedAt: '2026-12-20T22:27:07.894Z'
+                        bonsai: 37178832598
+                        bonsaiHeight: 3698127
+                      deltas:
+                        sprout:
+                          24h: 0
+                          7d: 0
+                          30d: 0
+                        sapling:
+                          24h: -30967299959
+                          7d: -888878717066
+                          30d: -17057922243407
+                        orchard:
+                          24h: -24076037311
+                          7d: -938546988389
+                          30d: -8506868327186
+                        ironwood:
+                          24h: 38061093198
+                          7d: 75235302430
+                          30d: 23563629584232
+                        shielded:
+                          24h: -16982244072
+                          7d: -1752190403025
+                          30d: -2001160986361
+                    meta:
+                      requestId: 4df470d9-e968-4055-9f09-afc5d85dddbc
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.678Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:
@@ -16487,6 +16746,7 @@ paths:
           required: true
           schema:
             type: string
+          example: t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg
         - name: cursor
           in: query
           required: false
@@ -16540,6 +16800,89 @@ paths:
                         items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: GET /v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg
+                  value:
+                    data:
+                      address: t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg
+                      balance: '791891099'
+                      balanceZat: '791891099'
+                      totalReceived: '1237652365249'
+                      totalReceivedZat: '1237652365249'
+                      totalSent: '1236860474150'
+                      totalSentZat: '1236860474150'
+                      txCount: 15113
+                      firstSeen: '1784279806'
+                      lastSeen: '1797805423'
+                      firstFunding:
+                        txid: 69b2ef04e5e35c79c907cf29013c8856d9b8e13d2402df9058ef7f8a773c5706
+                        blockTime: 1784279806
+                        amountZec: 0.1
+                        funderAddress: t1M2YYkJqgA2dYZA8293ADxRvcdupSiRRJY
+                        funderLabel: null
+                        isCoinbase: false
+                      transactions:
+                        - txid: ece63b9c90fdc5c7b08e540d6dc50cacb54f03b76204e7d05c7a27ac9021d36f
+                          blockHeight: 3698104
+                          blockTime: '1797805423'
+                          size: 132
+                          txIndex: 0
+                          hasSapling: false
+                          hasOrchard: false
+                          hasIronwood: false
+                          hasBonsai: false
+                          inputValue: 0
+                          outputValue: 41671468
+                          netChange: 41671468
+                          counterparty: null
+                          senderCount: 0
+                          recipientCount: 0
+                        - txid: a40347e40636b48e40f032571dbae432399e7de5decdc2b29e32b5cb1bbb6892
+                          blockHeight: 3698099
+                          blockTime: '1797805222'
+                          size: 132
+                          txIndex: 0
+                          hasSapling: false
+                          hasOrchard: false
+                          hasIronwood: false
+                          hasBonsai: false
+                          inputValue: 0
+                          outputValue: 41690838
+                          netChange: 41690838
+                          counterparty: null
+                          senderCount: 0
+                          recipientCount: 0
+                      pagination:
+                        page: 1
+                        limit: 25
+                        total: 15113
+                        totalPages: 605
+                        hasNext: true
+                        hasPrev: false
+                        nextCursor: eyJhIjoidDFWVGp2N1hGM2hZcXhRa3hLbUhIRXJ2dXMzYkRyYmJrR2ciLCJsIjoy…
+                        prevCursor: null
+                        lastCursor: eyJhIjoidDFWVGp2N1hGM2hZcXhRa3hLbUhIRXJ2dXMzYkRyYmJrR2ciLCJsIjoy…
+                        snapshotHeight: 3698127
+                    meta:
+                      requestId: 87670846-ebbc-4fba-a8f2-5ae4f7960429
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.577Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:
@@ -19484,6 +19827,38 @@ paths:
                         items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: GET /v1/mempool
+                  value:
+                    data:
+                      count: 0
+                      showing: 0
+                      transactions: []
+                      stats:
+                        total: 0
+                        shielded: 0
+                        transparent: 0
+                        shieldedPercentage: 0
+                    meta:
+                      requestId: 2168e6c4-d5fe-413f-8892-876c62b14a78
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.625Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:
@@ -20298,6 +20673,7 @@ paths:
           required: true
           schema:
             type: string
+          example: 19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79
       x-cipherscan-legacy-path: /api/tx/:txid
       x-cipherscan-legacy-method: GET
       x-cipherscan-classification: public
@@ -20320,6 +20696,87 @@ paths:
                         items: {}
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: >-
+                    GET
+                    /v1/transactions/19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79
+                  value:
+                    data:
+                      txid: 19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79
+                      blockHeight: '3697674'
+                      blockHash: 00000000008c843f5f375c63f5fcf6bcca7428db1b0dc03647dc0564179c83a2
+                      blockTime: '1797794489'
+                      confirmations: 454
+                      isCanonical: true
+                      status: confirmed
+                      confirmationWait:
+                        status: measured
+                        seconds: 29
+                        blocks: 1
+                        observerCount: 4
+                      size: 12405
+                      version: 7
+                      locktime: '0'
+                      expiryHeight: 3697794
+                      valueBalance: 3.005
+                      valueBalanceZat: '300500000'
+                      valueBalanceSapling: 0
+                      valueBalanceSaplingZat: '0'
+                      valueBalanceOrchard: 0
+                      valueBalanceOrchardZat: '0'
+                      valueBalanceIronwood: 3.005
+                      valueBalanceIronwoodZat: '300500000'
+                      valueBalanceSprout: 0
+                      valueBalanceSproutZat: '0'
+                      fee: 0.00005
+                      feeZat: '5000'
+                      zip233AmountZat: '0'
+                      totalInput: 0
+                      totalInputZat: '0'
+                      totalOutput: 3.00495
+                      totalOutputZat: '300495000'
+                      isCoinbase: false
+                      hasSapling: false
+                      hasOrchard: false
+                      hasIronwood: true
+                      hasSprout: false
+                      orchardActions: 0
+                      ironwoodActions: 3
+                      saplingSpendCount: 0
+                      saplingOutputCount: 0
+                      inputs: []
+                      outputs:
+                        - address: tu14e7wplnfr4f6p5gag0rcyk5nsxqj308f5mjkm384jram5mtq8lla5h5say4u3aru4hvvvy6pdvxvqjqvzgh6qfsp
+                          value: '300495000'
+                          vout_index: 0
+                          spent: false
+                      inputCount: 0
+                      outputCount: 1
+                      coinbaseHex: null
+                      coinbaseText: null
+                      bridge: null
+                      zip318: null
+                      stakingAction: null
+                    meta:
+                      requestId: 7c7f2e16-af64-43e3-86a1-7e7c67988962
+                      network: mainnet
+                      generatedAt: '2026-12-20T22:32:06.522Z'
+                      indexedHeight: 3698127
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:

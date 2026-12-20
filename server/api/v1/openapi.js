@@ -178,7 +178,11 @@ function requestSchema(entry) {
   return { type: 'object', ...schemas[entry.v1.path] };
 }
 
+// Live responses for the core public endpoints (v1/tools/capture-openapi-examples.js).
+const EXAMPLES = require('./openapi-examples.json');
+
 function buildOperation(entry) {
+  const example = EXAMPLES[`${entry.method} ${entry.v1.path}`];
   const isList = entry.v1.shape === 'list' || entry.v1.nativeKey === 'names';
   const isNames = entry.v1.nativeKey === 'names';
   const isStub = entry.v1.status === 'stub';
@@ -187,7 +191,8 @@ function buildOperation(entry) {
     ? { type: 'array', items: {} }
     : { oneOf: [{ type: 'object' }, { type: 'array', items: {} }] };
 
-  const parameters = [...pathParams(entry.v1.path)];
+  const parameters = pathParams(entry.v1.path).map(param => (
+    example?.params[param.name] ? { ...param, example: example.params[param.name] } : param));
   const keys = queryParameters[`${entry.method} ${entry.v1.path}`] || [];
   for (const name of keys) {
     if (isList && ['cursor', 'limit'].includes(name)) continue;
@@ -216,7 +221,10 @@ function buildOperation(entry) {
     : {
       '200': {
         description: entry.description || 'Successful response.',
-        content: { 'application/json': { schema: successEnvelopeSchema(dataSchema) } },
+        content: { 'application/json': {
+          schema: successEnvelopeSchema(dataSchema),
+          ...(example ? { examples: { mainnet: { summary: `GET ${example.url}`, value: example.response } } } : {}),
+        } },
       },
       ...ERROR_RESPONSES,
     };

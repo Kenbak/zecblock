@@ -9,6 +9,7 @@
     "dev": "next dev --webpack",
     "dev:v1": "node server/api/dev-v1.js",
     "build": "next build --webpack",
+    "docs:api": "node scripts/write-api-markdown.mjs",
     "start": "next start",
     "lint": "npm run lint:code && npm run lint:design",
     "lint:code": "eslint . --max-warnings 265",

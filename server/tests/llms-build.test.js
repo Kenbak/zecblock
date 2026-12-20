@@ -158,3 +158,15 @@ test('Markdown documents carry no server-side API origin', () => {
     }
   }
 });
+
+test('/docs.md leads with a keyless quickstart and docs/zcash-api.md matches it', async () => {
+  const docs = body('llms-md/docs.body');
+  const quickstart = docs.indexOf('## Quickstart');
+  assert.ok(quickstart > 0 && quickstart < docs.indexOf('## Endpoints'), 'quickstart before the endpoint list');
+  assert.match(docs, /no API key/);
+  assert.match(docs, /curl 'https:\/\/api\.zecblock\.com\/v1\/blocks\?limit=5'/);
+  assert.ok(docs.indexOf('### Blocks') < docs.indexOf('### Zift (Ask API)'), 'chain data before Zift');
+  assert.match(llmsTxt, /^Zcash API: https:\/\/api\.zecblock\.com\/v1 .*no API key/m);
+  const { HEADER, referenceBody } = await import(path.join(root, 'scripts/write-api-markdown.mjs'));
+  assert.equal(read('docs/zcash-api.md'), `${HEADER}\n${referenceBody(docs)}\n`, 'docs/zcash-api.md is stale: run `npm run docs:api` after a mainnet build');
+});

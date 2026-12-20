@@ -20,6 +20,8 @@ function buildReference() {
 }
 function buildPublicSpec() {
   const spec = buildOpenApiDocument();
+  // The published copy lists only public hosts, not the local development server.
+  spec.servers = spec.servers.filter(server => server.url.startsWith('https://'));
   spec.paths = Object.fromEntries(Object.entries(spec.paths).flatMap(([route, methods]) => {
     const publicMethods = Object.fromEntries(Object.entries(methods).filter(([, op]) => op['x-cipherscan-classification'] === 'public'));
     return Object.keys(publicMethods).length ? [[route, publicMethods]] : [];

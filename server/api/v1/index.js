@@ -41,6 +41,8 @@ const { buildV1Routes } = require('./routes/index');
 const { buildOpenApiDocument } = require('./openapi');
 const { logSafeError } = require('../lib/safe-log');
 const { createMcpRouter } = require('./mcp');
+const { sendSuccess } = require('./lib/envelope');
+const { apiIndex, setIndexHeaders } = require('./lib/discovery');
 
 function createV1Router(envOverrides = {}) {
   const env = { ...process.env, ...envOverrides };
@@ -84,6 +86,12 @@ function createV1Router(envOverrides = {}) {
   router.get('/openapi.json', (req, res) => {
     res.set('Cache-Control', 'public, max-age=300, must-revalidate');
     res.json(buildOpenApiDocument());
+  });
+
+  // GET /v1 itself: an index pointing to the docs, not a 404.
+  router.get('/', (req, res) => {
+    setIndexHeaders(res);
+    sendSuccess(res, apiIndex(config.network));
   });
 
   const dataRoutes = buildV1Routes(internalClient, config, env);

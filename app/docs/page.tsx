@@ -36,7 +36,7 @@ export default function DocsPage() {
   const schema = { '@context': 'https://schema.org', '@type': 'TechArticle', '@id': `${base}/docs#article`, url: `${base}/docs`, headline: 'Zcash API documentation', description: 'The public ZecBlock v1 endpoint reference, request formats, pagination and response conventions.', isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' } };
   return <div className={styles.page}>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
-    <PageHeader eyebrow="DEVELOPERS_API" title="API documentation" subtitle="Build with Zcash data. Explore the v1 endpoints for blocks, transactions, shielded pools and network analytics." actions={<a className="btn btn-sm btn-secondary" href="/openapi-v1.json" download>Download OpenAPI ↗</a>} />
+    <PageHeader eyebrow="DEVELOPERS_API" title="API documentation" subtitle="A free Zcash REST API: no API key and no account. Explore the v1 endpoints for blocks, transactions, addresses, the mempool, shielded pools and network analytics." actions={<a className="btn btn-sm btn-secondary" href="/openapi-v1.json" download>Download OpenAPI ↗</a>} />
     <div className={styles.metrics}><span><strong>{endpoints.length}</strong> public operations</span><span>{count('GET')} GET · {count('POST')} POST · {count('DELETE')} DELETE</span><span>{networkLabel}</span><span>API base <code>{baseUrl}/v1</code></span></div>
     <ApiReference categories={categories}>
       <section id="quickstart" className={styles.guide}>
@@ -44,7 +44,7 @@ export default function DocsPage() {
         <p>Connecting an AI assistant? Use the <Link href="/docs/mcp">read-only Zcash MCP server</Link>.</p>
         <p>Make a request to the API base above. Paths in this reference already include <code>/v1</code>; append them to the host only.</p>
         <pre className={styles.code}><code>{`curl '${baseUrl}/v1/blocks?limit=5'`}</code></pre>
-        <p className={styles.note}>The public {networkLabel} v1 API uses <code>{baseUrl}/v1</code>. Endpoint availability follows the selected network. Protected previews may require <code>X-API-Preview-Key</code>; public production reads do not require that header.</p>
+        <p className={styles.note}>The public {networkLabel} v1 API uses <code>{baseUrl}/v1</code>. Public reads need no API key, no account and no special header. Endpoint availability follows the selected network.</p>
         <div className={styles.guideGrid}><div><h3>Access</h3><p>Public data reads do not require an account. Writes can have endpoint-specific requirements: updating or deleting a Crosslink node registration requires its ownership token. Paid/private services and operational routes are excluded from this reference.</p></div><div><h3>Network</h3><p>Confirm <code>meta.network</code> in the response. Endpoint availability and data coverage vary by network; Crosslink routes require a Crosslink deployment.</p></div></div>
       </section>
       <section id="parameters" className={styles.guide}>

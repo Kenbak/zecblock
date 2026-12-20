@@ -8,7 +8,8 @@
 <h1 align="center">ZecBlock</h1>
 
 <p align="center">
-  <strong>A clearer view of Zcash.</strong>
+  <strong>A clearer view of Zcash.</strong><br />
+  Zcash block explorer with a free public API: <code>https://api.zecblock.com/v1</code>, no key needed.
 </p>
 
 <p align="center">
@@ -34,8 +35,7 @@
 - [Explorer Links](#-explorer-links)
 - [Quick Start](#-quick-start)
 - [Tech Stack](#️-tech-stack)
-- [Public Infrastructure](#-public-infrastructure)
-- [API Documentation](#-api-documentation)
+- [Zcash REST API](#-zcash-rest-api)
 - [Configuration](#️-configuration)
 - [Contributing](#-contributing)
 - [Support the Project](#-support-the-project)
@@ -47,7 +47,7 @@
 
 ZecBlock, formerly **CipherScan**, is a Zcash blockchain explorer built by Atmosphere Labs. Explore public transactions, blocks, shielded pool balances, network observations and tools for understanding Zcash.
 
-The same explorer project continues under a new name and design. The source repository is `Kenbak/zecblock`; existing API and lightwalletd hostnames are retained for compatibility. ZecBlock launched on mainnet and testnet on October 1, 2026. Previous explorer website addresses redirect to the corresponding ZecBlock site.
+The same explorer project continues under a new name and design. The source repository is `Kenbak/zecblock`; the public API is at `https://api.zecblock.com/v1`, and the existing lightwalletd hostnames are retained. ZecBlock launched on mainnet and testnet on October 1, 2026. Previous explorer website addresses redirect to the corresponding ZecBlock site.
 
 Shielded transfer details are not publicly visible. Aggregate pool flows and transaction patterns do not identify users or prove that coins were sold.
 
@@ -96,7 +96,7 @@ Shielded transfer details are not publicly visible. Aggregate pool flows and tra
 | Feature | Description |
 |---------|-------------|
 | **API Documentation** | Versioned endpoint reference, parameters and examples at [`/docs`](https://zecblock.com/docs) |
-| **Public Infrastructure** | lightwalletd gRPC and explorer REST endpoints |
+| **Zcash REST API** | Keyless `https://api.zecblock.com/v1`, OpenAPI 3.1 and a read-only MCP server ([below](#-zcash-rest-api)) |
 | **Deployment Guide** | Operational docs in [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 
 ---
@@ -183,55 +183,68 @@ npm run visual:audit             # run while the app is serving on port 3000
 
 ---
 
-## 🔌 Public Infrastructure
+## 🔌 Zcash REST API
 
-Existing service addresses are retained during the rebrand. Website redirects do not replace API or gRPC endpoints. Check service availability before integrating; this list does not certify current uptime.
+ZecBlock's public Zcash API needs **no API key and no account**.
 
-### Mainnet
-
-| Service | Endpoint |
+| Network | Base URL |
 |---------|----------|
-| **Lightwalletd gRPC** | `lightwalletd.mainnet.cipherscan.app:443` |
-| **REST API** | `https://api.mainnet.cipherscan.app/api/*` |
+| **Mainnet** | `https://api.zecblock.com/v1` |
+| **Testnet** | `https://api.testnet.zecblock.com/v1` |
 
-### Testnet
+```bash
+# Latest blocks
+curl 'https://api.zecblock.com/v1/blocks?limit=5'
 
-| Service | Endpoint |
-|---------|----------|
-| **Lightwalletd gRPC** | `lightwalletd.testnet.cipherscan.app:443` |
-| **REST API** | `https://api.testnet.cipherscan.app/api/*` |
+# One block by height or hash
+curl 'https://api.zecblock.com/v1/blocks/3000000'
 
----
+# One transaction
+curl 'https://api.zecblock.com/v1/transactions/19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79'
 
-## 📖 API Documentation
+# A transparent address: balance and history
+curl 'https://api.zecblock.com/v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg'
 
-The redesigned reference is at [zecblock.com/docs](https://zecblock.com/docs), with the contract in [`public/openapi-v1.json`](public/openapi-v1.json).
+# Mempool
+curl 'https://api.zecblock.com/v1/mempool'
 
-Public v1 access at `https://api.zecblock.com/v1` is a separate launch gate: verify authentication, CORS and WebSocket access before switching clients. Keep existing consumers on their working endpoints until then.
-
-### Existing API examples
+# Shielded pool balances (Sprout, Sapling, Orchard, Ironwood) and transparent supply
+curl 'https://api.zecblock.com/v1/shielded-pools/overview'
+```
 
 ```javascript
-// Fetch block data
-const block = await fetch('https://api.mainnet.cipherscan.app/api/block/2500000');
-const data = await block.json();
-
-// Fetch privacy stats
-const stats = await fetch('https://api.mainnet.cipherscan.app/api/privacy-stats');
-const privacy = await stats.json();
+const res = await fetch('https://api.zecblock.com/v1/blocks?limit=5');
+const { data, meta } = await res.json();
+console.log(data[0].height, meta.page);
 ```
 
 ```python
 import requests
 
-# Fetch mempool
-response = requests.get('https://api.mainnet.cipherscan.app/api/mempool')
-print(f"Pending transactions: {response.json()['count']}")
+r = requests.get("https://api.zecblock.com/v1/transactions/19872155009fcb5496c6db9120651943dcf0b43e6b7dde3e36ae2eee49812b79")
+print(r.json()["data"]["blockHeight"])
 ```
 
-**Rate limits:** Deployment-specific. Successful responses expose standard
-rate-limit headers; clients should honor those headers and `Retry-After` on
-HTTP 429 responses.
+- **Responses** are JSON with `data` and `meta`. Lists page with the cursor in `meta.page`.
+- **Amounts** in zatoshis (1 ZEC = 100,000,000 zatoshis); exact amount fields are decimal strings.
+- **Privacy:** shielded amounts, recipients and memos stay private. A Unified Address does not reveal shielded history.
+- **Rate limits:** responses carry `RateLimit-*` headers (currently 600 requests per 60 seconds). On HTTP 429, wait for `Retry-After`.
+
+| Resource | Link |
+|----------|------|
+| **Full API reference** | [`docs/zcash-api.md`](docs/zcash-api.md) · [zecblock.com/docs](https://zecblock.com/docs) |
+| **OpenAPI 3.1** | [zecblock.com/openapi-v1.json](https://zecblock.com/openapi-v1.json) |
+| **MCP server** (for AI assistants, no auth) | `https://api.zecblock.com/v1/mcp` · [setup](https://zecblock.com/docs/mcp) |
+| **llms.txt** | [zecblock.com/llms.txt](https://zecblock.com/llms.txt) |
+
+### Lightwalletd
+
+| Network | gRPC endpoint |
+|---------|---------------|
+| **Mainnet** | `lightwalletd.mainnet.cipherscan.app:443` |
+| **Testnet** | `lightwalletd.testnet.cipherscan.app:443` |
+
+The old `api.mainnet.cipherscan.app/api/*` REST host is deprecated. Use `https://api.zecblock.com/v1`.
 
 ---
 

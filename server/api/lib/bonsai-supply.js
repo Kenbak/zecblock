@@ -39,4 +39,23 @@ function bonsaiSupply(pool, tipHeight, now = Date.now()) {
   return promise;
 }
 
-module.exports = { bonsaiSupply, BONSAI_SUPPLY_SQL: SQL };
+// How concentrated the Bonsai balance is: the ten largest Bonsai addresses
+// by unspent balance (ties by address, so the order is stable). Read from
+// migration 054's partial index like the supply sum; the caller caches it
+// per tip.
+const TOP_ADDRESSES_SQL = `
+  SELECT address, SUM(value)::text AS zat, COUNT(*)::int AS outputs
+  FROM transaction_outputs
+  WHERE script_type = 'pq_bonsai' AND spent = false AND address IS NOT NULL
+  GROUP BY address
+  ORDER BY SUM(value) DESC, address
+  LIMIT $1`;
+const TOP_ADDRESS_LIMIT = 10;
+
+/** @returns {Promise<Array<{ address: string, balance: string, output_count: number }>>} */
+async function bonsaiTopAddresses(pool, limit = TOP_ADDRESS_LIMIT) {
+  const { rows } = await pool.query(TOP_ADDRESSES_SQL, [limit]);
+  return rows.map(r => ({ address: String(r.address), balance: String(r.zat), output_count: Number(r.outputs) }));
+}
+
+module.exports = { bonsaiSupply, bonsaiTopAddresses, BONSAI_SUPPLY_SQL: SQL, BONSAI_TOP_ADDRESS_LIMIT: TOP_ADDRESS_LIMIT };

@@ -100,3 +100,39 @@ test('post-quantum and legacy spends are matched by shape, network upgrade and c
   assert.equal(other.fromHeight, null);
   assert.equal(other.legacy.transactions, 32, 'the pre-NU8 spend counts without an NU8 bound');
 }));
+
+test('cohorts are cached per pool, refreshed one at a time and kept on failure', async () => {
+  const { cachedSpendCohorts } = require('../api/lib/post-quantum-network');
+  const db = {};
+  let calls = 0, fail = false, release;
+  const load = () => { calls++; return fail ? Promise.reject(new Error('boom')) : new Promise((r) => { release = r; }); };
+  const opts = (o = {}) => ({ load, ttlMs: 1000, firstWaitMs: 20, ...o });
+
+  // First call: nothing cached, the load is slow, so the caller gets null after the wait.
+  assert.equal(await cachedSpendCohorts(db, NOW, opts()), null);
+  // A second caller during the same load does not start another query.
+  assert.equal(await cachedSpendCohorts(db, NOW, opts()), null);
+  assert.equal(calls, 1);
+  release({ v: 1 }); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await cachedSpendCohorts(db, NOW, opts()), { v: 1 });
+  assert.equal(calls, 1, 'fresh value is served from cache');
+
+  // Expired: the old value is served at once while one refresh runs.
+  assert.deepEqual(await cachedSpendCohorts(db, NOW, opts({ ttlMs: 0 })), { v: 1 });
+  assert.deepEqual(await cachedSpendCohorts(db, NOW, opts({ ttlMs: 0 })), { v: 1 });
+  assert.equal(calls, 2);
+  release({ v: 2 }); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await cachedSpendCohorts(db, NOW, opts()), { v: 2 });
+
+  // A failed refresh keeps the last good value.
+  fail = true;
+  const error = console.error; console.error = () => {};
+  try {
+    assert.deepEqual(await cachedSpendCohorts(db, NOW, opts({ ttlMs: 0 })), { v: 2 });
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(await cachedSpendCohorts(db, NOW, opts()), { v: 2 });
+  } finally { console.error = error; }
+
+  // A fast first load is awaited rather than returning null.
+  assert.deepEqual(await cachedSpendCohorts({}, NOW, { load: async () => ({ v: 'fast' }) }), { v: 'fast' });
+});

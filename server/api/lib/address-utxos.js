@@ -3,19 +3,30 @@
 /**
  * Unspent transparent outputs (UTXOs) of one transparent address.
  *
- * Authority: canonical `transaction_outputs` rows with `spent = false`, joined
- * to `transactions` for height. The indexer deletes outputs and transactions of
- * orphaned blocks and clears spend marks set by orphaned spenders inside the
- * same database transaction as a reorg, so these tables only describe the
- * canonical chain (the same authority as the address balance, which is rebuilt
- * from `address_transactions` in that transaction).
+ * Authority: canonical `transaction_outputs` rows with `spent = false`. The
+ * Rust indexer writes outputs only inside the same database transaction as
+ * their block (never from the mempool), deletes outputs and transactions of
+ * orphaned or evicted blocks, and clears spend marks set by removed spenders
+ * in that same transaction, so the table only describes the confirmed
+ * canonical chain (the same authority as the address balance, which is
+ * rebuilt from `address_transactions` in that transaction). Totals therefore
+ * need no join; each listed row is still joined to `transactions` for height
+ * and coinbase, and a row without a canonical transaction at or below the
+ * snapshot tip fails closed instead of being listed or silently dropped.
  *
  * Basis: confirmed only. Mempool spends and mempool outputs are not reflected.
  *
- * The listed set, its count and its sum are read in one repeatable-read
- * snapshot together with the chain tip and the address summary. The sum must
- * equal the summary balance; a mismatch fails closed instead of handing a
- * wallet an output set we know is wrong.
+ * Order: (txid, vout) ascending, by keyset. With the partial index
+ * idx_tx_outputs_unspent_by_address (address, txid, vout_index) INCLUDE (value)
+ * WHERE spent = false AND address IS NOT NULL, a page reads LIMIT+1 index
+ * entries and the totals are an index-only aggregate. Without it (not yet
+ * built, or an invalid CONCURRENTLY build) the same results come from the
+ * address index, more slowly.
+ *
+ * The page, count and sum are read in one repeatable-read snapshot together
+ * with the chain tip and the address summary. The sum must equal the summary
+ * balance; a mismatch fails closed instead of handing a wallet an output set
+ * we know is wrong.
  */
 
 const { createHash } = require('node:crypto');
@@ -25,6 +36,9 @@ const { transparentAddressScript } = require('./zcash-address');
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
 const MAX_CURSOR_LENGTH = 512;
+const CURSOR_VERSION = 2;
+// Rust migration 064. Optional: see TIP_SQL and utxoPageSql.
+const UNSPENT_INDEX = 'idx_tx_outputs_unspent_by_address';
 // Below the v1 internal dispatch deadline (8 s) and the pool's 15 s ceiling.
 const STATEMENT_TIMEOUT_MS = 6000;
 
@@ -51,10 +65,8 @@ function parseLimit(raw) {
 
 function encodeCursor(address, row) {
   const payload = {
-    v: 1,
+    v: CURSOR_VERSION,
     a: addressTag(address),
-    h: Number(row.block_height),
-    i: Number(row.tx_index),
     t: row.txid,
     o: Number(row.vout_index),
   };
@@ -62,9 +74,10 @@ function encodeCursor(address, row) {
 }
 
 /**
- * Cursors are positions in the (height, txIndex, txid, vout) order, newest
- * first. They carry no authority: any position is a valid place to resume, so
- * they are not signed, only bound to the address and checked for shape.
+ * Cursors are positions in the (txid, vout) ascending order. They carry no
+ * authority: any position is a valid place to resume, so they are not signed,
+ * only bound to the address and checked for shape. Version 1 cursors (the
+ * newest-first order shipped first) are rejected with their own message.
  */
 function decodeCursor(raw, address) {
   if (raw === undefined) return null;
@@ -76,57 +89,88 @@ function decodeCursor(raw, address) {
   } catch {
     throw invalid();
   }
-  const keys = ['v', 'a', 'h', 'i', 't', 'o'];
-  const isIndex = value => Number.isSafeInteger(value) && value >= 0 && value <= 2_147_483_647;
-  if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)
-      || Object.keys(cursor).length !== keys.length || !keys.every(k => Object.hasOwn(cursor, k))
-      || cursor.v !== 1 || cursor.a !== addressTag(address)
-      || !isIndex(cursor.h) || !isIndex(cursor.i) || !isIndex(cursor.o)
+  if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) throw invalid();
+  if (cursor.v === 1) {
+    throw new AddressUtxoError(
+      'cursor is from an earlier version of this endpoint, which used a different order; request the first page again without a cursor',
+      'UTXO_CURSOR_INVALID',
+    );
+  }
+  const keys = ['v', 'a', 't', 'o'];
+  if (Object.keys(cursor).length !== keys.length || !keys.every(k => Object.hasOwn(cursor, k))
+      || cursor.v !== CURSOR_VERSION || cursor.a !== addressTag(address)
+      || !Number.isSafeInteger(cursor.o) || cursor.o < 0 || cursor.o > 2_147_483_647
       || typeof cursor.t !== 'string' || !/^[0-9a-f]{64}$/.test(cursor.t)) {
     throw invalid();
   }
-  return { height: cursor.h, txIndex: cursor.i, txid: cursor.t, vout: cursor.o };
+  return { txid: cursor.t, vout: cursor.o };
 }
 
 /**
- * One statement: the whole unspent set is materialized once (count and sum
- * need all of it), and the requested page is cut from it by keyset.
+ * Snapshot tip, and whether the unspent partial index is usable. A failed
+ * CREATE INDEX CONCURRENTLY leaves an invalid index that the planner ignores;
+ * it counts as absent. Unqualified names resolve through search_path, so
+ * fixtures with temporary tables see their own index.
  */
-function utxoPageSql({ address, tipHeight, cursor, limit }) {
-  return {
-    sql: `WITH unspent AS MATERIALIZED (
-        SELECT o.txid, o.vout_index, o.value, o.script_pubkey, o.script_type,
-               t.block_height, COALESCE(t.tx_index, 0) AS tx_index,
-               t.is_coinbase IS TRUE AS is_coinbase
+const TIP_SQL = `SELECT b.height, b.hash,
+    EXISTS (
+      SELECT 1 FROM pg_catalog.pg_index i
+      WHERE i.indexrelid = to_regclass('${UNSPENT_INDEX}')
+        AND i.indrelid = to_regclass('transaction_outputs')
+        AND i.indisvalid AND i.indisready
+    ) AS has_unspent_index
+  FROM blocks b ORDER BY b.height DESC LIMIT 1`;
+
+/**
+ * Count and sum of the whole unspent set. With the partial index this is an
+ * index-only scan of the address's entries (value is INCLUDEd); no join.
+ */
+const TOTALS_SQL = `SELECT COUNT(*)::text AS total_count, COALESCE(SUM(value), 0)::text AS total_value
+  FROM transaction_outputs
+  WHERE address = $1 AND address IS NOT NULL AND spent = false`;
+
+/**
+ * One page: LIMIT+1 rows after the cursor in (txid, vout) order, then only
+ * those rows are joined to transactions. There is no "cursor IS NULL OR ..."
+ * branch, which would demote the cursor from an index condition to a filter.
+ *
+ * indexed: the partial index returns the rows in order from the cursor, so a
+ * page is a short range scan.
+ *
+ * Without it, the primary key (txid, vout_index) also yields this order, and
+ * the planner may walk it filtering for the address. For an address whose
+ * many indexed outputs are nearly all spent it expects a match every few rows
+ * and can walk the whole table instead. The candidates are therefore
+ * materialized from the address index first and sorted: the same result as
+ * the indexed plan, at the cost of reading every unspent output of the address.
+ */
+function utxoPageSql({ address, cursor, limit, indexed }) {
+  const after = cursor ? 'AND (o.txid, o.vout_index) > ($3::text, $4::integer)' : '';
+  const select = `SELECT o.txid, o.vout_index, o.value, o.script_pubkey, o.script_type
         FROM transaction_outputs o
-        JOIN transactions t ON t.txid = o.txid
-        WHERE o.address = $1 AND o.spent = false AND t.block_height <= $2
+        WHERE o.address = $1 AND o.address IS NOT NULL AND o.spent = false ${after}`;
+  const ctes = indexed
+    ? `page AS (
+        ${select}
+        ORDER BY o.txid, o.vout_index
+        LIMIT $2
+      )`
+    : `candidates AS MATERIALIZED (
+        ${select}
       ),
-      totals AS (
-        SELECT COUNT(*)::bigint AS total_count, COALESCE(SUM(value), 0)::numeric AS total_value
-        FROM unspent
-      )
-      SELECT totals.total_count::text AS total_count, totals.total_value::text AS total_value,
-             page.txid, page.vout_index, page.value::text AS value, page.script_pubkey, page.script_type,
-             page.block_height, page.tx_index, page.is_coinbase
-      FROM totals
-      LEFT JOIN LATERAL (
-        SELECT * FROM unspent u
-        WHERE $3::bigint IS NULL
-           OR (u.block_height, u.tx_index, u.txid, u.vout_index) < ($3::bigint, $4::integer, $5::text, $6::integer)
-        ORDER BY u.block_height DESC, u.tx_index DESC, u.txid DESC, u.vout_index DESC
-        LIMIT $7
-      ) page ON true
-      ORDER BY page.block_height DESC, page.tx_index DESC, page.txid DESC, page.vout_index DESC`,
-    params: [
-      address,
-      tipHeight,
-      cursor ? cursor.height : null,
-      cursor ? cursor.txIndex : null,
-      cursor ? cursor.txid : null,
-      cursor ? cursor.vout : null,
-      limit + 1,
-    ],
+      page AS (
+        SELECT * FROM candidates c
+        ORDER BY c.txid, c.vout_index
+        LIMIT $2
+      )`;
+  return {
+    sql: `WITH ${ctes}
+      SELECT page.txid, page.vout_index, page.value::text AS value, page.script_pubkey, page.script_type,
+             t.block_height, t.is_coinbase IS TRUE AS is_coinbase
+      FROM page
+      LEFT JOIN transactions t ON t.txid = page.txid
+      ORDER BY page.txid, page.vout_index`,
+    params: cursor ? [address, limit + 1, cursor.txid, cursor.vout] : [address, limit + 1],
   };
 }
 
@@ -160,29 +204,33 @@ async function readAddressUtxos(pool, { address, limit, cursor }) {
   try {
     await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
-    const { rows: tipRows } = await query('SELECT height, hash FROM blocks ORDER BY height DESC LIMIT 1');
+    const { rows: tipRows } = await query(TIP_SQL);
     if (!tipRows.length) throw new AddressUtxoError('Unspent outputs are temporarily unavailable', 'UTXO_UNAVAILABLE', 503);
     const tip = { height: Number(tipRows[0].height), hash: tipRows[0].hash };
+    const indexed = tipRows[0].has_unspent_index === true;
 
     const { rows: summaryRows } = await query('SELECT balance::text AS balance FROM addresses WHERE address = $1', [address]);
     const balance = summaryRows.length ? BigInt(summaryRows[0].balance) : 0n;
 
-    const page = utxoPageSql({ address, tipHeight: tip.height, cursor, limit });
+    const { rows: [totals] } = await query(TOTALS_SQL, [address]);
+    const page = utxoPageSql({ address, cursor, limit, indexed });
     const { rows } = await query(page.sql, page.params);
     await query('COMMIT');
 
-    const totals = rows[0];
     const totalValue = BigInt(totals.total_value);
-    if (totalValue !== balance) {
+    // A listed row must belong to a canonical transaction at or below the
+    // snapshot tip. The indexer guarantees this; if it ever stops holding,
+    // fail closed rather than list or silently drop an output.
+    const orphanRow = rows.some(row => row.block_height === null || Number(row.block_height) > tip.height);
+    if (totalValue !== balance || orphanRow) {
       // Never log the address; the code is enough to find the class of failure.
       console.error('Address UTXO consistency check failed');
       throw new AddressUtxoError('Unspent outputs are being updated. Retry shortly.', 'UTXO_INCONSISTENT', 503);
     }
 
     const addressScript = transparentAddressScript(address);
-    const outputs = rows.filter(row => row.txid !== null);
-    const hasNext = outputs.length > limit;
-    const pageRows = outputs.slice(0, limit);
+    const hasNext = rows.length > limit;
+    const pageRows = rows.slice(0, limit);
     return {
       basis: 'confirmed',
       snapshotHeight: tip.height,
@@ -224,6 +272,9 @@ module.exports = {
   DEFAULT_LIMIT,
   MAX_LIMIT,
   STATEMENT_TIMEOUT_MS,
+  TIP_SQL,
+  TOTALS_SQL,
+  UNSPENT_INDEX,
   decodeCursor,
   encodeCursor,
   outputScript,

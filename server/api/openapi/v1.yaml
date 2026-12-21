@@ -16952,6 +16952,241 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/addresses/{address}/utxos:
+    get:
+      operationId: get_addresses_Address_Utxos
+      summary: >-
+        Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest first,
+        for building transactions. Exact zatoshi values, block height, confirmations, coinbase flag
+        and the stored scriptPubKey.
+      description: >-
+        basis is confirmed: outputs come from the canonical indexed chain only. Outputs created by,
+        or spent by, mempool transactions are not reflected, so an output already spent by a pending
+        transaction can still be listed; there is no includeUnconfirmed option. Accepts t1/t3
+        (mainnet) and tm/t2 (testnet) addresses of the serving network, and TEX addresses (listed by
+        the P2PKH address they encode, returned as transparentAddress). Unified, shielded and
+        post-quantum addresses, addresses of the other network and malformed or checksum-invalid
+        addresses return 400. Each item has txid, vout, valueZat (decimal-string zatoshis), height,
+        confirmations (tip height - height + 1), coinbase and scriptPubKey (lowercase hex as
+        indexed, null when the indexer did not store it). totalCount and totalValueZat cover the
+        whole unspent set, not the page; totalValueZat equals the address confirmed balance from
+        /v1/addresses/:address, and the response is 503 UTXO_INCONSISTENT rather than a set that
+        disagrees with it. snapshotHeight/snapshotHash are the chain tip the page was read at. limit
+        is 1-1000 (default 100). Follow pagination.nextCursor (null on the last page). Each page is
+        read separately: an output spent between pages disappears and new outputs land on the first
+        page, so compare snapshotHeight across pages and restart when it changed if you need one
+        consistent set. Every page reads the full unspent set of the address under a 6-second
+        statement limit; addresses whose history is too large to read in time return 503
+        UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are no-store.
+      tags:
+        - address
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+            pattern: ^[A-Za-z0-9_-]+$
+          description: >-
+            Opaque pagination.nextCursor from the previous page of the same address; do not
+            construct or edit.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+          description: Unspent outputs per page.
+      x-cipherscan-legacy-path: /api/address/:address/utxos
+      x-cipherscan-legacy-method: GET
+      x-cipherscan-classification: public
+      x-cipherscan-v1-status: adapter
+      responses:
+        '200':
+          description: >-
+            Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest
+            first, for building transactions. Exact zatoshi values, block height, confirmations,
+            coinbase flag and the stored scriptPubKey.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - address
+                      - basis
+                      - snapshotHeight
+                      - snapshotHash
+                      - totalCount
+                      - totalValueZat
+                      - utxos
+                      - pagination
+                    properties:
+                      address:
+                        type: string
+                        description: The requested address (TEX form when a TEX address was requested).
+                      transparentAddress:
+                        type: string
+                        description: 'Present for TEX requests: the P2PKH address whose outputs are listed.'
+                      basis:
+                        const: confirmed
+                        description: >-
+                          Outputs from the canonical indexed chain only; mempool transactions are
+                          not reflected.
+                      snapshotHeight:
+                        type: integer
+                        description: Indexed chain tip height the page was read at.
+                      snapshotHash:
+                        type: string
+                        description: Block hash at snapshotHeight.
+                      totalCount:
+                        type: integer
+                        description: Number of confirmed unspent outputs of the address, all pages.
+                      totalValueZat:
+                        $ref: '#/components/schemas/ZatoshiString'
+                      utxos:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - txid
+                            - vout
+                            - valueZat
+                            - height
+                            - confirmations
+                            - coinbase
+                            - scriptPubKey
+                          properties:
+                            txid:
+                              type: string
+                              pattern: ^[0-9a-f]{64}$
+                            vout:
+                              type: integer
+                              minimum: 0
+                            valueZat:
+                              $ref: '#/components/schemas/ZatoshiString'
+                            height:
+                              type:
+                                - integer
+                                - 'null'
+                              description: >-
+                                Block height; null is reserved for unconfirmed outputs, which
+                                basis=confirmed never lists.
+                            confirmations:
+                              type: integer
+                              minimum: 1
+                              description: snapshotHeight - height + 1.
+                            coinbase:
+                              type: boolean
+                              description: >-
+                                Created by a coinbase transaction (subject to coinbase maturity and
+                                spending rules).
+                            scriptPubKey:
+                              type:
+                                - string
+                                - 'null'
+                              pattern: ^([0-9a-f]{2})+$
+                              description: >-
+                                Locking script as stored by the indexer, lowercase hex; null when it
+                                was not stored.
+                      pagination:
+                        type: object
+                        required:
+                          - limit
+                          - hasNext
+                          - nextCursor
+                        properties:
+                          limit:
+                            type: integer
+                          hasNext:
+                            type: boolean
+                          nextCursor:
+                            type:
+                              - string
+                              - 'null'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          description: Validation error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Endpoint credential required or invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '402':
+          description: >-
+            Payment required. Protocol challenges remain in Payment-Required / WWW-Authenticate; the
+            original challenge is also in problem.paymentRequired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Origin or ownership authorization denied.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: JSON body exceeds 1 MB.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rate limited (enforced by the legacy endpoint this proxies to).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: Upstream (legacy API) error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Source temporarily unavailable or still building.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: Upstream (legacy API) timeout.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/addresses/{address}/graph:
     get:
       operationId: get_addresses_Address_Graph

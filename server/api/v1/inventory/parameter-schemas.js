@@ -119,6 +119,10 @@ function getQueryConstraint(route, name) {
     if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','exchanges','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody.' };
     if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day by block time, inclusive. Default today.' : 'First UTC day by block time, inclusive. Default 29 days before to. At most 4000 days.' };
   }
+  if (route === '/v1/addresses/:address/utxos') {
+    if (name === 'limit') return { required: false, schema: { type: 'integer', minimum: 1, maximum: 1000, default: 100 }, description: 'Unspent outputs per page.' };
+    if (name === 'cursor') return { required: false, schema: { type: 'string', maxLength: 512, pattern: '^[A-Za-z0-9_-]+$' }, description: 'Opaque pagination.nextCursor from the previous page of the same address; do not construct or edit.' };
+  }
   if (route === '/v1/exchange-flows/events') {
     if (name === 'entity') return { required: false, schema: { type: 'string', enum: ['all','exchanges','binance','kraken','coinbase','coinbase_prime','gemini','grayscale','kucoin','okx','bitget','gate','hyperunit'], default: 'all' }, description: 'Named entity id, all for every named entity, or exchanges for every named entity except Hyperunit bridge custody.' };
     if (name === 'direction') return { required: false, schema: { type: 'string', enum: ['all', 'deposit', 'withdrawal'], default: 'all' }, description: 'Deposits into the entity, withdrawals out of it, or both.' };

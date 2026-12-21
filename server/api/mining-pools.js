@@ -199,6 +199,18 @@ const POOL_BY_ADDRESS = {
     region: 'EU',
   },
 
+  // --- SupaPool ---
+  // Solo pool, 1% fee (issue #519). Coinbase tag "supapool.xyz" after the
+  // Zebra marker. Each block pays the finder's own address and 1% of the
+  // miner reward to this fee address (blocks 3676788, 3677514, 3688492), so
+  // POOL_BY_TAG names most of its blocks. This address is the largest output
+  // only when the pool itself found the block: 3662439 and 3667606, both tagged.
+  't1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD': {
+    name: 'SupaPool',
+    url: 'https://supapool.xyz',
+    region: null,
+  },
+
   // --- AntPool ---
   // Coinbase tag: "." (minimal single dot)
   // Source: Confirmed via coinbase tag matching against network monitoring
@@ -367,6 +379,9 @@ const POOL_BY_TAG = {
   // names it (blocks 3585906, 3587184, 3592285).
   minersscience: { name: 'miners.science', url: null, region: null, attribution: 'coinbase-tag' },
   pointsixpool: { name: 'PointSixPool', url: 'https://pointsixpool.com', region: 'EU', attribution: 'coinbase-tag' },
+  // Solo pool: finders are paid directly, so the tag names most blocks
+  // (".🦓.supapool.xyz" at 3662439-3677514, "🦓: supapool.xyz" at 3688492).
+  supapool: { name: 'SupaPool', url: 'https://supapool.xyz', region: null, attribution: 'coinbase-tag' },
   // Public testnet pool with shielded payouts, so only the tag names it
   // (Zakura "🌸: tazminer.com", testnet blocks 4732690-4733104).
   tazminer: { name: 'TazMiner', url: 'http://pool.tazminer.com:3000', region: null, attribution: 'coinbase-tag' },
@@ -384,6 +399,7 @@ const TAG_PATTERNS = Object.entries({
   printcrypto: '/Print Crypto/',
   minersscience: '/miners.science/',
   pointsixpool: 'Mined by PointSixPool | pointsixpool.com',
+  supapool: 'supapool.xyz',
   tazminer: 'tazminer.com',
 }).map(([tag, marker]) => [tag, `^(?:[0-9a-f]{2})*${Buffer.from(marker).toString('hex')}(?:[0-9a-f]{2})*$`]);
 function getPoolTag(coinbaseHex) {

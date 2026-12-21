@@ -145,7 +145,7 @@ async function cost(db, now) {
     const r = rows.find((x) => x.bonsai === b);
     return r ? { transactions: Number(r.txs), avgSizeBytes: Math.round(r.avg_size), avgFeeZat: String(Math.round(r.avg_fee)) } : null;
   };
-  return { windowDays: 7, bonsai: pick(true), legacyTransparent: pick(false), spendCohorts: await spendCohorts(db, now).catch(() => null) };
+  return { windowDays: 7, bonsai: pick(true), legacyTransparent: pick(false), spendCohorts: await cachedSpendCohorts(db, now) };
 }
 
 function networkName() {
@@ -165,20 +165,21 @@ async function spendCohorts(db, now, { network = networkName() } = {}) {
   const fromTime = utcDayStart(now) - COHORT_DAYS * DAY;
   const { rows } = await db.query(`
     WITH cand AS (
-      SELECT t.txid, t.size, t.fee
+      SELECT t.txid, t.block_height, t.block_hash, t.size, t.fee
         FROM transactions t
         JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
        WHERE t.block_time >= $1 AND ($2::bigint IS NULL OR t.block_height >= $2)
          AND NOT t.is_coinbase AND NOT t.has_sapling AND NOT t.has_orchard AND NOT t.has_ironwood
          AND NOT COALESCE(t.has_sprout, false)),
-    pq AS (
-      SELECT DISTINCT f.txid FROM post_quantum_tx_flows f
-        JOIN blocks b ON b.height = f.height AND b.hash = f.block_hash
-       WHERE f.flow IN ('within', 'out') AND ($2::bigint IS NULL OR f.height >= $2)),
     cohort AS (
-      SELECT c.size, c.fee, (pq.txid IS NOT NULL) AS pq
+      -- Per-transaction primary-key lookup: a flow row in the same (canonical)
+      -- block. A join against every flow row was rescanned per transaction
+      -- whenever the planner underestimated recent rows (minutes on testnet).
+      SELECT c.size, c.fee,
+             EXISTS (SELECT 1 FROM post_quantum_tx_flows f
+                      WHERE f.height = c.block_height AND f.block_hash = c.block_hash AND f.txid = c.txid
+                        AND f.flow IN ('within', 'out')) AS pq
         FROM cand c
-        LEFT JOIN pq ON pq.txid = c.txid
         CROSS JOIN LATERAL (SELECT count(*) AS n FROM transaction_inputs i WHERE i.txid = c.txid) ins
         CROSS JOIN LATERAL (SELECT count(*) AS n FROM transaction_outputs o WHERE o.txid = c.txid) outs
        WHERE ins.n = 1 AND outs.n BETWEEN 1 AND 2)
@@ -197,6 +198,31 @@ async function spendCohorts(db, now, { network = networkName() } = {}) {
     postQuantum: side(true),
     legacy: side(false),
   };
+}
+
+// The cohorts read every transparent spend of the window (about 100,000 index
+// lookups on a busy network) and a 30-day median barely moves, so they are kept
+// for an hour per pool and refreshed in the background, one query at a time.
+// The last good value is served while a refresh runs or after it fails; with
+// none yet, a caller waits at most COHORT_FIRST_WAIT_MS and otherwise gets null.
+const COHORT_TTL_MS = 3_600_000;
+const COHORT_FIRST_WAIT_MS = 2_000;
+const cohortCache = new WeakMap();
+
+async function cachedSpendCohorts(db, now, { ttlMs = COHORT_TTL_MS, firstWaitMs = COHORT_FIRST_WAIT_MS, load = spendCohorts } = {}) {
+  let entry = cohortCache.get(db);
+  if (!entry) { entry = { value: null, at: 0, refresh: null }; cohortCache.set(db, entry); }
+  if (!entry.refresh && (!entry.value || Date.now() - entry.at >= ttlMs)) {
+    entry.refresh = load(db, now)
+      .then((value) => { entry.value = value; entry.at = Date.now(); })
+      .catch((err) => { console.error('[quantum] spend cohorts failed:', err.message); })
+      .finally(() => { entry.refresh = null; });
+  }
+  if (entry.value) return entry.value;
+  let timer;
+  await Promise.race([entry.refresh, new Promise((resolve) => { timer = setTimeout(resolve, firstWaitMs); })]);
+  clearTimeout(timer);
+  return entry.value;
 }
 
 function cohortSide(row) {
@@ -222,4 +248,4 @@ async function readPostQuantumNetwork(db, { now = Math.floor(Date.now() / 1000) 
   return out;
 }
 
-module.exports = { readPostQuantumNetwork, spendCohorts, cohortSide, BONSAI_REGULAR_KEY_LIMIT, NU8_HEIGHT, COHORT_MIN_SAMPLE };
+module.exports = { readPostQuantumNetwork, spendCohorts, cachedSpendCohorts, cohortSide, BONSAI_REGULAR_KEY_LIMIT, NU8_HEIGHT, COHORT_MIN_SAMPLE };

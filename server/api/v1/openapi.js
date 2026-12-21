@@ -187,7 +187,7 @@ function buildOperation(entry) {
   const isNames = entry.v1.nativeKey === 'names';
   const isStub = entry.v1.status === 'stub';
 
-  const dataSchema = isList || entry.v1.nativeKey === 'names'
+  const dataSchema = entry.v1.dataSchema ? entry.v1.dataSchema : isList || entry.v1.nativeKey === 'names'
     ? { type: 'array', items: {} }
     : { oneOf: [{ type: 'object' }, { type: 'array', items: {} }] };
 

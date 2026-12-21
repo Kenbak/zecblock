@@ -1,11 +1,12 @@
 'use strict';
+const { stripQuestionPunctuation } = require('../../../../lib/ask/text');
 const { z } = require('zod');
 const { createHash } = require('node:crypto');
 const { classifyMiningSoftware, SOFTWARE_LABELS } = require('../../../../lib/mining-software');
 const identifierSchema = z.string().regex(/^(?:0|[1-9]\d{0,8}|[a-fA-F0-9]{64})$/);
 const blockQuerySchema = z.object({ mode: z.enum(['latest', 'recent', 'detail']), identifier: identifierSchema.nullable() }).strict();
 function resolveBlockQuery(input) {
-  const q = input.question.trim().replace(/[?.!]+$/, '');
+  const q = stripQuestionPunctuation(input.question.trim());
   if (/^explain this (page|view)$/i.test(q) && !input.context) {
     if (input.page === 'blocks') return { mode: 'recent', identifier: null };
     if (input.page === 'block' && input.block) return { mode: 'detail', identifier: input.block };

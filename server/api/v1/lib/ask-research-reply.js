@@ -5,6 +5,7 @@
 // hedged interpretation with no numbers at all. A finding that fails the one
 // generic check is replaced by a template built from the same facts; an
 // interpretation that fails is dropped. There is no paid repair retry.
+const {stripTrailingZeros}=require('../../../../lib/ask/text');
 const {z}=require('zod');
 const {parse}=require('pgsql-parser');
 const {researchResultSchema}=require('../../../../lib/ask/research-contract');
@@ -56,7 +57,7 @@ function quotient(top,bottom,places,multiplier=1n){
 }
 function compare(left,right){const a=dec(left),b=dec(right),s=Math.max(a.s,b.s),x=scaled(a,s),y=scaled(b,s);return x===y?0:x>y?1:-1;}
 function exactNumber(value){
- const [whole,fraction]=value.replace(/^\+/,'').split('.');const tail=fraction?.replace(/0+$/,'');
+ const [whole,fraction]=value.replace(/^\+/,'').split('.');const tail=(fraction&&stripTrailingZeros(fraction));
  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(tail?'.'+tail:'');
 }
 // Prose rounds long currency amounts (ZEC, USD) for reading; the table and
@@ -425,7 +426,7 @@ const unitOf=word=>{const w=String(word||'').trim().toLowerCase();return !w?null
 // "28000.00025" → "28000.00025", "-0.50" → "0.5": magnitude only, the sign is
 // carried by direction words and checked separately.
 function magnitude(whole,fraction=''){
- const digits=whole.replace(/,/g,'').replace(/^0+(?=\d)/,''),tail=fraction.replace(/0+$/,'');
+ const digits=whole.replace(/,/g,'').replace(/^0+(?=\d)/,''),tail=stripTrailingZeros(fraction);
  return tail?`${digits}.${tail}`:digits;
 }
 // "15.8" million → "15800000": shift the decimal point right.
@@ -473,7 +474,7 @@ function verifiedNumbers(template,facts,index){
    const [,sign,whole,fraction='',suffix]=match;void sign;
    const scale=scaleOf[String(suffix||'').trim().toLowerCase()];
    const written=scale?scaleUp(magnitude(whole,fraction),scale):magnitude(whole,fraction);
-   const places=scale?0:fraction.replace(/0+$/,'').length;
+   const places=scale?0:stripTrailingZeros(fraction).length;
    // A bare small whole number ("the top 3", "1.6×" aside) is a count word.
    if(!suffix&&!fraction&&Number(written)<=10)continue;
    if(!supported(index,written,places,scale?null:unitOf(suffix)))return {error:'unsupported_number',figure:match[0].trim()};

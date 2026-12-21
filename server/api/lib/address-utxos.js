@@ -20,6 +20,7 @@
 
 const { createHash } = require('node:crypto');
 const { measureRequestTiming } = require('../request-timing-context');
+const { transparentAddressScript } = require('./zcash-address');
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
@@ -94,7 +95,7 @@ function decodeCursor(raw, address) {
 function utxoPageSql({ address, tipHeight, cursor, limit }) {
   return {
     sql: `WITH unspent AS MATERIALIZED (
-        SELECT o.txid, o.vout_index, o.value, o.script_pubkey,
+        SELECT o.txid, o.vout_index, o.value, o.script_pubkey, o.script_type,
                t.block_height, COALESCE(t.tx_index, 0) AS tx_index,
                t.is_coinbase IS TRUE AS is_coinbase
         FROM transaction_outputs o
@@ -106,7 +107,7 @@ function utxoPageSql({ address, tipHeight, cursor, limit }) {
         FROM unspent
       )
       SELECT totals.total_count::text AS total_count, totals.total_value::text AS total_value,
-             page.txid, page.vout_index, page.value::text AS value, page.script_pubkey,
+             page.txid, page.vout_index, page.value::text AS value, page.script_pubkey, page.script_type,
              page.block_height, page.tx_index, page.is_coinbase
       FROM totals
       LEFT JOIN LATERAL (
@@ -132,6 +133,21 @@ function utxoPageSql({ address, tipHeight, cursor, limit }) {
 function scriptPubKeyHex(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(value)) return null;
   return value.toLowerCase();
+}
+
+/**
+ * The stored script when the indexer kept one. Otherwise, for a standard
+ * P2PKH/P2SH output whose script type matches the address kind, the script
+ * the address encodes (76a914{hash160}88ac or a914{hash160}87). Anything
+ * else stays null: no script is guessed for another output type.
+ */
+function outputScript(row, addressScript) {
+  const stored = scriptPubKeyHex(row.script_pubkey);
+  if (stored) return { scriptPubKey: stored, scriptPubKeySource: 'stored' };
+  if (addressScript && row.script_type === addressScript.scriptType) {
+    return { scriptPubKey: addressScript.scriptPubKey, scriptPubKeySource: 'derived' };
+  }
+  return { scriptPubKey: null, scriptPubKeySource: null };
 }
 
 /**
@@ -163,6 +179,7 @@ async function readAddressUtxos(pool, { address, limit, cursor }) {
       throw new AddressUtxoError('Unspent outputs are being updated. Retry shortly.', 'UTXO_INCONSISTENT', 503);
     }
 
+    const addressScript = transparentAddressScript(address);
     const outputs = rows.filter(row => row.txid !== null);
     const hasNext = outputs.length > limit;
     const pageRows = outputs.slice(0, limit);
@@ -179,7 +196,7 @@ async function readAddressUtxos(pool, { address, limit, cursor }) {
         height: Number(row.block_height),
         confirmations: tip.height - Number(row.block_height) + 1,
         coinbase: row.is_coinbase === true,
-        scriptPubKey: scriptPubKeyHex(row.script_pubkey),
+        ...outputScript(row, addressScript),
       })),
       pagination: {
         limit,
@@ -209,6 +226,7 @@ module.exports = {
   STATEMENT_TIMEOUT_MS,
   decodeCursor,
   encodeCursor,
+  outputScript,
   parseLimit,
   readAddressUtxos,
   utxoPageSql,

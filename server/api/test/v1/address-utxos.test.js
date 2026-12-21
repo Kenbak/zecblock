@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const express = require('express');
 const createV1Router = require('../../v1');
-const { decodeCursor, encodeCursor, parseLimit, utxoPageSql, readAddressUtxos, AddressUtxoError } = require('../../lib/address-utxos');
+const { decodeCursor, encodeCursor, outputScript, parseLimit, utxoPageSql, readAddressUtxos, AddressUtxoError } = require('../../lib/address-utxos');
+const { transparentAddressScript, texToTransparentAddress } = require('../../lib/zcash-address');
 
 const T1 = 't1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg';
 const T3 = 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow';
@@ -37,8 +38,65 @@ function fakePool({ rows, balance = '0', tip = { height: 100, hash: 'tip' }, fai
 }
 
 function utxoRow(height, vout, value, extra = {}) {
-  return { total_count: '3', total_value: '9007199254740993', txid: TXID, vout_index: vout, value, script_pubkey: '76A914' + '00'.repeat(20) + '88AC', block_height: String(height), tx_index: 0, is_coinbase: false, ...extra };
+  return { total_count: '3', total_value: '9007199254740993', txid: TXID, vout_index: vout, value, script_pubkey: '76A914' + '00'.repeat(20) + '88AC', script_type: 'pubkeyhash', block_height: String(height), tx_index: 0, is_coinbase: false, ...extra };
 }
+
+// Base58Check written independently of the API's decoder.
+function encodeAddress(version, hash) {
+  const { createHash } = require('node:crypto');
+  const payload = Buffer.concat([Buffer.from(version, 'hex'), hash]);
+  const checksum = createHash('sha256').update(createHash('sha256').update(payload).digest()).digest().subarray(0, 4);
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let number = BigInt(`0x${Buffer.concat([payload, checksum]).toString('hex')}`);
+  let encoded = '';
+  while (number > 0n) { encoded = alphabet[Number(number % 58n)] + encoded; number /= 58n; }
+  return encoded;
+}
+
+test('standard scripts are derived exactly from t1/t3/tm/t2 and TEX addresses', () => {
+  const hash = Buffer.from('0123456789abcdef0123456789abcdef01234567', 'hex');
+  const h = hash.toString('hex');
+  const cases = [
+    ['1cb8', 't1', 'pubkeyhash', `76a914${h}88ac`],
+    ['1cbd', 't3', 'scripthash', `a914${h}87`],
+    ['1d25', 'tm', 'pubkeyhash', `76a914${h}88ac`],
+    ['1cba', 't2', 'scripthash', `a914${h}87`],
+  ];
+  for (const [version, prefix, scriptType, scriptPubKey] of cases) {
+    const address = encodeAddress(version, hash);
+    assert(address.startsWith(prefix), address);
+    assert.deepEqual(transparentAddressScript(address), { scriptType, scriptPubKey });
+  }
+  // A real mainnet P2PKH address: OP_DUP OP_HASH160 <20 bytes> OP_EQUALVERIFY OP_CHECKSIG.
+  assert.match(transparentAddressScript(T1).scriptPubKey, /^76a914[0-9a-f]{40}88ac$/);
+  assert.match(transparentAddressScript(T3).scriptPubKey, /^a914[0-9a-f]{40}87$/);
+  // TEX resolves to the P2PKH address of the same key hash, hence the P2PKH script.
+  const { bech32m } = require('bech32');
+  for (const [hrp, version] of [['tex', '1cb8'], ['textest', '1d25']]) {
+    const transparent = texToTransparentAddress(bech32m.encode(hrp, bech32m.toWords(hash)));
+    assert.equal(transparent, encodeAddress(version, hash));
+    assert.equal(transparentAddressScript(transparent).scriptPubKey, `76a914${h}88ac`);
+  }
+  for (const bad of ['t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGh', 'zcU1Cd6zYyZCd2VJF8yKgmzjxdiiU1rgTTjEwoN1CGUWCziPkUTXUjXmX7TMqdMNsTfuiGN1jQoVN4kGxUR4sAPN4XZ7pxb', 'u1abc', '']) {
+    assert.equal(transparentAddressScript(bad), null, bad);
+  }
+});
+
+test('stored scripts win; derivation only fills a missing P2PKH/P2SH script of the matching kind', () => {
+  const p2pkh = transparentAddressScript(T1);
+  const p2sh = transparentAddressScript(T3);
+  // Derived equals stored for rows that have both.
+  assert.deepEqual(outputScript({ script_pubkey: p2pkh.scriptPubKey, script_type: 'pubkeyhash' }, p2pkh), { scriptPubKey: p2pkh.scriptPubKey, scriptPubKeySource: 'stored' });
+  assert.deepEqual(outputScript({ script_pubkey: null, script_type: 'pubkeyhash' }, p2pkh), { scriptPubKey: p2pkh.scriptPubKey, scriptPubKeySource: 'derived' });
+  assert.deepEqual(outputScript({ script_pubkey: null, script_type: 'scripthash' }, p2sh), { scriptPubKey: p2sh.scriptPubKey, scriptPubKeySource: 'derived' });
+  assert.deepEqual(outputScript({ script_pubkey: 'AB12', script_type: 'nonstandard' }, p2pkh), { scriptPubKey: 'ab12', scriptPubKeySource: 'stored' });
+  const none = { scriptPubKey: null, scriptPubKeySource: null };
+  for (const type of ['pubkey', 'multisig', 'nonstandard', 'nulldata', null, 'scripthash']) {
+    assert.deepEqual(outputScript({ script_pubkey: null, script_type: type }, p2pkh), none, String(type));
+  }
+  assert.deepEqual(outputScript({ script_pubkey: null, script_type: 'pubkeyhash' }, p2sh), none);
+  assert.deepEqual(outputScript({ script_pubkey: 'zz', script_type: 'pubkeyhash' }, null), none);
+});
 
 async function withNetwork(name, fn) {
   const previous = process.env.NETWORK;
@@ -83,12 +141,12 @@ test('page SQL is parameterized and asks for one lookahead row', () => {
 });
 
 test('reader maps exact values, confirmations, scripts and lookahead; fails closed on mismatch and timeouts', async () => {
-  const rows = [utxoRow(100, 1, '9007199254740990'), utxoRow(99, 0, '2', { is_coinbase: true, script_pubkey: null }), utxoRow(1, 0, '1', { script_pubkey: 'zz' })];
+  const rows = [utxoRow(100, 1, '9007199254740990'), utxoRow(99, 0, '2', { is_coinbase: true, script_pubkey: null, script_type: 'pubkey' }), utxoRow(1, 0, '1', { script_pubkey: 'zz' })];
   const pool = fakePool({ rows, balance: '9007199254740993' });
   const result = await readAddressUtxos(pool, { address: T1, limit: 2, cursor: null });
   assert.deepEqual(result.utxos, [
-    { txid: TXID, vout: 1, valueZat: '9007199254740990', height: 100, confirmations: 1, coinbase: false, scriptPubKey: '76a914' + '00'.repeat(20) + '88ac' },
-    { txid: TXID, vout: 0, valueZat: '2', height: 99, confirmations: 2, coinbase: true, scriptPubKey: null },
+    { txid: TXID, vout: 1, valueZat: '9007199254740990', height: 100, confirmations: 1, coinbase: false, scriptPubKey: '76a914' + '00'.repeat(20) + '88ac', scriptPubKeySource: 'stored' },
+    { txid: TXID, vout: 0, valueZat: '2', height: 99, confirmations: 2, coinbase: true, scriptPubKey: null, scriptPubKeySource: null },
   ]);
   assert.equal(result.totalValueZat, '9007199254740993');
   assert.equal(result.totalCount, 3);
@@ -190,6 +248,7 @@ test('v1 wraps UTXOs in the envelope with exact zatoshi strings and relays cache
     assert.equal(body.data.basis, 'confirmed');
     assert.equal(body.data.totalValueZat, '9007199254740993');
     assert.deepEqual(body.data.utxos.map(u => u.valueZat), ['9007199254740990', '3']);
+    assert.deepEqual(body.data.utxos.map(u => u.scriptPubKeySource), ['stored', 'stored']);
     assert.equal(Object.hasOwn(body.data, 'success'), false);
 
     const unknown = await fetch(`${base}/v1/addresses/${T1}/utxos?includeUnconfirmed=true`);

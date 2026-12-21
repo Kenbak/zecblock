@@ -11,20 +11,36 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const express = require('express');
 
-const MAINNET_A = 't1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg';
-const MAINNET_B = 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow';
 const txid = n => n.toString(16).padStart(64, '0');
 
-// A valid mainnet P2PKH address that has no indexed history.
-function unusedMainnetAddress() {
+// Base58Check of version bytes + a 20-byte hash, written independently of
+// the API's decoder so derived scripts are checked against known hashes.
+function encodeAddress(version, hashByte) {
   const { createHash } = require('node:crypto');
-  const payload = Buffer.concat([Buffer.from('1cb8', 'hex'), Buffer.alloc(20, 7)]);
+  const payload = Buffer.concat([Buffer.from(version, 'hex'), Buffer.alloc(20, hashByte)]);
   const checksum = createHash('sha256').update(createHash('sha256').update(payload).digest()).digest().subarray(0, 4);
   const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   let number = BigInt(`0x${Buffer.concat([payload, checksum]).toString('hex')}`);
   let encoded = '';
   while (number > 0n) { encoded = alphabet[Number(number % 58n)] + encoded; number /= 58n; }
   return encoded;
+}
+
+// Per network: A is P2PKH (hash 0x11..), B is P2SH (hash 0x22..), and the
+// scripts the indexer stores for them.
+const NETWORKS = {
+  mainnet: { p2pkh: '1cb8', p2sh: '1cbd', prefixes: ['t1', 't3'] },
+  testnet: { p2pkh: '1d25', p2sh: '1cba', prefixes: ['tm', 't2'] },
+};
+function fixtureAddresses(network) {
+  const { p2pkh, p2sh } = NETWORKS[network];
+  return {
+    A: encodeAddress(p2pkh, 0x11),
+    B: encodeAddress(p2sh, 0x22),
+    unused: encodeAddress(p2pkh, 0x07),
+    scriptA: `76a914${'11'.repeat(20)}88ac`,
+    scriptB: `a914${'22'.repeat(20)}87`,
+  };
 }
 
 const SCHEMA = `
@@ -74,13 +90,13 @@ const DERIVE = `
     FROM address_transactions GROUP BY address;
 `;
 
-function p2pkhScript(n) { return `76a914${n.toString(16).padStart(40, '0')}88ac`; }
-
-async function seed(db) {
+async function seed(db, { A, B, scriptA, scriptB }) {
   await db.query(SCHEMA);
   // 40 blocks; block h has coinbase tx (index 0) paying A, and from h=5 a
   // spend tx (index 1) that spends the coinbase of h-4 back to A (vout 0, 3/4)
   // and to B (vout 1, 1/4). Some values exceed 2^53 to prove string handling.
+  // Scripts are stored for odd heights and left NULL for even heights, as
+  // older index rows are, so derivation is compared with stored scripts.
   let n = 1;
   for (let h = 1; h <= 40; h++) {
     await db.query('INSERT INTO blocks VALUES ($1, $2)', [h, `hash-${h}`]);
@@ -88,7 +104,7 @@ async function seed(db) {
     await db.query('INSERT INTO transactions(txid, block_height, block_hash, tx_index, block_time, is_coinbase) VALUES ($1,$2,$3,0,$4,true)', [cb, h, `hash-${h}`, 1_700_000_000 + h * 25]);
     const value = h % 7 === 0 ? '9007199254740993' : String(100_000_000 + h);
     await db.query('INSERT INTO transaction_outputs(txid, vout_index, value, script_pubkey, address, script_type) VALUES ($1,0,$2,$3,$4,$5)',
-      [cb, value, h === 2 ? null : p2pkhScript(h), MAINNET_A, 'pubkeyhash']);
+      [cb, value, h % 2 ? scriptA : null, A, 'pubkeyhash']);
     await db.query('INSERT INTO transaction_inputs(txid, vout_index, coinbase) VALUES ($1, 0, true)', [cb]);
     if (h >= 5 && h % 3 !== 0) {
       const spend = txid(n++);
@@ -96,11 +112,12 @@ async function seed(db) {
         `SELECT o.txid, o.value FROM transaction_outputs o JOIN transactions t ON t.txid = o.txid
          WHERE t.block_height = $1 AND t.tx_index = 0`, [h - 4]);
       await db.query('INSERT INTO transactions(txid, block_height, block_hash, tx_index, block_time) VALUES ($1,$2,$3,1,$4)', [spend, h, `hash-${h}`, 1_700_000_000 + h * 25]);
-      await db.query('INSERT INTO transaction_inputs(txid, vout_index, prev_txid, prev_vout, address, value) VALUES ($1,0,$2,0,$3,$4)', [spend, prev.txid, MAINNET_A, prev.value]);
+      await db.query('INSERT INTO transaction_inputs(txid, vout_index, prev_txid, prev_vout, address, value) VALUES ($1,0,$2,0,$3,$4)', [spend, prev.txid, A, prev.value]);
       const total = BigInt(prev.value);
       const toB = total / 4n;
       await db.query('INSERT INTO transaction_outputs(txid, vout_index, value, script_pubkey, address, script_type) VALUES ($1,0,$2,$3,$4,$5), ($1,1,$6,$7,$8,$5)',
-        [spend, String(total - toB - 1000n), p2pkhScript(1000 + h), MAINNET_A, 'pubkeyhash', String(toB), `a914${'ab'.repeat(20)}87`, MAINNET_B]);
+        [spend, String(total - toB - 1000n), h % 2 ? scriptA : null, A, 'pubkeyhash', String(toB), h % 2 ? scriptB : null, B]);
+      await db.query("UPDATE transaction_outputs SET script_type = 'scripthash' WHERE txid = $1 AND vout_index = 1", [spend]);
     }
   }
   await db.query(DERIVE);
@@ -138,21 +155,24 @@ async function allUtxos(base, address, limit) {
   return pages;
 }
 
-test('PostgreSQL UTXOs: canonical unspent set, exact sums equal to the address balance, pagination and reorgs', {
+for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network}): canonical unspent set, exact sums equal to the address balance, scripts, pagination and reorgs`, {
   skip: !process.env.ADDRESS_TEST_DATABASE_URL,
 }, async t => {
+  const fixture = fixtureAddresses(network);
+  const { A: ADDR_A, B: ADDR_B } = fixture;
+  assert.deepEqual([ADDR_A.slice(0, 2), ADDR_B.slice(0, 2)], NETWORKS[network].prefixes);
   const previousNetwork = process.env.NETWORK;
-  process.env.NETWORK = 'mainnet';
+  process.env.NETWORK = network;
   t.after(() => { if (previousNetwork === undefined) delete process.env.NETWORK; else process.env.NETWORK = previousNetwork; });
   const { Client } = require('pg');
   const db = new Client({ connectionString: process.env.ADDRESS_TEST_DATABASE_URL });
   await db.connect();
   t.after(() => db.end());
-  await seed(db);
+  await seed(db, fixture);
   const app = await startApp(db);
   t.after(() => app.close());
 
-  for (const address of [MAINNET_A, MAINNET_B]) {
+  for (const address of [ADDR_A, ADDR_B]) {
     const summary = await getJson(`${app.base}/api/address/${address}`);
     assert.equal(summary.status, 200);
     const pages = await allUtxos(app.base, address, 7);
@@ -184,30 +204,37 @@ test('PostgreSQL UTXOs: canonical unspent set, exact sums equal to the address b
   }
 
   // Values above 2^53 stay exact; a missing stored script is null, never invented.
-  const aItems = (await allUtxos(app.base, MAINNET_A, 1000)).flatMap(page => page.utxos);
+  const aItems = (await allUtxos(app.base, ADDR_A, 1000)).flatMap(page => page.utxos);
   assert(aItems.some(item => item.valueZat === '9007199254740993'));
-  const block2 = aItems.find(item => item.height === 2);
-  assert.equal(block2.scriptPubKey, null);
-  assert.equal(block2.coinbase, true);
-  assert.equal(aItems.find(item => item.height === 40 && item.coinbase).scriptPubKey, p2pkhScript(40));
-  assert.equal(aItems.find(item => item.height === 40 && !item.coinbase).scriptPubKey, p2pkhScript(1040));
+  assert.equal(aItems.find(item => item.height === 2).coinbase, true);
   assert.equal(aItems.find(item => !item.coinbase).coinbase, false);
 
+  // Scripts: stored rows return the indexed script; NULL rows return the
+  // script derived from the address, which equals what the indexer stores.
+  const bItems = (await allUtxos(app.base, ADDR_B, 1000)).flatMap(page => page.utxos);
+  for (const [items, script] of [[aItems, fixture.scriptA], [bItems, fixture.scriptB]]) {
+    assert(items.some(item => item.height % 2) && items.some(item => item.height % 2 === 0));
+    for (const item of items) {
+      assert.equal(item.scriptPubKey, script, `${item.height}:${item.vout}`);
+      assert.equal(item.scriptPubKeySource, item.height % 2 ? 'stored' : 'derived');
+    }
+  }
+
   // Default and maximum page sizes; the last page has no cursor.
-  const single = await getJson(`${app.base}/api/address/${MAINNET_A}/utxos`);
+  const single = await getJson(`${app.base}/api/address/${ADDR_A}/utxos`);
   assert.equal(single.body.pagination.limit, 100);
   assert.equal(single.body.pagination.hasNext, false);
   assert.equal(single.body.pagination.nextCursor, null);
   assert.equal(single.headers.get('cache-control'), 'public, max-age=10');
 
   // An address with no history is an empty set with a zero balance.
-  const empty = await getJson(`${app.base}/api/address/${unusedMainnetAddress()}/utxos`);
+  const empty = await getJson(`${app.base}/api/address/${fixture.unused}/utxos`);
   assert.equal(empty.status, 200);
   assert.deepEqual([empty.body.totalCount, empty.body.totalValueZat, empty.body.utxos], [0, '0', []]);
 
   // A cursor from another address is rejected.
-  const pagesB = await allUtxos(app.base, MAINNET_B, 2);
-  const crossed = await getJson(`${app.base}/api/address/${MAINNET_A}/utxos?cursor=${pagesB[0].pagination.nextCursor}`);
+  const pagesB = await allUtxos(app.base, ADDR_B, 2);
+  const crossed = await getJson(`${app.base}/api/address/${ADDR_A}/utxos?cursor=${pagesB[0].pagination.nextCursor}`);
   assert.equal(crossed.status, 400);
   assert.equal(crossed.body.code, 'UTXO_CURSOR_INVALID');
 
@@ -223,7 +250,7 @@ test('PostgreSQL UTXOs: canonical unspent set, exact sums equal to the address b
     DELETE FROM blocks WHERE height >= 38;
   `);
   await db.query(DERIVE);
-  for (const address of [MAINNET_A, MAINNET_B]) {
+  for (const address of [ADDR_A, ADDR_B]) {
     const summary = await getJson(`${app.base}/api/address/${address}`);
     const pages = await allUtxos(app.base, address, 5);
     const items = pages.flatMap(page => page.utxos);
@@ -232,12 +259,12 @@ test('PostgreSQL UTXOs: canonical unspent set, exact sums equal to the address b
     assert.equal(pages[0].snapshotHeight, 37);
   }
   // The coinbase of block 34 was spent at height 38; that spend was orphaned.
-  const revived = (await allUtxos(app.base, MAINNET_A, 1000)).flatMap(page => page.utxos).find(item => item.height === 34 && item.coinbase);
+  const revived = (await allUtxos(app.base, ADDR_A, 1000)).flatMap(page => page.utxos).find(item => item.height === 34 && item.coinbase);
   assert(revived, 'output spent only by an orphaned transaction is unspent again');
 
   // A spend mark that the ledger does not explain fails closed.
   await db.query(`UPDATE transaction_outputs SET spent = true WHERE txid = (SELECT txid FROM transactions WHERE block_height = 37 AND tx_index = 0)`);
-  const inconsistent = await getJson(`${app.base}/api/address/${MAINNET_A}/utxos`);
+  const inconsistent = await getJson(`${app.base}/api/address/${ADDR_A}/utxos`);
   assert.equal(inconsistent.status, 503);
   assert.equal(inconsistent.body.code, 'UTXO_INCONSISTENT');
   assert.equal(inconsistent.headers.get('cache-control'), 'no-store');

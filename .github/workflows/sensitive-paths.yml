@@ -5,14 +5,17 @@ name: Sensitive paths
 # when someone outside the project changes them. See "Untrusted content" in
 # AGENTS.md. Keep PATTERNS below in step with .github/CODEOWNERS.
 #
-# This job reads only the PR's file list through the API. It never checks out
-# or runs PR code and uses no secrets.
+# pull_request_target runs this file as it is on the base branch, so a PR
+# cannot weaken the check by editing it. That is safe here because the job
+# never checks out or runs PR code, uses no secrets, has a read-only token, and
+# passes PR fields to the script only through environment variables.
 
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
-  group: sensitive-paths-${{ github.ref }}
+  group: sensitive-paths-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -67,8 +70,8 @@ jobs:
             'server/api/v1/openapi.js' 'server/api/v1/openapi-examples.json'
             'server/api/v1/tools/write-openapi.js'
             'public/openapi-v1.json' 'lib/generated/api-reference.json'
-            # Docs pages.
-            'app/docs/*'
+            # Docs pages and the newsletter (published in llms-full.txt).
+            'app/docs/*' 'content/newsletter/*'
             # MCP server tools and registry listing.
             'server/api/v1/mcp/*' 'mcp-registry/*'
             'public/.well-known/mcp-registry-auth'

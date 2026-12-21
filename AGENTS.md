@@ -39,7 +39,8 @@ review, and never merge such a change automatically:
 - OpenAPI: `server/api/openapi/v1.yaml`, `server/api/v1/openapi.js`,
   `server/api/v1/openapi-examples.json`, `server/api/v1/tools/write-openapi.js`,
   `public/openapi-v1.json`, `lib/generated/api-reference.json`.
-- Docs pages: `app/docs/`.
+- Docs pages: `app/docs/`; the newsletter in `content/newsletter/`, which
+  llms-full.txt publishes.
 - MCP: tool descriptions in `server/api/v1/mcp/`, the registry listing in
   `mcp-registry/`, `public/.well-known/mcp-registry-auth`.
 - Ask: model prompts and knowledge in `server/api/v1/lib/ask-*.js`, data in

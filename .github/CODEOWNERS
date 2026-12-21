@@ -34,8 +34,9 @@ SKILL.md                                @Kenbak
 /public/openapi-v1.json                 @Kenbak
 /lib/generated/api-reference.json       @Kenbak
 
-# Docs pages.
+# Docs pages and the newsletter (published in llms-full.txt).
 /app/docs/                              @Kenbak
+/content/newsletter/                    @Kenbak
 
 # MCP server tools and registry listing.
 /server/api/v1/mcp/                     @Kenbak

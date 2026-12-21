@@ -233,7 +233,7 @@ curl 'https://api.zecblock.com/v1/shielded-pools/overview'
 
 ### Search
 
-- `GET /v1/search/anchors/:root`: Look up the block containing a given Orchard/Sapling anchor root.
+- `GET /v1/search/anchors/:root`: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
 - `GET /v1/search/prefix`: Resolve a shortened transaction id or block hash to complete identifiers.
 
 ### Wallet scanning

@@ -14,7 +14,10 @@ export interface ValuationSnapshot {
   shieldedRealizedCapUsd: number | null;
 }
 export type ValuationPoint = Omit<ValuationSnapshot, 'transparentRealizedCapUsd' | 'shieldedRealizedCapUsd'>;
-export interface PriceQuote { price: number | null; change24h: number | null; timestamp: number; sourceUpdatedAt?: number | null; marketCapUsd?: number | null; volume24hUsd?: number | null }
+export interface PriceQuote { price: number | null; change24h: number | null; timestamp: number; sourceUpdatedAt?: number | null; marketCapUsd?: number | null; volume24hUsd?: number | null; source?: string }
+const QUOTE_SOURCES: Record<string, string> = { coingecko: 'CoinGecko', coinbase: 'Coinbase', kraken: 'Kraken' };
+/** Where the current price came from; responses without a source predate the exchange fallback. */
+export const quoteSourceName = (quote: PriceQuote | null | undefined): string => QUOTE_SOURCES[quote?.source ?? 'coingecko'] ?? 'Market';
 export const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 export const positive = (value: unknown): value is number => finite(value) && value > 0;
 export function utcDay(value: string): number { return Date.parse(`${value.slice(0, 10)}T00:00:00Z`); }

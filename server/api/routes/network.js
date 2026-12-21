@@ -15,6 +15,7 @@ const { registerNetworkAnalyticsRoutes } = require('./network-analytics');
 const { parsePeerClient } = require('../../lib/peer-client');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
+const { createLivePrice } = require('../lib/live-price');
 const { applyListCacheHeaders } = require('../list-cache');
 
 // The crawled node census is bounded to the live network's peer count
@@ -1006,45 +1007,19 @@ router.get('/api/network/node-history', async (req, res) => {
 });
 
 // ============================================================================
-// ZEC PRICE (Privacy proxy — prevents user IPs from leaking to CoinGecko)
+// ZEC PRICE (Privacy proxy — keeps visitor IPs away from price providers)
 // ============================================================================
 
-let priceCache = { data: null, timestamp: 0 };
-const PRICE_CACHE_MS = 60_000;
+const getLivePrice = createLivePrice({ getRedis: () => redisClient });
 
 router.get('/api/price', async (req, res) => {
   if (isNonMainnet()) return res.json({ price: null, change24h: null, available: false, network: networkName() });
   try {
-    const now = Date.now();
-    if (priceCache.data && now - priceCache.timestamp < PRICE_CACHE_MS) {
-      return res.json(priceCache.data);
-    }
-
-    const response = await fetch(
-      'https://api.coingecko.com/api/v3/simple/price?ids=zcash&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true&include_last_updated_at=true',
-      { signal: AbortSignal.timeout(8000) }
-    );
-
-    if (!response.ok) {
-      if (priceCache.data) return res.json(priceCache.data);
-      return res.status(502).json({ error: 'Price service unavailable' });
-    }
-
-    const raw = await response.json();
-    const data = {
-      price: raw.zcash?.usd ?? null,
-      change24h: raw.zcash?.usd_24h_change ?? null,
-      marketCapUsd: raw.zcash?.usd_market_cap ?? null,
-      volume24hUsd: raw.zcash?.usd_24h_vol ?? null,
-      sourceUpdatedAt: raw.zcash?.last_updated_at ? raw.zcash.last_updated_at * 1000 : null,
-      timestamp: now,
-    };
-
-    priceCache = { data, timestamp: now };
-    res.json(data);
+    const quote = await getLivePrice();
+    if (!quote) return res.status(502).json({ error: 'Price service unavailable' });
+    res.json(quote);
   } catch (error) {
     logSafeError('❌ [PRICE] Error:', error);
-    if (priceCache.data) return res.json(priceCache.data);
     res.status(500).json({ error: 'Failed to fetch price' });
   }
 });

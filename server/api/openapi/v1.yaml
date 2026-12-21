@@ -5130,7 +5130,7 @@ paths:
   /v1/network/price:
     get:
       operationId: get_network_Price
-      summary: Current ZEC price.
+      summary: Current ZEC price in USD, with its source and update time.
       tags:
         - network
       x-cipherscan-legacy-path: /api/price
@@ -5139,7 +5139,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Current ZEC price.
+          description: Current ZEC price in USD, with its source and update time.
           content:
             application/json:
               schema:

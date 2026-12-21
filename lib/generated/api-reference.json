@@ -1885,7 +1885,7 @@
   {
     "method": "GET",
     "path": "/v1/network/price",
-    "description": "Current ZEC price.",
+    "description": "Current ZEC price in USD, with its source and update time.",
     "category": "network",
     "query": [],
     "listKey": null,

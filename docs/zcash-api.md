@@ -102,7 +102,7 @@ curl 'https://api.zecblock.com/v1/shielded-pools/overview'
 - `GET /v1/network/nodes/stats`: Node census summary stats.
 - `GET /v1/network/nodes/upgrade-readiness`: NU upgrade readiness by node.
 - `GET /v1/network/peers`: Known peer list.
-- `GET /v1/network/price`: Current ZEC price.
+- `GET /v1/network/price`: Current ZEC price in USD, with its source and update time.
 - `GET /v1/network/price/at`: Historical ZEC price at a timestamp.
 - `GET /v1/network/protocol-stats`: Protocol version adoption stats.
 - `GET /v1/network/stats`: Aggregate network statistics. Headline hashrate uses canonical target work over the full trailing 24 hours; mining.hashrateEstimate supplies shared 24h/7d windows and as-of timestamps. Unavailable rates are null.

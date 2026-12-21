@@ -5,13 +5,17 @@
  * Maintains the turnstile_daily summary table with near-real-time data.
  * Uses idempotent DELETE + recompute pattern for affected dates.
  *
+ * A row's date is a UTC calendar day. The session timezone is set to UTC because
+ * the production database runs in Europe/Berlin, and dates travel as text so
+ * node-postgres cannot shift them.
+ *
  * Modes:
  *   node refresh-turnstile.js          — incremental (new deshields + recent held re-check)
- *   node refresh-turnstile.js --sweep  — full sweep of all held outputs (run daily at 4am)
+ *   node refresh-turnstile.js --sweep  — recompute the last 120 days, so outputs spent since then leave "held" (daily)
+ *   node refresh-turnstile.js --rebuild [--from=YYYY-MM-DD] — recompute stored history, one month per transaction
  *
  * Cron:
- *   *\/5 * * * * cd /root/cipherscan/server/jobs && node refresh-turnstile.js >> /var/log/refresh-turnstile.log 2>&1
- *   0 4 * * *   cd /root/cipherscan/server/jobs && node refresh-turnstile.js --sweep >> /var/log/refresh-turnstile.log 2>&1
+ *   See server/deploy/crontab.production. The two schedules share this job's advisory lock.
  */
 
 const { log, loadEnv, withAdvisoryLock } = require('../lib/job-utils');
@@ -33,21 +37,28 @@ const pool = getPool({ max: 3 });
 const LOCK_ID = 839271; // arbitrary advisory lock ID for this job
 const STATE_KEY = 'turnstile_last_processed_time';
 const SWEEP_MODE = process.argv.includes('--sweep');
-// Explicit full-history rebuild. Without this flag, the job refuses to
-// recompute more than MAX_AUTO_DATES at once — this prevents a missing/zeroed
-// bookmark from silently triggering a multi-thousand-date recompute that
-// saturates disk IO and takes the site down.
+// Explicit history rebuild. Without this flag, the job refuses to recompute
+// more than MAX_AUTO_DATES at once — this prevents a missing/zeroed bookmark
+// from silently triggering a multi-thousand-date recompute that saturates disk
+// IO and takes the site down. A rebuild commits one month at a time, so readers
+// always see complete days and a stopped run can resume with --from.
 const REBUILD_MODE = process.argv.includes('--rebuild');
 // Explicit bounded repair: recompute one UTC date without moving the live
 // incremental bookmark. Repeat dates safely under the same advisory lock.
-const REPAIR_DATE = process.argv.find(arg => arg.startsWith('--date='))?.slice(7);
-if (REPAIR_DATE !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(REPAIR_DATE)
-  || !Number.isFinite(Date.parse(REPAIR_DATE))
-  || new Date(REPAIR_DATE).toISOString().slice(0, 10) !== REPAIR_DATE)) {
-  throw new Error('--date must be a valid YYYY-MM-DD');
+function dateFlag(name) {
+  const value = process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+  if (value !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(value)
+    || !Number.isFinite(Date.parse(value))
+    || new Date(value).toISOString().slice(0, 10) !== value)) {
+    throw new Error(`--${name} must be a valid YYYY-MM-DD`);
+  }
+  return value;
 }
+const REPAIR_DATE = dateFlag('date');
+const REBUILD_FROM = dateFlag('from');
 const RECENT_HELD_DAYS = 7;
-const SWEEP_WINDOW_DAYS = 120; // daily sweep only re-checks held outputs this recent
+const SWEEP_WINDOW_DAYS = 120; // older outputs rarely move; a --rebuild covers those
+const FIRST_DATE = '2016-10-28'; // Zcash launch
 const MAX_AUTO_DATES = 31; // safety cap for non-rebuild runs
 
 
@@ -201,7 +212,7 @@ async function recomputeDates(client, dates) {
  */
 async function findNewDeshieldDates(client, sinceBlockTime) {
   const result = await client.query(`
-    SELECT DISTINCT DATE(TO_TIMESTAMP(block_time)) AS date
+    SELECT DISTINCT DATE(TO_TIMESTAMP(block_time))::text AS date
     FROM shielded_flows
     WHERE flow_type = 'deshield' AND block_time > $1
     ORDER BY date
@@ -210,59 +221,43 @@ async function findNewDeshieldDates(client, sinceBlockTime) {
 }
 
 /**
- * Find dates that need reclassification (held outputs that got spent).
- *
- * In non-sweep mode: just returns today and yesterday (fast, catches most
- * reclassifications since outputs are usually spent within a day or two).
- *
- * In sweep mode: scans all dates with held_zat > 0 and checks if any of
- * those outputs have been spent. This is the expensive query that only
- * runs daily at 4am.
+ * Today and yesterday, when they still hold unspent outputs. Most outputs are
+ * spent within a day or two; --sweep re-checks the rest once a day.
  */
-async function findReclassifiedDates(client, sweep) {
-  if (!sweep) {
-    // Fast path: just recompute today and yesterday to catch recent spends
-    const result = await client.query(`
-      SELECT DISTINCT date FROM turnstile_daily
-      WHERE date >= CURRENT_DATE - 1 AND held_zat > 0
-    `);
-    return result.rows.map(r => r.date);
-  }
-
-  // Sweep mode: find dates where held outputs have actually been spent.
-  // Bounded to a recent window ($1 days) and a sargable block_time lower bound
-  // so the daily 4am run stays fast instead of re-scanning all history back to
-  // 2018. Outputs deshielded long ago rarely move; a periodic --rebuild covers
-  // those. The block_time bound lets the scan use idx_shielded_flows_time.
+async function findRecentHeldDates(client) {
   const result = await client.query(`
-    WITH dates_with_held AS (
-      SELECT DISTINCT date FROM turnstile_daily
-      WHERE held_zat > 0
-        AND date >= CURRENT_DATE - $1::int
-    ),
-    sample_held AS (
-      SELECT
-        sf.txid,
-        txo.vout_index,
-        DATE(TO_TIMESTAMP(sf.block_time)) AS date
-      FROM shielded_flows sf
-      JOIN transaction_outputs txo ON txo.txid = sf.txid
-      JOIN dates_with_held dwh ON dwh.date = DATE(TO_TIMESTAMP(sf.block_time))
-      WHERE sf.flow_type = 'deshield'
-        AND sf.block_time >= EXTRACT(EPOCH FROM CURRENT_DATE - $1::int)::bigint
-        AND txo.address LIKE 't%' AND txo.script_type IS DISTINCT FROM 'pq_bonsai'
-        AND NOT EXISTS (
-          SELECT 1 FROM transaction_inputs ti_check
-          WHERE ti_check.txid = sf.txid
-        )
-      LIMIT 10000
-    )
-    SELECT DISTINCT sh.date
-    FROM sample_held sh
-    JOIN transaction_inputs ti
-      ON ti.prev_txid = sh.txid AND ti.prev_vout = sh.vout_index
-  `, [SWEEP_WINDOW_DAYS]);
+    SELECT DISTINCT date::text AS date FROM turnstile_daily
+    WHERE date >= CURRENT_DATE - 1 AND held_zat > 0
+  `);
   return result.rows.map(r => r.date);
+}
+
+/**
+ * Every stored or computable date from `from` on. Stored dates are included so
+ * a day that no longer has any deshield loses its stale row.
+ */
+async function findRebuildDates(client, from) {
+  const result = await client.query(`
+    SELECT date::text AS date FROM turnstile_daily WHERE date >= $1::date
+    UNION
+    SELECT DATE(TO_TIMESTAMP(block_time))::text FROM shielded_flows
+    WHERE flow_type = 'deshield' AND block_time >= EXTRACT(EPOCH FROM $1::date)::bigint
+    ORDER BY date
+  `, [from]);
+  return result.rows.map(r => r.date);
+}
+
+async function rebuild(client, from) {
+  const months = new Map();
+  for (const date of await findRebuildDates(client, from)) {
+    const month = date.slice(0, 7);
+    months.set(month, [...(months.get(month) || []), date]);
+  }
+  for (const [month, dates] of months) {
+    const rows = await recomputeDates(client, dates);
+    log(`Rebuilt ${month}: ${dates.length} dates, ${rows} rows`);
+  }
+  log(`Finished: ${months.size} month(s); incremental bookmark unchanged`);
 }
 
 /**
@@ -279,10 +274,16 @@ async function main() {
 
   const client = await pool.connect();
   try {
+    await client.query("SET TIME ZONE 'UTC'");
     await withAdvisoryLock(client, LOCK_ID, async (client) => {
       if (REPAIR_DATE) {
         const count = await recomputeDates(client, [REPAIR_DATE]);
         log(`Repaired ${REPAIR_DATE}: ${count} rows; incremental bookmark unchanged`);
+        return;
+      }
+      if (REBUILD_MODE || SWEEP_MODE) {
+        const sweepFrom = new Date(Date.now() - SWEEP_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+        await rebuild(client, REBUILD_MODE ? REBUILD_FROM || FIRST_DATE : sweepFrom);
         return;
       }
       const lastProcessed = await getLastProcessedTime(client);
@@ -295,10 +296,10 @@ async function main() {
       // Safety guard: an abnormally large set of "new" dates means the bookmark
       // is stale or zeroed (e.g. a manual INSERT bypassed setLastProcessedTime).
       // Recomputing thousands of dates at once is what previously saturated disk
-      // IO and took the site down. Unless --rebuild is explicitly passed, cap to
+      // IO and took the site down. Cap to
       // the most recent dates and warn; the bookmark update at the end then makes
       // subsequent runs normal again.
-      if (!REBUILD_MODE && newDates.length > MAX_AUTO_DATES) {
+      if (newDates.length > MAX_AUTO_DATES) {
         const capped = newDates.slice(-RECENT_HELD_DAYS);
         log(`WARNING: ${newDates.length} new dates exceeds cap of ${MAX_AUTO_DATES} ` +
           `(likely a stale/zeroed bookmark). Processing only the most recent ` +
@@ -307,13 +308,13 @@ async function main() {
       }
 
       // Step 2: Find dates where held outputs got spent
-      const reclassDates = await findReclassifiedDates(client, SWEEP_MODE);
+      const reclassDates = await findRecentHeldDates(client);
       log(`Reclassification dates: ${reclassDates.length}`);
 
       // Combine and deduplicate affected dates
       const allDatesSet = new Set([
-        ...newDates.map(d => new Date(d).toISOString().split('T')[0]),
-        ...reclassDates.map(d => new Date(d).toISOString().split('T')[0]),
+        ...newDates,
+        ...reclassDates,
       ]);
       const affectedDates = [...allDatesSet].sort();
 

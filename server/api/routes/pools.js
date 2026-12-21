@@ -314,7 +314,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
     }
 
     const since = req.query.since || '2020-01-01';
-    const cacheKey = `zcash:pools:turnstile:v2:${since}`;
+    const cacheKey = `zcash:pools:turnstile:v3:${since}`;
 
     const data = await cached(cacheKey, 600, async () => {
       let summaryResult, timeseriesResult;
@@ -373,7 +373,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
       // leaves Bonsai outputs out of its legacy buckets, so this is its own bucket
       // (same "pure deshield" rule; reads migration 054's Bonsai index, empty before NU8).
       const pqResult = await pool.query(`
-        SELECT DATE(TO_TIMESTAMP(sf.block_time))::text AS date, SUM(o.value)::bigint AS zat,
+        SELECT (TO_TIMESTAMP(sf.block_time) AT TIME ZONE 'UTC')::date::text AS date, SUM(o.value)::bigint AS zat,
                -- Deshields with no legacy transparent output are not in turnstile_daily's tx_count.
                COUNT(DISTINCT sf.txid) FILTER (WHERE NOT EXISTS (
                  SELECT 1 FROM transaction_outputs lo WHERE lo.txid = sf.txid AND lo.address LIKE 't%'

@@ -10,8 +10,10 @@ backup/retention review. Back up `node_snapshots`, `turnstile_daily` and
 `indexer_state` before applying; do not reset chain tables or node state.
 
 `node server/jobs/refresh-turnstile.js --date=YYYY-MM-DD` repairs one UTC date
-under the normal advisory lock without advancing the live bookmark. Use it for
-bounded catch-up, checking each completion, rather than an unbounded rebuild.
+under the normal advisory lock without advancing the live bookmark.
+`--rebuild [--from=YYYY-MM-DD]` recomputes stored history under the same lock,
+one month per transaction; resume a stopped run with `--from`. Copy
+`turnstile_daily` first. `--sweep` does the same for the last 120 days.
 The normal job still runs on its existing cron schedule. Node snapshot write
 failures now fail the job instead of printing a successful sync summary.
 

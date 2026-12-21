@@ -1,46 +1,30 @@
-import { ZNS } from 'zcashname-sdk';
 import { callZnsRpc } from './zns-rpc';
 import { NETWORK } from './api-config';
-import { readApiData, readApiCollection } from './api-client';
+import { readApiCollection } from './api-client';
 import { getApiUrl } from './api-config';
+import type { NameEventsResult, NameRegistration as Registration } from './name-types';
 
-// Infer types from ZNS class methods (SDK no longer exports them directly)
-type Registration = NonNullable<Awaited<ReturnType<ZNS['resolveName']>>>;
-type Status = Awaited<ReturnType<ZNS['status']>>;
-
-// Server-side only (used by API routes)
+// Server-side only (used by pages, sitemaps and API routes)
 // ZNS names are network-specific: mainnet names ≠ testnet names
 // Crosslink uses the same ZNS deployment as testnet
+//
+// zcashname-sdk 0.19's ZNS client downloads every registration on construction
+// and every 30 seconds. An explorer resolves on the server, so these reads use
+// one abortable JSON-RPC request each instead (the SDK's resolveNameOnServer).
 
 const ZNS_URLS: Record<'mainnet' | 'testnet', string> = {
   'mainnet': process.env.ZNS_MAINNET_URL || 'https://light.zcash.me/zns-mainnet',
   'testnet': process.env.ZNS_TESTNET_URL || 'https://light.zcash.me/zns-testnet',
 };
 
-let client: ZNS | null = null;
-
 function getZnsNetwork(): 'mainnet' | 'testnet' {
   return NETWORK === 'crosslink-testnet' ? 'testnet' : NETWORK;
 }
 
-function getZnsUrl(): string {
+export function getZnsUrl(): string {
   return ZNS_URLS[getZnsNetwork()];
 }
 
-export function getClient(): ZNS {
-  if (!client) {
-    const network = getZnsNetwork();
-    client = new ZNS({
-      url: getZnsUrl(),
-      network,
-    });
-  }
-  return client;
-}
-
-export async function getZnsStatus(signal: AbortSignal): Promise<Status> {
-  return readApiData<Status>(await fetch(`${getApiUrl()}/v1/names/status`, { signal }));
-}
 export async function listZnsRegistrations(limit: number, cursor: string | null, signal: AbortSignal) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set('cursor', cursor);
@@ -71,9 +55,9 @@ export async function resolveZnsName(name: string, signal: AbortSignal): Promise
   return result;
 }
 
-export async function getZnsNameEvents(name: string, signal: AbortSignal): Promise<Awaited<ReturnType<ZNS['events']>>> {
+export async function getZnsNameEvents(name: string, signal: AbortSignal): Promise<NameEventsResult> {
   const raw = await callZnsRpc<unknown>(getZnsUrl(), 'events', { name, limit: 50 }, signal);
-  const result = normalizeZnsResponse(raw) as Awaited<ReturnType<ZNS['events']>>;
+  const result = normalizeZnsResponse(raw) as NameEventsResult;
   if (!result || !Array.isArray(result.events)) throw new Error('Invalid ZNS history');
   return result;
 }

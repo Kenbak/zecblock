@@ -743,7 +743,7 @@ function resolveUtxoAddress(raw) {
 /**
  * GET /api/address/:address/utxos
  * Confirmed unspent transparent outputs of a transparent or TEX address,
- * newest first, with exact zatoshi values and keyset cursor pagination.
+ * in (txid, vout) order, with exact zatoshi values and keyset cursor pagination.
  *
  * Query params:
  * - limit: Outputs per page (default 100, max 1000)

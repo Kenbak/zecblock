@@ -16957,9 +16957,9 @@ paths:
     get:
       operationId: get_addresses_Address_Utxos
       summary: >-
-        Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest first,
-        for building transactions. Exact zatoshi values, block height, confirmations, coinbase flag
-        and scriptPubKey.
+        Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, in (txid,
+        vout) order, for building transactions. Exact zatoshi values, block height, confirmations,
+        coinbase flag and scriptPubKey.
       description: >-
         basis is confirmed: outputs come from the canonical indexed chain only. Outputs created by,
         or spent by, mempool transactions are not reflected, so an output already spent by a pending
@@ -16976,12 +16976,16 @@ paths:
         unspent set, not the page; totalValueZat equals the address confirmed balance from
         /v1/addresses/:address, and the response is 503 UTXO_INCONSISTENT rather than a set that
         disagrees with it. snapshotHeight/snapshotHash are the chain tip the page was read at. limit
-        is 1-1000 (default 100). Follow pagination.nextCursor (null on the last page). Each page is
-        read separately: an output spent between pages disappears and new outputs land on the first
-        page, so compare snapshotHeight across pages and restart when it changed if you need one
-        consistent set. Every page reads the full unspent set of the address under a 6-second
-        statement limit; addresses whose history is too large to read in time return 503
-        UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are no-store.
+        is 1-1000 (default 100). Outputs are ordered by txid (lowercase hex) ascending, then vout
+        ascending; this is not chain order. Follow pagination.nextCursor (null on the last page);
+        cursors are bound to the address, and cursors issued before this order was introduced return
+        400 UTXO_CURSOR_INVALID (start again without a cursor). Each page is read separately: a walk
+        lists every output that stays unspent throughout exactly once and never repeats one, while
+        an output spent before the walk reaches it is not listed and a new output appears only if
+        its position is after the cursor, so compare snapshotHeight across pages and restart when it
+        changed if you need one consistent set. Requests that cannot be read within the 6-second
+        statement limit return 503 UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are
+        no-store.
       tags:
         - address
       parameters:
@@ -17016,9 +17020,9 @@ paths:
       responses:
         '200':
           description: >-
-            Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest
-            first, for building transactions. Exact zatoshi values, block height, confirmations,
-            coinbase flag and scriptPubKey.
+            Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, in (txid,
+            vout) order, for building transactions. Exact zatoshi values, block height,
+            confirmations, coinbase flag and scriptPubKey.
           content:
             application/json:
               schema:

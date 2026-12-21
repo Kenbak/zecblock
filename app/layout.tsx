@@ -41,7 +41,10 @@ export const metadata: Metadata = {
   publisher: "ZecBlock",
   referrer: 'no-referrer',
   icons: {
-    icon: "/brand/zecblock-mark.svg",
+    icon: [
+      { url: "/brand/zecblock-mark.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
     shortcut: "/brand/zecblock-mark.svg",
     apple: "/apple-icon",
   },

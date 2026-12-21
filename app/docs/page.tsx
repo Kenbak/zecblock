@@ -41,7 +41,7 @@ export default function DocsPage() {
     <ApiReference categories={categories}>
       <section id="quickstart" className={styles.guide}>
         <h2>Quick start</h2>
-        <p>Connecting an AI assistant? Use the <Link href="/docs/mcp">read-only Zcash MCP server</Link>. Choosing an API? See <Link href="/docs/zcash-apis">Zcash APIs compared</Link>.</p>
+        <p>Connecting an AI assistant? Use the <Link href="/docs/mcp">read-only Zcash MCP server</Link>. Choosing an API? See <Link href="/docs/zcash-apis">Zcash APIs compared</Link>. Looking up one block or transaction? Use the <Link href="/">Zcash explorer</Link>.</p>
         <p>Make a request to the API base above. Paths in this reference already include <code>/v1</code>; append them to the host only.</p>
         <pre className={styles.code}><code>{`curl '${baseUrl}/v1/blocks?limit=5'`}</code></pre>
         <p className={styles.note}>The public {networkLabel} v1 API uses <code>{baseUrl}/v1</code>. Public reads need no API key, no account and no special header. Endpoint availability follows the selected network.</p>

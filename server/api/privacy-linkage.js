@@ -349,29 +349,21 @@ function buildPairEdgeObject(row, rank, candidateCount, margin, occurrences, add
   };
 }
 
-async function computePrivacyLinkageEdges(pool, options = {}) {
-  const {
-    minAmountZat = CONFIG.MIN_AMOUNT_ZAT,
-    timeWindowDays = CONFIG.PAIR_LOOKBACK_DAYS,
-    toleranceZat = CONFIG.PAIR_TOLERANCE_ZAT,
-    limit = CONFIG.MAX_PAIR_CANDIDATES,
-    topCandidatesPerTx = CONFIG.MAX_EDGE_CANDIDATES_PER_TX,
-    minConfidence = 35,
-    specificTxid = null,
-  } = options;
+const PAIR_COLUMNS_SQL = `
+      s.txid AS src_txid,
+      s.block_height AS src_block_height,
+      s.block_time AS src_block_time,
+      s.amount_zat AS src_amount_zat,
+      s.pool AS src_pool,
+      d.txid AS dst_txid,
+      d.block_height AS dst_block_height,
+      d.block_time AS dst_block_time,
+      d.amount_zat AS dst_amount_zat,
+      d.pool AS dst_pool`;
 
-  const minTime = Math.floor(Date.now() / 1000) - timeWindowDays * 86400;
-  const params = [minTime, minAmountZat, toleranceZat];
-  let txFilterSql = '';
-
-  if (specificTxid) {
-    params.push(specificTxid);
-    txFilterSql = `AND (s.txid = $4 OR d.txid = $4)`;
-  }
-
-  params.push(limit);
-
-  const query = `
+// Every shield/deshield pair in the window (the batch job).
+// $1 min time, $2 min amount, $3 tolerance, $4 limit.
+const ALL_PAIR_CANDIDATES_SQL = `
     WITH recent_shields AS (
       SELECT txid, block_height, block_time, amount_zat, pool
       FROM shielded_flows
@@ -386,27 +378,71 @@ async function computePrivacyLinkageEdges(pool, options = {}) {
         AND block_time > $1
         AND amount_zat >= $2
     )
-    SELECT
-      s.txid AS src_txid,
-      s.block_height AS src_block_height,
-      s.block_time AS src_block_time,
-      s.amount_zat AS src_amount_zat,
-      s.pool AS src_pool,
-      d.txid AS dst_txid,
-      d.block_height AS dst_block_height,
-      d.block_time AS dst_block_time,
-      d.amount_zat AS dst_amount_zat,
-      d.pool AS dst_pool
+    SELECT ${PAIR_COLUMNS_SQL}
     FROM recent_shields s
     JOIN recent_deshields d
       ON d.block_time > s.block_time
      AND d.block_time < s.block_time + ${CONFIG.MAX_LINK_WINDOW_SECONDS}
      AND ABS(d.amount_zat - s.amount_zat) <= $3
-    WHERE TRUE
-      ${txFilterSql}
     ORDER BY d.block_time DESC
-    LIMIT $${params.length}
+    LIMIT $4
   `;
+
+// The same pairs for one transaction, starting from its own flows so each side
+// is a range scan on (flow_type, amount_zat, block_time). Filtering the query
+// above by txid instead joins the whole window first: 18 s on mainnet
+// (2026-12-21) against about 1 ms here.
+// $1 min time, $2 min amount, $3 tolerance, $4 txid, $5 limit.
+const TX_PAIR_CANDIDATES_SQL = `
+    WITH target AS MATERIALIZED (
+      SELECT txid, block_height, block_time, amount_zat, pool, flow_type
+      FROM shielded_flows
+      WHERE txid = $4
+        AND block_time > $1
+        AND amount_zat >= $2
+    )
+    SELECT * FROM (
+      SELECT ${PAIR_COLUMNS_SQL}
+      FROM target s
+      JOIN shielded_flows d
+        ON d.flow_type = 'deshield'
+       AND d.amount_zat >= $2
+       AND d.amount_zat BETWEEN s.amount_zat - $3 AND s.amount_zat + $3
+       AND d.block_time > s.block_time
+       AND d.block_time < s.block_time + ${CONFIG.MAX_LINK_WINDOW_SECONDS}
+      WHERE s.flow_type = 'shield'
+      UNION ALL
+      SELECT ${PAIR_COLUMNS_SQL}
+      FROM target d
+      JOIN shielded_flows s
+        ON s.flow_type = 'shield'
+       AND s.block_time > $1
+       AND s.amount_zat >= $2
+       AND s.amount_zat BETWEEN d.amount_zat - $3 AND d.amount_zat + $3
+       AND s.block_time < d.block_time
+       AND s.block_time > d.block_time - ${CONFIG.MAX_LINK_WINDOW_SECONDS}
+      WHERE d.flow_type = 'deshield'
+    ) pairs
+    ORDER BY dst_block_time DESC
+    LIMIT $5
+  `;
+
+async function computePrivacyLinkageEdges(pool, options = {}) {
+  const {
+    minAmountZat = CONFIG.MIN_AMOUNT_ZAT,
+    timeWindowDays = CONFIG.PAIR_LOOKBACK_DAYS,
+    toleranceZat = CONFIG.PAIR_TOLERANCE_ZAT,
+    limit = CONFIG.MAX_PAIR_CANDIDATES,
+    topCandidatesPerTx = CONFIG.MAX_EDGE_CANDIDATES_PER_TX,
+    minConfidence = 35,
+    specificTxid = null,
+  } = options;
+
+  const minTime = Math.floor(Date.now() / 1000) - timeWindowDays * 86400;
+  const params = [minTime, minAmountZat, toleranceZat];
+  if (specificTxid) params.push(specificTxid);
+  params.push(limit);
+  const query = specificTxid ? TX_PAIR_CANDIDATES_SQL : ALL_PAIR_CANDIDATES_SQL;
 
   const [candidateResult, frequencyMap] = await Promise.all([
     pool.query(query, params),
@@ -1505,6 +1541,8 @@ async function getPrivacyGraph(pool, txid) {
 }
 
 module.exports = {
+  ALL_PAIR_CANDIDATES_SQL,
+  TX_PAIR_CANDIDATES_SQL,
   CONFIG,
   formatTimeDelta,
   getTransparentAddresses,

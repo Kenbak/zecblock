@@ -159,7 +159,7 @@ test('createSmartReadPool falls back to the primary on ANY replica query error, 
   assert.equal(primaryCalls.length, 1);
 });
 
-test('configureFromEnv applies REPLICA_QUERY_TIMEOUT_MS as both statement_timeout and query_timeout on the replica pool', () => {
+test('configureFromEnv lets PostgreSQL cancel a slow replica query before the client gives up', () => {
   const routing = freshPoolRouting();
   const originalUrl = process.env.REPLICA_DATABASE_URL;
   process.env.REPLICA_DATABASE_URL = 'postgres://user:pass@127.0.0.1:5999/nonexistent_test_db';
@@ -170,7 +170,8 @@ test('configureFromEnv applies REPLICA_QUERY_TIMEOUT_MS as both statement_timeou
 
     const replicaPool = routing.getReadPool();
     assert.equal(replicaPool.options.statement_timeout, routing.REPLICA_QUERY_TIMEOUT_MS);
-    assert.equal(replicaPool.options.query_timeout, routing.REPLICA_QUERY_TIMEOUT_MS);
+    assert.equal(replicaPool.options.query_timeout, routing.REPLICA_CLIENT_TIMEOUT_MS);
+    assert.ok(replicaPool.options.query_timeout > replicaPool.options.statement_timeout);
     assert.equal(replicaPool.options.application_name, 'cipherscan-api-replica');
 
     // Never actually connects during this test — release the (unconnected)

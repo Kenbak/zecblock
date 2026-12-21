@@ -55,6 +55,9 @@ identity cues, not additional evidence of pool attribution or endorsement.
   from its official site favicon, retrieved 2026-10-28,
   https://www.kupool.com/assets/favicon-BK0Xkxky.ico . Source:
   https://www.kupool.com/ . No raster conversion or recoloring was applied.
+- `mining/supapool.svg`: SupaPool's original 192x120 SVG, retrieved 2026-12-21,
+  https://www.supapool.xyz/supapool-logo.svg , as submitted by the pool in
+  issue #519. Source: https://supapool.xyz/ . Unchanged bytes.
 
 The marks are served locally with explicit dimensions, empty alternative text
 and an adjacent visible pool name. Their original colors and backgrounds are

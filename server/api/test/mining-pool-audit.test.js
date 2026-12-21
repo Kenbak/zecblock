@@ -26,6 +26,13 @@ const fixtures = [
   // earlier untagged payouts carry only the generic Zebra marker, so they stay unattributed.
   ['t1Qz3XJarqkNBhTwvNAjEWUK142YsYgHPpD', '2ef09fa6933a204d696e656420627920506f696e74536978506f6f6c207c20706f696e74736978706f6f6c2e636f6d', 'PointSixPool'],
   [null, '2ef09fa6933a204d696e656420627920506f696e74536978506f6f6c207c20706f696e74736978706f6f6c2e636f6d', 'PointSixPool'],
+  // SupaPool solo pool (issue #519). Finders are paid directly, so the tag
+  // names blocks 3676788/3677514 (length-prefixed) and 3688492 (Zakura-style
+  // "🦓: supapool.xyz"); the fee address is the payout on 3662439 and 3667606.
+  [null, '04f09fa6930c73757061706f6f6c2e78797a', 'SupaPool'],
+  [null, 'f09fa6933a2073757061706f6f6c2e78797a', 'SupaPool'],
+  ['t1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD', '04f09fa6930c73757061706f6f6c2e78797a', 'SupaPool'],
+  ['t1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD', '', 'SupaPool'],
   ['t1bZeE5bQuQfP4TjgUUCBtCxE8Gg8KV4Cwm', '04f09fa693', null],
   // A bare CTRL tag (block 3597677) is not yet an established pool identity.
   ['t1QEksYGWyTaPVL3oV2hpW8PYnVu2ZdqySA', '0af09fa6933a204354524c', null],
@@ -43,6 +50,7 @@ test('new markers require complete bytes and retain known-address precedence', (
     ['zecminingpool.com', 'zecminingpool', 'ZEC Mining Pool'],
     ['Foundry Zcash Pool #PrivacyMatters', 'foundry', 'Foundry USA'],
     ['/Mined by Luxor/', 'luxor', 'Luxor'],
+    ['supapool.xyz', 'supapool', 'SupaPool'],
   ]) {
     const value = hex(marker);
     assert.equal(getPoolTag(`04${value.toUpperCase()}00`), tag);
@@ -50,7 +58,7 @@ test('new markers require complete bytes and retain known-address precedence', (
     assert.equal(getPoolName('t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7', value), 'ViaBTC');
     for (const bad of [`0${value}0`, `${value}z`, value.slice(0,-2)]) assert.equal(getPoolTag(bad), null);
   }
-  for (const text of ['KuPool', 'molepool.com', 'Mined by worker', '🌸', '🦓', 'zkcodexcoder']) {
+  for (const text of ['KuPool', 'molepool.com', 'Mined by worker', '🌸', '🦓', 'zkcodexcoder', 'supapool', 'supapool.xy']) {
     assert.equal(getPoolName(null, hex(text)), null, text);
   }
   assert.equal(getPoolName(null, hex('Mysolopool.com')), 'MySoloPool');

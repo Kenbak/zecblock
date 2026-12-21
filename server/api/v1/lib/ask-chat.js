@@ -1,4 +1,5 @@
 'use strict';
+const { stripQuestionPunctuation } = require('../../../../lib/ask/text');
 const { askStage, askError } = require('./ask-errors');
 const { z } = require('zod');
 const { createHash } = require('node:crypto');
@@ -185,11 +186,11 @@ function clarifyReply(kind, locale, written = null, input = {}, report = () => {
 // suggestion chips); everything else goes to the agent.
 function guidedReply(input, { zips: includeZips = false, chipsOnly = false } = {}) {
   const page = pageById(input.page);
-  const question = input.question.trim().toLowerCase().replace(/[?.!]+$/, '');
+  const question = stripQuestionPunctuation(input.question.trim().toLowerCase());
   const spec = resolveShortcut(input.question, input.context);
   let topics = [];
   const pageGuide = getKnowledge([page.topic])[0];
-  const guideQuestion = Object.keys(pageGuide?.questions || {}).find(text => text.toLowerCase().replace(/[?.!]+$/, '') === question);
+  const guideQuestion = Object.keys(pageGuide?.questions || {}).find(text => stripQuestionPunctuation(text.toLowerCase()) === question);
   if (guideQuestion) return { answer: pageGuide.questions[guideQuestion], sources: publicSources([pageGuide]), spec: null, locale: 'en', mode: 'guided', scope: 'Page guide · no live data' };
   if (chipsOnly) return spec ? { answer: 'This analysis uses indexed public observations. Open its chart to inspect the data and methodology.', sources: [], spec, locale: 'en', mode: 'guided', scope: 'Reviewed guide · AI not connected' } : null;
   const pageExplanation = ['explain this page', 'explain this view', 'explain this chart'].includes(question);
@@ -212,7 +213,7 @@ function directSelection(input) {
   const contextualFollowUp = Boolean(input.context && analysisFollowUps(input.context).includes(input.question.trim()));
   const pageTopic = page.topic;
   const shortcut = resolveShortcut(input.question, input.context);
-  const guideQuestion = Object.keys(getKnowledge([page.topic])[0]?.questions || {}).some(text => text.toLowerCase().replace(/[?.!]+$/, '') === input.question.trim().toLowerCase().replace(/[?.!]+$/, ''));
+  const guideQuestion = Object.keys(getKnowledge([page.topic])[0]?.questions || {}).some(text => stripQuestionPunctuation(text.toLowerCase()) === stripQuestionPunctuation(input.question.trim().toLowerCase()));
   const transactionShortcut = resolveTransactionQuery(input);
   const blockShortcut = resolveBlockQuery(input);
   const locale = input.locale === 'auto' ? 'en' : input.locale;

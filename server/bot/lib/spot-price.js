@@ -1,27 +1,30 @@
 'use strict';
 
-const PRICE_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=zcash&vs_currencies=usd&include_last_updated_at=true&precision=full';
+// The API's shared quote (CoinGecko, or an exchange when CoinGecko is
+// unavailable), so the bot adds no upstream price requests of its own.
+const DEFAULT_API = 'https://api.zecblock.com';
+const SOURCES = new Set(['coingecko', 'coinbase', 'kraken']);
 const MAX_AGE_MS = 5 * 60_000;
 
 // A detection-time quote, never a historical price at the block timestamp.
 // Failed or stale quotes omit USD; no daily-price or cached-price fallback.
-async function fetchSpotPrice({ fetchImpl = globalThis.fetch, clock = () => new Date() } = {}) {
+async function fetchSpotPrice({ fetchImpl = globalThis.fetch, clock = () => new Date(), api = process.env.BOT_API_BASE || DEFAULT_API } = {}) {
   try {
-    const response = await fetchImpl(PRICE_URL, { signal: AbortSignal.timeout(8000) });
+    // Longer than the API's own worst case of trying every source.
+    const response = await fetchImpl(`${api}/v1/network/price`, { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return { quote: null, unavailable: `http-${response.status}` };
-    const { zcash } = await response.json();
+    const { data } = await response.json();
     const fetchedAt = clock();
-    if (!Number.isFinite(zcash?.usd) || zcash.usd <= 0 ||
-        !Number.isSafeInteger(zcash?.last_updated_at) || zcash.last_updated_at <= 0) {
+    if (!SOURCES.has(data?.source) || !Number.isFinite(data.price) || data.price <= 0 ||
+        !Number.isSafeInteger(data.sourceUpdatedAt) || data.sourceUpdatedAt <= 0) {
       return { quote: null, unavailable: 'invalid-quote' };
     }
-    const updatedAt = zcash.last_updated_at * 1000;
-    const age = fetchedAt.getTime() - updatedAt;
+    const age = fetchedAt.getTime() - data.sourceUpdatedAt;
     if (!Number.isFinite(age) || age > MAX_AGE_MS || age < -60_000) {
       return { quote: null, unavailable: 'stale-or-future-quote' };
     }
-    return { quote: { source: 'coingecko', currency: 'usd', usd: zcash.usd,
-      basis: 'spot-at-detection', sourceUpdatedAt: new Date(updatedAt).toISOString(),
+    return { quote: { source: data.source, currency: 'usd', usd: data.price,
+      basis: 'spot-at-detection', sourceUpdatedAt: new Date(data.sourceUpdatedAt).toISOString(),
       fetchedAt: fetchedAt.toISOString() }, unavailable: null };
   } catch (error) {
     return { quote: null, unavailable: ['TimeoutError', 'AbortError'].includes(error.name) ? 'timeout' : 'fetch-failed' };

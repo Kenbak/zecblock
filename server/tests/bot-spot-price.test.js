@@ -7,23 +7,22 @@ const { liveCandidates } = require('../bot/lib/editorial-data');
 const { publish } = require('../bot/jobs/editorial');
 const now = new Date('2026-10-09T14:00:00Z');
 const seconds = now.getTime() / 1000;
-const raw = { zcash: { usd: 1240, last_updated_at: seconds - 60 } };
+const raw = { data: { source: 'coingecko', price: 1240, sourceUpdatedAt: (seconds - 60) * 1000 }, meta: {} };
+const quoted = fields => ({ data: { ...raw.data, ...fields } });
 const response = (body = raw) => ({ ok: true, json: async () => body });
 const fetchPrice = fetchImpl => () => fetchSpotPrice({ fetchImpl, clock: () => now });
 
-test('spot quote requests USD and provider time, and retains full price precision', async () => {
-  const result = await fetchPrice(async (url, options) => {
-    const query = new URL(url).searchParams;
-    assert.equal(query.get('ids'), 'zcash');
-    assert.equal(query.get('vs_currencies'), 'usd');
-    assert.equal(query.get('include_last_updated_at'), 'true');
-    assert.equal(query.get('precision'), 'full');
-    assert.ok(options.signal instanceof AbortSignal);
-    return response({ zcash: { usd: 1240.123456789, last_updated_at: seconds - 60 } });
-  })();
-  assert.deepEqual(result, { quote: { source: 'coingecko', currency: 'usd', usd: 1240.123456789,
-    basis: 'spot-at-detection', sourceUpdatedAt: '2026-10-09T13:59:00.000Z',
-    fetchedAt: now.toISOString() }, unavailable: null });
+test('spot quote comes from the API and keeps its source, time and full price', async () => {
+  for (const source of ['coingecko', 'coinbase', 'kraken']) {
+    const result = await fetchSpotPrice({ clock: () => now, api: 'https://api.example', fetchImpl: async (url, options) => {
+      assert.equal(url, 'https://api.example/v1/network/price');
+      assert.ok(options.signal instanceof AbortSignal);
+      return response(quoted({ source, price: 1240.123456789 }));
+    } });
+    assert.deepEqual(result, { quote: { source, currency: 'usd', usd: 1240.123456789,
+      basis: 'spot-at-detection', sourceUpdatedAt: '2026-10-09T13:59:00.000Z',
+      fetchedAt: now.toISOString() }, unavailable: null });
+  }
 });
 
 test('failed, malformed and stale quotes are unavailable without retries', async t => {
@@ -33,11 +32,11 @@ test('failed, malformed and stale quotes are unavailable without retries', async
     ['timeout', async () => { throw Object.assign(new Error(), { name: 'TimeoutError' }); }, 'timeout'],
     ['network error', async () => { throw new Error(); }, 'fetch-failed'],
     ['invalid JSON', async () => ({ ok: true, json: async () => { throw new SyntaxError(); } }), 'fetch-failed'],
-    ...[null, {}, { zcash: { usd: 1240 } }, ...[0, -1, NaN, Infinity, '1240'].map(usd => ({ zcash: { usd, last_updated_at: seconds } })),
-      ...[null, 0, '1791554400', seconds + 0.1].map(last_updated_at => ({ zcash: { usd: 1240, last_updated_at } }))]
+    ...[null, {}, { data: null }, quoted({ source: undefined }), quoted({ source: 'unknown' }), ...[0, -1, NaN, Infinity, '1240', null].map(price => quoted({ price })),
+      ...[null, 0, '1791554400000', seconds * 1000 + 0.1].map(sourceUpdatedAt => quoted({ sourceUpdatedAt }))]
       .map((body, i) => [`invalid fields ${i}`, async () => response(body), body === null ? 'fetch-failed' : 'invalid-quote']),
-    ['older than five minutes', async () => response({ zcash: { usd: 1240, last_updated_at: seconds - 301 } }), 'stale-or-future-quote'],
-    ['future timestamp', async () => response({ zcash: { usd: 1240, last_updated_at: seconds + 61 } }), 'stale-or-future-quote'],
+    ['older than five minutes', async () => response(quoted({ sourceUpdatedAt: (seconds - 301) * 1000 })), 'stale-or-future-quote'],
+    ['future timestamp', async () => response(quoted({ sourceUpdatedAt: (seconds + 61) * 1000 })), 'stale-or-future-quote'],
   ];
   for (const [name, impl, reason] of cases) await t.test(name, async () => {
     let calls = 0;
@@ -45,7 +44,7 @@ test('failed, malformed and stale quotes are unavailable without retries', async
     assert.deepEqual(result, { quote: null, unavailable: reason });
     assert.equal(calls, 1);
   });
-  assert.ok((await fetchPrice(async () => response({ zcash: { usd: 1240, last_updated_at: seconds - 300 } }))()).quote);
+  assert.ok((await fetchPrice(async () => response(quoted({ sourceUpdatedAt: (seconds - 300) * 1000 })))()).quote);
 });
 
 const flow = { txid: 'a'.repeat(64), flow_type: 'deshield', amount_zat: '100000040000', pool: 'ironwood',

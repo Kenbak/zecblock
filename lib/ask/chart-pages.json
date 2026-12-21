@@ -266,7 +266,7 @@
   {
     "id": "swap-volume",
     "title": "Cross-chain swap volume",
-    "description": "USD value of swaps into and out of ZEC through tracked cross-chain providers.",
+    "description": "USD value of swaps into and out of ZEC through NEAR Intents.",
     "unit": "USD",
     "window": "All available history",
     "source": "/crosschain"
@@ -274,7 +274,7 @@
   {
     "id": "swap-count",
     "title": "Cross-chain swap activity",
-    "description": "Swaps into and out of ZEC through tracked cross-chain providers.",
+    "description": "Swaps into and out of ZEC through NEAR Intents.",
     "unit": "Swaps",
     "window": "All available history",
     "source": "/crosschain"

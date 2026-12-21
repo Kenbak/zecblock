@@ -384,7 +384,7 @@ const POOL_BY_TAG = {
   supapool: { name: 'SupaPool', url: 'https://supapool.xyz', region: null, attribution: 'coinbase-tag' },
   // Public testnet pool with shielded payouts, so only the tag names it
   // (Zakura "🌸: tazminer.com", testnet blocks 4732690-4733104).
-  tazminer: { name: 'TazMiner', url: 'http://pool.tazminer.com:3000', region: null, attribution: 'coinbase-tag' },
+  tazminer: { name: 'TazMiner', url: 'https://pool.tazminer.com/', region: null, attribution: 'coinbase-tag' },
 };
 // One ordered pattern registry keeps SQL filters and JS labels identical.
 // Match complete observed markers, not generic worker text or software emoji.

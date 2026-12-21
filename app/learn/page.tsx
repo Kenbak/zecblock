@@ -90,7 +90,7 @@ export default function LearnPage() {
           <div className={styles.heroActions}>
             <Destination href="https://forum.zcashcommunity.com/" className={`${styles.button} ${styles.primaryButton}`}>Join the forum <Arrow external /></Destination>
             <Destination href="https://discord.gg/zcash" className={styles.button}>Discord <Arrow external /></Destination>
-            <Destination href="http://pool.tazminer.com:3000" className={styles.button}>Mine testnet ZEC <Arrow external /></Destination>
+            <Destination href="https://pool.tazminer.com/" className={styles.button}>Mine testnet ZEC <Arrow external /></Destination>
           </div>
           <p className={styles.heroNote}>Browser mining uses testnet Zcash (TAZ), for learning and testing. Testnet coins have no monetary value.</p>
           <a href="#build" className={styles.textLink}>Want to build on Zcash? Start here <Arrow /></a>
@@ -163,12 +163,12 @@ export default function LearnPage() {
           <div className={styles.flow}><strong>Shielded</strong><span aria-hidden="true">→</span><strong>Shielded</strong><span className={styles.flowLabel}>Private payment</span></div>
           <div className={styles.flow}><strong>Shielded</strong><span aria-hidden="true">→</span><span>Transparent</span><span className={styles.flowLabel}>Deshielding</span></div>
           <p>Entering or leaving a pool exposes the public side of the transaction. Transfers inside a shielded pool are not a visible address-to-address trail.</p>
-          <Link href="/privacy" className={styles.textLink}>Explore shielded pools <Arrow /></Link>
+          <Link href="/pools" className={styles.textLink}>Explore shielded pools <Arrow /></Link>
 
         </div></details>
-          <details><summary>Which address should I use?</summary><div><p>Use the receive address your wallet recommends. A Unified Address can bundle multiple receiver types; the sender’s wallet chooses a compatible receiver. The prefix alone does not guarantee a fully shielded payment.</p><dl className={styles.addressTypes}><div><dt>Unified</dt><dd><code>u1</code> mainnet · <code>utest1</code> testnet</dd></div><div><dt>Sapling</dt><dd><code>zs</code> mainnet · <code>ztestsapling</code> testnet</dd></div><div><dt>Transparent</dt><dd><code>t1 / t3</code> mainnet · <code>tm / t2</code> testnet</dd></div></dl><p>These are prefixes, not payment addresses. Confirm shielded delivery in your wallet before sending.</p></div></details>
+          <details><summary>Which address should I use?</summary><div><p>Use the receive address your wallet recommends. A Unified Address can bundle multiple receiver types; the sender’s wallet chooses a compatible receiver. The prefix alone does not guarantee a fully shielded payment.</p><dl className={styles.addressTypes}><div><dt>Unified</dt><dd><code>u1</code> mainnet · <code>utest1</code> testnet</dd></div><div><dt>Sapling</dt><dd><code>zs</code> mainnet · <code>ztestsapling</code> testnet</dd></div><div><dt>Transparent</dt><dd><code>t1 / t3</code> mainnet · <code>tm / t2</code> testnet</dd></div><div><dt>Post-quantum transparent</dt><dd><code>tu1</code> mainnet · <code>tutest1</code> testnet</dd></div></dl><p>These are prefixes, not payment addresses. Confirm shielded delivery in your wallet before sending.</p></div></details>
           <details><summary>Offline signing and multisig: are they private?</summary><div><p>Not on their own. Offline signing describes where the key is used. Multisig describes how many approvals a spend needs. Both are security features, not privacy features.</p><p>A transparent ZEC payment still exposes its addresses and amount, however it was signed or approved. Privacy comes from sending between shielded addresses.</p></div></details>
-          <details><summary>What are the different shielded pools?</summary><div><p>Sprout, Sapling, Orchard and Ironwood are generations of Zcash’s shielded value pools. They hold the same currency, ZEC, with different protocol capabilities and wallet support.</p><p>Balances and movements at pool boundaries are public aggregates. They do not expose individual shielded balances.</p><Link href="/ironwood" className={styles.textLink}>Explore Ironwood <Arrow /></Link></div></details>
+          <details><summary>What are the different shielded pools?</summary><div><p>Sprout, Sapling, Orchard and Ironwood are generations of Zcash’s shielded value pools. They hold the same currency, ZEC, with different protocol capabilities and wallet support. Ironwood is the newest and the only one open to new deposits. ZEC can still leave Sapling and Orchard; Sprout is frozen.</p><p>Balances and movements at pool boundaries are public aggregates. They do not expose individual shielded balances.</p><Link href="/ironwood" className={styles.textLink}>Explore Ironwood <Arrow /></Link></div></details>
           <details><summary>What can an explorer actually see?</summary><div><p>Transparent addresses have public balances and activity. Shielded addresses do not have a publicly queryable balance or transaction history.</p><p>Similar amounts and timing around pool boundaries can suggest a possible link, but cannot prove a transfer or common ownership.</p><Link href="/privacy-risks" className={styles.textLink}>Understand public privacy signals <Arrow /></Link></div></details>
           <details><summary>Encrypted memos and viewing keys</summary><div><p>Shielded payments can include encrypted memos. A compatible viewing key can disclose the activity it covers without granting spending authority. Treat it as sensitive financial information.</p><p>You do not need to share a key to use an explorer. If you choose to inspect your own encrypted transaction, use the dedicated tool and read its key-handling explanation.</p><Link href="/decrypt" className={styles.textLink}>Open memo decryption <Arrow /></Link></div></details>
           <details><summary>Does shielding hide my internet connection?</summary><div><p>On-chain privacy and network privacy are separate. Wallet servers and other network services may see connection metadata such as an IP address.</p><p>Tools such as Tor or Nym can address parts of that exposure, depending on how your wallet connects.</p><div className={styles.inlineLinks}><Destination href="https://www.torproject.org/" className={styles.textLink}>Tor <Arrow external /></Destination><Destination href="https://nym.com/" className={styles.textLink}>Nym <Arrow external /></Destination></div></div></details>
@@ -197,7 +197,7 @@ export default function LearnPage() {
           <h3 className={styles.buildIdentity}><Image src="/brands/zcash.png" alt="" width={32} height={32} className={styles.projectLogo} /><span>Get testnet ZEC</span></h3>
           <p>Mine TAZ in your browser, then test your app and inspect transactions.</p>
           <div className={styles.buildActions}>
-            <Destination href="http://pool.tazminer.com:3000" className={styles.button}>Mine in your browser <Arrow external /></Destination>
+            <Destination href="https://pool.tazminer.com/" className={styles.button}>Mine in your browser <Arrow external /></Destination>
             <div className={styles.buildLinks}>
               <Destination href="https://testnet.zecblock.com/" className={styles.textLink}>Open testnet <Arrow external /></Destination>
               <Destination href="/docs" className={styles.textLink}>API docs <Arrow /></Destination>
@@ -250,7 +250,7 @@ export default function LearnPage() {
       </article>
       <div className={styles.related}>
         <ResourceList items={[
-          { name: 'Zcash Names', description: 'Learn about human-readable Zcash names and join the project’s waitlist.', href: 'https://www.zcashnames.com/waitlist' },
+          { name: 'Zcash Names', description: 'Human-readable names for shielded addresses.', href: 'https://www.zcashnames.com/' },
           { name: 'Network nodes', description: 'See observed peers and the software they run.', href: '/network/nodes' },
           ...(getNetwork() === 'mainnet' ? [{ name: 'Wallet servers', description: 'Check the public servers light wallets sync from.', href: '/network/wallet-servers' }] : []),
           { name: 'Charts', description: 'Explore and share Zcash network data.', href: '/charts' },

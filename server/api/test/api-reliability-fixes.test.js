@@ -55,8 +55,8 @@ test('analytics routes allowlist period before constructing Redis cache keys', a
     const cases = [
       { route: '/api/analytics/anonymity-set', prefix: 'analytics:anonymity-set:', fallback: '30d' },
       { route: '/api/analytics/shielding-distribution', prefix: 'analytics:shielding-dist:', fallback: '30d' },
-      { route: '/api/network/fee-distribution', prefix: 'analytics:fee-dist:v2:', fallback: '30d' },
-      { route: '/api/analytics/usage-clock', prefix: 'analytics:usage-clock:', fallback: '1y' },
+      { route: '/api/network/fee-distribution', prefix: 'analytics:fee-dist:v3:', fallback: '30d' },
+      { route: '/api/analytics/usage-clock', prefix: 'analytics:usage-clock:v3:', fallback: '1y' },
     ];
 
     for (const c of cases) {
@@ -87,7 +87,7 @@ test('analytics routes allowlist period before constructing Redis cache keys', a
     assert.equal(validRes.status, 200);
     const validBody = await validRes.json();
     assert.equal(validBody.period, '6m');
-    assert.deepEqual(redisGets, ['analytics:usage-clock:6m']);
+    assert.deepEqual(redisGets, ['analytics:usage-clock:v3:6m']);
   });
 });
 

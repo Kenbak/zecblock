@@ -72,7 +72,7 @@ test('model-facing ZIP records expose numbers only as facts the renderer substit
   const plain = zipRecords(matchZips('ZIP 317')).records[0];
   assert.match(plain.text, /^ZIP 317 is "Proportional Transfer Fee Mechanism"\. Its current status is Active \(revisions in the official index: \[Revision 0\] Active/);
   assert.match(plain.text, /Active is its authoritative status/);
-  assert.match(zipRecords(matchZips('ZIP 2005')).records[0].text, /not in force on mainnet unless a network upgrade deploys it/);
+  assert.match(zipRecords(matchZips('ZIP 280')).records[0].text, /not in force on mainnet unless a network upgrade deploys it/);
   assert.match(records[0].text, /never spell numbers or versions out in words/);
   assert.equal(facts.zip_a_current, 'Active'); assert.equal(facts.settled_upgrade, zipIndex.settledUpgrade.name);
 });

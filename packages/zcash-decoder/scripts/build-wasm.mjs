@@ -7,7 +7,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(packageRoot, '../..');
 const cargoHome = process.env.CARGO_HOME || join(homedir(), '.cargo');
 const version = execFileSync('wasm-bindgen', ['--version'], { encoding: 'utf8' }).trim();
-if (version !== 'wasm-bindgen 0.2.127') throw new Error('Install wasm-bindgen-cli 0.2.127 before rebuilding.');
+if (version !== 'wasm-bindgen 0.2.130') throw new Error('Install wasm-bindgen-cli 0.2.130 before rebuilding.');
 const env = { ...process.env,
   RUSTFLAGS: `${process.env.RUSTFLAGS || ''} --remap-path-prefix=${repoRoot}=/zcash-decoder --remap-path-prefix=${cargoHome}/registry=/cargo/registry`,
 };

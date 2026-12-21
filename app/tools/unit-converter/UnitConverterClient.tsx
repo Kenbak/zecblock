@@ -1,22 +1,15 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Card, CardBody } from '@/components/ui/Card';
+import { formatZatoshisAsZec, parseZec } from '@/lib/exact-zec';
 
 const ZATOSHIS_PER_ZEC = 100_000_000; // 10^8
 
 function formatZatoshi(value: bigint | null): string {
   if (value === null) return '';
   return value.toLocaleString('en-US', { useGrouping: true });
-}
-
-/** Format ZEC for display; never use scientific notation (e.g. 0.00000001 not 1e-8). */
-function formatZec(value: number | null): string {
-  if (value === null || Number.isNaN(value)) return '';
-  if (value === 0) return '0';
-  const s = value.toFixed(8);
-  return s.replace(/\.?0+$/, '') || '0';
 }
 
 /** One reference row: label, displayed value, value to copy. */
@@ -68,40 +61,22 @@ export default function UnitConverterClient() {
   const [zecInput, setZecInput] = useState('');
   const [zatoshiInput, setZatoshiInput] = useState('');
 
-  const fromZec = useCallback((zecStr: string): { zec: number | null; zatoshi: bigint | null } => {
-    const trimmed = zecStr.trim().replace(/,/g, '');
-    if (trimmed === '') return { zec: null, zatoshi: null };
-    const zec = parseFloat(trimmed);
-    if (Number.isNaN(zec) || zec < 0) return { zec: null, zatoshi: null };
-    const zatoshi = Math.round(zec * ZATOSHIS_PER_ZEC);
-    return { zec, zatoshi: BigInt(zatoshi) };
-  }, []);
-
-  const fromZatoshi = useCallback((zatoshiStr: string): { zec: number | null; zatoshi: bigint | null } => {
-    const trimmed = zatoshiStr.trim().replace(/,/g, '');
-    if (trimmed === '') return { zec: null, zatoshi: null };
-    try {
-      const zatoshi = BigInt(trimmed);
-      if (zatoshi < BigInt(0)) return { zec: null, zatoshi: null };
-      const zec = Number(zatoshi) / ZATOSHIS_PER_ZEC;
-      return { zec, zatoshi };
-    } catch {
-      return { zec: null, zatoshi: null };
-    }
-  }, []);
+  const parseZatoshi = (text: string): bigint | null => {
+    const digits = text.trim().replace(/,/g, '');
+    return /^\d+$/.test(digits) ? BigInt(digits) : null;
+  };
 
   const handleZecChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
     setZecInput(v);
-    const { zatoshi } = fromZec(v);
-    setZatoshiInput(zatoshi !== null ? formatZatoshi(zatoshi) : '');
+    setZatoshiInput(formatZatoshi(parseZec(v)));
   };
 
   const handleZatoshiChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
     setZatoshiInput(v);
-    const { zec } = fromZatoshi(v);
-    setZecInput(zec !== null ? formatZec(zec) : '');
+    const zatoshi = parseZatoshi(v);
+    setZecInput(zatoshi !== null ? formatZatoshisAsZec(zatoshi) : '');
   };
 
   const copyToClipboard = (text: string, setter: (v: boolean) => void) => {
@@ -113,10 +88,10 @@ export default function UnitConverterClient() {
 
   const [copiedZec, setCopiedZec] = useState(false);
   const [copiedZatoshi, setCopiedZatoshi] = useState(false);
-  const zecResult = fromZec(zecInput);
-  const zatoshiResult = fromZatoshi(zatoshiInput);
-  const zecForCopy = zecInput.trim() ? (zecResult.zec !== null ? formatZec(zecResult.zec) : zecInput.replace(/,/g, '')) : '';
-  const zatoshiForCopy = zatoshiInput.trim() ? (zatoshiResult.zatoshi != null ? zatoshiResult.zatoshi.toString() : zatoshiInput.replace(/,/g, '')) : '';
+  const zatoshis = parseZec(zecInput) ?? parseZatoshi(zatoshiInput);
+  const zecForCopy = zatoshis !== null ? formatZatoshisAsZec(zatoshis) : '';
+  const zatoshiForCopy = zatoshis !== null ? zatoshis.toString() : '';
+  const invalid = zatoshis === null && !!(zecInput.trim() || zatoshiInput.trim());
 
   const CopyIcon = ({ copied }: { copied: boolean }) =>
     copied ? (
@@ -205,6 +180,9 @@ export default function UnitConverterClient() {
                   <CopyIcon copied={copiedZatoshi} />
                 </button>
               </div>
+              {invalid && (
+                <p role="alert" className="text-xs text-danger">Enter a plain amount: up to 8 decimals for ZEC, whole numbers for zatoshis.</p>
+              )}
             </CardBody>
           </Card>
 
@@ -230,7 +208,7 @@ export default function UnitConverterClient() {
                 <CopyableRow label="1 ZEC" valueDisplay="100,000,000 zatoshi" valueToCopy="100000000" />
                 <CopyableRow label="1 zatoshi" valueDisplay="0.00000001 ZEC" valueToCopy="0.00000001" />
                 <CopyableRow label="0.0001 ZEC" valueDisplay="10,000 zatoshi" valueToCopy="0.0001" />
-                <CopyableRow label="ZIP-317 fee" valueDisplay="10,000 zatoshi = 0.0001 ZEC" valueToCopy="10000" />
+                <CopyableRow label="Minimum ZIP-317 fee" valueDisplay="2,000 zatoshi = 0.00002 ZEC" valueToCopy="2000" />
                 <CopyableRow label="100,000 zatoshi" valueDisplay="0.001 ZEC" valueToCopy="100000" />
                 <CopyableRow label="1,000,000 zatoshi" valueDisplay="0.01 ZEC" valueToCopy="1000000" />
               </div>

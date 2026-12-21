@@ -1,5 +1,6 @@
 'use client';
 
+import { formatZecNumber } from '@/lib/exact-zec';
 import { readApiData } from '@/lib/api-client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getApiUrl } from '@/lib/api-config';
@@ -62,12 +63,8 @@ function formatNumber(n: number | undefined): string {
   return n.toLocaleString();
 }
 
-function formatZec(n: number): string {
-  if (n >= 1000) return n.toFixed(2);
-  if (n >= 1) return n.toFixed(4);
-  if (n >= 0.01) return n.toFixed(4);
-  return n.toFixed(8);
-}
+/** Exact to the zatoshi: these amounts are copied and sent. */
+const formatZec = formatZecNumber;
 
 function getScoreColor(score: number): string {
   if (score >= 70) return 'text-cipher-green';
@@ -87,10 +84,10 @@ function getScoreBadgeColor(score: number): 'green' | 'orange' | 'muted' {
   return 'muted';
 }
 
-function getVerdict(score: number): { headline: string; body: string } {
+function getVerdict(score: number, count30d: number): { headline: string; body: string } {
   if (score >= 70) return {
     headline: 'You blend in',
-    body: 'This amount is common on-chain. Your transaction will look like thousands of others.',
+    body: `This amount is common on-chain: ${count30d.toLocaleString()} similar transactions in the last 30 days.`,
   };
   if (score >= 40) return {
     headline: 'You partially blend in',
@@ -115,14 +112,16 @@ export default function BlendCheckPage() {
 
   const fetchCheck = useCallback(async (amt: string) => {
     const parsed = parseFloat(amt);
+    // Results on screen must always belong to the amount in the box.
+    abortRef.current?.abort();
+    setResult(null);
+    setSplitResult(null);
     if (isNaN(parsed) || parsed <= 0) {
-      setResult(null);
-      setSplitResult(null);
+      setLoading(false);
       setError('');
       return;
     }
 
-    if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -149,6 +148,8 @@ export default function BlendCheckPage() {
         const splitData = await readApiData(splitRes);
         setSplitResult(splitData);
         setSelectedPlanIdx(0);
+      } else {
+        setError('Split suggestions are unavailable right now.');
       }
     } catch (e: unknown) {
       if (e instanceof Error && e.name !== 'AbortError') {
@@ -156,13 +157,18 @@ export default function BlendCheckPage() {
         console.error(e);
       }
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!amount) { setResult(null); setSplitResult(null); return; }
+    abortRef.current?.abort();
+    setResult(null);
+    setSplitResult(null);
+    setError('');
+    setLoading(false);
+    if (!amount) return;
 
     debounceRef.current = setTimeout(() => fetchCheck(amount), 500);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
@@ -181,8 +187,8 @@ export default function BlendCheckPage() {
 
   const hasResult = result && !loading;
   const score = result?.blendScore ?? 0;
-  const verdict = getVerdict(score);
   const crowd30d = result?.periods['30d'].total ?? 0;
+  const verdict = getVerdict(score, crowd30d);
 
   const bestNearby = hasResult && score < 70
     ? result.nearbyPopular.find(np => np.blendScore > score && Math.abs(np.amount - result.amount) / result.amount < 0.5)

@@ -1,6 +1,7 @@
 'use client';
 
-import { readApiData } from '@/lib/api-client';
+import { broadcastOutcome, MAX_TX_BYTES, type Outcome } from './outcome';
+import { ApiError, readApiData } from '@/lib/api-client';
 import { useState } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/ui/SectionHeader';
@@ -32,21 +33,11 @@ const Icons = {
   ),
 };
 
-// Known error patterns from Zebra with human-readable explanations
-function getErrorHint(error: string): string | null {
-  const lower = error.toLowerCase();
-  if (lower.includes('already in state') || lower.includes('already in block'))
-    return 'This transaction has already been mined and included in the blockchain.';
-  if (lower.includes('expired'))
-    return 'The transaction expiry height has passed. Create a new transaction with a later expiry.';
-  if (lower.includes('bad-txns'))
-    return 'The transaction is malformed or has an invalid signature. Verify it was signed correctly.';
-  if (lower.includes('insufficient') || lower.includes('missing inputs'))
-    return 'One or more inputs referenced by this transaction have already been spent.';
-  if (lower.includes('mempool'))
-    return 'A conflicting transaction is already in the mempool. Wait for it to confirm or expire.';
-  return null;
-}
+const OUTCOME_COPY = {
+  'not-sent': { title: 'Not broadcast', badge: 'NOT SENT', detail: 'The transaction did not reach the node.' },
+  rejected: { title: 'Broadcast rejected', badge: 'REJECTED', detail: 'The node did not accept this transaction. Common causes: it has expired, an input is already spent, a signature is invalid, or it is already in the mempool or a block.' },
+  unknown: { title: 'Broadcast not confirmed', badge: 'UNKNOWN', detail: 'The transaction may still have reached the network. Look up its transaction ID in the mempool before sending it or building a new one.' },
+} as const;
 
 function InfoRow({
   icon: Icon,
@@ -81,7 +72,7 @@ function InfoRow({
 
 export default function BroadcastClient() {
   const [rawHex, setRawHex] = useState('');
-  const [result, setResult] = useState<{ success: boolean; txid?: string; error?: string } | null>(null);
+  const [result, setResult] = useState<{ outcome: Outcome; txid?: string; error?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [txidCopied, setTxidCopied] = useState(false);
 
@@ -89,7 +80,15 @@ export default function BroadcastClient() {
     const hex = rawHex.trim();
     if (!hex) return;
     if (!/^[0-9a-fA-F]+$/.test(hex)) {
-      setResult({ success: false, error: 'Invalid hex string. Only characters 0-9 and a-f are allowed.' });
+      setResult({ outcome: 'not-sent', error: 'Invalid hex string. Only characters 0-9 and a-f are allowed.' });
+      return;
+    }
+    if (hex.length % 2) {
+      setResult({ outcome: 'not-sent', error: 'Incomplete hex string: it has an odd number of characters.' });
+      return;
+    }
+    if (hex.length > MAX_TX_BYTES * 2) {
+      setResult({ outcome: 'not-sent', error: 'This is larger than the 500 KB ZecBlock can relay. Send it from your own node.' });
       return;
     }
 
@@ -107,9 +106,13 @@ export default function BroadcastClient() {
         body: JSON.stringify({ rawTx: hex }),
       });
       const data = await readApiData(res);
-      setResult({ ...data, success: true });
+      if (!/^[0-9a-f]{64}$/i.test(data?.txid ?? '')) throw new Error('The API did not return a transaction ID.');
+      setResult({ outcome: 'sent', txid: data.txid });
     } catch (error) {
-      setResult({ success: false, error: error instanceof Error ? error.message : 'Network error. Could not reach the API.' });
+      setResult({
+        outcome: broadcastOutcome(error instanceof ApiError ? error.status : null),
+        error: error instanceof Error ? error.message : 'Could not reach the API.',
+      });
     } finally {
       setLoading(false);
     }
@@ -192,7 +195,7 @@ export default function BroadcastClient() {
       {/* Result */}
       {result && (
         <div className="mt-6 space-y-6 animate-fade-in">
-          {result.success ? (
+          {result.outcome === 'sent' ? (
             <>
               {/* Success banner */}
               <div className="alert alert-success">
@@ -281,7 +284,7 @@ export default function BroadcastClient() {
                 <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <p>Broadcast failed</p>
+                <p>{OUTCOME_COPY[result.outcome].title}</p>
               </div>
 
               {/* Error detail card */}
@@ -290,8 +293,8 @@ export default function BroadcastClient() {
                   <InfoRow
                     icon={Icons.Bolt}
                     label="Status"
-                    value={<Badge color="orange">REJECTED</Badge>}
-                    tooltip="The transaction was rejected by the Zebra node"
+                    value={<Badge color="orange">{OUTCOME_COPY[result.outcome].badge}</Badge>}
+                    tooltip={OUTCOME_COPY[result.outcome].detail}
                   />
 
                   <div className="py-3 border-b block-info-border last:border-0">
@@ -306,12 +309,7 @@ export default function BroadcastClient() {
                     <div className="block-hash-bg px-3 py-2 rounded border border-cipher-border">
                       <code className="text-xs text-danger break-all block">{result.error}</code>
                     </div>
-                    {(() => {
-                      const hint = getErrorHint(result.error || '');
-                      return hint ? (
-                        <p className="text-xs text-secondary mt-2 leading-relaxed">{hint}</p>
-                      ) : null;
-                    })()}
+                    <p className="text-xs text-secondary mt-2 leading-relaxed">{OUTCOME_COPY[result.outcome].detail}</p>
                   </div>
                 </CardBody>
               </Card>

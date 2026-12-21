@@ -9,7 +9,7 @@ interface AnchorResult {
   height: number;
   hash: string;
   timestamp: number;
-  matchedField: 'sapling' | 'orchard';
+  matchedField: 'sapling' | 'orchard' | 'ironwood';
   minerAddress: string;
   minerPool: string;
   chain: 'canonical' | 'orphaned';
@@ -23,6 +23,12 @@ interface SearchResponse {
   orphaned: AnchorResult[];
   diagnosis: string;
 }
+
+const POOL_BADGE: Record<AnchorResult['matchedField'], string> = {
+  sapling: 'bg-cipher-yellow/10 text-cipher-yellow',
+  orchard: 'bg-cipher-purple/10 text-cipher-purple',
+  ironwood: 'bg-cipher-ironwood/10 text-cipher-ironwood',
+};
 
 export default function AnchorSearchClient() {
   const [root, setRoot] = useState('');
@@ -65,7 +71,7 @@ export default function AnchorSearchClient() {
       <div className="mb-8">
         <h1 className="type-page text-primary mb-2">Anchor Root Search</h1>
         <p className="text-secondary text-sm sm:text-base max-w-2xl">
-          Search for Sapling or Orchard commitment tree roots across canonical and orphaned (reorg'd) blocks.
+          Search for Sapling, Orchard or Ironwood commitment tree roots across canonical and orphaned (reorg'd) blocks.
           Useful for debugging wallet sync issues — if a wallet references a root that only exists on an orphaned fork,
           it needs to rescan.
         </p>
@@ -80,7 +86,7 @@ export default function AnchorSearchClient() {
             type="text"
             value={root}
             onChange={(e) => setRoot(e.target.value)}
-            placeholder="Enter 64-char hex anchor root (Sapling or Orchard)..."
+            placeholder="Enter 64-char hex anchor root (Sapling, Orchard or Ironwood)..."
             className="flex-1 px-4 py-3 bg-cipher-surface border border-cipher-border rounded-lg text-primary font-mono text-sm placeholder:text-muted focus:outline-none focus:border-cipher-gold/50"
           />
           <button
@@ -133,9 +139,7 @@ export default function AnchorSearchClient() {
                       #{block.height.toLocaleString()}
                     </Link>
                     <span className={`text-xs px-2 py-0.5 rounded font-mono ${
-                      block.matchedField === 'orchard'
-                        ? 'bg-cipher-purple/10 text-cipher-purple'
-                        : 'bg-cipher-yellow/10 text-cipher-yellow'
+                      POOL_BADGE[block.matchedField]
                     }`}>
                       {block.matchedField}
                     </span>
@@ -161,9 +165,7 @@ export default function AnchorSearchClient() {
                       #{block.height.toLocaleString()}
                     </span>
                     <span className={`text-xs px-2 py-0.5 rounded font-mono ${
-                      block.matchedField === 'orchard'
-                        ? 'bg-cipher-purple/10 text-cipher-purple'
-                        : 'bg-cipher-yellow/10 text-cipher-yellow'
+                      POOL_BADGE[block.matchedField]
                     }`}>
                       {block.matchedField}
                     </span>
@@ -181,7 +183,6 @@ export default function AnchorSearchClient() {
                 No blocks found with this anchor root. This could mean:
               </p>
               <ul className="mt-2 text-muted text-xs space-y-1 list-disc list-inside">
-                <li>The root is from a block that hasn't been backfilled yet (backfill in progress for Orchard roots)</li>
                 <li>The root is invalid or corrupted in the wallet state</li>
                 <li>The root is a per-transaction anchor (currently only block-level roots are indexed)</li>
               </ul>

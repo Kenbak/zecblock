@@ -29,7 +29,7 @@ router.post('/api/tx/broadcast', validate('txBroadcast'), async (req, res) => {
     }
 
     // Basic hex validation
-    if (!/^[0-9a-fA-F]+$/.test(rawTx)) {
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(rawTx)) {
       return res.status(400).json({
         success: false,
         error: 'rawTx must be a valid hex string.',
@@ -48,10 +48,10 @@ router.post('/api/tx/broadcast', validate('txBroadcast'), async (req, res) => {
     });
   } catch (error) {
     logSafeError('❌ [BROADCAST] Error:', error);
-    res.status(400).json({
-      success: false,
-      error: 'Failed to broadcast transaction',
-    });
+    // Only the node's own answer is a rejection. After a timeout or a lost
+    // connection the transaction may already be on the network.
+    if (error?.nodeResponded) return res.status(400).json({ success: false, error: 'Failed to broadcast transaction' });
+    res.status(502).json({ success: false, error: 'Broadcast could not be confirmed' });
   }
 });
 

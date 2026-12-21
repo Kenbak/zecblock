@@ -16,12 +16,28 @@ loadEnv(__dirname);
 const ZEBRA_RPC_URL = process.env.ZEBRA_RPC_URL || 'http://127.0.0.1:8232';
 
 const pool = getPool({ max: 3 });
-// The sanity-check read below (last snapshot's chain size) is a standalone
+// The sanity-check read below (the last day's chain sizes) is a standalone
 // lookup against history that happens before this run's own INSERT — safe
 // to offload. The INSERT and retention DELETE stay on the primary.
 const readPool = getReadPool({ max: 3 });
 
 const RETENTION_DAYS = 400;
+const BASELINE_HOURS = 24;
+
+/**
+ * Whether a disk-size reading is close enough to the last day's median to record.
+ * A single outlier (a node upgrade briefly held two copies of its state) must not
+ * become the baseline, and a real, lasting change must be accepted eventually:
+ * the baseline only covers the last BASELINE_HOURS, so with no reading recorded
+ * in that time there is nothing to compare with and recording resumes.
+ */
+function plausibleChainSize(size, recentSizes) {
+  if (!Number.isSafeInteger(size) || size <= 0) return false;
+  const sizes = recentSizes.map(Number).filter(n => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
+  if (!sizes.length) return true;
+  const median = sizes[Math.floor((sizes.length - 1) / 2)];
+  return size >= median * 0.9 && size <= median * 1.1;
+}
 
 async function main() {
   log('=== Chain Snapshot ===');
@@ -54,14 +70,13 @@ async function main() {
   const blockHeight = parseInt(info.blocks, 10) || 0;
   const chainSize = parseInt(info.size_on_disk, 10) || 0;
 
-  // Skip recording if chain size dropped (node is resyncing from scratch)
-  const prev = await readPool.query(
-    'SELECT chain_size_bytes FROM chain_snapshots ORDER BY snapshot_time DESC LIMIT 1'
+  // Skip a reading far from the recent ones (node resyncing or mid-upgrade).
+  const recent = await readPool.query(
+    `SELECT chain_size_bytes FROM chain_snapshots
+     WHERE snapshot_time >= NOW() - INTERVAL '${BASELINE_HOURS} hours'`
   );
-  if (prev.rows.length > 0 && chainSize < parseInt(prev.rows[0].chain_size_bytes, 10) * 0.9) {
-    console.log(`⚠️ [CHAIN-SNAPSHOT] Skipping — size ${chainSize} is less than 90% of previous (${prev.rows[0].chain_size_bytes}). Node likely resyncing.`);
-    await pool.end();
-    if (readPool !== pool) await readPool.end();
+  if (!plausibleChainSize(chainSize, recent.rows.map(row => row.chain_size_bytes))) {
+    log(`⚠️ [CHAIN-SNAPSHOT] Skipping — size ${chainSize} is more than 10% from the last ${BASELINE_HOURS}h median.`);
     return;
   }
 
@@ -91,10 +106,14 @@ async function main() {
   log('=== Done ===');
 }
 
-main()
-  .catch((err) => {
-    log(`ERROR: ${err.message}`);
-    console.error(err);
-    process.exit(1);
-  })
-  .finally(() => Promise.all([pool.end(), readPool !== pool ? readPool.end() : null]));
+if (require.main === module) {
+  main()
+    .catch((err) => {
+      log(`ERROR: ${err.message}`);
+      console.error(err);
+      process.exitCode = 1;
+    })
+    .finally(() => Promise.all([pool.end(), readPool !== pool ? readPool.end() : null]));
+}
+
+module.exports = { plausibleChainSize };

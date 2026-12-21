@@ -67,6 +67,7 @@ function formatDay(dateStr: string): string {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
@@ -174,28 +175,28 @@ export default function PulsePage() {
   const [page, setPage] = useState(0);
   const pageSize = 30;
 
-  const { data: pulseData, loading } = useApiQuery<PulseResponse>(
+  const { data: pulseData, loading, error, refetch } = useApiQuery<PulseResponse>(
     '/v1/pulse',
-    { days, limit: pageSize, offset: page * pageSize, metric: metricFilter ?? undefined },
+    { days, limit: pageSize, offset: page * pageSize, metric: metricFilter ?? undefined, severity: severity === 'all' ? undefined : severity },
   );
-  const events = pulseData?.events ?? [];
-  const total = pulseData?.total ?? 0;
   const counts = pulseData?.severityCounts ?? { extreme: 0, strong: 0, mild: 0 };
   const topMetric = pulseData?.topMetric ?? null;
-
-  const filtered = severity === 'all' ? events : events.filter(e => e.severity === severity);
+  const total = pulseData?.total ?? 0;
+  // The API counts every severity in the period; pages follow the selected one.
+  const listed = severity === 'all' ? total : counts[severity];
+  const noData = loading || !pulseData;
 
   // Group by calendar day, preserving API order (most recent first).
   const grouped = useMemo(() => {
     const groups: { day: string; events: PulseEvent[] }[] = [];
-    for (const event of filtered) {
+    for (const event of pulseData?.events ?? []) {
       const day = String(event.date).slice(0, 10);
       const last = groups[groups.length - 1];
       if (last && last.day === day) last.events.push(event);
       else groups.push({ day, events: [event] });
     }
     return groups;
-  }, [filtered]);
+  }, [pulseData]);
 
   const handleMetricClick = (metric: string) => {
     setMetricFilter(prev => (prev === metric ? null : metric));
@@ -221,7 +222,7 @@ export default function PulsePage() {
         <div className="grid grid-cols-2 divide-x divide-y divide-cipher-border-subtle sm:grid-cols-5 sm:divide-y-0">
           <div className="min-w-0 px-3 py-3 sm:px-4 sm:py-3.5">
             <div className="text-base font-semibold font-mono tabular-nums text-primary lg:text-lg">
-              {loading ? '—' : total.toLocaleString()}
+              {noData ? '—' : total.toLocaleString()}
             </div>
             <div className="mt-0.5 truncate font-mono text-caption uppercase tracking-wider text-muted">Anomalies</div>
             <div className="mt-0.5 truncate font-mono text-caption text-muted">Detected in period</div>
@@ -231,13 +232,13 @@ export default function PulsePage() {
             return (
               <button
                 key={sev}
-                onClick={() => setSeverity(prev => (prev === sev ? 'all' : sev))}
+                onClick={() => { setSeverity(prev => (prev === sev ? 'all' : sev)); setPage(0); }}
                 className={`min-w-0 px-3 py-3 text-left transition-colors hover:bg-cipher-hover sm:px-4 sm:py-3.5 ${
                   severity === sev ? 'bg-cipher-hover' : ''
                 }`}
               >
                 <div className={`text-base font-semibold font-mono tabular-nums lg:text-lg ${cfg.text}`}>
-                  {loading ? '—' : counts[sev].toLocaleString()}
+                  {noData ? '—' : counts[sev].toLocaleString()}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5">
                   <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
@@ -255,7 +256,7 @@ export default function PulsePage() {
             </div>
             <div className="mt-0.5 truncate font-mono text-caption uppercase tracking-wider text-muted">Top signal</div>
             <div className="mt-0.5 truncate font-mono text-caption text-muted">
-              {topMetric ? `${topMetric.count} event${topMetric.count === 1 ? '' : 's'}` : 'No events'}
+              {topMetric ? `${topMetric.count} event${topMetric.count === 1 ? '' : 's'}` : noData ? '—' : 'No events'}
             </div>
           </div>
         </div>
@@ -292,6 +293,11 @@ export default function PulsePage() {
               </div>
             ))}
           </div>
+        ) : !pulseData ? (
+          <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+            <p className="text-sm text-secondary">{error ? 'Pulse data is unavailable right now.' : 'No Pulse data yet.'}</p>
+            <button onClick={() => refetch()} className="btn btn-secondary px-4 py-2 text-xs">Try again</button>
+          </div>
         ) : grouped.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
             <span className="h-2.5 w-2.5 rounded-full bg-cipher-green" />
@@ -324,7 +330,7 @@ export default function PulsePage() {
       </div>
 
       {/* ─── Pagination ─────────────────────────────────────── */}
-      {total > pageSize && (
+      {listed > pageSize && (
         <div className="mt-6 flex items-center justify-center gap-4">
           <button
             onClick={() => setPage(p => Math.max(0, p - 1))}
@@ -334,11 +340,11 @@ export default function PulsePage() {
             ← Previous
           </button>
           <span className="font-mono text-xs tabular-nums text-muted">
-            {page * pageSize + 1}–{Math.min((page + 1) * pageSize, total)} of {total}
+            {page * pageSize + 1}–{Math.min((page + 1) * pageSize, listed)} of {listed}
           </span>
           <button
             onClick={() => setPage(p => p + 1)}
-            disabled={(page + 1) * pageSize >= total}
+            disabled={(page + 1) * pageSize >= listed}
             className="rounded-lg border border-cipher-border/40 px-4 py-2 font-mono text-xs text-secondary transition-colors hover:bg-cipher-surface disabled:opacity-30"
           >
             Next →
@@ -380,7 +386,7 @@ export default function PulsePage() {
               <p className="mt-1.5 text-sm text-secondary leading-relaxed">
                 12 metrics: transaction counts, shielded adoption, shield/deshield volume,
                 cross-chain flows, fees, exchange deposits, MVRV, Ironwood migration, and
-                miner-to-exchange transfer share. Updated daily after 21:00 UTC.
+                miner-to-exchange transfer share. Updated once a day, early morning UTC, for the previous UTC day.
               </p>
             </div>
           </div>

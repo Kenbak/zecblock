@@ -36,7 +36,8 @@ import {
 } from './solar';
 import { useUrlState } from '@/lib/use-url-state';
 
-const WORLD_TOPO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json';
+// world-atlas 2.0.2 (Natural Earth), self-hosted so visitors never contact a CDN.
+const WORLD_TOPO_URL = '/data/land-110m.json';
 const DOT_SPACING = 3;
 const DOT_RADIUS = 1.5;
 
@@ -739,7 +740,7 @@ export function UsageClockClient({
       <details className={styles.methodology}>
         <summary>How to read these charts</summary>
         <div className="space-y-3 text-sm text-secondary leading-relaxed">
-          <p>Activity is grouped by UTC block timestamp across the selected period. Heatmap cells are total transactions for each weekday/hour combination, not daily averages. The dial uses a zero baseline and compares each hour with the busiest hour.</p>
+          <p>Activity is grouped by UTC block timestamp across the selected period, excluding the coinbase transaction in every block. Heatmap cells are total transactions for each weekday/hour combination, not daily averages. The dial uses a zero baseline and compares each hour with the busiest hour.</p>
           <p>The daylight layer uses today’s solar declination at the selected UTC hour. It is a simulation, not a live transaction stream or a reconstruction of historical sunlight. Node observations describe the current available network snapshot.</p>
           <p>The timing model fits three fixed routine profiles at UTC−6, UTC+1 and UTC+8 in 2% weight steps. The baseline weights the same routine by node counts, with offsets approximated from longitude. Neither model measures people’s locations; no adjustment is made for daylight saving or regional behavior.</p>
           <p>Block timestamps describe when transactions were recorded. Node geography, timing weights and baseline differences cannot identify users or distinguish human activity from automation. <Link href="/privacy" className="underline">Explore privacy metrics</Link>.</p>

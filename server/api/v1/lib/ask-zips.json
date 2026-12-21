@@ -28,7 +28,7 @@
   {
    "number": 48,
    "title": "Transparent Multisig Wallets",
-   "status": "Draft",
+   "status": "[Revision 0] Draft, [Revision 1] Draft",
    "url": "https://zips.z.cash/zip-0048"
   },
   {
@@ -124,7 +124,7 @@
   {
    "number": 207,
    "title": "Funding Streams",
-   "status": "[Revision 0: Canopy, Revision 1: NU6] Final, [Revision 2: NU7] Proposed",
+   "status": "[Revision 0: Canopy, Revision 1: NU6, Revision 2: NU7] Final",
    "url": "https://zips.z.cash/zip-0207"
   },
   {
@@ -166,7 +166,7 @@
   {
    "number": 214,
    "title": "Consensus rules for a Zcash Development Fund",
-   "status": "[Revision 0: Canopy, Revision 1: NU6] Final, [Revision 2: NU6.1] Proposed, [Revision 3: NU7] Proposed",
+   "status": "[Revision 0: Canopy, Revision 1: NU6, Revision 2: NU6.1, Revision 3: NU7] Final",
    "url": "https://zips.z.cash/zip-0214"
   },
   {
@@ -190,13 +190,13 @@
   {
    "number": 218,
    "title": "25-second Block Target Spacing",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0218"
   },
   {
    "number": 219,
    "title": "Disabling Addition of New Value to the Sapling Chain Value Pool",
-   "status": "Reserved",
+   "status": "Draft",
    "url": "https://zips.z.cash/zip-0219"
   },
   {
@@ -216,6 +216,12 @@
    "title": "Transparent Zcash Extensions",
    "status": "Draft",
    "url": "https://zips.z.cash/zip-0222"
+  },
+  {
+   "number": 223,
+   "title": "Reduce Block Target Spacing from 25 to 20 Seconds",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-0223"
   },
   {
    "number": 224,
@@ -250,7 +256,7 @@
   {
    "number": 229,
    "title": "Version 6 Transaction Format",
-   "status": "Draft",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0229"
   },
   {
@@ -280,7 +286,7 @@
   {
    "number": 235,
    "title": "Remove 60% of Transaction Fees From Circulation",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0235"
   },
   {
@@ -292,7 +298,7 @@
   {
    "number": 237,
    "title": "Network Sustainability Mechanism: Halving-Preserving Issuance",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0237"
   },
   {
@@ -394,7 +400,7 @@
   {
    "number": 259,
    "title": "Deployment of the NU7 Network Upgrade",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0259"
   },
   {
@@ -412,8 +418,26 @@
   {
    "number": 271,
    "title": "Dev Fund Extension and One-Time Disbursement",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-0271"
+  },
+  {
+   "number": 273,
+   "title": "Post-Quantum Transparent Protocol",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-0273"
+  },
+  {
+   "number": 274,
+   "title": "Bonsai: A Post-Quantum Transparent Signature Scheme",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-0274"
+  },
+  {
+   "number": 280,
+   "title": "Deployment of the NU8 Network Upgrade",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-0280"
   },
   {
    "number": 300,
@@ -520,7 +544,7 @@
   {
    "number": 317,
    "title": "Proportional Transfer Fee Mechanism",
-   "status": "[Revision 0] Active, [Revision 1: NU6.3] Draft, [Revision 2] Draft",
+   "status": "[Revision 0] Active, [Revision 1: NU6.3] Active, [Revision 2] Proposed, [Revision 3: NU8] Draft",
    "url": "https://zips.z.cash/zip-0317"
   },
   {
@@ -582,6 +606,12 @@
    "title": "Wallet Recovery from zcashd HD Seeds",
    "status": "Reserved",
    "url": "https://zips.z.cash/zip-0332"
+  },
+  {
+   "number": 333,
+   "title": "Post-Quantum Transparent Key and Address Derivation",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-0333"
   },
   {
    "number": 339,
@@ -718,14 +748,32 @@
   {
    "number": 1015,
    "title": "Block Subsidy Allocation for Non-Direct Development Funding",
-   "status": "Final",
+   "status": "Active",
    "url": "https://zips.z.cash/zip-1015"
   },
   {
    "number": 1016,
    "title": "Community and Coinholder Funding Model",
-   "status": "Proposed",
+   "status": "Active",
    "url": "https://zips.z.cash/zip-1016"
+  },
+  {
+   "number": 1017,
+   "title": "Winding Down Zcash Community Grants and Removal of ZCG Funds to the Network Sustainability Mechanism",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-1017"
+  },
+  {
+   "number": 1018,
+   "title": "Future Dev and Legal Defense Fund Lockbox, and Removal of 50,000 ZEC of ZCG Funds to the Network Sustainability Mechanism",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-1018"
+  },
+  {
+   "number": 1019,
+   "title": "Zcash Adoption Pool (ZAP)",
+   "status": "Draft",
+   "url": "https://zips.z.cash/zip-1019"
   },
   {
    "number": 2001,
@@ -742,7 +790,7 @@
   {
    "number": 2003,
    "title": "Disallow version 4 transactions",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-2003"
   },
   {
@@ -754,13 +802,13 @@
   {
    "number": 2005,
    "title": "Ironwood Quantum Recoverability",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-2005"
   },
   {
    "number": 2006,
    "title": "Restricting Transfers into the Orchard Pool",
-   "status": "Reserved",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-2006"
   },
   {
@@ -772,29 +820,20 @@
   {
    "number": 2008,
    "title": "Update to `FS_FPF_ZCG_H3` address list",
-   "status": "Proposed",
+   "status": "Final",
    "url": "https://zips.z.cash/zip-2008"
   },
   {
    "number": 2009,
    "title": "Reduce Marginal Fee to 1000 Zatoshis and Raise the Weight Ratio Cap to 10",
-   "status": "Draft",
+   "status": "Proposed",
    "url": "https://zips.z.cash/zip-2009"
   }
  ],
- "nu7Planned": [
-  207,
-  214,
-  218,
-  235,
-  237,
-  259,
-  2003,
-  2008
- ],
+ "nu7Planned": [],
  "settledUpgrade": {
-  "name": "NU6.3",
-  "activationHeight": 3428143
+  "name": "NU7",
+  "activationHeight": 3543405
  },
- "retrieved": "2026-10-29"
+ "retrieved": "2026-12-21"
 }

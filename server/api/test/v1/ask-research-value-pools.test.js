@@ -58,7 +58,7 @@ test('catalogue columns are exactly the view columns and semantics are stated',(
 
 test('examples compile; the raw observation table stays unreachable',async()=>{
  const examples=sqlExamples.filter(e=>(e.datasets||[]).includes(id));
- assert.deepEqual(examples.map(e=>e.id),['value-pools-weekly']);
+ assert.deepEqual(examples.map(e=>e.id),['supply-now','value-pools-weekly']);
  for(const example of examples){
   const compiled=await compileResearchSQL({version:3,sql:example.sql,limit:50},{extended:true});
   assert.deepEqual(compiled.datasets,[id],example.id);

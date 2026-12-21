@@ -137,7 +137,7 @@ const clarifyMeasure = /\b(?:transactions?|shielded|transparent|fees?|blocks?|ba
 const clarifyWindow = /\b(?:days?|weeks?|months?|years?|periods?|windows?|baselines?|comparisons?|dates?|ranges?)\b/gi;
 const clarifyAdvice = /\b(?:buy|sell|invest(?:s|ed|ing|ment|ors?)?|prices?|bullish|bearish|moon|pump|dump|guarantee[sd]?|predict(?:s|ed|ion)?|forecasts?)\b/i;
 const clarifyIdentifier = /\b(?:t1|t3|tu1|u1|zs1)[A-Za-z0-9]{20,}\b|\b[0-9a-fA-F]{64}\b/g;
-const clarifyNames = new Set('zcash zec zecblock zift orchard ironwood sapling sprout usd utc nu'.split(' '));
+const clarifyNames = new Set('zcash zec zecblock zift orchard ironwood sapling sprout bonsai fdldf nsm usd utc nu'.split(' '));
 const clarifyOpeners = new Set('which what should would do did is are how for in on over by compare do or and the a i you shall'.split(' '));
 // A model-written clarifying question is shown only when it is a short,
 // on-topic question that offers catalogue choices and asserts nothing: no

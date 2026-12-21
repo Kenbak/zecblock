@@ -621,15 +621,26 @@ mod scan_tests {
 
     #[test]
     fn zip248_v7_vectors_expose_their_orchard_and_ironwood_actions() {
-        // Zakura's copy of the zcash_primitives v7 vectors (draft group ID 0xFFFFFFF7).
+        // Zakura's copy of the zcash_primitives v7 vectors, written with the draft group ID
+        // 0xFFFFFFF7. Only that field changed when ZIP 248 fixed the final 0x8787A320.
         let fixture: serde_json::Value = serde_json::from_str(include_str!("../../server/tests/fixtures/zip248-v7-vectors.json")).unwrap();
         let expected = [(2, 2), (0, 2), (0, 0), (0, 2), (0, 0)];
         for (vector, (orchard, ironwood)) in fixture["vectors"].as_array().unwrap().iter().zip(expected) {
-            let bytes = hex::decode(vector["hex"].as_str().unwrap()).unwrap();
+            let mut bytes = hex::decode(vector["hex"].as_str().unwrap()).unwrap();
+            bytes[4..8].copy_from_slice(&0x8787_A320u32.to_le_bytes());
             let (actions, _, _) = parse_orchard_actions(&bytes).unwrap();
             assert_eq!(actions.iter().filter(|a| !a.is_ironwood).count(), orchard, "{}", vector["bundles"]);
             assert_eq!(actions.iter().filter(|a| a.is_ironwood).count(), ironwood, "{}", vector["bundles"]);
         }
+    }
+
+    #[test]
+    fn mainnet_v7_transaction_exposes_its_ironwood_actions() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../server/tests/fixtures/mainnet-nu8-v7-transaction.json")).unwrap();
+        let bytes = hex::decode(fixture["hex"].as_str().unwrap()).unwrap();
+        let (actions, _, _) = parse_orchard_actions(&bytes).unwrap();
+        assert_eq!(actions.iter().filter(|a| a.is_ironwood).count(), 2);
+        assert_eq!(actions.len(), 2);
     }
 
     #[test]

@@ -383,7 +383,8 @@
     "days",
     "limit",
     "metric",
-    "offset"
+    "offset",
+    "severity"
   ],
   "GET /v1/pulse/summary": [],
   "GET /v1/transparent/exposed": [

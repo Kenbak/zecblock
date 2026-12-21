@@ -103,7 +103,7 @@ const MANIFEST = [
   {
     method: 'GET', legacyPath: '/api/search/anchor/:root', file: 'server/api/routes/blocks.js',
     classification: 'public', domain: 'search', auth: 'none',
-    description: 'Look up the block containing a given Orchard/Sapling anchor root.',
+    description: 'Look up the block containing a given Sapling, Orchard or Ironwood anchor root.',
     v1: { path: '/v1/search/anchors/:root', status: 'adapter', shape: 'passthrough' },
   },
   {

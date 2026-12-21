@@ -314,7 +314,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
     }
 
     const since = req.query.since || '2020-01-01';
-    const cacheKey = `zcash:pools:turnstile:${since}`;
+    const cacheKey = `zcash:pools:turnstile:v2:${since}`;
 
     const data = await cached(cacheKey, 600, async () => {
       let summaryResult, timeseriesResult;
@@ -334,7 +334,7 @@ router.get('/api/pools/turnstile', async (req, res) => {
         `, [since]);
 
         timeseriesResult = await pool.query(`
-          SELECT date,
+          SELECT date::text AS date,
                  SUM(deshielded_zat) as deshielded,
                  SUM(held_zat) as held,
                  COALESCE(SUM(reshielded_zat), 0) as reshielded,

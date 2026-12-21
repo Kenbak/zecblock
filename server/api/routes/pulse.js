@@ -42,6 +42,13 @@ async function cached(key, ttlSeconds, fn) {
   return data;
 }
 
+// Same bounds as classifySeverity, so a filter and the counts always agree.
+const SEVERITY_SQL = {
+  extreme: 'ABS(zscore) >= 4.0',
+  strong: 'ABS(zscore) >= 3.0 AND ABS(zscore) < 4.0',
+  mild: 'ABS(zscore) < 3.0',
+};
+
 function classifySeverity(absZ) {
   if (absZ >= 4.0) return 'extreme';
   if (absZ >= 3.0) return 'strong';
@@ -64,12 +71,16 @@ router.get('/api/pulse', async (req, res) => {
 
     const days = Math.min(Math.max(parseInt(req.query.days) || 30, 1), 365);
     const metric = req.query.metric || null;
+    const severity = req.query.severity || null;
+    if (severity && !Object.hasOwn(SEVERITY_SQL, severity)) {
+      return res.status(400).json({ error: 'severity must be extreme, strong or mild' });
+    }
 
-    const cacheKey = `zcash:pulse:feed:v3:${days}:${limit}:${offset}:${metric || 'all'}`;
+    const cacheKey = `zcash:pulse:feed:v5:${days}:${limit}:${offset}:${severity || 'all'}:${metric || 'all'}`;
 
     const data = await cached(cacheKey, 300, async () => {
       let query = `
-        SELECT date, metric, value, zscore, direction, description, detail, created_at
+        SELECT date::text AS date, metric, value, zscore, direction, description, detail, created_at
         FROM metric_anomalies
         WHERE date >= CURRENT_DATE - $1::int
       `;
@@ -79,6 +90,8 @@ router.get('/api/pulse', async (req, res) => {
         query += ` AND metric = $${params.length + 1}`;
         params.push(metric);
       }
+
+      if (severity) query += ` AND ${SEVERITY_SQL[severity]}`;
 
       query += ` ORDER BY date DESC, ABS(zscore) DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
       params.push(limit, offset);
@@ -142,9 +155,9 @@ router.get('/api/pulse', async (req, res) => {
 
 router.get('/api/pulse/summary', async (req, res) => {
   try {
-    const data = await cached('zcash:pulse:summary:v2', 300, async () => {
+    const data = await cached('zcash:pulse:summary:v3', 300, async () => {
       const { rows } = await pool.query(`
-        SELECT metric, zscore, direction, description, date
+        SELECT metric, zscore, direction, description, date::text AS date
         FROM metric_anomalies
         WHERE date >= CURRENT_DATE - 7
         ORDER BY date DESC, ABS(zscore) DESC

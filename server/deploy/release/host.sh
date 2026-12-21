@@ -15,6 +15,7 @@
 #   ALSO_RESTART space-separated units restarted after a healthy API (optional)
 #   ENFORCE_MIGRATIONS  1 = refuse to restart while schema files are unrecorded
 #   CHECKOUT     defaults to /root/cipherscan
+#   ALLOW_ROLLBACK 1 = allow deploying a commit older than the live one
 #
 # Runs as root, or as the unprivileged zecblock-deploy user on hosts set up by
 # server/deploy/api-user/apply.sh. That user owns the checkout and reaches
@@ -143,6 +144,15 @@ deploy() {
   fi
 
   prev_sha="$(git rev-parse HEAD)"
+  # Forward-only, like the deploy workflow: CI runs can finish out of order,
+  # so never replace a live release with a commit it already contains.
+  # ALLOW_ROLLBACK=1 is for a deliberate manual rollback.
+  git fetch --quiet origin main
+  if [[ "$new_sha" != "$prev_sha" && "${ALLOW_ROLLBACK:-0}" != 1 ]] \
+     && git merge-base --is-ancestor "$new_sha" "$prev_sha" 2>/dev/null; then
+    log "already at $prev_sha, which contains $new_sha; skipping older release"
+    return 0
+  fi
   echo "$prev_sha" > .previous-deploy-sha
   log "deploying $new_sha (previous $prev_sha)"
   checkout_sha "$new_sha"

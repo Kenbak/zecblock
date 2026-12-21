@@ -8,10 +8,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: docker-${{ github.ref }}
-  # PR pushes supersede each other; every main/dev push must finish so each
-  # merge commit has a complete result.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Docker builds verify the images but push nothing, gate no deploy and are
+  # not required, so a newer push supersedes an older build on the same
+  # branch (the newer one contains it). This also stops parallel main builds
+  # thrashing the shared GHA cache scope. Manual runs keep their own group.
+  group: docker-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read

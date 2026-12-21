@@ -7,11 +7,15 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
-# Cancel superseded runs on the same ref to save CI minutes.
+# Cancel superseded PR runs to save CI minutes; every push run finishes.
 concurrency:
-  group: ci-${{ github.ref }}
-  # PR pushes supersede each other; every main/dev push must finish so each
-  # merge commit has a complete result.
+  # PR pushes share one group per PR and supersede each other. Every other
+  # run (push, schedule, manual) gets its own group: GitHub keeps only one
+  # pending run per group and replaces it even with cancel-in-progress false,
+  # so a shared branch group dropped CI for commits merged in quick
+  # succession. Parallel main runs can finish out of order; deploy.yml
+  # queues every completion and only ever moves production forward.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

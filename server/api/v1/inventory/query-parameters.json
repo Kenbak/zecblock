@@ -301,12 +301,12 @@
   "GET /v1/privacy/blend-check/split": [
     "amount"
   ],
-  "GET /v1/quantum/daily": [],
-  "GET /v1/quantum/exposure": [],
+  "GET /v1/quantum/stats": [],
   "GET /v1/quantum/moves": [
     "limit"
   ],
-  "GET /v1/quantum/stats": [],
+  "GET /v1/quantum/exposure": [],
+  "GET /v1/quantum/daily": [],
   "GET /v1/shielded-pools/overview": [],
   "GET /v1/shielded-pools/flows": [
     "format",
@@ -404,6 +404,10 @@
     "cursor",
     "limit",
     "page"
+  ],
+  "GET /v1/addresses/:address/utxos": [
+    "cursor",
+    "limit"
   ],
   "GET /v1/addresses/:address/graph": [],
   "GET /v1/crosslink/finalizers": [

@@ -131,7 +131,35 @@ function texToTransparentAddress(address) {
   }
 }
 
+// Standard locking scripts of Base58Check transparent addresses, keyed by
+// the two version bytes: P2PKH OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG,
+// P2SH OP_HASH160 <20> OP_EQUAL.
+const TRANSPARENT_SCRIPT_TYPES = new Map([
+  ['1cb8', 'pubkeyhash'], // mainnet t1
+  ['1d25', 'pubkeyhash'], // testnet tm
+  ['1cbd', 'scripthash'], // mainnet t3
+  ['1cba', 'scripthash'], // testnet t2
+]);
+
+/**
+ * Return { scriptType, scriptPubKey } for a valid t1/t3/tm/t2 address, or null.
+ * The script is fully determined by the address: it is exactly what the
+ * address encodes, not an inference.
+ */
+function transparentAddressScript(address) {
+  if (!isValidBase58CheckAddress(address)) return null;
+  const payload = decodeBase58(address).subarray(0, -4);
+  const scriptType = TRANSPARENT_SCRIPT_TYPES.get(payload.subarray(0, 2).toString('hex'));
+  if (!scriptType || payload.length !== 22) return null;
+  const hash = payload.subarray(2).toString('hex');
+  return {
+    scriptType,
+    scriptPubKey: scriptType === 'pubkeyhash' ? `76a914${hash}88ac` : `a914${hash}87`,
+  };
+}
+
 module.exports = {
+  transparentAddressScript,
   isPqAddress,
   isValidPqAddress,
   isValidUnifiedAddress,

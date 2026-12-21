@@ -5,6 +5,7 @@
  * - GET /api/labels - Get all official address labels
  * - GET /api/label/:address - Get label for a specific address
  * - GET /api/address/:address - Get address details and transactions
+ * - GET /api/address/:address/utxos - Confirmed unspent transparent outputs
  */
 
 const { warmTipKeyed } = require('../lib/block-warmers');
@@ -12,6 +13,7 @@ const express = require('express');
 const { networkName } = require('../lib/network-features');
 const { AddressPaginationError, withAddressSnapshot, prepareAddressPage, addressPageSql, addressPagination } = require('../lib/address-pagination');
 const { getFirstFunding } = require('../lib/address-first-funding');
+const { AddressUtxoError, decodeCursor: decodeUtxoCursor, parseLimit: parseUtxoLimit, readAddressUtxos } = require('../lib/address-utxos');
 const router = express.Router();
 const { validate } = require('../validation');
 const { applyListCacheHeaders, createListCache } = require('../list-cache');
@@ -706,6 +708,67 @@ router.get('/api/address/:address/graph', validate('addressGraph'), async (req, 
   } catch (error) {
     logSafeError('Error fetching address graph:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch address graph' });
+  }
+});
+
+/**
+ * Resolve a path value to the transparent address whose outputs are listed.
+ * Only Base58Check P2PKH/P2SH addresses of this deployment's network and
+ * ZIP 320 TEX addresses (which receive ordinary P2PKH outputs) qualify.
+ * Everything else is a client error with a specific reason.
+ */
+function resolveUtxoAddress(raw) {
+  const mainnet = networkName() === 'mainnet';
+  const reject = (message, code = 'UTXO_ADDRESS_INVALID') => { throw new AddressUtxoError(message, code); };
+  if (isTexAddress(raw)) {
+    if (raw.startsWith('textest1') === mainnet) reject('This TEX address belongs to another network.', 'UTXO_ADDRESS_WRONG_NETWORK');
+    const transparent = texToTransparentAddress(raw);
+    if (!transparent) reject('Invalid TEX address.');
+    return { address: transparent, texAddress: raw };
+  }
+  if (raw.startsWith('u')) {
+    reject('Unified addresses are not supported. Query the transparent receiver (t-address) instead; shielded receivers have no public unspent outputs.', 'UTXO_ADDRESS_UNSUPPORTED');
+  }
+  if (/^(zs|zc|ztestsapling|zt)/.test(raw)) {
+    reject('Shielded addresses have no public unspent outputs. Only transparent addresses are supported.', 'UTXO_ADDRESS_UNSUPPORTED');
+  }
+  if (isPqAddress(raw)) {
+    reject('Post-quantum (Bonsai) addresses are not supported by this endpoint.', 'UTXO_ADDRESS_UNSUPPORTED');
+  }
+  if (!/^(t1|t3|tm|t2)/.test(raw) || !isValidBase58CheckAddress(raw)) reject('Invalid transparent address.');
+  if (/^t[13]/.test(raw) !== mainnet) reject(`This address belongs to ${mainnet ? 'testnet' : 'mainnet'}; this API serves ${networkName()}.`, 'UTXO_ADDRESS_WRONG_NETWORK');
+  return { address: raw, texAddress: null };
+}
+
+/**
+ * GET /api/address/:address/utxos
+ * Confirmed unspent transparent outputs of a transparent or TEX address,
+ * newest first, with exact zatoshi values and keyset cursor pagination.
+ *
+ * Query params:
+ * - limit: Outputs per page (default 100, max 1000)
+ * - cursor: Opaque pagination.nextCursor from the previous page
+ */
+router.get('/api/address/:address/utxos', validate('addressUtxos'), async (req, res) => {
+  try {
+    const { address, texAddress } = resolveUtxoAddress(req.params.address);
+    const limit = parseUtxoLimit(req.query.limit);
+    const cursor = decodeUtxoCursor(req.query.cursor, address);
+    const result = await readAddressUtxos(pool, { address, limit, cursor });
+    res.set('Cache-Control', 'public, max-age=10');
+    res.json({
+      address: texAddress || address,
+      ...(texAddress ? { transparentAddress: address } : {}),
+      ...result,
+    });
+  } catch (error) {
+    if (error instanceof AddressUtxoError) {
+      res.set('Cache-Control', 'no-store');
+      return res.status(error.status).json({ error: error.publicMessage, code: error.code });
+    }
+    logSafeError('Error fetching address UTXOs:', error);
+    res.set('Cache-Control', 'no-store');
+    res.status(500).json({ error: 'Failed to fetch unspent outputs' });
   }
 });
 

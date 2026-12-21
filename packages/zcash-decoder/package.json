@@ -47,7 +47,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "typescript": "7.0.2",
-    "playwright": "1.65.0"
+    "playwright": "1.66.0"
   },
   "peerDependencies": {},
   "publishConfig": {

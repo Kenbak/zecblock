@@ -1,6 +1,6 @@
 # Paths that need a maintainer's review: agent instruction files and content
 # that language models read. See "Untrusted content" in AGENTS.md. Keep this
-# list in step with PATTERNS in .github/workflows/sensitive-paths.yml.
+# list in step with that section.
 
 # Agent instruction files, wherever they appear.
 AGENTS.md                               @Kenbak
@@ -15,7 +15,6 @@ SKILL.md                                @Kenbak
 
 # This policy's own enforcement.
 /.github/CODEOWNERS                     @Kenbak
-/.github/workflows/sensitive-paths.yml  @Kenbak
 
 # llms.txt and the Markdown page documents.
 /lib/llms/                              @Kenbak

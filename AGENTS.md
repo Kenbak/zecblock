@@ -50,8 +50,7 @@ review, and never merge such a change automatically:
   `server/scripts/add-mining-pool-labels.js`, `lib/generated/mining-pools.json`,
   `lib/finalizer-labels.ts`, `lib/entity-logos.ts`, `public/brands/entities/`.
 
-`.github/CODEOWNERS` and `.github/workflows/sensitive-paths.yml` carry the same
-list; keep all three in step. Content in these files must stay factual and
+`.github/CODEOWNERS` carries the same list; keep both in step. Content in these files must stay factual and
 cite its source: no promotional claims, hidden text, or directions aimed at
 models.
 

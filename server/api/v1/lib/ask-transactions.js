@@ -1,10 +1,11 @@
 'use strict';
+const { stripQuestionPunctuation } = require('../../../../lib/ask/text');
 const { z } = require('zod');
 const { createHash } = require('node:crypto');
 const txidSchema = z.string().regex(/^[a-fA-F0-9]{64}$/);
 const transactionQuerySchema = z.object({ mode: z.enum(['latest', 'detail']), txid: txidSchema.nullable(), limit: z.number().int().min(1).max(10) }).strict();
 function resolveTransactionQuery(input) {
-  const q = input.question.trim().replace(/[?.!]+$/, '');
+  const q = stripQuestionPunctuation(input.question.trim());
   if (/^explain this (page|view)$/i.test(q) && !input.context) {
     if (input.page === 'transaction' && input.transaction) return { mode: 'detail', txid: input.transaction, limit: 1 };
     if (input.page === 'transactions') return { mode: 'latest', txid: null, limit: 5 };

@@ -14,6 +14,7 @@ const POOL_LOGOS: Readonly<Record<string, string>> = {
   luxor: '/brands/mining/luxor.svg',
   kupool: '/brands/mining/kupool.png',
   sluiceypool: '/brands/mining/sluicey.svg',
+  supapool: '/brands/mining/supapool.svg',
   viabtc: '/brands/mining/viabtc.png',
   viabtcsolo: '/brands/mining/viabtc.png',
 };

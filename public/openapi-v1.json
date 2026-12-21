@@ -19,6 +19,7 @@
       "description": "Testnet API host."
     }
   ],
+  "security": [],
   "tags": [
     {
       "name": "address"

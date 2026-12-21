@@ -65,13 +65,15 @@ test('path parameters use OpenAPI braces and server URLs do not duplicate /v1', 
   assert.equal(doc.servers[0].url, 'https://api.zecblock.com');
 });
 
-test('public reads do not declare a global preview-key requirement', () => {
+test('public reads declare an empty global security requirement, not a preview key', () => {
   const doc = buildOpenApiDocument();
-  assert.equal(doc.security, undefined);
+  // `security: []` states that no credential is required by default, which
+  // validators such as Redocly's security-defined rule need to see.
+  assert.deepEqual(doc.security, []);
   assert.doesNotMatch(doc.info.version, /preview/);
   assert.equal(doc.components.securitySchemes?.previewKey, undefined);
   const published = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'public', 'openapi-v1.json'), 'utf8'));
-  assert.equal(published.security, undefined);
+  assert.deepEqual(published.security, []);
   assert.equal(published.components.securitySchemes?.previewKey, undefined);
 });
 

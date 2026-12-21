@@ -13,7 +13,7 @@ import {
   getLeadingProse,
   removeAllSubsections,
 } from './tables';
-import { stripGrantGroupsFromBody } from './grant-utils';
+import { findGrantGroups, stripGrantGroupsFromBody } from './grant-utils';
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -201,50 +201,30 @@ function classifyGrantVariant(label: string): ParsedGrantGroup['variant'] {
   return 'neutral';
 }
 
-function parseGrantGroups(body: string): ParsedGrantGroup[] {
-  const groups: ParsedGrantGroup[] = [];
-
-  const blockLabelRegex =
-    /^\*\*(Approved[^*]*|Under [Rr]eview[^*]*|Declined[^*]*|Closed[^*]*|New(?:ly [Ff]iled)?[^*]*|Previously [Aa]pproved[^*]*|Recently [Dd]eclined[^*]*)\*\*:?\s*$/gm;
-  const blockMatches = [...body.matchAll(blockLabelRegex)];
-
-  const inlineLabelRegex =
-    /^\*\*(Approved[^*]*|Under [Rr]eview[^*]*|Declined[^*]*|Closed[^*]*|New(?:ly [Ff]iled)?[^*]*|Previously [Aa]pproved[^*]*|Recently [Dd]eclined[^*]*)\*\*:?\s+(.+)$/gm;
-  const inlineMatches = [...body.matchAll(inlineLabelRegex)];
-
-  const allLabels = [
-    ...blockMatches.map((m) => ({ index: m.index ?? 0, length: m[0].length, label: m[1].trim(), inline: false, inlineContent: '' })),
-    ...inlineMatches.map((m) => ({ index: m.index ?? 0, length: m[0].length, label: m[1].trim(), inline: true, inlineContent: m[2].trim() })),
-  ].sort((a, b) => a.index - b.index);
-
-  if (allLabels.length === 0) return groups;
-
-  for (let i = 0; i < allLabels.length; i++) {
-    const entry = allLabels[i];
-    let items: string[];
-
-    if (entry.inline) {
-      items = entry.inlineContent
-        .split(/,\s*(?=#)/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (items.length <= 1 && entry.inlineContent.includes(',')) {
-        items = entry.inlineContent.split(/,\s+/).map((s) => s.trim()).filter(Boolean);
-      }
-    } else {
-      const start = entry.index + entry.length;
-      const end = i < allLabels.length - 1 ? allLabels[i + 1].index : body.length;
-      const chunk = body.slice(start, end).trim();
-      items = chunk
-        .split('\n')
-        .map((l) => l.replace(/^[\-\*]\s+/, '').trim())
-        .filter(Boolean);
-    }
-
-    groups.push({ label: entry.label, variant: classifyGrantVariant(entry.label), items });
+function splitInlineGrantItems(content: string): string[] {
+  let items = content
+    .split(/,\s*(?=#)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (items.length <= 1 && content.includes(',')) {
+    items = content.split(/,\s+/).map((s) => s.trim()).filter(Boolean);
   }
+  return items;
+}
 
-  return groups;
+function parseGrantGroups(body: string): ParsedGrantGroup[] {
+  return findGrantGroups(body).map((entry) => {
+    let items: string[];
+    if (entry.inline) {
+      items = splitInlineGrantItems(entry.inlineContent);
+    } else if (entry.listed && entry.items.length > 1) {
+      items = entry.items.filter(Boolean);
+    } else {
+      // One line (bulleted or not) under a label: a comma-separated list, as inline labels use.
+      items = splitInlineGrantItems(entry.items.join(' '));
+    }
+    return { label: entry.label, variant: classifyGrantVariant(entry.label), items };
+  });
 }
 
 function stripTables(body: string): string {

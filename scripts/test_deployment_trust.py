@@ -172,6 +172,10 @@ class HostForwardOnlyTests(unittest.TestCase):
         self.older = self.commit("older")
         self.newer = self.commit("newer")
         self.run_git(self.checkout, "push", "-q", "origin", "HEAD:main")
+        # A real host checkout always has both installs; host.sh's ownership
+        # check fails closed without them.
+        for modules in ("node_modules", "server/api/node_modules"):
+            (self.checkout / modules).mkdir(parents=True)
 
     @staticmethod
     def run_git(cwd, *args):
@@ -189,7 +193,7 @@ class HostForwardOnlyTests(unittest.TestCase):
 
     def test_skips_an_older_commit_and_leaves_the_checkout_alone(self):
         result = self.deploy(self.older)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("skipping older release", result.stdout)
         self.assertEqual(self.run_git(self.checkout, "rev-parse", "HEAD"), self.newer)
         self.assertFalse((self.checkout / ".previous-deploy-sha").exists())
@@ -199,7 +203,9 @@ class HostForwardOnlyTests(unittest.TestCase):
         # dependencies, but it must have recorded the rollback attempt first.
         result = self.deploy(self.older, ALLOW_ROLLBACK="1")
         self.assertNotIn("skipping older release", result.stdout)
-        self.assertEqual((self.checkout / ".previous-deploy-sha").read_text().strip(), self.newer)
+        marker = self.checkout / ".previous-deploy-sha"
+        self.assertTrue(marker.exists(), result.stdout + result.stderr)
+        self.assertEqual(marker.read_text().strip(), self.newer)
 
 
 if __name__ == "__main__":

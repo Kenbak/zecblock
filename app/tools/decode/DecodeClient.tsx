@@ -82,15 +82,21 @@ function txTypeBadge(txType: TxType) {
 }
 
 function generateSummary(tx: ParsedTransaction, txType: TxType): string {
-  const base = generateBaseSummary(tx, txType);
   const pqIn = tx.pqVin?.length ?? 0;
   const pqOut = tx.pqVout?.length ?? 0;
-  if (pqIn + pqOut === 0) return base;
+  if (pqIn + pqOut === 0) return generateBaseSummary(tx, txType);
   const pq = [
     pqIn > 0 ? `${pqIn} post-quantum input${pqIn !== 1 ? 's' : ''}` : '',
     pqOut > 0 ? `${pqOut} post-quantum output${pqOut !== 1 ? 's' : ''}` : '',
   ].filter(Boolean).join(' and ');
-  return `${base}, plus ${pq}`;
+  // Nothing to say about legacy entries when a transaction has none.
+  if (txType === 'TRANSPARENT' && tx.vin.length + tx.vout.length === 0) return `Transparent transaction with ${pq}, totaling ${publicOutputZec(tx).toFixed(4)} ZEC`;
+  return `${generateBaseSummary(tx, txType)}, plus ${pq}`;
+}
+
+/** Post-quantum outputs are transparent: their amounts are public like any other output. */
+function publicOutputZec(tx: ParsedTransaction): number {
+  return [...tx.vout, ...(tx.pqVout ?? [])].reduce((sum, o) => sum + o.value, 0);
 }
 
 function formatZat(zat: string): string {
@@ -103,7 +109,7 @@ function generateBaseSummary(tx: ParsedTransaction, txType: TxType): string {
   const parts: string[] = [];
 
   if (txType === 'COINBASE') {
-    const totalOut = tx.vout.reduce((sum, o) => sum + o.value, 0);
+    const totalOut = publicOutputZec(tx);
     parts.push(`Coinbase transaction with ${tx.vout.length} output${tx.vout.length !== 1 ? 's' : ''}`);
     if (totalOut > 0) parts.push(`totaling ${totalOut.toFixed(4)} ZEC`);
     return parts.join(' ');
@@ -129,11 +135,14 @@ function generateBaseSummary(tx: ParsedTransaction, txType: TxType): string {
     if (tx.nSpendsSapling > 0) shieldedParts.push(`${tx.nSpendsSapling} Sapling spend${tx.nSpendsSapling !== 1 ? 's' : ''}`);
     if (tx.nOutputsSapling > 0) shieldedParts.push(`${tx.nOutputsSapling} Sapling output${tx.nOutputsSapling !== 1 ? 's' : ''}`);
 
-    return `Mixed transaction: ${transparentIn} transparent input${transparentIn !== 1 ? 's' : ''}, ${transparentOut} transparent output${transparentOut !== 1 ? 's' : ''} + ${shieldedParts.join(', ')}`;
+    const transparent = transparentIn + transparentOut > 0
+      ? `${transparentIn} transparent input${transparentIn !== 1 ? 's' : ''}, ${transparentOut} transparent output${transparentOut !== 1 ? 's' : ''} + `
+      : '';
+    return `Mixed transaction: ${transparent}${shieldedParts.join(', ')}`;
   }
 
   // TRANSPARENT
-  const totalOut = tx.vout.reduce((sum, o) => sum + o.value, 0);
+  const totalOut = publicOutputZec(tx);
   parts.push(`Transparent transaction: ${tx.vin.length} input${tx.vin.length !== 1 ? 's' : ''}, ${tx.vout.length} output${tx.vout.length !== 1 ? 's' : ''}`);
   if (totalOut > 0) parts.push(`totaling ${totalOut.toFixed(4)} ZEC`);
   return parts.join(' ');
@@ -224,9 +233,7 @@ export default function DecodeClient() {
   const txType = result ? deriveTxType(result) : null;
 
   // Compute totals for I/O summary
-  const totalTransparentOutput = result
-    ? result.vout.reduce((sum, o) => sum + o.value, 0)
-    : 0;
+  const totalTransparentOutput = result ? publicOutputZec(result) : 0;
   const pqInputCount = result?.pqVin?.length ?? 0;
   const pqOutputCount = result?.pqVout?.length ?? 0;
   const totalInputCount = result
@@ -238,28 +245,6 @@ export default function DecodeClient() {
   const hasShielded = result
     ? (result.nSpendsSapling > 0 || result.nOutputsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0)
     : false;
-
-  // Composition bar percentages (rough estimate based on component counts)
-  const computeComposition = (tx: ParsedTransaction) => {
-    const totalSize = tx.size;
-    const hasShieldedData = tx.nSpendsSapling > 0 || tx.nOutputsSapling > 0 || tx.orchardActions > 0 || tx.ironwoodActions > 0;
-
-    if (!hasShieldedData) {
-      return { transparentBytes: totalSize, shieldedBytes: 0, transparentPct: 100, shieldedPct: 0 };
-    }
-
-    // Estimate: header ~12 bytes, each vin ~148 bytes, each vout ~34 bytes
-    const headerBytes = 12;
-    const vinBytes = tx.vin.length * 148;
-    const voutBytes = tx.vout.length * 34;
-    const transparentBytes = Math.min(headerBytes + vinBytes + voutBytes, totalSize);
-    const shieldedBytes = Math.max(totalSize - transparentBytes, 0);
-
-    const transparentPct = totalSize > 0 ? (transparentBytes / totalSize) * 100 : 100;
-    const shieldedPct = totalSize > 0 ? (shieldedBytes / totalSize) * 100 : 0;
-
-    return { transparentBytes, shieldedBytes, transparentPct, shieldedPct };
-  };
 
   return (
     <>
@@ -419,57 +404,6 @@ export default function DecodeClient() {
               </CardBody>
             </Card>
 
-            {/* Composition Bar -- takes 1/3 */}
-            {(() => {
-              const comp = computeComposition(result);
-              return (
-                <Card variant="compact" className="lg:col-span-1">
-                  <CardBody>
-                    <div className="mb-3">
-                      <span className="text-xs font-mono text-muted uppercase tracking-wider">
-                        Data Breakdown
-                      </span>
-                    </div>
-                    <div className="text-2xl font-semibold font-mono text-primary mb-1">
-                      {result.size.toLocaleString()}
-                    </div>
-                    <div className="text-xs text-muted mb-4">bytes total</div>
-                    <div className="h-3 rounded-full overflow-hidden flex bg-cipher-elevated">
-                      {comp.transparentPct > 0 && (
-                        <div
-                          className="h-full bg-brand-gold/70 transition-[width] duration-700"
-                          style={{ width: `${comp.transparentPct}%` }}
-                          title={`Public: ${comp.transparentBytes.toLocaleString()} bytes`}
-                        />
-                      )}
-                      {comp.shieldedPct > 0 && (
-                        <div
-                          className="h-full bg-cipher-purple/70 transition-[width] duration-700"
-                          style={{ width: `${comp.shieldedPct}%` }}
-                          title={`Encrypted: ${comp.shieldedBytes.toLocaleString()} bytes`}
-                        />
-                      )}
-                    </div>
-                    <div className="space-y-1.5 mt-3">
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-2.5 h-2.5 rounded-sm bg-brand-gold/70" />
-                        <span className="text-xs text-muted">
-                          Public data ({comp.transparentPct.toFixed(0)}%)
-                        </span>
-                      </div>
-                      {comp.shieldedPct > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-2.5 h-2.5 rounded-sm bg-cipher-purple/70" />
-                          <span className="text-xs text-muted">
-                            Encrypted data ({comp.shieldedPct.toFixed(0)}%)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </CardBody>
-                </Card>
-              );
-            })()}
           </div>
 
           {/* Inputs / Outputs -- flip cards (summary <-> details) */}
@@ -496,7 +430,7 @@ export default function DecodeClient() {
                 {/* Summary view */}
                 {!showInputs && (
                   <>
-                    {hasShielded && result.vin.length === 0 ? (
+                    {hasShielded && result.vin.length + pqInputCount === 0 ? (
                       <div className="flex items-center gap-2">
                         <Badge color="purple" icon={<Icons.Shield />}>(amount hidden)</Badge>
                         <span className="text-xs text-muted">
@@ -505,12 +439,12 @@ export default function DecodeClient() {
                             : `Shielded input${result.nSpendsSapling > 1 ? 's' : ''}`}
                         </span>
                       </div>
-                    ) : result.vin.length > 0 ? (
+                    ) : result.vin.length + pqInputCount > 0 ? (
                       <div>
                         <div className="text-2xl font-semibold font-mono text-primary">
-                          {result.vin.some((v) => !!v.coinbase) ? 'COINBASE' : `${result.vin.length} transparent`}
+                          {result.vin.some((v) => !!v.coinbase) ? 'COINBASE' : `${result.vin.length + pqInputCount} transparent`}
                         </div>
-                        {pqInputCount > 0 && <Badge color="green" className="mt-2">+ {pqInputCount} post-quantum</Badge>}
+                        {pqInputCount > 0 && <Badge color="green" className="mt-2">{pqInputCount} post-quantum</Badge>}
                         {(result.nSpendsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0) && (
                           <Badge color="purple" className="mt-2">
                             + {result.nSpendsSapling + result.orchardActions + result.ironwoodActions} shielded (hidden)
@@ -519,7 +453,7 @@ export default function DecodeClient() {
                       </div>
                     ) : (
                       <span className="text-sm text-muted font-mono">
-                        {pqInputCount > 0 ? `${pqInputCount} post-quantum (see below)` : 'No transparent inputs'}
+                        No transparent inputs
                       </span>
                     )}
                   </>
@@ -625,7 +559,7 @@ export default function DecodeClient() {
                 {/* Summary view */}
                 {!showOutputs && (
                   <>
-                    {hasShielded && result.vout.length === 0 ? (
+                    {hasShielded && result.vout.length + pqOutputCount === 0 ? (
                       <div className="flex items-center gap-2">
                         <Badge color="purple" icon={<Icons.Shield />}>(amount hidden)</Badge>
                         <span className="text-xs text-muted">
@@ -634,13 +568,13 @@ export default function DecodeClient() {
                             : `Shielded output${result.nOutputsSapling > 1 ? 's' : ''}`}
                         </span>
                       </div>
-                    ) : result.vout.length > 0 ? (
+                    ) : result.vout.length + pqOutputCount > 0 ? (
                       <div>
                         <div className="text-2xl font-semibold font-mono text-primary">
                           {totalTransparentOutput.toFixed(8)}
                         </div>
                         <div className="text-sm text-muted font-mono">ZEC</div>
-                        {pqOutputCount > 0 && <Badge color="green" className="mt-2">+ {pqOutputCount} post-quantum</Badge>}
+                        {pqOutputCount > 0 && <Badge color="green" className="mt-2">{pqOutputCount} post-quantum</Badge>}
                         {(result.nOutputsSapling > 0 || result.orchardActions > 0 || result.ironwoodActions > 0) && (
                           <Badge color="purple" className="mt-2">
                             + {result.nOutputsSapling + result.orchardActions + result.ironwoodActions} shielded (hidden)
@@ -649,7 +583,7 @@ export default function DecodeClient() {
                       </div>
                     ) : (
                       <span className="text-sm text-muted font-mono">
-                        {pqOutputCount > 0 ? `${pqOutputCount} post-quantum (see below)` : 'No transparent outputs'}
+                        No transparent outputs
                       </span>
                     )}
                   </>

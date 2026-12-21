@@ -35,6 +35,10 @@ function matchZips(question, limit = 3) {
   return [...new Set([...explicit, ...scored])].slice(0, limit);
 }
 
+// The official index still calls NU8's ZIPs drafts, though NU8 is active on mainnet
+// since block 3,685,000 (2026-12-17). Drop this once the index settles on NU8.
+const ACTIVE_UPGRADE = { name: 'NU8', activationHeight: 3685000 };
+const activeUpgrade = ACTIVE_UPGRADE.activationHeight > (index.settledUpgrade?.activationHeight ?? 0) ? ACTIVE_UPGRADE : null;
 const letters = 'abc';
 const STATUSES = ['Active', 'Final', 'Proposed', 'Draft', 'Withdrawn', 'Rejected', 'Obsolete', 'Reserved'];
 // The first status the index lists is the base revision's ("[Revision 0] Active, …").
@@ -55,6 +59,7 @@ const meaning = {
 function zipRecords(zips, { placeholders = false } = {}) {
   const facts = {};
   if (index.settledUpgrade) facts.settled_upgrade = index.settledUpgrade.name;
+  if (activeUpgrade) facts.active_upgrade = activeUpgrade.name;
   const records = zips.slice(0, letters.length).map((zip, i) => {
     const key = `zip_${letters[i]}`, current = currentStatus(zip), revisions = zip.status !== current;
     Object.assign(facts, { [key]: `ZIP ${zip.number}`, [`${key}_current`]: current, [`${key}_status`]: zip.status });
@@ -64,6 +69,7 @@ function zipRecords(zips, { placeholders = false } = {}) {
       meaning[current] || '',
       nu7.has(zip.number) ? 'It is listed in the official NU7 deployment plan.' : '',
       index.settledUpgrade ? `The most recent settled mainnet network upgrade is ${v('settled_upgrade', index.settledUpgrade.name)}.` : '',
+      activeUpgrade ? `${v('active_upgrade', activeUpgrade.name)} has since activated on mainnet; the index can still list its ZIPs as drafts.` : '',
       placeholders ? 'Write every number, version and upgrade name only through these placeholders; never spell numbers or versions out in words.' : '',
     ];
     return Object.freeze({ id: `zip_${zip.number}`, reviewed: index.retrieved, title: `ZIP ${zip.number}: ${zip.title}`, url: zip.url, text: parts.filter(Boolean).join(' ') });

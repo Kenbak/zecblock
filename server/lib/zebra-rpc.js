@@ -118,7 +118,9 @@ function sendRpcRequest({ url, requestBody, auth, timeout }) {
           try {
             const response = JSON.parse(data);
             if (response.error) {
-              reject(new Error(response.error.message || 'RPC error'));
+              const rpcError = new Error(response.error.message || 'RPC error');
+              rpcError.nodeResponded = true; // the node answered: not a timeout or a lost connection
+              reject(rpcError);
             } else {
               resolve(response.result);
             }

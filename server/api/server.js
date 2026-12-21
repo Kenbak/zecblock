@@ -435,6 +435,8 @@ app.use(limiter);
 
 // Body parser
 const legacyJsonParser = express.json();
+// Signed transactions, post-quantum ones above all, outgrow the 100 KB default. Same limit as /v1.
+app.use('/api/tx/broadcast', express.json({ limit: '1mb' }));
 app.use((req, res, next) => req.path === '/v1' || req.path.startsWith('/v1/') ? next() : legacyJsonParser(req, res, next));
 
 // Request logging — path is redacted (see redactPathForLogging) so

@@ -34,8 +34,8 @@ export function parseIndex(readme) {
   if (zips.length < 50 || new Set(zips.map(z => z.number)).size !== zips.length) throw new Error('Unexpected ZIP index shape');
   // Only the "NU7 ZIPs" section: planned ZIPs, planned revisions and the deployment ZIP.
   const nu7Start = readme.indexOf('NU7 ZIPs'), nu7End = readme.indexOf('License', nu7Start);
-  if (nu7Start < 0 || nu7End < 0 || nu7End > start) throw new Error('NU7 ZIPs section not found');
-  const nu7 = [...new Set([...readme.slice(nu7Start, nu7End).matchAll(/`ZIP (\d+):[^`]*<zips\/zip-\d+\.(?:rst|md)>`__/g)].map(([, n]) => Number(n)))];
+  // The section is gone once NU7 is settled; the status column then carries the upgrade.
+  const nu7 = nu7Start < 0 || nu7End < 0 || nu7End > start ? [] : [...new Set([...readme.slice(nu7Start, nu7End).matchAll(/`ZIP (\d+):[^`]*<zips\/zip-\d+\.(?:rst|md)>`__/g)].map(([, n]) => Number(n)))];
   // "The most recent settled Network Upgrade on Mainnet is NU6.3, which activated at Mainnet block height 3428143."
   const settled = /settled <[^>]+>`__ Network Upgrade on Mainnet is ([^,\s]+),\s*which activated at Mainnet block height (\d+)/.exec(readme);
   return { source: SOURCE, zips: zips.sort((a, b) => a.number - b.number), nu7Planned: nu7.sort((a, b) => a - b),

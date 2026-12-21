@@ -1114,7 +1114,7 @@ router.get('/api/search/anchor/:root', async (req, res) => {
         ? 'This anchor root exists ONLY on orphaned fork(s). A wallet referencing this root is stuck on a dead fork and needs to rescan.'
         : canonical.length > 0
           ? 'This anchor root is on the canonical chain.'
-          : 'This anchor root was not found. It may be from a very old block not yet backfilled, or an invalid root.',
+          : 'This anchor root was not found. It may be a per-transaction anchor from inside a block, or an invalid root.',
     });
   } catch (error) {
     logSafeError('Error searching anchor root:', error);

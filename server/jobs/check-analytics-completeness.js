@@ -7,6 +7,15 @@ const TABLES=['privacy_trends_daily','zec_price_daily','utxo_age_daily','miner_d
 function freshnessHealthy(datasets) {
  return TABLES.every(table=>{const d=datasets[table];return d&&d.count>0&&d.interior_missing===0&&Number.isInteger(d.stale_days)&&d.stale_days>=0&&d.stale_days<=1;});
 }
+// Hourly job; its own size guard can hold readings back for up to 24 hours.
+const SNAPSHOT_MAX_AGE_HOURS=26;
+async function snapshotFreshness(db) {
+ const {rows:[t]}=await db.query("SELECT to_regclass('chain_snapshots') IS NOT NULL AS present");
+ if(!t?.present)return {present:false,healthy:true};
+ const {rows:[r]}=await db.query("SELECT (EXTRACT(EPOCH FROM NOW()-MAX(snapshot_time))/3600)::float8 AS age_hours FROM chain_snapshots");
+ const age=r?.age_hours;
+ return {present:true,age_hours:age??null,healthy:typeof age==='number'&&age<=SNAPSHOT_MAX_AGE_HOURS};
+}
 async function report(db) {
  const result={checkedAt:new Date().toISOString(),datasets:{}};
  for(const table of TABLES) {
@@ -30,7 +39,8 @@ async function report(db) {
  result.replay=replay;
  result.replayHealthy=!replay.noncanonical&&!replay.missing_derivatives&&!replay.inconsistent_ages&&!replay.inconsistent_destinations&&!replay.stale_dependencies&&!replay.inconsistent_mining;
  result.sourcesHealthy=['privacy_trends_daily','zec_price_daily'].every(table=>{const d=result.datasets[table];return d.count>0&&!d.interior_missing&&d.stale_days<=1;});
- result.freshnessHealthy=freshnessHealthy(result.datasets);
+ result.chainSnapshots=await snapshotFreshness(db);
+ result.freshnessHealthy=freshnessHealthy(result.datasets)&&result.chainSnapshots.healthy;
  return result;
 }
 async function run() {
@@ -39,4 +49,4 @@ async function run() {
  finally{await db.end();}
 }
 if(require.main===module)run().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={report,TABLES,freshnessHealthy};
+module.exports={report,TABLES,freshnessHealthy,snapshotFreshness};

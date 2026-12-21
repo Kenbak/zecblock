@@ -1558,7 +1558,7 @@
   {
     "method": "GET",
     "path": "/v1/search/anchors/:root",
-    "description": "Look up the block containing a given Orchard/Sapling anchor root.",
+    "description": "Look up the block containing a given Sapling, Orchard or Ironwood anchor root.",
     "category": "search",
     "query": [],
     "listKey": null,
@@ -5561,7 +5561,8 @@
       "days",
       "limit",
       "metric",
-      "offset"
+      "offset",
+      "severity"
     ],
     "listKey": null,
     "zatoshiFields": [],
@@ -5598,6 +5599,15 @@
       },
       {
         "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+      },
+      {
+        "name": "severity",
         "in": "query",
         "required": false,
         "schema": {

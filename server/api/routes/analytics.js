@@ -208,7 +208,7 @@ router.get('/api/network/fee-distribution', async (req, res) => {
     const redisClient = req.app.locals.redisClient;
     const period = resolvePeriod(req.query.period, STANDARD_PERIOD_DAYS, '30d');
 
-    const cacheKey = `analytics:fee-dist:v2:${period}`;
+    const cacheKey = `analytics:fee-dist:v3:${period}`;
     const cached = await getCached(redisClient, cacheKey);
     if (cached) return res.json(cached);
 
@@ -222,11 +222,12 @@ router.get('/api/network/fee-distribution', async (req, res) => {
       }
     }
     const days = STANDARD_PERIOD_DAYS[period] || 30;
-    const cutoff = Math.floor(Date.now() / 1000) - (days * 86400);
+    // N completed UTC days plus today, so the first day is whole.
+    const cutoff = Math.floor(Date.now() / 86400000) * 86400 - (days * 86400);
 
     const result = await pool.query(`
       SELECT
-        date_trunc('day', to_timestamp(block_time)) AS day,
+        (to_timestamp(block_time) AT TIME ZONE 'UTC')::date::text AS day,
         percentile_cont(0.10) WITHIN GROUP (ORDER BY fee) AS p10,
         percentile_cont(0.25) WITHIN GROUP (ORDER BY fee) AS p25,
         percentile_cont(0.50) WITHIN GROUP (ORDER BY fee) AS median,
@@ -329,7 +330,7 @@ router.get('/api/analytics/usage-clock', async (req, res) => {
     const period = resolvePeriod(req.query.period, USAGE_CLOCK_PERIOD_DAYS, '1y');
     const days = USAGE_CLOCK_PERIOD_DAYS[period];
 
-    const cacheKey = `analytics:usage-clock:${period}`;
+    const cacheKey = `analytics:usage-clock:v3:${period}`;
     const cached = await getCached(redisClient, cacheKey);
     if (cached) return res.json(cached);
 
@@ -342,9 +343,9 @@ router.get('/api/analytics/usage-clock', async (req, res) => {
 
     const query = `
       SELECT
-        EXTRACT(HOUR FROM TO_TIMESTAMP(timestamp))::int AS hour,
-        EXTRACT(DOW FROM TO_TIMESTAMP(timestamp))::int AS dow,
-        SUM(transaction_count)::int AS tx_count,
+        EXTRACT(HOUR FROM TO_TIMESTAMP(timestamp) AT TIME ZONE 'UTC')::int AS hour,
+        EXTRACT(DOW FROM TO_TIMESTAMP(timestamp) AT TIME ZONE 'UTC')::int AS dow,
+        SUM(GREATEST(transaction_count - 1, 0))::int AS tx_count,
         COUNT(*)::int AS block_count
       FROM blocks
       ${whereClause}
@@ -355,7 +356,7 @@ router.get('/api/analytics/usage-clock', async (req, res) => {
     const summaryQuery = `
       SELECT
         COUNT(*)::int AS total_blocks,
-        SUM(transaction_count)::int AS total_txs,
+        SUM(GREATEST(transaction_count - 1, 0))::int AS total_txs,
         MIN(timestamp) AS first_block,
         MAX(timestamp) AS last_block
       FROM blocks

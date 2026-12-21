@@ -1,5 +1,6 @@
 'use client';
 
+import { formatZecNumber } from '@/lib/exact-zec';
 import { useState, useEffect } from 'react';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -282,7 +283,7 @@ export function SingleTxDecrypt({ prefillTxid }: { prefillTxid?: string | null }
                     <div className="mb-3 sm:mb-4">
                       <span className="text-xs sm:text-sm text-muted">Amount: </span>
                       <span className="text-lg sm:text-xl font-semibold text-cipher-green-bright font-mono">
-                        +{amount.toString().replace(/\.?0+$/, '')} ZEC
+                        +{formatZecNumber(amount)} ZEC
                       </span>
                     </div>
                   )}

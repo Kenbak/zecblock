@@ -1074,7 +1074,7 @@ router.get('/api/price/at', async (req, res) => {
 // PROTOCOL STATS: Commitment trees & nullifier sets
 // ============================================================================
 
-const PROTOCOL_STATS_CACHE_KEY = 'zcash:protocol_stats';
+const PROTOCOL_STATS_CACHE_KEY = 'zcash:protocol_stats:v2';
 const PROTOCOL_STATS_CACHE_DURATION = 300; // 5 minutes
 
 router.get('/api/network/protocol-stats', async (req, res) => {
@@ -1095,7 +1095,7 @@ router.get('/api/network/protocol-stats', async (req, res) => {
       `),
       pool.query(`
         SELECT
-          date_trunc('month', to_timestamp(block_time))::date AS month,
+          date_trunc('month', to_timestamp(block_time) AT TIME ZONE 'UTC')::date::text AS month,
           SUM(sapling_output_count)::bigint AS sapling_outputs,
           SUM(sapling_spend_count)::bigint AS sapling_spends,
           SUM(orchard_actions)::bigint AS orchard_actions,

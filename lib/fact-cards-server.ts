@@ -7,7 +7,7 @@ import {
   shieldedSupplyCard, shieldedTransactionsCard, SWAP_VENUES, swapSourcesCard, swapVenuesCard, venueCard,
   type CardNetwork, type FactCard, type SwapVenue,
 } from '@/lib/fact-cards';
-import { blocksCard, countdownCard, nsmCard, readinessCard, type Nu7Card } from '@/lib/nu7-cards';
+import { blocksCard, countdownCard, nsmCard, type Nu7Card } from '@/lib/nu7-cards';
 import { bonsaiSupplyCard, nu8CountdownCard, nu8ReadinessCard, pqTransactionsCard } from '@/lib/nu8-cards';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import { loadUpgradeTrackers } from '@/lib/upgrade-trackers-server';
@@ -76,7 +76,6 @@ export async function loadFactCard(id: string, network: CardNetwork): Promise<Fa
     case 'nu7-blocks': return fromNu7(blocksCard((await loadBlockSpeedSnapshot(network)).story));
     case 'nu7-confirmations': return nu7ConfirmationsCard((await loadBlockSpeedSnapshot(network)).story);
     case 'nu7-nsm': return fromNu7(nsmCard(network, inner(await api(network, '/v1/network/accounting/history?period=all')) as Parameters<typeof nsmCard>[1]));
-    case 'nu7-readiness': return fromNu7(readinessCard(network, inner(await api(network, '/v1/network/nodes/upgrade-readiness')) as Parameters<typeof readinessCard>[1]));
     case 'nu8-countdown': return fromNu7(nu8CountdownCard(network, (await loadUpgradeTrackers(network)).snapshot));
     case 'nu8-readiness': return fromNu7(nu8ReadinessCard(network, inner(await api(network, '/v1/network/nodes/upgrade-readiness')) as Parameters<typeof nu8ReadinessCard>[1]));
     case 'nu8-supply': {

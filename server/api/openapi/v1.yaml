@@ -3324,7 +3324,7 @@ paths:
                       miner_pool_region: US/CN
                       miner_pool_is_funding_stream: false
                       miner_pool_attribution: payout-address
-                      coinbase_text: .
+                      coinbase_text: '.'
                     meta:
                       requestId: 0170e788-83c5-4277-b947-46d53cf325bb
                       network: mainnet
@@ -3415,7 +3415,7 @@ paths:
   /v1/search/anchors/{root}:
     get:
       operationId: get_search_Anchors_Root
-      summary: Look up the block containing a given Orchard/Sapling anchor root.
+      summary: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
       tags:
         - search
       parameters:
@@ -3430,7 +3430,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Look up the block containing a given Orchard/Sapling anchor root.
+          description: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
           content:
             application/json:
               schema:
@@ -15996,6 +15996,12 @@ paths:
             type: string
           description: Endpoint-specific filter or range; accepted values follow this endpoint’s data source.
         - name: offset
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Endpoint-specific filter or range; accepted values follow this endpoint’s data source.
+        - name: severity
           in: query
           required: false
           schema:

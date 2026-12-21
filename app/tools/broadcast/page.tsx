@@ -3,14 +3,13 @@ import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata = buildPageMetadata({
   title: 'Broadcast a Zcash Transaction | ZecBlock',
-  description: 'Broadcast a fully signed raw Zcash transaction through ZecBlock\'s Zebra node. No private key is required or submitted.',
+  description: 'Broadcast a fully signed raw Zcash transaction through ZecBlock\'s node. No private key is required or submitted.',
   keywords: [
     'broadcast zcash transaction',
     'sendrawtransaction zcash',
     'zcash push transaction',
     'submit zcash tx',
     'zcash raw transaction broadcast',
-    'zebra sendrawtransaction',
     'zcash developer tool',
   ],
   path: '/tools/broadcast',

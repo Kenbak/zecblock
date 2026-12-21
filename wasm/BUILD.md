@@ -1,13 +1,13 @@
-# Current npm artifact build — 2026-11-04
+# Current artifact build — 2026-12-21
 
-The npm decoder now uses Zakura Common 4.0.0 for complete v5/v6 parsing and
-Orchard/Ironwood decryption. From `packages/zcash-decoder`, use
-`npm run build:wasm` with wasm-bindgen-cli 0.2.127. The script selects the pinned
-Rust 1.97.1 toolchain from this directory, uses `Cargo.lock` with `--locked`,
-remaps absolute source paths and generates `wasm/build-info.json` with source
-and artifact SHA-256 receipts. It updates only the npm package artifact.
-A separate explorer release must deliberately rebuild/copy and qualify its
-`public/wasm` assets. Do not infer a deployed artifact from a source change.
+The npm decoder and the explorer's `public/wasm` run the same artifact, built on
+Zakura Common 7.0.0: complete v5, v6 and v7 (ZIP 248) parsing with Orchard and
+Ironwood decryption. From `packages/zcash-decoder`, use `npm run build:wasm` with
+wasm-bindgen-cli 0.2.130, then copy the four `zcash_wasm*` files to `public/wasm`.
+The script selects the pinned Rust toolchain from this directory, uses `Cargo.lock`
+with `--locked`, remaps absolute source paths and generates `wasm/build-info.json`
+with source and artifact SHA-256 receipts. Do not infer a deployed artifact from a
+source change.
 
 The benchmark and wasm-pack integration notes below describe the earlier
 scanner builds and are retained as dated history; they are not measurements

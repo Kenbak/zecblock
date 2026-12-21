@@ -16,7 +16,7 @@ export class ScanSession {
      * nullifier[32], cmx[32], epk[32], compact ciphertext[52].
      * Returns matching record indices; no transaction identifiers cross the ABI.
      */
-    filter_compact(bytes: Uint8Array): Uint32Array;
+    filter_compact(bytes: Uint8Array | number[]): Uint32Array;
     constructor(viewing_key: string);
 }
 
@@ -58,11 +58,11 @@ export interface InitOutput {
     readonly decrypt_compact_output: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly decrypt_memo: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly detect_key_type: (a: number, b: number) => [number, number];
+    readonly main: () => void;
     readonly scansession_decrypt_memos: (a: number, b: number, c: number) => [number, number, number, number];
     readonly scansession_filter_compact: (a: number, b: number, c: number) => [number, number, number, number];
     readonly scansession_new: (a: number, b: number) => [number, number, number];
     readonly test_wasm: () => [number, number];
-    readonly main: () => void;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

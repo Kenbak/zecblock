@@ -3,11 +3,12 @@ import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata = buildPageMetadata({
   title: 'Anchor Root Search - Wallet Debugging Tool | ZecBlock',
-  description: 'Search for Sapling and Orchard commitment tree anchor roots across canonical and orphaned blocks. Helps debug wallet sync issues and fork detection.',
+  description: 'Search for Sapling, Orchard and Ironwood commitment tree anchor roots across canonical and orphaned blocks. Helps debug wallet sync issues and fork detection.',
   keywords: [
     'zcash anchor root',
     'sapling root search',
     'orchard root search',
+    'ironwood root search',
     'zcash wallet debugging',
     'zcash fork detection',
     'commitment tree root',

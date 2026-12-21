@@ -145,7 +145,7 @@ test('/api/tx/broadcast (tx-write.js) returns a safe fallback, not the raw Zebra
 
   const app = express();
   app.use(express.json());
-  app.locals.callZebraRPC = async () => { throw new Error(SENSITIVE); };
+  app.locals.callZebraRPC = async () => { throw Object.assign(new Error(SENSITIVE), { nodeResponded: true }); };
   app.use(injectDependencies);
   app.use(broadcastRouter);
 

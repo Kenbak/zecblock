@@ -133,3 +133,12 @@ for (const fixture of require('./fixtures/pqnet-nu8-transactions.json').transact
     }
   });
 }
+
+test('a real mainnet v7 transaction decodes with its public post-quantum output', () => {
+  const fixture = require('./fixtures/mainnet-nu8-v7-transaction.json');
+  const tx = parseZcashTransaction(fixture.hex);
+  assert.equal(tx.version, 7);
+  assert.equal(tx.ironwoodActions, fixture.ironwoodActions);
+  assert.equal(tx.pqVout.length, fixture.pqOutputs);
+  assert.ok(BigInt(tx.pqVout[0].valueZat) > 0n);
+});

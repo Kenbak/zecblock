@@ -664,7 +664,7 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
 
     const since = Math.floor(Date.now() / 1000) - days * 86400;
 
-    const cacheKey = `fee-lanes:time-v2:${period}`;
+    const cacheKey = `fee-lanes:time-v3:${period}`;
     if (redisClient) {
       try {
         const cached = await redisClient.get(cacheKey);
@@ -721,7 +721,7 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
             AND (has_sapling = true OR has_orchard = true OR has_ironwood = true)
         )
         SELECT
-          to_char(to_timestamp(block_time), 'YYYY-MM-DD') AS date,
+          to_char(to_timestamp(block_time) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
           COUNT(*) AS total,
           COUNT(*) FILTER (WHERE ${STANDARD_FILTER}) AS standard,
           COUNT(*) FILTER (WHERE ${PRIORITY_FILTER}) AS priority

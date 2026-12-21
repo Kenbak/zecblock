@@ -41,7 +41,7 @@ const pageGuides = [
   },
   {
     id: 'network_upgrades', reviewed: '2026-10-23', title: 'Reading Network Upgrades', url: '/network/upgrades',
-    text: 'Network Upgrades connects Zcash protocol history with the explorer’s existing trackers. Select an upgrade on the timeline to read its summary and specification; the arrow controls scroll to earlier or later milestones. Each selection lists the major protocol changes and associated wallet standards, with specifications and links to existing views of their effects. Some changes have no dedicated explorer visualization. NSM and fee accounting has a preactivation mechanism overview; observed accounting charts require verified NU7 activation. Activation status belongs to the selected network.\n\nCheck whether a status or estimate comes from the serving node, historical configuration or an announcement. An announced or estimated date does not establish activation, and a tracker link does not prove that an upgrade is active. Tracker measurements have their own sources, windows and limitations. This guide explains the hub without retrieving current activation status or tracker observations.',
+    text: 'Network Upgrades connects Zcash protocol history with the explorer’s existing trackers. Select an upgrade on the timeline to read its summary and specification; the arrow controls scroll to earlier or later milestones. Each selection lists the major protocol changes and associated wallet standards, with specifications and links to existing views of their effects. Some changes have no dedicated explorer visualization. NSM and fee accounting charts start at NU7, active on mainnet since block 3,543,405. Activation status belongs to the selected network.\n\nCheck whether a status or estimate comes from the serving node, historical configuration or an announcement. An announced or estimated date does not establish activation, and a tracker link does not prove that an upgrade is active. Tracker measurements have their own sources, windows and limitations. This guide explains the hub without retrieving current activation status or tracker observations.',
     questions: { 'Does a linked tracker prove an upgrade is active?': 'No. The link connects an upgrade with related explorer data. Check the upgrade’s status, selected network and stated source. Announcements and projected dates are separate from confirmation that the serving network has reached an activation height.' },
   },
   {
@@ -96,7 +96,7 @@ const pageGuides = [
   },
   {
     id: 'turnstile', title: 'Reading the Turnstile Tracker', url: '/turnstile',
-    text: 'Turnstile Tracker follows observable transparent activity after ZEC leaves a shielded pool. Read the destination categories to distinguish funds still on the transparent address, reshielding, labelled exchange destinations and other transfers. Use the page’s records and source transactions to inspect a category rather than interpreting the headline alone.\n\nThis is public-boundary tracking. A labelled exchange destination is not proof of a sale, and reshielding is not evidence about subsequent private payments. Coverage and destination labels limit what can be inferred; the tracker does not reveal transfers inside a shielded pool.',
+    text: 'Turnstile Tracker follows observable transparent activity after ZEC leaves a shielded pool. Read the destination categories to distinguish funds still on the transparent address, reshielding, labelled exchange destinations, post-quantum coins and other transfers. Use the page’s records and source transactions to inspect a category rather than interpreting the headline alone.\n\nThis is public-boundary tracking. A labelled exchange destination is not proof of a sale, and reshielding is not evidence about subsequent private payments. Coverage and destination labels limit what can be inferred; the tracker does not reveal transfers inside a shielded pool.',
     questions: { 'Does an exchange destination mean the ZEC was sold?': 'No. It identifies an observed transfer to a labelled destination. Depositing, trading and withdrawing are different actions; a public transfer does not show whether an exchange trade actually happened.' },
   },
   {
@@ -157,7 +157,7 @@ const pageGuides = [
   {
     id: 'decrypt', title: 'Using Decrypt Memo', url: '/decrypt',
     text: 'Decrypt Memo uses a compatible viewing key to read Orchard or Ironwood memos in the browser. Enter the required transaction and key only into the dedicated decryption tool. Decryption runs locally; it is separate from Ask.\n\nThe chat does not receive the viewing-key field, decrypted memos or tool output. A viewing key can disclose payment information even though it is not a spending key, so do not paste it into Ask. The tool cannot recover a missing spending key or reveal arbitrary shielded payments without the appropriate viewing authority.',
-    questions: { 'Should I give Ask my viewing key?': 'No. Use a viewing key only in the dedicated local decryption workflow. Ask does not need it and cannot decrypt memos for you. Do not paste viewing keys, private keys or recovery phrases into chat.' },
+    questions: { 'Should I give Zift my viewing key?': 'No. Use a viewing key only in the dedicated local decryption workflow. Ask does not need it and cannot decrypt memos for you. Do not paste viewing keys, private keys or recovery phrases into chat.' },
   },
   {
     id: 'blend_check', title: 'Using Blend Check', url: '/tools/blend-check',
@@ -186,7 +186,7 @@ const pageGuides = [
   },
   {
     id: 'docs', title: 'Using the API documentation', url: '/docs',
-    text: 'API Docs organizes the explorer’s endpoints, parameters, response formats and examples. Start with the endpoint for the data you need, then check its network, units, pagination and error contract. Use the documented examples and schema rather than guessing URL parameters.\n\nThe response separates data from metadata such as source observations and freshness. Unknown freshness is not a guarantee of current data, and integer zatoshi strings should not be confused with display ZEC values. Ask can explain the contract; it does not accept arbitrary URLs or SQL to execute.',
+    text: 'API Docs organizes the explorer’s endpoints, parameters, response formats and examples. Start with the endpoint for the data you need, then check its network, units, pagination and error contract. Use the documented examples and schema rather than guessing URL parameters.\n\nThe response separates data from metadata such as source observations and freshness. Unknown freshness is not a guarantee of current data, and integer zatoshi strings should not be confused with display ZEC values. Zift can explain the contract and run read-only SQL on the published datasets at /zift; it does not fetch arbitrary URLs.',
     questions: { 'How do I interpret unknown freshness?': 'It means the response does not establish the source observation’s age. Response generation or retrieval time only tells you when the request was served, not when indexing last caught up. Preserve unavailable values instead of treating them as fresh or zero.' },
   },
   {

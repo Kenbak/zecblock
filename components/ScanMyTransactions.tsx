@@ -1,5 +1,6 @@
 'use client';
 
+import { formatZecNumber } from '@/lib/exact-zec';
 import { readApiData } from '@/lib/api-client';
 import { fetchInboxData } from '@/lib/scan-api';
 import { useState, useRef, useEffect } from 'react';
@@ -451,7 +452,7 @@ export function ScanMyTransactions() {
                         <div className="flex items-center gap-1.5">
                           <span className="text-muted font-semibold uppercase tracking-wider">Amount:</span>
                           <span className="text-cipher-green font-mono font-semibold">
-                            +{result.amount.toString().replace(/\.?0+$/, '')} {CURRENCY}
+                            +{formatZecNumber(result.amount)} {CURRENCY}
                           </span>
                         </div>
                         <span className="text-muted">•</span>

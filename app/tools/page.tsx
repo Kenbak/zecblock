@@ -88,7 +88,7 @@ const tools: Tool[] = [
   {
     href: '/tools/anchor-search',
     title: 'Anchor root search',
-    desc: 'Find Sapling and Orchard commitment roots in canonical and orphaned blocks.',
+    desc: 'Find Sapling, Orchard and Ironwood commitment roots in canonical and orphaned blocks.',
     icon: Icons.Tree,
   },
 ];

@@ -100,7 +100,7 @@ export function PulseWidget() {
                   </span>
                   <span className="text-xs text-primary truncate flex-1">{event.description}</span>
                   <span className="text-caption font-mono text-muted shrink-0">
-                    {new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    {new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
                   </span>
                 </div>
               ))

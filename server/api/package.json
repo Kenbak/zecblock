@@ -24,7 +24,7 @@
     "@cipherpay/x402": "^0.7.0",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "bech32": "^2.0.0",
     "cors": "^2.8.5",
     "dotenv": "^17.0.0",
@@ -32,9 +32,9 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^8.3.1",
     "pg": "^8.23.1",
-    "pgsql-parser": "18.4.9",
+    "pgsql-parser": "18.4.11",
     "redis": "^6.4.0",
-    "ws": "^8.23.2",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

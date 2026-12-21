@@ -163,7 +163,7 @@ function networkName() {
 async function spendCohorts(db, now, { network = networkName() } = {}) {
   const fromHeight = NU8_HEIGHT[network] ?? null;
   const fromTime = utcDayStart(now) - COHORT_DAYS * DAY;
-  const { rows } = await db.query(`
+  const { rows } = await longQuery(db, `
     WITH cand AS (
       SELECT t.txid, t.block_height, t.block_hash, t.size, t.fee
         FROM transactions t
@@ -187,7 +187,7 @@ async function spendCohorts(db, now, { network = networkName() } = {}) {
            percentile_disc(ARRAY[0.1, 0.5, 0.9]) WITHIN GROUP (ORDER BY size) AS size_p,
            percentile_disc(ARRAY[0.1, 0.5, 0.9]) WITHIN GROUP (ORDER BY fee) AS fee_p,
            percentile_disc(0.5) WITHIN GROUP (ORDER BY fee::numeric / NULLIF(size, 0)) AS fee_per_byte
-      FROM cohort GROUP BY pq`, [fromTime, fromHeight]);
+      FROM cohort GROUP BY pq`, [fromTime, fromHeight], COHORT_QUERY_TIMEOUT_MS);
   const side = (pq) => cohortSide(rows.find((r) => r.pq === pq));
   return {
     windowDays: COHORT_DAYS,
@@ -206,6 +206,27 @@ async function spendCohorts(db, now, { network = networkName() } = {}) {
 // The last good value is served while a refresh runs or after it fails; with
 // none yet, a caller waits at most COHORT_FIRST_WAIT_MS and otherwise gets null.
 const COHORT_TTL_MS = 3_600_000;
+// The API pool cancels queries after 15 s; on a busy network (testnet) the
+// cohorts take longer. They run only in the background, once an hour per pool,
+// so they get their own read-only transaction with a longer limit.
+const COHORT_QUERY_TIMEOUT_MS = 120_000;
+
+async function longQuery(db, text, values, timeoutMs) {
+  if (typeof db.connect !== 'function') return db.query(text, values);
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query(`SET LOCAL statement_timeout = ${Number(timeoutMs)}`);
+    const result = await client.query({ text, values, query_timeout: timeoutMs + 5_000 });
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 const COHORT_FIRST_WAIT_MS = 2_000;
 const cohortCache = new WeakMap();
 

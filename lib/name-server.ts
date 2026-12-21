@@ -1,6 +1,7 @@
 import { cache } from 'react';
-import { getZnsStatus, resolveZnsName, getZnsNameEvents } from './zns';
-import type { NameResolution, NameSnapshot } from './name-types';
+import { annualUsd, foreverUsd } from 'zcashname-sdk';
+import { resolveZnsName, getZnsNameEvents } from './zns';
+import type { NamePricing, NameResolution, NameSnapshot } from './name-types';
 
 // Request-local deduplication: metadata, heading and detail panel share one result.
 // No persistent cache: an uncertain missing name cannot hide a new registration.
@@ -23,13 +24,11 @@ export async function resolveNameExtras(name: string, resolution: NameResolution
       return { ...resolution, events: null };
     }
   }
-  if (resolution.state === 'available') {
-    try {
-      const status = await getZnsStatus(AbortSignal.timeout(1_000));
-      return { ...resolution, pricing: status.pricing ?? null };
-    } catch {
-      return { ...resolution, pricing: null };
-    }
-  }
   return resolution;
+}
+
+// The resolver no longer publishes prices. The SDK carries the mint's USD
+// pricing law, which depends only on the name's length.
+export function namePricing(name: string): NamePricing {
+  return { annualUsd: annualUsd(name), foreverUsd: foreverUsd(name) };
 }

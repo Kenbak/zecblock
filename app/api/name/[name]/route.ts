@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getClient } from '@/lib/zns';
+import { resolveZnsName } from '@/lib/zns';
+import { isValidName, normalizeName } from '@/lib/name-validation';
 
 /**
  * API Route: Get name by ZNS lookup
@@ -13,16 +14,16 @@ export async function GET(
   { params }: { params: Promise<{ name: string }> }
 ) {
   try {
-    const { name } = await params;
-    const zns = getClient();
-    const result = await zns.resolveName(name);
+    const { name: rawName } = await params;
+    const name = normalizeName(rawName);
+    if (!isValidName(name)) {
+      return NextResponse.json({ error: 'Invalid name' }, { status: 400 });
+    }
+    const result = await resolveZnsName(name, AbortSignal.timeout(5_000));
 
     if (!result) {
-      const status = await zns.status();
-      return NextResponse.json(
-        { pricing: status.pricing },
-        { status: 200 }
-      );
+      // Same unregistered shape as /v1/names/{name}; the resolver no longer publishes pricing.
+      return NextResponse.json({ pricing: null }, { status: 200 });
     }
 
     return NextResponse.json(result, {

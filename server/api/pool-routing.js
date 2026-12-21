@@ -35,6 +35,14 @@ const LAG_CHECK_INTERVAL_MS = 30_000;
 // indefinitely instead of failing fast into the primary fallback.
 const REPLICA_QUERY_TIMEOUT_MS = 15_000;
 
+// The client-side bound is a little longer than statement_timeout, so an
+// over-long query is cancelled by PostgreSQL and arrives as SQLSTATE 57014: a
+// slow query, not a broken replica. With equal bounds the driver often gave up
+// first with a code-less "Query read timeout", which tripped the circuit
+// breaker and ran the same heavy query again on the primary. A replica that
+// has really stopped answering still fails at this bound.
+const REPLICA_CLIENT_TIMEOUT_MS = REPLICA_QUERY_TIMEOUT_MS + 2_000;
+
 // Hard upper bound on the periodic health-check probe and the lag check,
 // independent of (and tighter than) REPLICA_QUERY_TIMEOUT_MS, so a hung
 // replica is detected and marked as a failure well before the health
@@ -118,7 +126,7 @@ function configureFromEnv({ primary }) {
       // route or health probe hitting the replica can never hang past
       // this regardless of what the replica or the network is doing.
       statement_timeout: REPLICA_QUERY_TIMEOUT_MS,
-      query_timeout: REPLICA_QUERY_TIMEOUT_MS,
+      query_timeout: REPLICA_CLIENT_TIMEOUT_MS,
       application_name: 'cipherscan-api-replica',
     });
     replicaPool.on('error', (err) => {
@@ -370,6 +378,7 @@ module.exports = {
   OPEN_DURATION_MS,
   FAILURE_THRESHOLD,
   REPLICA_QUERY_TIMEOUT_MS,
+  REPLICA_CLIENT_TIMEOUT_MS,
   REPLICA_HEALTH_CHECK_TIMEOUT_MS,
   withTimeout,
 };

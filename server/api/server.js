@@ -122,8 +122,10 @@ const pool = new Pool({
   // Bounds a runaway/heavy query instead of letting it pin a pool connection
   // indefinitely. Endpoints that need longer should use a cached/estimated
   // query pattern (see reltuples-based counts) rather than raising this.
+  // query_timeout is longer so PostgreSQL cancels first and the error carries
+  // its SQLSTATE (57014).
   statement_timeout: 15000,
-  query_timeout: 15000,
+  query_timeout: 17000,
   application_name: 'cipherscan-api',
 });
 

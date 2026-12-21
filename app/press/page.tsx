@@ -210,7 +210,8 @@ export default function PressPage() {
         <p className="text-caption font-mono uppercase tracking-widest text-muted mb-2">Press &amp; brand</p>
         <h1 className="type-page font-sans text-primary">Media kit</h1>
         <p className="mt-3 text-sm leading-relaxed text-secondary">
-          Official logos, colors, and boilerplate for articles, listings, and partner pages.
+          Official logos, colors, and boilerplate for articles, listings, and partner pages about the 
+          <Link href="/" className="underline decoration-cipher-border underline-offset-4 hover:decoration-current">ZecBlock Zcash explorer</Link>.
         </p>
       </header>
 

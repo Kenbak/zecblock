@@ -128,7 +128,7 @@ export default async function AboutPage() {
           <p className="font-mono text-xs text-muted uppercase mb-5">&gt; About</p>
           <h1 className="type-page text-primary mb-5">A clearer view of Zcash.</h1>
           <p className="text-sm sm:text-base text-muted leading-relaxed mb-5">
-            ZecBlock is a Zcash blockchain explorer. Follow blocks and transactions,
+            ZecBlock is a <Link href="/" className="underline decoration-cipher-border underline-offset-4 hover:decoration-current">Zcash blockchain explorer</Link>. Follow blocks and transactions,
             understand shielded pools, and explore the health of the network.
           </p>
           <p className="text-sm text-muted leading-relaxed mb-5">

@@ -86,7 +86,7 @@ export default function LearnPage() {
       <div className={styles.introGrid}>
         <div className={styles.intro}>
           <PageHeader eyebrow="LEARN_ZCASH" title="Learn Zcash" subtitle="Private payments. Public verification. Explore Zcash, choose a wallet and connect with the people building it." className={styles.heroHeader} />
-          <p>Shielded Zcash payments keep the sender, recipient and amount private on the public blockchain. Zero-knowledge proofs let the network verify payments without publishing those details.</p>
+          <p>Shielded Zcash payments keep the sender, recipient and amount private on the public blockchain. Zero-knowledge proofs let the network verify payments without publishing those details. See what stays public in the <Link href="/" className={styles.textLink}>Zcash explorer</Link>.</p>
           <div className={styles.heroActions}>
             <Destination href="https://forum.zcashcommunity.com/" className={`${styles.button} ${styles.primaryButton}`}>Join the forum <Arrow external /></Destination>
             <Destination href="https://discord.gg/zcash" className={styles.button}>Discord <Arrow external /></Destination>

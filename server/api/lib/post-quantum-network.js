@@ -14,14 +14,25 @@
  *                  already on-chain before the move (migration 059).
  *   signingBudget  Addresses by share of the Bonsai signing budget used
  *                  (one signature per spent Bonsai output, as on address pages).
- *   cost           Average size and fee of Bonsai vs legacy transparent
- *                  transactions over the last 7 UTC days.
+ *   cost           Matched spend cohorts (spendCohorts): post-quantum spends
+ *                  (a Bonsai coin spent) vs legacy transparent spends, both
+ *                  with 1 input and 1–2 outputs, transparent only, since NU8
+ *                  and within the last 30 completed UTC days plus today;
+ *                  nearest-rank p10/median/p90 of size and fee, sample
+ *                  counts and unknown fees. Also the older 7-day averages
+ *                  over every transaction that touches Bonsai (bonsai,
+ *                  legacyTransparent), which include plain transfers into
+ *                  Bonsai addresses.
  *
  * Amounts are integer zatoshis as decimal strings; days are UTC days of the
  * block. Only canonical blocks count.
  */
 
 const DAY = 86_400;
+// NU8 (Bonsai) activation; cohorts never include blocks before it.
+const NU8_HEIGHT = { mainnet: 3_685_000, testnet: 4_726_000 };
+const COHORT_DAYS = 30;
+const COHORT_MIN_SAMPLE = 20;
 const BONSAI_REGULAR_KEY_LIMIT = 2 ** 21; // keep in sync with routes/address.js
 
 const utcDayStart = (nowSeconds) => nowSeconds - (nowSeconds % DAY);
@@ -134,7 +145,72 @@ async function cost(db, now) {
     const r = rows.find((x) => x.bonsai === b);
     return r ? { transactions: Number(r.txs), avgSizeBytes: Math.round(r.avg_size), avgFeeZat: String(Math.round(r.avg_fee)) } : null;
   };
-  return { windowDays: 7, bonsai: pick(true), legacyTransparent: pick(false) };
+  return { windowDays: 7, bonsai: pick(true), legacyTransparent: pick(false), spendCohorts: await spendCohorts(db, now).catch(() => null) };
+}
+
+function networkName() {
+  return String(process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase();
+}
+
+/**
+ * Like-for-like spends: exactly one input and one or two outputs, no shielded
+ * parts. A post-quantum spend spends a Bonsai coin (post_quantum_tx_flows
+ * 'within' or 'out'); every other such transaction is a legacy spend. Inputs
+ * and outputs are counted from transaction_inputs/outputs because vin_count
+ * does not count Bonsai inputs. Unknown fees are counted, never treated as 0,
+ * and left out of the fee figures.
+ */
+async function spendCohorts(db, now, { network = networkName() } = {}) {
+  const fromHeight = NU8_HEIGHT[network] ?? null;
+  const fromTime = utcDayStart(now) - COHORT_DAYS * DAY;
+  const { rows } = await db.query(`
+    WITH cand AS (
+      SELECT t.txid, t.size, t.fee
+        FROM transactions t
+        JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
+       WHERE t.block_time >= $1 AND ($2::bigint IS NULL OR t.block_height >= $2)
+         AND NOT t.is_coinbase AND NOT t.has_sapling AND NOT t.has_orchard AND NOT t.has_ironwood
+         AND NOT COALESCE(t.has_sprout, false)),
+    pq AS (
+      SELECT DISTINCT f.txid FROM post_quantum_tx_flows f
+        JOIN blocks b ON b.height = f.height AND b.hash = f.block_hash
+       WHERE f.flow IN ('within', 'out') AND ($2::bigint IS NULL OR f.height >= $2)),
+    cohort AS (
+      SELECT c.size, c.fee, (pq.txid IS NOT NULL) AS pq
+        FROM cand c
+        LEFT JOIN pq ON pq.txid = c.txid
+        CROSS JOIN LATERAL (SELECT count(*) AS n FROM transaction_inputs i WHERE i.txid = c.txid) ins
+        CROSS JOIN LATERAL (SELECT count(*) AS n FROM transaction_outputs o WHERE o.txid = c.txid) outs
+       WHERE ins.n = 1 AND outs.n BETWEEN 1 AND 2)
+    SELECT pq, count(*)::int AS n, count(fee)::int AS known,
+           percentile_disc(ARRAY[0.1, 0.5, 0.9]) WITHIN GROUP (ORDER BY size) AS size_p,
+           percentile_disc(ARRAY[0.1, 0.5, 0.9]) WITHIN GROUP (ORDER BY fee) AS fee_p,
+           percentile_disc(0.5) WITHIN GROUP (ORDER BY fee::numeric / NULLIF(size, 0)) AS fee_per_byte
+      FROM cohort GROUP BY pq`, [fromTime, fromHeight]);
+  const side = (pq) => cohortSide(rows.find((r) => r.pq === pq));
+  return {
+    windowDays: COHORT_DAYS,
+    from: iso(fromTime),
+    fromHeight,
+    definition: { inputs: 1, outputs: [1, 2], transparentOnly: true },
+    minSample: COHORT_MIN_SAMPLE,
+    postQuantum: side(true),
+    legacy: side(false),
+  };
+}
+
+function cohortSide(row) {
+  const transactions = Number(row?.n || 0);
+  const known = Number(row?.known || 0);
+  const trio = (p, map) => (p ? { p10: map(p[0]), median: map(p[1]), p90: map(p[2]) } : null);
+  return {
+    transactions,
+    unknownFee: transactions - known,
+    sizeBytes: transactions >= COHORT_MIN_SAMPLE ? trio(row.size_p, Number) : null,
+    feeZat: known >= COHORT_MIN_SAMPLE ? trio(row.fee_p, String) : null,
+    feePerByteZat: known >= COHORT_MIN_SAMPLE && row.fee_per_byte != null
+      ? Math.round(Number(row.fee_per_byte) * 100) / 100 : null,
+  };
 }
 
 async function readPostQuantumNetwork(db, { now = Math.floor(Date.now() / 1000) } = {}) {
@@ -146,4 +222,4 @@ async function readPostQuantumNetwork(db, { now = Math.floor(Date.now() / 1000) 
   return out;
 }
 
-module.exports = { readPostQuantumNetwork, BONSAI_REGULAR_KEY_LIMIT };
+module.exports = { readPostQuantumNetwork, spendCohorts, cohortSide, BONSAI_REGULAR_KEY_LIMIT, NU8_HEIGHT, COHORT_MIN_SAMPLE };

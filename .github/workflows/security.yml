@@ -12,7 +12,11 @@ on:
 
 # Cancel superseded PR runs only; pushes and the daily scan always finish.
 concurrency:
-  group: security-${{ github.ref }}
+  # PR pushes share one group per PR and supersede each other. Pushes, schedules
+  # and manual runs get one group per commit: GitHub keeps only one *pending*
+  # run per group and replaces it even with cancel-in-progress false, so a
+  # shared branch group let rapid merges drop CI for intermediate commits.
+  group: security-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

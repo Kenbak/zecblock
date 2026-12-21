@@ -8,9 +8,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: docker-${{ github.ref }}
-  # PR pushes supersede each other; every main/dev push must finish so each
-  # merge commit has a complete result.
+  # PR pushes share one group per PR and supersede each other. Pushes, schedules
+  # and manual runs get one group per commit: GitHub keeps only one *pending*
+  # run per group and replaces it even with cancel-in-progress false, so a
+  # shared branch group let rapid merges drop CI for intermediate commits.
+  group: docker-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

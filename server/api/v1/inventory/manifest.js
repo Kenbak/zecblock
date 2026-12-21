@@ -313,6 +313,52 @@ const MANIFEST = [
       notes: 'balance/totalReceived/totalSent are exact zatoshi decimal strings, using the source *Zat fields when available. Older upstream safe integers remain compatible; unsafe numeric values fail closed. Null and zero are distinct.',
     },
   },
+  {
+    method: 'GET', legacyPath: '/api/address/:address/utxos', file: 'server/api/routes/address.js',
+    classification: 'public', domain: 'address', auth: 'none',
+    description: 'Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest first, for building transactions. Exact zatoshi values, block height, confirmations, coinbase flag and scriptPubKey.',
+    v1: {
+      path: '/v1/addresses/:address/utxos', status: 'adapter', shape: 'passthrough',
+      zatoshiFields: ['totalValueZat', 'utxos.*.valueZat'],
+      zatoshiConfidence: 'verified',
+      dataSchema: {
+        type: 'object',
+        required: ['address', 'basis', 'snapshotHeight', 'snapshotHash', 'totalCount', 'totalValueZat', 'utxos', 'pagination'],
+        properties: {
+          address: { type: 'string', description: 'The requested address (TEX form when a TEX address was requested).' },
+          transparentAddress: { type: 'string', description: 'Present for TEX requests: the P2PKH address whose outputs are listed.' },
+          basis: { const: 'confirmed', description: 'Outputs from the canonical indexed chain only; mempool transactions are not reflected.' },
+          snapshotHeight: { type: 'integer', description: 'Indexed chain tip height the page was read at.' },
+          snapshotHash: { type: 'string', description: 'Block hash at snapshotHeight.' },
+          totalCount: { type: 'integer', description: 'Number of confirmed unspent outputs of the address, all pages.' },
+          totalValueZat: { $ref: '#/components/schemas/ZatoshiString' },
+          utxos: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['txid', 'vout', 'valueZat', 'height', 'confirmations', 'coinbase', 'scriptPubKey', 'scriptPubKeySource'],
+              properties: {
+                txid: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+                vout: { type: 'integer', minimum: 0 },
+                valueZat: { $ref: '#/components/schemas/ZatoshiString' },
+                height: { type: ['integer', 'null'], description: 'Block height; null is reserved for unconfirmed outputs, which basis=confirmed never lists.' },
+                confirmations: { type: 'integer', minimum: 1, description: 'snapshotHeight - height + 1.' },
+                coinbase: { type: 'boolean', description: 'Created by a coinbase transaction (subject to coinbase maturity and spending rules).' },
+                scriptPubKey: { type: ['string', 'null'], pattern: '^([0-9a-f]{2})+$', description: 'Locking script, lowercase hex. The indexed script when stored; otherwise, for a P2PKH or P2SH output, the standard script the address encodes (76a914{hash160}88ac or a914{hash160}87); null for any other output type without a stored script.' },
+                scriptPubKeySource: { enum: ['stored', 'derived', null], description: 'stored: read from the index. derived: built from the address for a P2PKH/P2SH output. null when scriptPubKey is null.' },
+              },
+            },
+          },
+          pagination: {
+            type: 'object',
+            required: ['limit', 'hasNext', 'nextCursor'],
+            properties: { limit: { type: 'integer' }, hasNext: { type: 'boolean' }, nextCursor: { type: ['string', 'null'] } },
+          },
+        },
+      },
+      description: 'basis is confirmed: outputs come from the canonical indexed chain only. Outputs created by, or spent by, mempool transactions are not reflected, so an output already spent by a pending transaction can still be listed; there is no includeUnconfirmed option. Accepts t1/t3 (mainnet) and tm/t2 (testnet) addresses of the serving network, and TEX addresses (listed by the P2PKH address they encode, returned as transparentAddress). Unified, shielded and post-quantum addresses, addresses of the other network and malformed or checksum-invalid addresses return 400. Each item has txid, vout, valueZat (decimal-string zatoshis), height, confirmations (tip height - height + 1), coinbase, scriptPubKey (lowercase hex) and scriptPubKeySource: stored when the index holds the script; derived when it does not and the output is P2PKH or P2SH, built exactly from the address (P2PKH 76a914{hash160}88ac, P2SH a914{hash160}87; TEX addresses use the P2PKH script of the key hash they encode); null with a null scriptPubKey for any other output type. totalCount and totalValueZat cover the whole unspent set, not the page; totalValueZat equals the address confirmed balance from /v1/addresses/:address, and the response is 503 UTXO_INCONSISTENT rather than a set that disagrees with it. snapshotHeight/snapshotHash are the chain tip the page was read at. limit is 1-1000 (default 100). Follow pagination.nextCursor (null on the last page). Each page is read separately: an output spent between pages disappears and new outputs land on the first page, so compare snapshotHeight across pages and restart when it changed if you need one consistent set. Every page reads the full unspent set of the address under a 6-second statement limit; addresses whose history is too large to read in time return 503 UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are no-store.',
+    },
+  },
   { method: 'GET', legacyPath: '/api/address/:address/graph', file: 'server/api/routes/address.js', classification: 'public', domain: 'address', auth: 'none', description: 'Address cluster/linkage graph.', v1: { path: '/v1/addresses/:address/graph', status: 'adapter', shape: 'passthrough' } },
 
   // ---------------------------------------------------------------------

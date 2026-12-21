@@ -56,6 +56,15 @@ const schemas = {
     }),
   },
 
+  // GET /api/address/:address/utxos (the handler parses values; see lib/address-utxos.js)
+  addressUtxos: {
+    params: z.object({ address: addressSchema }),
+    query: z.object({
+      limit: z.coerce.number().int().min(1).max(1000).default(100),
+      cursor: z.string().max(512).optional(),
+    }),
+  },
+
   // GET /api/address/:address/graph
   addressGraph: {
     params: z.object({ address: addressSchema }),

@@ -290,6 +290,9 @@ function buildOpenApiDocument() {
       { url: 'https://api.testnet.zecblock.com', description: 'Testnet API host.' },
       { url: 'http://127.0.0.1:3002', description: 'Private read-only development preview.' },
     ],
+    // Public reads need no credentials. Operations that take their own
+    // credentials document them as header parameters.
+    security: [],
     tags: [...tagSet].sort().map((name) => ({ name })),
     components: {
       schemas: {

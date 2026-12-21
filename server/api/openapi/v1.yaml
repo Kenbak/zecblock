@@ -27,6 +27,7 @@ servers:
     description: Testnet API host.
   - url: http://127.0.0.1:3002
     description: Private read-only development preview.
+security: []
 tags:
   - name: address
   - name: analytics

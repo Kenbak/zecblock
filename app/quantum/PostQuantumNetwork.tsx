@@ -26,10 +26,29 @@ interface PostQuantumNetworkData {
     windowDays: number;
     bonsai: CostSide | null;
     legacyTransparent: CostSide | null;
+    spendCohorts?: SpendCohorts | null;
   } | null;
 }
 
 interface CostSide { transactions: number; avgSizeBytes: number; avgFeeZat: string }
+
+interface Spread<T> { p10: T; median: T; p90: T }
+interface CohortSide {
+  transactions: number;
+  unknownFee: number;
+  sizeBytes: Spread<number> | null;
+  feeZat: Spread<string> | null;
+  feePerByteZat: number | null;
+}
+/** Like-for-like spends: 1 input, 1–2 outputs, transparent only, since NU8. */
+interface SpendCohorts {
+  windowDays: number;
+  from: string;
+  fromHeight: number | null;
+  minSample: number;
+  postQuantum: CohortSide;
+  legacy: CohortSide;
+}
 
 const count = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
@@ -145,8 +164,48 @@ function ratioLabel(ratio: number) {
   return `${ratio.toLocaleString('en-US', { maximumFractionDigits: ratio < 10 ? 1 : 0 })}×`;
 }
 
+const perByte = (zat: number) => `${zat.toLocaleString('en-US', { maximumFractionDigits: zat < 10 ? 1 : 0 })} zat/B`;
+
+function CohortCost({ c }: { c: SpendCohorts }) {
+  const { postQuantum: pq, legacy } = c;
+  const scope = `1 input and 1–2 outputs, transparent only, ${c.fromHeight != null ? 'since NU8 ' : ''}(last ${c.windowDays} days)`;
+  if (!pq.sizeBytes) {
+    return (
+      <Pending>
+        {pq.transactions === 0
+          ? `No post-quantum spends with ${scope} yet.`
+          : `${plural(pq.transactions, 'post-quantum spend', 'post-quantum spends')} with ${scope} so far; the comparison starts at ${c.minSample}.`}
+      </Pending>
+    );
+  }
+  const unknown = pq.unknownFee + legacy.unknownFee;
+  const both = Boolean(legacy.sizeBytes);
+  const fee = pq.feeZat && (!both || legacy.feeZat)
+    ? `fee ${zec(pq.feeZat.median)}${both ? ` vs ${zec(legacy.feeZat!.median)}` : ''}`
+    : null;
+  const rate = pq.feePerByteZat != null && (!both || legacy.feePerByteZat != null)
+    ? ` (${perByte(pq.feePerByteZat)}${both ? ` vs ${perByte(legacy.feePerByteZat!)}` : ''})`
+    : '';
+  return (
+    <>
+      {both
+        ? <Headline>{ratioLabel(pq.sizeBytes.median / legacy.sizeBytes!.median)} <span className="text-muted text-base">larger</span></Headline>
+        : <Headline>{bytesLabel(pq.sizeBytes.median)}</Headline>}
+      <Note>
+        Median {bytesLabel(pq.sizeBytes.median)}{both ? ` vs ${bytesLabel(legacy.sizeBytes!.median)}` : ''}{fee ? `; ${fee}${rate}` : ''}.
+        ZIP 317 charges per action, not per byte.
+      </Note>
+      <Note>
+        {both ? `${count(pq.transactions)} vs ${count(legacy.transactions)} spends` : plural(pq.transactions, 'post-quantum spend', 'post-quantum spends')} with {scope}.
+        {unknown > 0 ? ` ${plural(unknown, 'fee', 'fees')} unknown, left out.` : ''}
+      </Note>
+    </>
+  );
+}
+
 function Cost({ data }: { data: PostQuantumNetworkData['cost'] }) {
   if (!data) return <Pending>Temporarily unavailable</Pending>;
+  if (data.spendCohorts) return <CohortCost c={data.spendCohorts} />;
   const { bonsai, legacyTransparent: legacy, windowDays } = data;
   const period = `last ${windowDays} UTC days`;
   if (!bonsai) return <Pending>No post-quantum transactions in the {period}.</Pending>;

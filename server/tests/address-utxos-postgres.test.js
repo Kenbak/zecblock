@@ -54,6 +54,7 @@ const SCHEMA = `
     spent boolean DEFAULT false, spent_txid text, spent_at timestamp, created_at timestamp DEFAULT now(),
     script_type text, PRIMARY KEY (txid, vout_index));
   CREATE INDEX ON transaction_outputs(address) WHERE address IS NOT NULL;
+  CREATE INDEX ON transaction_outputs(spent);
   CREATE TEMP TABLE transaction_inputs(
     txid text NOT NULL, vout_index integer NOT NULL, prev_txid text, prev_vout integer, address text,
     value bigint, coinbase boolean DEFAULT false, PRIMARY KEY (txid, vout_index));
@@ -90,8 +91,14 @@ const DERIVE = `
     FROM address_transactions GROUP BY address;
 `;
 
-async function seed(db, { A, B, scriptA, scriptB }) {
+// The partial index of Rust migration 064, as production has it. The handler
+// must return the same results without it, only by a slower plan.
+const UNSPENT_INDEX_DDL = `CREATE INDEX idx_tx_outputs_unspent_by_address ON transaction_outputs (address, txid, vout_index)
+  INCLUDE (value) WHERE spent = false AND address IS NOT NULL`;
+
+async function seed(db, { A, B, scriptA, scriptB }, { indexed }) {
   await db.query(SCHEMA);
+  if (indexed) await db.query(UNSPENT_INDEX_DDL);
   // 40 blocks; block h has coinbase tx (index 0) paying A, and from h=5 a
   // spend tx (index 1) that spends the coinbase of h-4 back to A (vout 0, 3/4)
   // and to B (vout 1, 1/4). Some values exceed 2^53 to prove string handling.
@@ -155,7 +162,9 @@ async function allUtxos(base, address, limit) {
   return pages;
 }
 
-for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network}): canonical unspent set, exact sums equal to the address balance, scripts, pagination and reorgs`, {
+const outpoint = item => `${item.txid}:${item.vout}`;
+
+for (const network of Object.keys(NETWORKS)) for (const indexed of [true, false]) test(`PostgreSQL UTXOs (${network}, ${indexed ? 'with' : 'without'} the unspent index): canonical unspent set, exact sums equal to the address balance, scripts, pagination and reorgs`, {
   skip: !process.env.ADDRESS_TEST_DATABASE_URL,
 }, async t => {
   const fixture = fixtureAddresses(network);
@@ -168,9 +177,42 @@ for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network})
   const db = new Client({ connectionString: process.env.ADDRESS_TEST_DATABASE_URL });
   await db.connect();
   t.after(() => db.end());
-  await seed(db, fixture);
+  await seed(db, fixture, { indexed });
   const app = await startApp(db);
   t.after(() => app.close());
+
+  // Plans, inside a transaction that is rolled back. Filler outputs of other
+  // addresses give the planner production-like proportions (the fixture
+  // alone is small enough that any plan is cheap). With the index, a page is
+  // an ordered range scan of it with the cursor as an index condition, and the
+  // totals read only that index. Without it, the address's candidates are
+  // collected and sorted; the primary key is never walked.
+  const { TIP_SQL, TOTALS_SQL, utxoPageSql } = require('../api/lib/address-utxos');
+  assert.equal((await db.query(TIP_SQL)).rows[0].has_unspent_index, indexed);
+  await db.query('BEGIN');
+  await db.query(`INSERT INTO transaction_outputs(txid, vout_index, value, address, spent, script_type)
+    SELECT md5(g::text) || md5((g + 1)::text), 0, g, 'filler' || (g % 997), g % 3 = 0, 'pubkeyhash'
+    FROM generate_series(1, 30000) g`);
+  await db.query('ANALYZE transaction_outputs');
+  const explain = async (sql, params) => (await db.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+  for (const cursor of [null, { txid: txid(5), vout: 0 }]) {
+    const page = utxoPageSql({ address: ADDR_A, cursor, limit: 3, indexed });
+    const plan = await explain(page.sql, page.params);
+    assert.doesNotMatch(plan, /transaction_outputs_pkey/, plan);
+    if (indexed) {
+      // LIMIT directly over the index scan: rows come out in order, unsorted.
+      assert.match(plan, /Limit[^\n]*\n\s*->\s+Index (Only )?Scan using idx_tx_outputs_unspent_by_address/, plan);
+      if (cursor) assert.match(plan, /Index Cond: .*ROW\((o\.)?txid, (o\.)?vout_index\) > ROW/, plan);
+    } else {
+      assert.match(plan, /CTE candidates/, plan);
+    }
+  }
+  const totalsPlan = await explain(TOTALS_SQL, [ADDR_A]);
+  // Index-only on production, where autovacuum keeps the visibility map
+  // current; this unvacuumed fixture may read it through a bitmap instead.
+  if (indexed) assert.match(totalsPlan, /(Index Only Scan using|Bitmap Index Scan on) idx_tx_outputs_unspent_by_address/, totalsPlan);
+  assert.doesNotMatch(totalsPlan, /transactions/, totalsPlan);
+  await db.query('ROLLBACK');
 
   for (const address of [ADDR_A, ADDR_B]) {
     const summary = await getJson(`${app.base}/api/address/${address}`);
@@ -189,12 +231,12 @@ for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network})
       assert.equal(page.snapshotHash, 'hash-40');
     }
 
-    // Exactly the outputs that no input spends, each once, newest first.
+    // Exactly the outputs that no input spends, each once, in (txid, vout) order.
     const { rows: expected } = await db.query(
       `SELECT o.txid, o.vout_index, o.value::text AS value, t.block_height FROM transaction_outputs o
        JOIN transactions t ON t.txid = o.txid
        WHERE o.address = $1 AND NOT EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.prev_txid = o.txid AND i.prev_vout = o.vout_index)
-       ORDER BY t.block_height DESC, t.tx_index DESC, o.txid DESC, o.vout_index DESC`, [address]);
+       ORDER BY o.txid, o.vout_index`, [address]);
     assert.deepEqual(items.map(i => [i.txid, i.vout, i.valueZat, i.height]), expected.map(r => [r.txid, r.vout_index, r.value, Number(r.block_height)]));
     assert.equal(new Set(items.map(i => `${i.txid}:${i.vout}`)).size, items.length);
     for (const item of items) {
@@ -238,6 +280,14 @@ for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network})
   assert.equal(crossed.status, 400);
   assert.equal(crossed.body.code, 'UTXO_CURSOR_INVALID');
 
+  // A cursor of the first (newest-first) version is refused, not reinterpreted.
+  const v2 = JSON.parse(Buffer.from(pagesB[0].pagination.nextCursor, 'base64url').toString());
+  const v1 = Buffer.from(JSON.stringify({ v: 1, a: v2.a, h: 30, i: 1, t: v2.t, o: v2.o })).toString('base64url');
+  const stale = await getJson(`${app.base}/api/address/${ADDR_B}/utxos?cursor=${v1}`);
+  assert.equal(stale.status, 400);
+  assert.equal(stale.body.code, 'UTXO_CURSOR_INVALID');
+  assert.match(stale.body.error, /earlier version/);
+
   // Reorg at height 38, as the indexer rolls back: spends by orphaned
   // transactions are cleared, orphan outputs and transactions are deleted,
   // and summaries are rebuilt from the surviving ledger.
@@ -261,6 +311,61 @@ for (const network of Object.keys(NETWORKS)) test(`PostgreSQL UTXOs (${network})
   // The coinbase of block 34 was spent at height 38; that spend was orphaned.
   const revived = (await allUtxos(app.base, ADDR_A, 1000)).flatMap(page => page.utxos).find(item => item.height === 34 && item.coinbase);
   assert(revived, 'output spent only by an orphaned transaction is unspent again');
+
+  // Blocks arriving between pages: the keyset walk never repeats an output
+  // and never skips one that stayed unspent for the whole walk. Outputs
+  // created behind the cursor are not seen; ones created ahead of it are;
+  // ones spent before the walk reaches them are not listed.
+  const { rows: before } = await db.query(
+    `SELECT txid, vout_index FROM transaction_outputs WHERE address = $1 AND spent = false ORDER BY txid, vout_index`, [ADDR_A]);
+  const first = await getJson(`${app.base}/api/address/${ADDR_A}/utxos?limit=4`);
+  assert.equal(first.status, 200);
+  const seen = first.body.utxos.map(outpoint);
+  const ahead = before.at(-1);
+  assert(!seen.includes(`${ahead.txid}:${ahead.vout_index}`));
+  const behindTxid = '0'.repeat(64);
+  const aheadTxid = 'f'.repeat(64);
+  const spender = 'e'.repeat(64);
+  assert(behindTxid < first.body.utxos.at(-1).txid && aheadTxid > ahead.txid && spender > ahead.txid);
+  await db.query("INSERT INTO blocks VALUES (38, 'hash-38b')");
+  for (const [id, index] of [[behindTxid, 1], [aheadTxid, 2], [spender, 3]]) {
+    await db.query('INSERT INTO transactions(txid, block_height, block_hash, tx_index, block_time) VALUES ($1, 38, $2, $3, $4)', [id, 'hash-38b', index, 1_700_000_000 + 38 * 25]);
+  }
+  await db.query(`INSERT INTO transaction_outputs(txid, vout_index, value, address, script_type) VALUES
+    ($1, 0, 11, $3, 'pubkeyhash'), ($2, 0, 12, $3, 'pubkeyhash')`, [behindTxid, aheadTxid, ADDR_A]);
+  // The spender takes one output already listed and the last one not yet listed.
+  const [spentSeen] = first.body.utxos;
+  const { rows: spentValues } = await db.query(
+    'SELECT value FROM transaction_outputs WHERE (txid, vout_index) IN (($1, $2), ($3, $4))', [spentSeen.txid, spentSeen.vout, ahead.txid, ahead.vout_index]);
+  await db.query(`INSERT INTO transaction_inputs(txid, vout_index, prev_txid, prev_vout, address, value) VALUES
+    ($1, 0, $2, $3, $6, $7), ($1, 1, $4, $5, $6, $8)`, [spender, spentSeen.txid, spentSeen.vout, ahead.txid, ahead.vout_index, ADDR_A, spentValues[0].value, spentValues[1].value]);
+  await db.query(`INSERT INTO transaction_outputs(txid, vout_index, value, address, script_type) VALUES ($1, 0, $2, $3, 'scripthash')`,
+    [spender, String(BigInt(spentValues[0].value) + BigInt(spentValues[1].value)), ADDR_B]);
+  await db.query(DERIVE);
+
+  const walked = [...first.body.utxos];
+  let cursor = first.body.pagination.nextCursor;
+  while (cursor) {
+    const page = await getJson(`${app.base}/api/address/${ADDR_A}/utxos?limit=4&cursor=${cursor}`);
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    assert.equal(page.body.snapshotHeight, 38);
+    assert.equal(page.body.totalValueZat, (await getJson(`${app.base}/api/address/${ADDR_A}`)).body.balanceZat);
+    walked.push(...page.body.utxos);
+    cursor = page.body.pagination.nextCursor;
+  }
+  const keys = walked.map(outpoint);
+  assert.equal(new Set(keys).size, keys.length, 'no output is listed twice');
+  for (let i = 1; i < walked.length; i++) {
+    assert(walked[i - 1].txid < walked[i].txid || (walked[i - 1].txid === walked[i].txid && walked[i - 1].vout < walked[i].vout), 'strictly ascending');
+  }
+  for (const row of before) {
+    const key = `${row.txid}:${row.vout_index}`;
+    if (key === `${ahead.txid}:${ahead.vout_index}`) assert(!keys.includes(key), 'spent before the walk reached it');
+    else assert(keys.includes(key), `stayed unspent, so listed: ${key}`);
+  }
+  assert(keys.includes(`${spentSeen.txid}:${spentSeen.vout}`), 'listed before it was spent');
+  assert(!keys.includes(`${behindTxid}:0`), 'created behind the cursor');
+  assert(keys.includes(`${aheadTxid}:0`), 'created ahead of the cursor');
 
   // A spend mark that the ledger does not explain fails closed.
   await db.query(`UPDATE transaction_outputs SET spent = true WHERE txid = (SELECT txid FROM transactions WHERE block_height = 37 AND tx_index = 0)`);

@@ -38,13 +38,14 @@ test('native names preserve normalization, boundary pagination, missing names an
   assert.deepEqual(prev.data, first.data);
   assert(calls.some(c => c.params.offset === 500 && c.params.limit === 1));
   const name = await (await get('/NAME1.zec')).json();
+  assert.equal((await get('/' + 'a'.repeat(63))).status, 200, 'SDK 0.19 names may have 63 characters');
   assert.equal(name.data.blockHeight, 1); assert.deepEqual(name.data.nested, { txId: 'x' });
   assert.deepEqual((await (await get('/missing')).json()).data, { pricing: { basePrice: 100 } });
   hasPricing = false;
   assert.equal((await (await get('/status')).json()).data.registeredCount, undefined);
   assert.deepEqual((await (await get('/missing')).json()).data, { pricing: null }, 'current resolver status has no pricing; availability remains explicit');
   assert.equal((await (await get('/name1/events')).json()).data[0].eventType, 'registered');
-  for (const path of ['?limit=501', '?limit=1&limit=2', '?cursor=invalid', '/bad-name']) assert.equal((await get(path)).status, 400);
+  for (const path of ['?limit=501', '?limit=1&limit=2', '?cursor=invalid', '/bad-name', '/' + 'a'.repeat(64)]) assert.equal((await get(path)).status, 400);
   const failed = await get('/broken'); assert.equal(failed.status, 502);
   assert.equal(failed.headers.get('cache-control'), 'no-store'); assert(!JSON.stringify(await failed.json()).includes('secret'));
 });

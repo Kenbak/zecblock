@@ -64,7 +64,7 @@ curl 'https://api.zecblock.com/v1/shielded-pools/overview'
 - `GET /v1/addresses/:address`: Address summary and snapshot-paginated transaction history. Send page and limit; follow pagination.nextCursor, prevCursor or lastCursor with the corresponding page. Cursors expire after one hour, a service restart or a reorg (409: reload without cursor). Numeric pages are supported within 100,000 rows of either end; use cursors for deeper traversal. Overview balances are current; pagination.total and snapshotHeight describe the frozen history.
 - `GET /v1/labels/:address`: Label for one address.
 - `GET /v1/addresses/:address/graph`: Address cluster/linkage graph.
-- `GET /v1/addresses/:address/utxos`: Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, newest first, for building transactions. Exact zatoshi values, block height, confirmations, coinbase flag and scriptPubKey.
+- `GET /v1/addresses/:address/utxos`: Confirmed unspent transparent outputs (UTXOs) of a transparent or TEX address, in (txid, vout) order, for building transactions. Exact zatoshi values, block height, confirmations, coinbase flag and scriptPubKey.
 - `GET /v1/addresses/rich-list`: Top addresses by transparent balance.
 
 ### Mempool

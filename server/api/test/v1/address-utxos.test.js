@@ -9,15 +9,15 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const express = require('express');
 const createV1Router = require('../../v1');
-const { decodeCursor, encodeCursor, outputScript, parseLimit, utxoPageSql, readAddressUtxos, AddressUtxoError } = require('../../lib/address-utxos');
+const { decodeCursor, encodeCursor, outputScript, parseLimit, utxoPageSql, readAddressUtxos, AddressUtxoError, TOTALS_SQL, UNSPENT_INDEX } = require('../../lib/address-utxos');
 const { transparentAddressScript, texToTransparentAddress } = require('../../lib/zcash-address');
 
 const T1 = 't1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg';
 const T3 = 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow';
 const TXID = 'a'.repeat(64);
 
-// A fake pool that answers the three reads of readAddressUtxos.
-function fakePool({ rows, balance = '0', tip = { height: 100, hash: 'tip' }, fail } = {}) {
+// A fake pool that answers the four reads of readAddressUtxos.
+function fakePool({ rows, totals = { total_count: '3', total_value: '9007199254740993' }, balance = '0', tip = { height: 100, hash: 'tip', has_unspent_index: true }, fail } = {}) {
   const log = [];
   return {
     log,
@@ -28,7 +28,8 @@ function fakePool({ rows, balance = '0', tip = { height: 100, hash: 'tip' }, fai
           if (fail && fail(sql)) { const error = new Error('canceled'); error.code = '57014'; throw error; }
           if (sql.includes('FROM blocks')) return { rows: tip ? [tip] : [] };
           if (sql.includes('FROM addresses')) return { rows: balance === null ? [] : [{ balance }] };
-          if (sql.includes('WITH unspent')) return { rows };
+          if (sql === TOTALS_SQL) return { rows: [totals] };
+          if (sql.includes('WITH ')) return { rows };
           return { rows: [] };
         },
         release() { log.push('release'); },
@@ -38,7 +39,7 @@ function fakePool({ rows, balance = '0', tip = { height: 100, hash: 'tip' }, fai
 }
 
 function utxoRow(height, vout, value, extra = {}) {
-  return { total_count: '3', total_value: '9007199254740993', txid: TXID, vout_index: vout, value, script_pubkey: '76A914' + '00'.repeat(20) + '88AC', script_type: 'pubkeyhash', block_height: String(height), tx_index: 0, is_coinbase: false, ...extra };
+  return { txid: TXID, vout_index: vout, value, script_pubkey: '76A914' + '00'.repeat(20) + '88AC', script_type: 'pubkeyhash', block_height: String(height), is_coinbase: false, ...extra };
 }
 
 // Base58Check written independently of the API's decoder.
@@ -120,50 +121,87 @@ test('limit and cursor parsing is strict and cursors are bound to the address', 
   assert.equal(parseLimit('1'), 1);
   assert.equal(parseLimit('1000'), 1000);
   for (const bad of ['0', '1001', '01', '1.5', '-1', 'abc', '', '10000']) assert.throws(() => parseLimit(bad), { code: 'UTXO_LIMIT_INVALID' }, bad);
-  const cursor = encodeCursor(T1, { block_height: '42', tx_index: 3, txid: TXID, vout_index: 7 });
-  assert.deepEqual(decodeCursor(cursor, T1), { height: 42, txIndex: 3, txid: TXID, vout: 7 });
+  const cursor = encodeCursor(T1, { block_height: '42', txid: TXID, vout_index: 7 });
+  assert.deepEqual(decodeCursor(cursor, T1), { txid: TXID, vout: 7 });
   assert.equal(decodeCursor(undefined, T1), null);
   assert.throws(() => decodeCursor(cursor, T3), { code: 'UTXO_CURSOR_INVALID' });
   const forge = payload => Buffer.from(JSON.stringify(payload)).toString('base64url');
   const good = JSON.parse(Buffer.from(cursor, 'base64url').toString());
-  for (const bad of ['', 'not base64!', 'x'.repeat(513), forge({ ...good, h: -1 }), forge({ ...good, t: 'A'.repeat(64) }),
-    forge({ ...good, extra: 1 }), forge({ ...good, v: 2 }), forge([1]), Buffer.from('{').toString('base64url')]) {
-    assert.throws(() => decodeCursor(bad, T1), { code: 'UTXO_CURSOR_INVALID' }, bad);
+  for (const bad of ['', 'not base64!', 'x'.repeat(513), forge({ ...good, o: -1 }), forge({ ...good, t: 'A'.repeat(64) }),
+    forge({ ...good, extra: 1 }), forge({ ...good, v: 3 }), forge({ ...good, h: 1 }), forge([1]), Buffer.from('{').toString('base64url')]) {
+    assert.throws(() => decodeCursor(bad, T1), { code: 'UTXO_CURSOR_INVALID', message: 'cursor is invalid for this address' }, bad);
   }
+  // A cursor of the first (newest-first) version is refused with its own message.
+  const v1 = forge({ v: 1, a: good.a, h: 42, i: 3, t: TXID, o: 7 });
+  assert.throws(() => decodeCursor(v1, T1), { code: 'UTXO_CURSOR_INVALID', message: /earlier version.*without a cursor/ });
 });
 
-test('page SQL is parameterized and asks for one lookahead row', () => {
-  const { sql, params } = utxoPageSql({ address: "t1'; DROP TABLE x; --", tipHeight: 9, cursor: null, limit: 50 });
-  assert(!sql.includes('DROP TABLE'));
-  assert.deepEqual(params, ["t1'; DROP TABLE x; --", 9, null, null, null, null, 51]);
-  assert.match(sql, /o\.spent = false/);
-  assert.match(sql, /JOIN transactions t ON t\.txid = o\.txid/);
+test('page SQL is parameterized, keyset on (txid, vout), one lookahead row, and joins only the page', () => {
+  const address = "t1'; DROP TABLE x; --";
+  for (const indexed of [true, false]) {
+    const first = utxoPageSql({ address, cursor: null, limit: 50, indexed });
+    assert(!first.sql.includes('DROP TABLE'));
+    assert.deepEqual(first.params, [address, 51]);
+    // No "cursor IS NULL OR" branch: the first page has no cursor predicate at all.
+    assert.doesNotMatch(first.sql, /\$3|IS NULL OR/);
+    const next = utxoPageSql({ address, cursor: { txid: TXID, vout: 4 }, limit: 50, indexed });
+    assert.deepEqual(next.params, [address, 51, TXID, 4]);
+    assert.match(next.sql, /AND \(o\.txid, o\.vout_index\) > \(\$3::text, \$4::integer\)/);
+    for (const { sql } of [first, next]) {
+      assert.match(sql, /o\.address = \$1 AND o\.address IS NOT NULL AND o\.spent = false/);
+      assert.match(sql, /FROM page\s+LEFT JOIN transactions t ON t\.txid = page\.txid/);
+      assert.match(sql, /ORDER BY page\.txid, page\.vout_index$/);
+      // transactions is joined only after LIMIT, never inside the candidate scan.
+      assert.equal(sql.match(/transactions/g).length, 1);
+    }
+  }
+  // Without the partial index, candidates are materialized before ordering.
+  assert.match(utxoPageSql({ address, cursor: null, limit: 1, indexed: false }).sql, /candidates AS MATERIALIZED/);
+  assert.doesNotMatch(utxoPageSql({ address, cursor: null, limit: 1, indexed: true }).sql, /MATERIALIZED/);
+  // Totals match the partial index predicate and do not join.
+  assert.match(TOTALS_SQL, /address = \$1 AND address IS NOT NULL AND spent = false/);
+  assert.doesNotMatch(TOTALS_SQL, /JOIN/);
+  assert.equal(UNSPENT_INDEX, 'idx_tx_outputs_unspent_by_address');
 });
 
 test('reader maps exact values, confirmations, scripts and lookahead; fails closed on mismatch and timeouts', async () => {
-  const rows = [utxoRow(100, 1, '9007199254740990'), utxoRow(99, 0, '2', { is_coinbase: true, script_pubkey: null, script_type: 'pubkey' }), utxoRow(1, 0, '1', { script_pubkey: 'zz' })];
+  const rows = [utxoRow(100, 1, '9007199254740990'), utxoRow(99, 2, '2', { is_coinbase: true, script_pubkey: null, script_type: 'pubkey' }), utxoRow(1, 3, '1', { script_pubkey: 'zz' })];
   const pool = fakePool({ rows, balance: '9007199254740993' });
   const result = await readAddressUtxos(pool, { address: T1, limit: 2, cursor: null });
   assert.deepEqual(result.utxos, [
     { txid: TXID, vout: 1, valueZat: '9007199254740990', height: 100, confirmations: 1, coinbase: false, scriptPubKey: '76a914' + '00'.repeat(20) + '88ac', scriptPubKeySource: 'stored' },
-    { txid: TXID, vout: 0, valueZat: '2', height: 99, confirmations: 2, coinbase: true, scriptPubKey: null, scriptPubKeySource: null },
+    { txid: TXID, vout: 2, valueZat: '2', height: 99, confirmations: 2, coinbase: true, scriptPubKey: null, scriptPubKeySource: null },
   ]);
   assert.equal(result.totalValueZat, '9007199254740993');
   assert.equal(result.totalCount, 3);
   assert.equal(result.basis, 'confirmed');
   assert.equal(result.pagination.hasNext, true);
-  assert.deepEqual(decodeCursor(result.pagination.nextCursor, T1), { height: 99, txIndex: 0, txid: TXID, vout: 0 });
+  assert.deepEqual(decodeCursor(result.pagination.nextCursor, T1), { txid: TXID, vout: 2 });
   assert.deepEqual(pool.log.slice(0, 2), ['BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'SET LOCAL statement_timeout = 6000']);
-  assert(pool.log.includes('COMMIT'));
+  // Tip (with the index probe), balance, totals and page, all before COMMIT.
+  assert.equal(pool.log.indexOf('COMMIT'), 6);
+  assert.match(pool.log[2], new RegExp(`to_regclass\\('${UNSPENT_INDEX}'\\).*indisvalid.*FROM blocks`));
+  assert.match(pool.log[3], /FROM addresses/);
+  assert.match(pool.log[4], /COUNT\(\*\)/);
+  assert.match(pool.log[5], /^WITH page AS/);
+  // Same results through the fallback plan when the index is absent.
+  const fallback = fakePool({ rows, balance: '9007199254740993', tip: { height: 100, hash: 'tip', has_unspent_index: false } });
+  assert.deepEqual(await readAddressUtxos(fallback, { address: T1, limit: 2, cursor: null }), result);
+  assert.match(fallback.log[5], /candidates AS MATERIALIZED/);
   assert.equal(pool.log.at(-1), 'release');
 
   // Empty address: totals row with no page row.
-  const empty = await readAddressUtxos(fakePool({ rows: [{ total_count: '0', total_value: '0', txid: null }], balance: null }), { address: T1, limit: 10, cursor: null });
+  const empty = await readAddressUtxos(fakePool({ rows: [], totals: { total_count: '0', total_value: '0' }, balance: null }), { address: T1, limit: 10, cursor: null });
   assert.deepEqual([empty.totalCount, empty.totalValueZat, empty.utxos, empty.pagination.nextCursor], [0, '0', [], null]);
 
   await assert.rejects(readAddressUtxos(fakePool({ rows, balance: '1' }), { address: T1, limit: 2, cursor: null }), { code: 'UTXO_INCONSISTENT', status: 503 });
+  // A listed row with no canonical transaction, or above the snapshot tip, fails closed.
+  for (const bad of [{ block_height: null }, { block_height: '101' }]) {
+    const odd = [rows[0], utxoRow(0, 9, '1', bad)];
+    await assert.rejects(readAddressUtxos(fakePool({ rows: odd, balance: '9007199254740993' }), { address: T1, limit: 5, cursor: null }), { code: 'UTXO_INCONSISTENT', status: 503 });
+  }
   await assert.rejects(readAddressUtxos(fakePool({ rows, tip: null }), { address: T1, limit: 2, cursor: null }), { code: 'UTXO_UNAVAILABLE', status: 503 });
-  const slow = fakePool({ rows, fail: sql => sql.includes('WITH unspent') });
+  const slow = fakePool({ rows, fail: sql => sql === TOTALS_SQL });
   await assert.rejects(readAddressUtxos(slow, { address: T1, limit: 2, cursor: null }), err => err instanceof AddressUtxoError && err.code === 'UTXO_SET_TOO_LARGE' && err.status === 503);
   assert.deepEqual(slow.log.slice(-2), ['ROLLBACK', 'release']);
 });
@@ -217,7 +255,7 @@ test('TEX addresses list the P2PKH outputs they encode and report both forms', a
   const hash = Buffer.from(n.toString(16).padStart(52, '0'), 'hex').subarray(2, 22);
   const tex = bech32m.encode('tex', bech32m.toWords(hash));
   assert.equal(texToTransparentAddress(tex), T1);
-  const pool = fakePool({ rows: [{ total_count: '0', total_value: '0', txid: null }] });
+  const pool = fakePool({ rows: [], totals: { total_count: '0', total_value: '0' } });
   const { server, base } = await startLegacy(pool);
   try {
     await withNetwork('mainnet', async () => {

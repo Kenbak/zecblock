@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # PR pushes share one group per PR and supersede each other. Pushes, schedules
-  # and manual runs get one group per commit: GitHub keeps only one *pending*
-  # run per group and replaces it even with cancel-in-progress false, so a
-  # shared branch group let rapid merges drop CI for intermediate commits.
-  group: docker-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Docker builds verify the images but push nothing, gate no deploy and are
+  # not required, so a newer push supersedes an older build on the same
+  # branch (the newer one contains it). This also stops parallel main builds
+  # thrashing the shared GHA cache scope. Manual runs keep their own group.
+  group: docker-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read

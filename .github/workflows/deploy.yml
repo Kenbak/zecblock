@@ -13,13 +13,6 @@ on:
     types: [completed]
     branches: [main]
 
-concurrency:
-  # workflow_run always runs workflow definitions from the default branch,
-  # and we only ever react to CI runs on main (see branches filter above),
-  # so a static group name is correct here (no risk of colliding refs).
-  group: deploy-api-main
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -27,7 +20,21 @@ jobs:
   deploy:
     name: Deploy API to servers
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: production
+    # One deploy at a time, and every qualifying CI completion waits its turn.
+    # CI runs on main in parallel (one concurrency group per run) and can
+    # finish out of order. The default single pending slot would let an older
+    # commit's late completion replace the newest commit's waiting deploy,
+    # leaving production behind; queue: max keeps them all (up to 100), and
+    # the forward-only check below skips any commit already contained in the
+    # live one. On the job, not the workflow, so CI completions that fail the
+    # trust conditions never occupy the queue. workflow_run always runs this
+    # file from the default branch, so a static group name is correct.
+    concurrency:
+      group: deploy-api-main
+      cancel-in-progress: false
+      queue: max
     # Branch names alone do not establish trust: fork PRs can also use main.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
@@ -94,26 +101,11 @@ jobs:
         env:
           NEW_SHA: ${{ github.event.workflow_run.head_sha }}
           PREV_SHA: ${{ steps.roles.outputs.prev_sha }}
-        run: |
-          if [[ "$NEW_SHA" == "$PREV_SHA" ]]; then
-            echo "Primary is already at $NEW_SHA; nothing to deploy."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          elif git cat-file -e "${PREV_SHA}^{commit}" 2>/dev/null; then
-            changed="$(git diff --name-only "$PREV_SHA" "$NEW_SHA" -- server lib package.json package-lock.json || true)"
-            if [[ -z "$changed" ]]; then
-              echo "No server/lib/package changes between $PREV_SHA and $NEW_SHA; skipping deploy."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "Relevant changes since $PREV_SHA:"
-              echo "$changed"
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-            fi
-          else
-            # PREV_SHA isn't reachable from this checkout (force-push/rebase
-            # of main, or the very first run). Deploy rather than guess.
-            echo "Cannot diff against $PREV_SHA (not reachable); deploying to be safe."
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          fi
+        # Forward-only: skips commits the live one already contains, and a
+        # failed comparison fails the job instead of reading as "no changes".
+        # The working tree is now the release commit, which may predate this
+        # rule, so the decision runs the verifier as it is on main.
+        run: git show origin/main:scripts/verify-deployment.py | python3 - decide "$NEW_SHA" "$PREV_SHA"
 
       # Every enabled host in targets.json receives the same commit through
       # the same script, streamed from this verified checkout. Order matters:

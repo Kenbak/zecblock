@@ -12,11 +12,13 @@ on:
 
 # Cancel superseded PR runs only; pushes and the daily scan always finish.
 concurrency:
-  # PR pushes share one group per PR and supersede each other. Pushes, schedules
-  # and manual runs get one group per commit: GitHub keeps only one *pending*
-  # run per group and replaces it even with cancel-in-progress false, so a
-  # shared branch group let rapid merges drop CI for intermediate commits.
-  group: security-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
+  # PR pushes share one group per PR and supersede each other. Every other
+  # run (push, schedule, manual) gets its own group: GitHub keeps only one
+  # pending run per group and replaces it even with cancel-in-progress false,
+  # so a shared branch group dropped CI for commits merged in quick
+  # succession. Parallel main runs can finish out of order; deploy.yml
+  # queues every completion and only ever moves production forward.
+  group: security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

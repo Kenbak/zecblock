@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getClient } from '@/lib/zns';
+import { getZnsNameEvents } from '@/lib/zns';
+import { isValidName, normalizeName } from '@/lib/name-validation';
 
 /**
  * API Route: Get event history for a ZNS name
@@ -13,9 +14,12 @@ export async function GET(
   { params }: { params: Promise<{ name: string }> }
 ) {
   try {
-    const { name } = await params;
-    const zns = getClient();
-    const result = await zns.events({ name, limit: 50 });
+    const { name: rawName } = await params;
+    const name = normalizeName(rawName);
+    if (!isValidName(name)) {
+      return NextResponse.json({ error: 'Invalid name' }, { status: 400 });
+    }
+    const result = await getZnsNameEvents(name, AbortSignal.timeout(5_000));
 
     return NextResponse.json(result, {
       headers: {

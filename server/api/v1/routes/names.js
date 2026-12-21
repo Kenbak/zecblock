@@ -54,7 +54,7 @@ function buildNamesHandler(entry, config) {
         } });
       }
       const name = req.params.name.trim().toLowerCase().replace(/\.(zcash|zec)$/, '');
-      if (!/^[a-z0-9]{1,62}$/.test(name)) return sendProblem(res, 'validation-error', { detail: 'Names contain 1–62 letters or digits.' });
+      if (!/^[a-z0-9]{1,63}$/.test(name)) return sendProblem(res, 'validation-error', { detail: 'Names contain 1–63 letters or digits.' });
       if (entry.v1.nativeKey === 'nameEvents') return sendSuccess(res, await rpc('events', { name, limit: 50 }));
       const registration = await rpc('resolve', { query: name });
       const data = registration || { pricing: (await rpc('status')).pricing ?? null };

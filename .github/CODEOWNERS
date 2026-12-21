@@ -1,0 +1,56 @@
+# Paths that need a maintainer's review: agent instruction files and content
+# that language models read. See "Untrusted content" in AGENTS.md. Keep this
+# list in step with PATTERNS in .github/workflows/sensitive-paths.yml.
+
+# Agent instruction files, wherever they appear.
+AGENTS.md                               @Kenbak
+AGENTS.override.md                      @Kenbak
+CLAUDE.md                               @Kenbak
+.cursor/                                @Kenbak
+.cursorrules                            @Kenbak
+.claude/                                @Kenbak
+.agents/                                @Kenbak
+SKILL.md                                @Kenbak
+/.github/copilot-instructions.md        @Kenbak
+
+# This policy's own enforcement.
+/.github/CODEOWNERS                     @Kenbak
+/.github/workflows/sensitive-paths.yml  @Kenbak
+
+# llms.txt and the Markdown page documents.
+/lib/llms/                              @Kenbak
+/app/llms.txt/                          @Kenbak
+/app/llms-full.txt/                     @Kenbak
+/app/llms-md/                           @Kenbak
+/lib/page-about.ts                      @Kenbak
+/lib/home-about.ts                      @Kenbak
+/lib/zcash-api-comparison.ts            @Kenbak
+
+# OpenAPI and API reference.
+/server/api/openapi/                    @Kenbak
+/server/api/v1/openapi.js               @Kenbak
+/server/api/v1/openapi-examples.json    @Kenbak
+/server/api/v1/tools/write-openapi.js   @Kenbak
+/public/openapi-v1.json                 @Kenbak
+/lib/generated/api-reference.json       @Kenbak
+
+# Docs pages.
+/app/docs/                              @Kenbak
+
+# MCP server tools and registry listing.
+/server/api/v1/mcp/                     @Kenbak
+/mcp-registry/                          @Kenbak
+/public/.well-known/mcp-registry-auth   @Kenbak
+
+# Ask: model prompts, knowledge and data.
+/server/api/v1/lib/ask-*                @Kenbak
+/lib/ask/*.json                         @Kenbak
+
+# Label and entity datasets.
+/scripts/update-ask-labels.mjs          @Kenbak
+/server/scripts/add-exchange-labels.js  @Kenbak
+/server/scripts/add-mining-pool-labels.js @Kenbak
+/lib/generated/mining-pools.json        @Kenbak
+/lib/finalizer-labels.ts                @Kenbak
+/lib/entity-logos.ts                    @Kenbak
+/public/brands/entities/                @Kenbak

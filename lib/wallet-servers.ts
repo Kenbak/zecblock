@@ -28,6 +28,8 @@ export interface WalletServerEndpoint {
    * middle of its area because the operator publishes no positions.
    */
   location: { lat: number; lon: number; approximate: boolean } | null;
+  /** ZecBlock's own server: checked from the machine it runs on, so its response time is not comparable. */
+  sameMachine?: boolean;
   latest: WalletServerObservation | null;
 }
 export interface WalletServerOperator {

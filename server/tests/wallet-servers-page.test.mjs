@@ -133,10 +133,11 @@ test('each state is labelled from the observation, and unknown is never shown as
   assert.match(tile('fastz-lon'), /Unexpected network/);
   assert.match(tile('fastz-de'), /Answering .* Height 3,591,212 Our index 2 blocks behind, same chain/);
   assert.match(text(html), /Operated by Zcash Labs · Reports Ztreamer 0\.1\.0 on \/Zakura:1\.8\.9\//);
+  assert.match(tile('zecblock-rpc'), /Answering Area Europe rpc\.zecblock\.com:443 .* From our server 42 ms \(same machine\)\s*$/);
   const summary = text(html.match(/<dl.*?<\/dl>/)[0]);
-  assert.match(summary, /Server names checked 32 2 operators/);
-  assert.match(summary, /Answering now 28 /);
-  assert.match(summary, /Tip matches our index 29 Index height 3,591,214/);
+  assert.match(summary, /Server names checked 33 3 operators/);
+  assert.match(summary, /Answering now 29 /);
+  assert.match(summary, /Tip matches our index 30 Index height 3,591,214/);
 });
 
 test('expired checks never render as current, on the map, in the tiles or the summary', () => {

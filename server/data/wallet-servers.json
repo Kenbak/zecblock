@@ -50,6 +50,17 @@
         { "id": "zecrocks-eu", "host": "eu.zec.rocks", "port": 443, "scope": "area", "lat": 41, "lon": 20, "approximate": true, "label": "Europe" },
         { "id": "zecrocks-ap", "host": "ap.zec.rocks", "port": 443, "scope": "area", "lat": 22, "lon": 100, "approximate": true, "label": "Asia Pacific" }
       ]
+    },
+    {
+      "id": "zecblock",
+      "name": "zecblock.com",
+      "operator": "ZecBlock",
+      "operatorUrl": "https://zecblock.com",
+      "statusUrl": "https://status.zecblock.com/",
+      "logo": "/brands/wallet-servers/zecblock.png",
+      "endpoints": [
+        { "id": "zecblock-rpc", "host": "rpc.zecblock.com", "port": 443, "scope": "area", "label": "Europe", "sameMachine": true }
+      ]
     }
   ]
 }

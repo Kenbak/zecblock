@@ -188,3 +188,4 @@ An identity cue beside the visible operator name, not an endorsement in either d
 
 - `wallet-servers/fastz.svg`: fastz.cash mark from its status page, https://status.fastz.cash/assets/favicon.svg (889 bytes, SHA-256 `c1c5816901e0e1e5814c861339d108cf1515659eabbfea249cb68d5ec9d237f6`).
 - zec.rocks: no mark stored. Its homepage uses a text wordmark with no image or favicon, and its GitHub organization avatar is GitHub's generated default. The page shows a neutral initial instead.
+- `wallet-servers/zecblock.png`: ZecBlock's own mark, a copy of `public/icon-192.png` (619 bytes, SHA-256 `009e4460b9ab67d853c846d52e9da51a07a8f2d4191739c5e7ede55655de7167`).

@@ -174,3 +174,10 @@ test('published research has network-aware metadata, semantic markup, citations 
     }
   }
 });
+
+test('research renders fenced code escaped and with its indentation', () => {
+  const html = inline.researchMarkdown('Intro\n\n```\nSELECT a\n  FROM <b>\n```\n\nAfter');
+  assert.match(html, /<pre[^>]*><code[^>]*>SELECT a\n {2}FROM &lt;b&gt;<\/code><\/pre>/);
+  assert.match(html, /After/);
+  assert.doesNotMatch(html, /```/);
+});

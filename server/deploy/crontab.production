@@ -3,7 +3,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CRON_TZ=UTC
 
 # This file is the crontab running on the mainnet primary. Change it here first, then install it.
-# Jobs that need their own unit (prices, analytics, crosschain, confirmation waits) are the .timer files in this folder.
+# Jobs that need their own unit (prices, analytics, crosschain, confirmation waits, V3 paper trading) are the .timer files in this folder.
 
 # Chain, network and swap data.
 */5 * * * * flock -n /run/cipherscan-sync-swaps.lock bash -lc 'cd /root/cipherscan/server/jobs && NODE_PATH=/root/cipherscan/server/api/node_modules NEAR_EXPLORER_SHARED_LIMIT=1 NODE_OPTIONS=--require=/opt/cipherscan-crosschain/current/server/lib/crosschain/provider-preload.js node sync-crosschain-swaps.js' >> /var/log/cipherscan/sync-swaps.log 2>&1
@@ -38,10 +38,9 @@ CRON_TZ=UTC
 # Pattern scanner.
 */30 * * * * flock -n /run/cipherscan-pattern-scanners.lock /root/cipherscan/server/jobs/run-pattern-scanners.sh >> /var/log/cipherscan/pattern-scanner.log 2>&1
 
-# Signals.
+# V2 signals.
 0 * * * * flock -n /run/cipherscan-signals-compute.lock bash -lc 'cd /root/cipherscan/server/signals && node compute.js' >> /var/log/cipherscan/signals-compute.log 2>&1
 0 6 * * * flock -n /run/cipherscan-signals-notify.lock bash -lc 'cd /root/cipherscan/server/signals && node notify.js' >> /var/log/cipherscan/signals-notify.log 2>&1
-0 21 * * * CIPHERSCAN_ANALYTICS_SOURCE=/root/cipherscan-analytics-recovery-20261008 /root/cipherscan-analytics-recovery-20261008/server/signals/daily-v3.sh >> /var/log/cipherscan/daily-v3.log 2>&1
 
 # pgBackRest: full on Sunday, differential on the other days.
 0 3 * * 0 sudo -u postgres pgbackrest --stanza=zcash_explorer_mainnet --type=full backup >> /var/log/pgbackrest-cron/backup.log 2>&1

@@ -1,0 +1,21 @@
+[Unit]
+Description=Settle the daily ZEC paper accounts and deliver reports
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/cipherscan
+ExecStart=/root/cipherscan/server/signals/daily-v3.sh
+TimeoutStartSec=180
+MemoryMax=256M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true

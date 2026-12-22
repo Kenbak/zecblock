@@ -1,334 +1,175 @@
 'use strict';
 
-/**
- * Paper Trading Tracker V3
- *
- * Simulates a long/short position based on V3 signals.
- * Tracks P&L, win rate, max drawdown, Sharpe ratio.
- * Reports daily via Telegram.
- *
- * Rules:
- *   - STRONG_BUY + confidence >= 60% → LONG
- *   - BUY + confidence >= 70% → LONG
- *   - STRONG_SELL + confidence >= 60% → SHORT (or exit long)
- *   - SELL + confidence >= 70% → SHORT (or exit long)
- *   - HOLD → maintain position
- *   - Trailing stop: -8% from peak → exit
- *   - Take profit: +15% → exit half
- *
- * Persists position state in paper_trades table.
- *
- * Usage:
- *   node server/signals/paper-trade.js              # process today's signal
- *   node server/signals/paper-trade.js --backtest   # backtest all V3 signals
- *   node server/signals/paper-trade.js --report     # generate Telegram report
- */
+const { withAdvisoryLock, loadEnv } = require('../lib/job-utils');
+const { fetchQuote } = require('../lib/paper-quote');
+const { DAY, utcDate, shiftDate, signal } = require('./engine-v3');
+const { markAccounts } = require('./paper-ledger');
+const { queueReport, alertOnce, deliverReports } = require('./paper-report');
 
-const { loadEnv } = require('../lib/job-utils');
-const { getPool, getReadPool } = require('../lib/db-pool');
-const { sendSignalReport } = require('../lib/signal-telegram');
+const LOCK_ID = 839341;
+const LAST_RETRY = (23 * 60 + 45) * 60000;
+// Decisions start at 00:45 UTC. Hold the report until morning in Europe.
+const REPORT_FROM = 7 * 3600000;
 
-loadEnv(__dirname);
-
-const pgPool = getPool();
-// paper_portfolio/paper_trades follow a stateful read-modify-write pattern
-// (getPortfolio() → decide action → updatePortfolio()/logTrade()) with no
-// DB-level locking, so those reads/writes stay on the primary to avoid a
-// replica-lag race (e.g. reading a stale position and double-entering a
-// trade). Only reads of independent, externally-produced reference data
-// (trading_signals_v3, zec_price_daily) — which this job never writes —
-// are safe to offload.
-const readPool = getReadPool();
-
-const RULES = {
-  entryConfidenceMin: 60,
-  buyConfidenceMin: 70,
-  trailingStopPct: -0.08,
-  takeProfitPct: 0.15,
-  halfExitPct: 0.15,
-  initialCapital: 10000, // $10K paper
-};
-
-async function ensureTable() {
-  await pgPool.query(`
-    CREATE TABLE IF NOT EXISTS paper_trades (
-      id BIGSERIAL PRIMARY KEY,
-      date DATE NOT NULL,
-      action TEXT NOT NULL,
-      direction TEXT,
-      entry_price NUMERIC,
-      exit_price NUMERIC,
-      position_size NUMERIC,
-      pnl_usd NUMERIC,
-      pnl_pct NUMERIC,
-      signal TEXT,
-      signal_score INTEGER,
-      confidence INTEGER,
-      regime TEXT,
-      notes TEXT,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    CREATE TABLE IF NOT EXISTS paper_portfolio (
-      id INTEGER PRIMARY KEY DEFAULT 1,
-      capital_usd NUMERIC NOT NULL,
-      position TEXT DEFAULT 'FLAT',
-      direction TEXT,
-      entry_price NUMERIC,
-      entry_date DATE,
-      peak_price NUMERIC,
-      size_usd NUMERIC,
-      total_trades INTEGER DEFAULT 0,
-      winning_trades INTEGER DEFAULT 0,
-      total_pnl_usd NUMERIC DEFAULT 0,
-      max_drawdown_pct NUMERIC DEFAULT 0,
-      peak_capital NUMERIC,
-      updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    INSERT INTO paper_portfolio (id, capital_usd, peak_capital)
-    VALUES (1, ${RULES.initialCapital}, ${RULES.initialCapital})
-    ON CONFLICT (id) DO NOTHING;
-  `);
+async function transaction(db, work) {
+  await db.query('BEGIN');
+  try {
+    await work();
+    await db.query('COMMIT');
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  }
 }
 
-async function getPortfolio() {
-  const { rows: [p] } = await pgPool.query(`SELECT * FROM paper_portfolio WHERE id = 1`);
-  return p;
+// Autocommit the observation before fetching a quote. Both survive a rollback
+// of the three accounts, so retries cannot choose different inputs.
+async function getSnapshot(db, key) {
+  const prior = await db.query(`SELECT signal_price_usd, sma50, sma200 FROM paper_v3.paper_attempts
+    WHERE run_id = $1 AND decision_date = $2 AND status = 'READY'`, key);
+  if (prior.rowCount) return prior.rows[0];
+  const { rows } = await db.query(`
+    SELECT date::text, price_usd FROM public.zec_price_daily
+    WHERE date >= $1::date - 200 AND date < $1::date ORDER BY date`, [key[1]]);
+  const snapshot = signal(rows, key[1]);
+  if (!snapshot) return null;
+  await db.query(`INSERT INTO paper_v3.paper_attempts
+    (run_id, decision_date, status, signal_price_usd, sma50, sma200)
+    VALUES ($1, $2, 'READY', $3, $4, $5)`, [...key, snapshot.signal_price_usd, snapshot.sma50, snapshot.sma200]);
+  return snapshot;
 }
 
-async function updatePortfolio(updates) {
-  const sets = Object.entries(updates)
-    .map(([k, v], i) => `${k} = $${i + 1}`)
-    .join(', ');
-  const values = Object.values(updates);
-  await pgPool.query(
-    `UPDATE paper_portfolio SET ${sets}, updated_at = NOW() WHERE id = 1`,
-    values
-  );
+async function getQuote(db, key, deps) {
+  const prior = await db.query(`SELECT price_usd, received_at FROM paper_v3.paper_quotes
+    WHERE run_id = $1 AND decision_date = $2`, key);
+  if (prior.rowCount) return prior.rows[0];
+  let quote;
+  try {
+    quote = await fetchQuote(deps);
+  } catch {
+    return null;
+  }
+  if (utcDate(quote.received) !== key[1]) return null;
+  const { rows } = await db.query(`INSERT INTO paper_v3.paper_quotes
+    (run_id, decision_date, source, price_usd, source_updated_at, received_at)
+    VALUES ($1, $2, $3, $4, $5, $6) RETURNING price_usd, received_at`,
+  [...key, quote.source, quote.price, quote.updated, quote.received]);
+  return rows[0];
 }
 
-async function logTrade(trade) {
-  await pgPool.query(`
-    INSERT INTO paper_trades (date, action, direction, entry_price, exit_price, position_size, pnl_usd, pnl_pct, signal, signal_score, confidence, regime, notes)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-  `, [trade.date, trade.action, trade.direction, trade.entry_price, trade.exit_price,
-      trade.position_size, trade.pnl_usd, trade.pnl_pct, trade.signal, trade.signal_score,
-      trade.confidence, trade.regime, trade.notes]);
+async function expire(db, runId, date, day) {
+  await transaction(db, async () => {
+    await db.query(`INSERT INTO paper_v3.paper_attempts(run_id, decision_date, status)
+      VALUES ($1, $2, 'MISSED_EXPIRED')`, [runId, date]);
+    if ([90, 180, 365].includes(day)) await queueReport(db, runId, date, day);
+  });
 }
 
-async function processSignal(date) {
-  const { rows: [sig] } = await readPool.query(
-    `SELECT * FROM trading_signals_v3 WHERE date = $1`, [date]
-  );
-  if (!sig) return null;
-
-  const { rows: [priceRow] } = await readPool.query(
-    `SELECT price_usd FROM zec_price_daily WHERE date = $1`, [date]
-  );
-  if (!priceRow) return null;
-
-  const price = parseFloat(priceRow.price_usd);
-  const signal = sig.signal;
-  const score = parseInt(sig.composite_score);
-  const confidence = parseInt(sig.confidence);
-  const regime = sig.regime;
-
-  const portfolio = await getPortfolio();
-  const position = portfolio.position;
-  const entryPrice = parseFloat(portfolio.entry_price) || 0;
-  const peakPrice = parseFloat(portfolio.peak_price) || price;
-  const sizeUsd = parseFloat(portfolio.size_usd) || 0;
-  let capital = parseFloat(portfolio.capital_usd);
-  let peakCapital = parseFloat(portfolio.peak_capital) || capital;
-
-  let action = 'HOLD';
-  let pnl = 0;
-  let pnlPct = 0;
-
-  if (position === 'LONG') {
-    // Check trailing stop
-    const newPeak = Math.max(peakPrice, price);
-    const drawdownFromPeak = (price - newPeak) / newPeak;
-
-    if (drawdownFromPeak <= RULES.trailingStopPct) {
-      // Stop triggered
-      pnlPct = (price - entryPrice) / entryPrice;
-      pnl = sizeUsd * pnlPct;
-      capital += sizeUsd + pnl;
-      action = 'EXIT_STOP';
-
-      await logTrade({ date, action, direction: 'LONG', entry_price: entryPrice, exit_price: price,
-        position_size: sizeUsd, pnl_usd: pnl, pnl_pct: pnlPct, signal, signal_score: score, confidence, regime,
-        notes: `Trailing stop hit (${(drawdownFromPeak*100).toFixed(1)}% from peak)` });
-
-      const totalTrades = (portfolio.total_trades || 0) + 1;
-      const winningTrades = (portfolio.winning_trades || 0) + (pnl > 0 ? 1 : 0);
-      const totalPnl = parseFloat(portfolio.total_pnl_usd || 0) + pnl;
-      peakCapital = Math.max(peakCapital, capital);
-      const dd = (capital - peakCapital) / peakCapital;
-      const maxDd = Math.min(parseFloat(portfolio.max_drawdown_pct || 0), dd);
-
-      await updatePortfolio({ capital_usd: capital, position: 'FLAT', direction: null, entry_price: null,
-        entry_date: null, peak_price: null, size_usd: null, total_trades: totalTrades,
-        winning_trades: winningTrades, total_pnl_usd: totalPnl, max_drawdown_pct: maxDd, peak_capital: peakCapital });
-    } else if (signal === 'STRONG_SELL' && confidence >= RULES.entryConfidenceMin) {
-      // Exit on strong sell
-      pnlPct = (price - entryPrice) / entryPrice;
-      pnl = sizeUsd * pnlPct;
-      capital += sizeUsd + pnl;
-      action = 'EXIT_SIGNAL';
-
-      await logTrade({ date, action, direction: 'LONG', entry_price: entryPrice, exit_price: price,
-        position_size: sizeUsd, pnl_usd: pnl, pnl_pct: pnlPct, signal, signal_score: score, confidence, regime,
-        notes: 'Strong sell signal exit' });
-
-      const totalTrades = (portfolio.total_trades || 0) + 1;
-      const winningTrades = (portfolio.winning_trades || 0) + (pnl > 0 ? 1 : 0);
-      const totalPnl = parseFloat(portfolio.total_pnl_usd || 0) + pnl;
-      peakCapital = Math.max(peakCapital, capital);
-
-      await updatePortfolio({ capital_usd: capital, position: 'FLAT', direction: null, entry_price: null,
-        entry_date: null, peak_price: null, size_usd: null, total_trades: totalTrades,
-        winning_trades: winningTrades, total_pnl_usd: totalPnl, peak_capital: peakCapital });
-    } else {
-      // Update peak
-      await updatePortfolio({ peak_price: newPeak });
-      action = 'HOLD_LONG';
+async function decide(db, runId, date, day, deps) {
+  const key = [runId, date];
+  let reason = 'The 200 daily prices are incomplete.';
+  let failure;
+  try {
+    const snapshot = await getSnapshot(db, key);
+    if (snapshot) {
+      reason = 'No fresh CoinGecko price is available.';
+      const quote = await getQuote(db, key, deps);
+      if (quote && utcDate(deps.now()) === date) {
+        await transaction(db, async () => {
+          await markAccounts(db, runId, date, snapshot);
+          await db.query(`INSERT INTO paper_v3.paper_attempts(run_id, decision_date, status)
+            VALUES ($1, $2, 'SETTLED')`, key);
+          await queueReport(db, runId, date, day, snapshot, quote);
+          if (utcDate(deps.now()) !== date) throw new Error('Decision crossed UTC midnight');
+        });
+        return 'SETTLED';
+      }
     }
-  } else if (position === 'FLAT') {
-    // Entry conditions
-    const shouldEnter =
-      (signal === 'STRONG_BUY' && confidence >= RULES.entryConfidenceMin) ||
-      (signal === 'BUY' && confidence >= RULES.buyConfidenceMin);
-
-    if (shouldEnter) {
-      const positionSize = capital * 0.9; // 90% deployment
-      action = 'ENTER_LONG';
-
-      await logTrade({ date, action, direction: 'LONG', entry_price: price, exit_price: null,
-        position_size: positionSize, pnl_usd: null, pnl_pct: null, signal, signal_score: score, confidence, regime,
-        notes: `Entry: ${signal} @ ${confidence}% confidence` });
-
-      capital -= positionSize;
-      await updatePortfolio({ capital_usd: capital, position: 'LONG', direction: 'LONG', entry_price: price,
-        entry_date: date, peak_price: price, size_usd: positionSize });
-    }
+  } catch (error) {
+    reason = 'The paper job failed. Check the service log.';
+    failure = error;
   }
 
-  return { date, price, signal, score, confidence, regime, action, pnl, position: portfolio.position };
+  await db.query(`INSERT INTO paper_v3.paper_attempts(run_id, decision_date, status, reason)
+    VALUES ($1, $2, 'INCOMPLETE', $3)`, [...key, reason]);
+  const elapsed = deps.now() - Date.parse(date);
+  const expired = elapsed >= LAST_RETRY;
+  if (expired) await expire(db, runId, date, day);
+  if (elapsed >= 8 * 3600000) await alertOnce(db, runId, date, reason, deps.send);
+  if (failure) throw failure;
+  return expired ? 'MISSED_EXPIRED' : 'INCOMPLETE';
 }
 
-async function backtest() {
-  console.log('[V3 Paper Trade] Backtesting...\n');
-
-  // Reset portfolio
-  await pgPool.query(`DELETE FROM paper_trades`);
-  await pgPool.query(`UPDATE paper_portfolio SET
-    capital_usd = ${RULES.initialCapital}, position = 'FLAT', direction = NULL,
-    entry_price = NULL, entry_date = NULL, peak_price = NULL, size_usd = NULL,
-    total_trades = 0, winning_trades = 0, total_pnl_usd = 0, max_drawdown_pct = 0,
-    peak_capital = ${RULES.initialCapital} WHERE id = 1`);
-
-  const { rows: dates } = await readPool.query(`
-    SELECT date FROM trading_signals_v3 ORDER BY date
-  `);
-
-  let lastAction = 'FLAT';
-  for (const { date } of dates) {
-    const d = date instanceof Date ? date.toISOString().split('T')[0] : String(date);
-    const result = await processSignal(d);
-    if (result && result.action !== 'HOLD' && result.action !== 'HOLD_LONG') {
-      console.log(`  ${d}: ${result.action} @ $${result.price?.toFixed(2)} | ${result.signal}(${result.score}) ${result.confidence}% [${result.regime}]${result.pnl ? ` P&L: $${result.pnl.toFixed(2)}` : ''}`);
-      lastAction = result.action;
-    }
+async function tick(db, deps) {
+  const now = deps.now();
+  const today = utcDate(now);
+  const time = now - Date.parse(today);
+  if (deps.activate) {
+    const start = time > LAST_RETRY ? shiftDate(today, 1) : today;
+    const result = await db.query(`INSERT INTO paper_v3.paper_runs(activated_at, start_date)
+      VALUES ($1, $2) ON CONFLICT (run_id) DO NOTHING`, [new Date(now), start]);
+    return result.rowCount ? `Activated for ${start} UTC` : 'Run already exists. No new run created.';
   }
+  const { rows: [run] } = await db.query(`
+    SELECT run_id, start_date::text, coalesce(
+      max(decision_date) FILTER (WHERE status IN ('SETTLED','MISSED_EXPIRED')) - start_date + 1, 0) AS completed
+    FROM paper_v3.paper_runs LEFT JOIN paper_v3.paper_attempts USING (run_id)
+    GROUP BY run_id, start_date`);
+  if (!run) return 'No active paper run.';
 
-  const portfolio = await getPortfolio();
-  const capital = parseFloat(portfolio.capital_usd) + (parseFloat(portfolio.size_usd) || 0);
-  const totalReturn = (capital - RULES.initialCapital) / RULES.initialCapital * 100;
-  const winRate = portfolio.total_trades > 0 ? (portfolio.winning_trades / portfolio.total_trades * 100).toFixed(1) : 0;
-
-  console.log(`\n=== BACKTEST RESULTS ===`);
-  console.log(`  Starting capital: $${RULES.initialCapital}`);
-  console.log(`  Final capital: $${capital.toFixed(2)}`);
-  console.log(`  Total return: ${totalReturn.toFixed(1)}%`);
-  console.log(`  Trades: ${portfolio.total_trades} (${winRate}% win rate)`);
-  console.log(`  Max drawdown: ${(parseFloat(portfolio.max_drawdown_pct)*100).toFixed(1)}%`);
-  console.log(`  Current position: ${portfolio.position}`);
-}
-
-async function generateReport() {
-  const portfolio = await getPortfolio();
-  const { rows: [todaySignal] } = await readPool.query(
-    `SELECT * FROM trading_signals_v3 ORDER BY date DESC LIMIT 1`
-  );
-  const { rows: recentTrades } = await pgPool.query(
-    `SELECT * FROM paper_trades ORDER BY date DESC LIMIT 5`
-  );
-
-  const capital = parseFloat(portfolio.capital_usd) + (parseFloat(portfolio.size_usd) || 0);
-  const totalReturn = ((capital - RULES.initialCapital) / RULES.initialCapital * 100).toFixed(1);
-  const winRate = portfolio.total_trades > 0
-    ? ((portfolio.winning_trades / portfolio.total_trades) * 100).toFixed(0) : '0';
-
-  let unrealizedPnl = '';
-  if (portfolio.position === 'LONG' && portfolio.entry_price && todaySignal?.price_usd) {
-    const uPnl = ((parseFloat(todaySignal.price_usd) - parseFloat(portfolio.entry_price)) / parseFloat(portfolio.entry_price) * 100).toFixed(1);
-    unrealizedPnl = `\n📊 Open: LONG from $${parseFloat(portfolio.entry_price).toFixed(0)} (${uPnl}%)`;
-  }
-
-  const report = `🤖 V3 Signal Report
-
-📡 Signal: ${todaySignal?.signal || '?'} (${todaySignal?.composite_score || '?'})
-📈 Regime: ${todaySignal?.regime || '?'} | Conf: ${todaySignal?.confidence || '?'}%
-💰 Price: $${todaySignal?.price_usd ? parseFloat(todaySignal.price_usd).toFixed(2) : '?'}
-
-📋 Paper Portfolio:
-💵 Capital: $${capital.toFixed(0)} (${totalReturn}%)
-🎯 Trades: ${portfolio.total_trades} | Win: ${winRate}%
-📉 Max DD: ${(parseFloat(portfolio.max_drawdown_pct || 0)*100).toFixed(1)}%${unrealizedPnl}
-
-🔬 Layers:
-  Val: ${todaySignal?.valuation_score || '?'} (MVRV ${todaySignal?.valuation_mvrv ? parseFloat(todaySignal.valuation_mvrv).toFixed(2) : '?'})
-  Flow: ${todaySignal?.flow_timing_score || '?'}
-  Ctx: ${todaySignal?.context_score || '?'}`;
-
-  console.log(report);
-
-  await sendSignalReport(report);
-  console.log('\nSent to Telegram');
-
-  return report;
-}
-
-async function main() {
-  await ensureTable();
-
-  const args = process.argv.slice(2);
-
-  if (args.includes('--backtest')) {
-    await backtest();
-  } else if (args.includes('--report')) {
-    await generateReport();
-  } else {
-    const dateIdx = args.indexOf('--date');
-    const date = dateIdx >= 0 ? args[dateIdx + 1] : new Date().toISOString().split('T')[0];
-    const result = await processSignal(date);
-    if (result) {
-      console.log(`[V3 Paper] ${result.date}: ${result.action} | ${result.signal}(${result.score}) ${result.confidence}%`);
+  const { run_id: id, start_date: start } = run;
+  const day = (Date.parse(today) - Date.parse(start)) / DAY + 1;
+  let outcome = 'No decision due.';
+  try {
+    // A persistent timer may restart after several days down. Only today
+    // can ever get a quote. Missing dates do not advance account balances.
+    for (let i = run.completed + 1; i < day && i <= 365; i++) {
+      await expire(db, id, shiftDate(start, i - 1), i);
     }
-
-    // Auto-report after processing
-    if (!args.includes('--quiet')) {
-      await generateReport();
+    if (day > 365) return 'Run complete.';
+    if (day > run.completed && time >= 45 * 60000) {
+      if (time >= LAST_RETRY + 60000) {
+        await expire(db, id, today, day);
+        outcome = 'MISSED_EXPIRED';
+      } else {
+        outcome = await decide(db, id, today, day, deps);
+      }
     }
+    return outcome;
+  } finally {
+    if (time >= deps.reportFrom) await deliverReports(db, id, deps.send);
   }
-
-  await pgPool.end();
-  if (readPool !== pgPool) await readPool.end();
 }
 
-module.exports = { processSignal, generateReport };
-
-if (require.main === module) {
-  main().catch(err => { console.error('Fatal:', err); process.exit(1); });
+async function runPaper(pool, options = {}) {
+  const db = await pool.connect();
+  let result = 'Another worker is running.';
+  try {
+    await withAdvisoryLock(db, LOCK_ID, async () => {
+      result = await tick(db, { now: Date.now, reportFrom: REPORT_FROM, ...options });
+    });
+    return result;
+  } finally {
+    db.release(true); // never return a session lock to the pool
+  }
 }
+
+async function main(args) {
+  if (args.length && (args.length !== 1 || args[0] !== '--activate')) {
+    throw new Error('Usage: node server/signals/paper-trade.js [--activate]');
+  }
+  loadEnv(__dirname);
+  const pool = require('../lib/db-pool').getPool({ max: 1 });
+  try {
+    console.log(await runPaper(pool, { activate: args.length === 1 }));
+  } finally {
+    await pool.end();
+  }
+}
+
+if (require.main === module) main(process.argv.slice(2)).catch(error => {
+  console.error('Paper job failed:', error.message);
+  process.exitCode = 1;
+});
+
+module.exports = { runPaper };

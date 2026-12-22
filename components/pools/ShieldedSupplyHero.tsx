@@ -6,7 +6,7 @@ import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
 import { zatToZec } from '@/lib/format-numbers';
-import { poolDateAxis } from '@/lib/pool-display';
+import { formatPoolAmount, poolDateAxis } from '@/lib/pool-display';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useUrlState } from '@/lib/use-url-state';
 import { ShareableCard } from '@/components/ShareableCard';
@@ -14,7 +14,8 @@ import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { PoolCurrencyNote, PoolCurrencyToggle, usePoolCurrency } from './PoolCurrency';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import type { HistoryPoint } from './supply-history';
-import { buildTopLevelSegments, MAX_SUPPLY_ZAT, SHIELDED_POOL_KEYS, type ShieldedPoolKey } from './supply-treemap-layout';
+import { buildSupplyRows, formatSupplyShare, type SupplyRow, type SupplyRowKey } from './supply-rows';
+import { MAX_SUPPLY_ZAT, SHIELDED_POOL_KEYS, type ShieldedPoolKey } from './supply-treemap-layout';
 import { CURRENCY } from '@/lib/config';
 import type { PoolOverviewData } from './PoolOverviewHero';
 
@@ -29,8 +30,15 @@ const METRICS: { key: Metric; label: string }[] = [
   { key: 'share', label: '% shielded' },
 ];
 const POOL_LABEL: Record<ShieldedPoolKey, string> = { sprout: 'Sprout', sapling: 'Sapling', orchard: 'Orchard', ironwood: 'Ironwood' };
+const ROW_LABEL: Record<SupplyRowKey, string> = {
+  ...POOL_LABEL, transparent: 'Transparent', pq: 'Post-quantum', shielded: 'Shielded',
+  lockboxes: 'Lockboxes', lockbox: 'Dev fund', fdldf: 'FDLDF',
+  issued: 'Total issued', unmined: 'Not yet issued',
+};
 const POOL_ORDER: ShieldedPoolKey[] = [...SHIELDED_POOL_KEYS].reverse();
 const CHART_HEIGHT = 280;
+const UNISSUED_HATCH = 'repeating-linear-gradient(135deg, var(--color-text-muted) 0 1px, transparent 1px 5px)';
+const SUPPLY_GRID = 'grid grid-cols-[minmax(0,1fr)_4.1rem_2.6rem_3.75rem] items-baseline gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_5rem_4rem_5rem] sm:gap-x-3';
 
 interface Point extends HistoryPoint { shieldedSupplyPct: number | null; postQuantum?: number | null }
 interface PostQuantumPoint { date: string; zat: string; zec: number }
@@ -61,7 +69,7 @@ function ScrubReporter({ active, label, onScrub }: { active?: boolean; label?: n
 export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
-  const { currency, price, format, formatSupplySegment } = usePoolCurrency();
+  const { currency, price, format } = usePoolCurrency();
   const [range, setRange] = useUrlState<Range>('range', 'all', RANGES);
   const [metricChoice, setMetric] = useState<Metric>('total');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -103,11 +111,14 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
   const live = {
     shielded: zatToZec(current.shielded),
     chainSupply: zatToZec(current.chainSupply),
-    sprout: zatToZec(current.sprout), sapling: zatToZec(current.sapling),
-    orchard: zatToZec(current.orchard), ironwood: zatToZec(current.ironwood),
   };
-  // Pool rows follow the scrubbed day only when that snapshot has a verified pool breakdown.
-  const poolSource = scrubbed?.hasPoolBreakdown ? scrubbed : live;
+  // The all-time series starts on the day of the first Bonsai coin, so an earlier day held none.
+  const weekAgoMs = Date.parse(current.updatedAt) - 7 * 86_400_000;
+  const weekAgo = Number.isFinite(weekAgoMs) ? new Date(weekAgoMs).toISOString().slice(0, 10) : null;
+  const pqStart = historyRes?.postQuantum?.[0]?.date;
+  const pqWeekAgo = weekAgo == null ? undefined
+    : pqByDate.get(weekAgo) ?? (range === 'all' && pqStart != null && weekAgo < pqStart ? 0 : undefined);
+  const pqWeekDelta = current.bonsai != null && pqWeekAgo != null ? current.bonsai - Math.round(pqWeekAgo * 1e8) : null;
   const shielded = scrubbed ? scrubbed.shielded : live.shielded;
   const share = scrubbed
     ? scrubbed.shieldedSupplyPct
@@ -128,34 +139,28 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
       ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(shielded * price!)
       : Math.round(shielded).toLocaleString('en-US');
 
-  const topLevel = buildTopLevelSegments({
-    transparent: current.transparent, shielded: current.shielded, chainSupply: current.chainSupply,
-    colors: { transparent: colors.transparent, shielded: colors.shielded, unmined: colors.transparent },
-  });
-  // Post-quantum (Bonsai, NU8) coins are part of public supply. Split them out
-  // of it in the 21M card so they show at a glance, not only in a footnote.
-  const pqZat = current.bonsai ?? 0;
-  const pqRow = { key: 'pq', label: 'Post-quantum', zat: pqZat, color: 'rgb(var(--color-pq-rgb))' };
-  const showPq = pqZat > 0 && topLevel.some(s => s.key === 'public' && s.zat >= pqZat);
-  // The bar splits public into legacy-key and post-quantum parts; the list
-  // keeps the public total and nests post-quantum under it.
-  const capRows = showPq
-    ? topLevel.flatMap(s => s.key === 'public' ? [{ ...s, zat: s.zat - pqZat }, pqRow] : [s])
-    : topLevel;
-  // The lockbox (deferred dev fund) is issued but not held by anyone yet; list
-  // it under public like post-quantum, from the node's value pool.
-  // From NU8 the Future Dev and Legal Defense Fund (ZIP 1018) is a second
-  // lockbox with its own value pool; it appears only once it holds value.
-  const lockboxZat = current.lockbox ?? 0;
-  const fdldfZat = current.fdldf ?? 0;
-  const publicZat = topLevel.find(s => s.key === 'public')?.zat ?? 0;
-  const showLockbox = lockboxZat > 0 && publicZat >= lockboxZat + (showPq ? pqZat : 0);
-  const showFdldf = fdldfZat > 0 && publicZat >= fdldfZat + (showLockbox ? lockboxZat : 0) + (showPq ? pqZat : 0);
-  const lockboxRow = { key: 'lockbox', label: showFdldf ? 'Dev fund lockbox' : 'Lockbox', zat: lockboxZat, color: 'var(--color-text-muted)' };
-  const fdldfRow = { key: 'fdldf', label: 'FDLDF lockbox', zat: fdldfZat, color: 'var(--color-text-muted)' };
-  const nestedRows = [...(showPq ? [pqRow] : []), ...(showLockbox ? [lockboxRow] : []), ...(showFdldf ? [fdldfRow] : [])];
-  const listRows = topLevel.flatMap(s => s.key === 'public' ? [s, ...nestedRows] : [s]);
-  const nsmBurnedZat = current.nsmBurned ?? 0;
+  const zat = (zec: number) => Math.round(zec * 1e8);
+  const week = (key: string) => data.deltas[key]?.['7d'];
+  // The supply table follows the scrubbed day when that snapshot has a verified
+  // pool breakdown and consistent totals; otherwise it shows the latest one.
+  const dayRows = scrubbed?.hasPoolBreakdown && scrubbed.chainSupply != null ? buildSupplyRows({
+    transparent: zat(scrubbed.transparent), shielded: zat(scrubbed.shielded), chainSupply: zat(scrubbed.chainSupply),
+    sprout: zat(scrubbed.sprout), sapling: zat(scrubbed.sapling), orchard: zat(scrubbed.orchard), ironwood: zat(scrubbed.ironwood),
+    bonsai: scrubbed.postQuantum == null ? null : zat(scrubbed.postQuantum),
+  }, {}, POOL_ORDER) : [];
+  const showingDay = dayRows.length > 0;
+  const supplyRows = showingDay ? dayRows : buildSupplyRows(current, {
+    transparent: week('transparent'), shielded: week('shielded'), chainSupply: week('chainSupply'), bonsai: pqWeekDelta,
+    sprout: week('sprout'), sapling: week('sapling'), orchard: week('orchard'), ironwood: week('ironwood'),
+  }, POOL_ORDER);
+  const pqColor = 'rgb(var(--color-pq-rgb))';
+  const rowColor = (key: SupplyRowKey) => key === 'pq' ? pqColor
+    : key === 'lockboxes' || key === 'lockbox' || key === 'fdldf' ? 'var(--color-text-muted)'
+    : key === 'unmined' || key === 'issued' ? UNISSUED_HATCH : colors[key];
+  // The bar shows each ZEC once: post-quantum is taken out of transparent.
+  const pqRowZat = supplyRows.find(r => r.key === 'pq')?.zat ?? 0;
+  const barRows = supplyRows.filter(r => r.key !== 'issued' && (!r.nested || r.key === 'pq'))
+    .map(r => r.key === 'transparent' ? { ...r, zat: r.zat - pqRowZat } : r);
 
   const indexByTime = useMemo(() => new Map(points.map((p, i) => [p.t, i])), [points]);
   const onScrub = useCallback((t: number | null) => {
@@ -166,6 +171,32 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
 
   const yFormat = (v: number) => metric === 'share' ? `${v}%` : metric === 'pq' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : format(v, false);
   const shareText = `${share == null ? '—' : share.toFixed(1) + '%'} of issued ZEC is shielded — ${Math.round(live.shielded).toLocaleString('en-US')} ZEC.\n\nhttps://zecblock.com/pools`;
+
+  const rowsFor = (...keys: SupplyRowKey[]) => supplyRows.filter(r => keys.includes(r.key));
+  const funds = rowsFor('lockbox', 'fdldf');
+  const supplyRow = ({ key, zat: value, pct, delta, nested }: SupplyRow) => {
+    const pool = SHIELDED_POOL_KEYS.find(k => k === key) ?? null;
+    // Coins that do not exist yet have no market value, so this row stays in ZEC.
+    const inZec = key === 'unmined' && currency === 'usd';
+    const amount = inZec ? formatPoolAmount(value / 1e8, 'zec', null, CURRENCY) : format(zatToZec(value), false);
+    const change = delta == null ? null : inZec ? formatPoolAmount(delta / 1e8, 'zec', null, false) : format(zatToZec(delta), false);
+    const signed = change == null || change === '—' ? '—' : `${delta! > 0 ? '+' : ''}${change}`;
+    const sum = key === 'issued' || key === 'unmined';
+    // Issuance is neither good nor bad news, so the sums stay neutral.
+    const tone = !delta || sum ? 'text-muted' : delta > 0 ? 'text-cipher-green' : 'text-cipher-orange';
+    return <li key={key} onMouseEnter={() => setFocusPool(pool)} onMouseLeave={() => setFocusPool(null)} className={`${SUPPLY_GRID} py-1.5`}>
+      <span className={`flex items-center gap-2 whitespace-nowrap text-sm ${nested ? 'pl-4 text-secondary' : 'text-primary'} ${key === 'issued' ? 'font-semibold' : ''}`}>
+        {key !== 'issued' && <span className={`h-2 w-2 shrink-0 rounded-full ${key === 'unmined' ? 'border border-current text-muted' : ''}`} style={key === 'unmined' ? undefined : { background: rowColor(key) }} aria-hidden="true" />}
+        {key === 'ironwood' ? <a href="/ironwood" className="underline-offset-4 hover:underline">{ROW_LABEL[key]}</a> : ROW_LABEL[key]}
+      </span>
+      <span className={`whitespace-nowrap text-right font-mono text-xs tabular-nums sm:text-sm ${key === 'issued' ? 'font-semibold' : ''} ${key === 'shielded' ? 'text-cipher-gold' : key === 'pq' ? 'text-cipher-pq' : nested ? 'text-secondary' : 'text-primary'}`}>{amount}</span>
+      <span className="text-right font-mono text-caption tabular-nums text-secondary">{formatSupplyShare(pct)}</span>
+      <span className={`whitespace-nowrap text-right font-mono text-caption tabular-nums ${tone}`}>{showingDay ? '' : signed}</span>
+    </li>;
+  };
+  const supplyHead = (className = '') => <div className={`${SUPPLY_GRID} pb-1 text-caption font-mono text-muted ${className}`} aria-hidden="true">
+    <span /><span className="text-right">{currency === 'usd' ? 'USD' : CURRENCY}</span><span className="text-right">% 21M</span><span className="text-right">{showingDay ? '' : '7d'}</span>
+  </div>;
 
   const card = 'rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-6';
   const cardTitle = 'text-sm font-semibold leading-snug text-primary';
@@ -241,67 +272,33 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
       <PoolCurrencyNote />
     </ShareableCard>
 
-    <div className="grid gap-4 lg:grid-cols-5">
-      {/* Pools */}
-      <section aria-labelledby="pools-heading" className={`${card} lg:col-span-3`}>
-        <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h2 id="pools-heading" className={cardTitle}>Inside shielded</h2>
-          <span className="text-caption font-mono text-muted">{scrubbed?.hasPoolBreakdown ? fullDate(scrubbed.date) : 'Share of shielded · 7d change'}</span>
+    {/* Where every ZEC under the cap sits */}
+    <section id="breakdown" aria-labelledby="breakdown-heading" className={`${card} scroll-mt-56 sm:scroll-mt-36`}>
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 id="breakdown-heading" className={cardTitle}>Where all 21M {CURRENCY} sit</h2>
+        <span className="text-caption font-mono text-muted">{showingDay ? fullDate(scrubbed!.date) : 'Latest snapshot'}</span>
+      </div>
+      {supplyRows.length > 0 ? <>
+        <div className="mb-3 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img"
+          aria-label={barRows.map(r => `${ROW_LABEL[r.key]} ${(r.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%`).join(', ')}>
+          {barRows.map(r => <span key={r.key} style={{ width: `${r.key === 'pq' ? Math.max(r.zat / MAX_SUPPLY_ZAT * 100, 0.4) : r.zat / MAX_SUPPLY_ZAT * 100}%`, background: rowColor(r.key) }} />)}
         </div>
-        <ul>
-          {POOL_ORDER.map(key => {
-            const value = poolSource[key];
-            const denominator = scrubbed?.hasPoolBreakdown ? scrubbed.shielded : live.shielded;
-            const pct = denominator > 0 ? value / denominator * 100 : 0;
-            const delta = data.deltas[key]?.['7d'];
-            const showDelta = !scrubbed?.hasPoolBreakdown && delta != null && Number.isFinite(delta);
-            return <li key={key} onMouseEnter={() => setFocusPool(key)} onMouseLeave={() => setFocusPool(null)}
-              className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-b border-cipher-border/60 py-3 last:border-0 sm:grid-cols-[7rem_1fr_6.5rem_5rem]">
-              <span className="flex items-center gap-2.5 text-sm text-primary">
-                <span className="h-2 w-2 rounded-full" style={{ background: colors[key] }} aria-hidden="true" />
-                {key === 'ironwood' ? <a href="/ironwood" className="underline-offset-4 hover:underline">{POOL_LABEL[key]}</a> : POOL_LABEL[key]}
-              </span>
-              <span className="text-right text-sm font-mono tabular-nums text-primary sm:order-3">{format(value)}</span>
-              <span className="col-span-2 flex items-center gap-3 sm:order-2 sm:col-span-1">
-                <span className="h-1 flex-1 overflow-hidden rounded-full bg-glass-6">
-                  <span className="block h-full rounded-full" style={{ width: `${Math.max(pct, value > 0 ? 0.6 : 0)}%`, background: colors[key] }} />
-                </span>
-                <span className="w-12 text-right text-caption font-mono tabular-nums text-secondary">{pct.toFixed(1)}%</span>
-              </span>
-              <span className={`hidden text-right text-caption font-mono tabular-nums sm:order-4 sm:block ${!showDelta ? 'text-muted' : delta! > 0 ? 'text-cipher-green' : delta! < 0 ? 'text-cipher-orange' : 'text-muted'}`}>
-                {showDelta ? `${delta! > 0 && !usdBlocked ? '+' : ''}${format(zatToZec(delta!))}` : '—'}
-              </span>
-            </li>;
-          })}
-        </ul>
-      </section>
-
-      {/* 21M cap */}
-      <section aria-labelledby="cap-heading" className={`${card} lg:col-span-2 flex flex-col`}>
-        <div className="mb-5 flex items-baseline justify-between gap-3">
-          <h2 id="cap-heading" className={cardTitle}>Where all 21M {CURRENCY} sit</h2>
-        </div>
-        {topLevel.length > 0 ? <>
-          <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img"
-            aria-label={capRows.map(s => `${s.label} ${(s.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%`).join(', ')}>
-            {capRows.map(s => <span key={s.key} style={{ width: `${s.key === 'pq' ? Math.max(s.zat / MAX_SUPPLY_ZAT * 100, 0.6) : s.zat / MAX_SUPPLY_ZAT * 100}%`, background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} />)}
+        <div className="grid gap-y-1 lg:grid-cols-2 lg:gap-x-12">
+          <div>
+            {supplyHead()}
+            <ul>
+              {rowsFor('transparent', 'pq', 'lockboxes').map(supplyRow)}
+              {funds.length > 0 && <li className="pb-1.5 pl-4 text-caption font-mono text-muted">{funds.map(f => `${ROW_LABEL[f.key]} ${format(zatToZec(f.zat), false)}`).join(' · ')}</li>}
+            </ul>
           </div>
-          <dl className="mt-5 space-y-3">
-            {listRows.map(s => <div key={s.key} className={`flex items-baseline justify-between gap-3${s.key === 'pq' || s.key === 'lockbox' || s.key === 'fdldf' ? ' -mt-1.5 pl-4' : ''}`}>
-              <dt className="flex items-center gap-2 text-caption font-mono text-muted">
-                <span className="h-2 w-2 rounded-full" style={{ background: s.key === 'unmined' ? 'var(--color-glass-6)' : s.color, opacity: s.key === 'public' ? 0.55 : 1 }} aria-hidden="true" />
-                {s.key === 'public' ? 'Public' : s.key === 'pq' ? 'Post-quantum' : s.key === 'lockbox' || s.key === 'fdldf' ? s.label : s.key === 'unmined' ? 'Not yet issued' : 'Shielded'}
-              </dt>
-              <dd className="text-sm font-mono tabular-nums">
-                <span className={s.key === 'shielded' ? 'text-cipher-gold' : s.key === 'pq' ? 'text-cipher-pq' : 'text-primary'}>{formatSupplySegment(s)}</span>
-                <span className="ml-3 inline-block w-12 text-right text-caption text-muted">{(s.zat / MAX_SUPPLY_ZAT * 100).toFixed(1)}%</span>
-              </dd>
-            </div>)}
-          </dl>
-          <p className="mt-auto pt-5 text-caption leading-relaxed text-muted">Public includes transparent balances and other issued value such as the lockbox{showLockbox ? ', the deferred development fund held by the protocol' : ''}{showFdldf ? <>. Since NU8 a second lockbox, the Future Dev and Legal Defense Fund (<a href="https://zips.z.cash/zip-1018" className="underline underline-offset-4 hover:text-primary" rel="noopener noreferrer">ZIP 1018</a>), receives the 8% that funded Zcash Community Grants; neither lockbox can be spent until a future upgrade defines how</> : null}{showPq ? '. Post-quantum is the part of it in Bonsai coins, locked to hash-based keys' : ''}.{nsmBurnedZat > 0 ? <> The Network Sustainability Mechanism (ZIP 233) has removed {formatSupplySegment({ key: 'nsm', zat: nsmBurnedZat })} from circulation; it goes back to the unissued supply, so it counts as not yet issued.</> : null} Latest snapshot.</p>
-        </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
-      </section>
-    </div>
+          <div>
+            {supplyHead('hidden lg:grid')}
+            <ul>{rowsFor('shielded', ...POOL_ORDER).map(supplyRow)}</ul>
+          </div>
+        </div>
+        <ul className="mt-2 grid border-t border-cipher-border pt-2 lg:grid-cols-2 lg:gap-x-12">{rowsFor('issued', 'unmined').map(supplyRow)}</ul>
+      </> : <p className="text-caption text-muted" role="status">Supply totals for this snapshot are missing or inconsistent.</p>}
+    </section>
   </div>;
 }
 
@@ -313,9 +310,6 @@ export function ShieldedSupplySkeleton() {
       <div className="mt-3 h-4 w-56 rounded bg-glass-4" />
       <div className="mt-6 rounded-lg bg-glass-3" style={{ height: CHART_HEIGHT }} />
     </div>
-    <div className="grid gap-4 lg:grid-cols-5">
-      <div className="h-64 rounded-xl border border-cipher-border bg-cipher-card lg:col-span-3" />
-      <div className="h-64 rounded-xl border border-cipher-border bg-cipher-card lg:col-span-2" />
-    </div>
+    <div className="h-[30rem] lg:h-80 rounded-xl border border-cipher-border bg-cipher-card" />
   </div>;
 }

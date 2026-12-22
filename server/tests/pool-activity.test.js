@@ -196,7 +196,7 @@ test('canonical pool activity and missing coverage execute against PostgreSQL', 
   }
 });
 
-test('overview reports Ironwood deltas from the daily history it selects', async () => {
+test('overview reports Ironwood and transparent deltas from the daily history it selects', async () => {
   const express = require('express');
   const day = offset => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
   const app = express();
@@ -211,7 +211,7 @@ test('overview reports Ironwood deltas from the daily history it selects', async
       return { rows: [[1, 900], [7, 800], [30, 700]].map(([offset, ironwood]) => ({
         date: day(offset), sprout_pool_size: 100, sapling_pool_size: 200, orchard_pool_size: 300,
         ...(selectsIronwood ? { ironwood_pool_size: ironwood } : {}),
-        transparent_pool_size: 50, pool_size: 1500, chain_supply: 2000,
+        transparent_pool_size: 60, pool_size: 1500, chain_supply: 1900,
       })) };
     },
   };
@@ -220,6 +220,8 @@ test('overview reports Ironwood deltas from the daily history it selects', async
   try {
     const body = await (await fetch(`http://127.0.0.1:${server.address().port}/api/pools/overview`)).json();
     assert.deepEqual(body.deltas.ironwood, { '24h': 100, '7d': 200, '30d': 300 });
+    assert.deepEqual(body.deltas.transparent, { '24h': -10, '7d': -10, '30d': -10 });
+    assert.deepEqual(body.deltas.chainSupply, { '24h': 100, '7d': 100, '30d': 100 });
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

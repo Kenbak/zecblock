@@ -14,7 +14,7 @@
  */
 
 const { log, loadEnv } = require('../lib/job-utils');
-const { getPool, getReadPool } = require('../lib/db-pool');
+const { getPool, getReadPool, getCurrentReadPool } = require('../lib/db-pool');
 const { callZebraRPC } = require('../lib/zebra-rpc');
 const { SHIELDED, addDays, readActivity, repairTrendCounts } = require('../lib/transaction-activity');
 
@@ -25,7 +25,9 @@ const ZEBRA_RPC_URL = process.env.ZEBRA_RPC_URL || 'http://127.0.0.1:8232';
 const { calculatePrivacyScore, fetchPrivacyScoreInputs } = require('../lib/privacy-score');
 
 const pool = getPool({ max: 3 });
-const readPool = getReadPool({ max: 3 });
+const replicaPool = getReadPool({ max: 3 });
+// main() moves reads to the primary when the replica is behind.
+let readPool = replicaPool;
 
 const POOL_DROP_THRESHOLD = 0.8;
 
@@ -316,6 +318,7 @@ async function main() {
   log('=== Privacy Stats Update ===');
 
   try {
+    readPool = await getCurrentReadPool({ max: 3 });
     await pool.query('SELECT 1');
     const pools = await updatePoolSizes();
     await validatePoolSizesAgainstPriorDay(pools);
@@ -347,7 +350,7 @@ async function main() {
     process.exit(1);
   } finally {
     await pool.end();
-    if (readPool !== pool) await readPool.end();
+    if (replicaPool !== pool) await replicaPool.end();
   }
 }
 

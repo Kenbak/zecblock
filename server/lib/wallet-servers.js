@@ -185,9 +185,6 @@ function publicSnapshot(snapshot, network, { directory = fastzDirectory.shared }
         // a point near the middle of the area, marked approximate.
         location: Number.isFinite(endpoint.lat) && Number.isFinite(endpoint.lon)
           ? { lat: endpoint.lat, lon: endpoint.lon, approximate: endpoint.approximate === true } : null,
-        // ZecBlock's own server runs on the machine that makes the checks, so
-        // its response time never crosses the internet and is labelled as such.
-        sameMachine: endpoint.sameMachine === true,
         latest: snapshot?.observations[endpoint.id] ?? null,
       })),
     })),

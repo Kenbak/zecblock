@@ -167,7 +167,7 @@ function EndpointTile({ endpoint, data, now, showSoftware }: { endpoint: WalletS
           : <span className="text-primary">{answer.height.toLocaleString('en-US')}</span>}
       </dd></div>
       <div className="flex justify-between gap-3"><dt className="text-muted">Our index</dt><dd className={`text-right ${answer.chain === 'different' ? 'text-cipher-yellow' : 'text-secondary'}`}>{indexComparisonLabel(answer)}</dd></div>
-      {answer.responseMs != null ? <div className="flex justify-between gap-3"><dt className="text-muted">From our server</dt><dd className="font-mono tabular-nums text-secondary">{`${answer.responseMs.toLocaleString('en-US')} ms${endpoint.sameMachine ? ' (same machine)' : ''}`}</dd></div> : null}
+      {answer.responseMs != null ? <div className="flex justify-between gap-3"><dt className="text-muted">From our server</dt><dd className="font-mono tabular-nums text-secondary">{`${answer.responseMs.toLocaleString('en-US')} ms`}</dd></div> : null}
       {showSoftware && software(answer) ? <div className="flex justify-between gap-3"><dt className="text-muted">Software</dt><dd className="text-right text-secondary">{software(answer)}</dd></div> : null}
     </dl> : <p className="mt-4 text-caption text-muted">{status === 'unreachable' && latest?.error ? ERRORS[latest.error] ?? 'Check failed' : 'No current answer to show.'}</p>}
   </li>;

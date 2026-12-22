@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry the V3 paper decision and pending reports hourly
+
+[Timer]
+OnCalendar=*-*-* *:45:00 UTC
+AccuracySec=1s
+Persistent=true
+Unit=cipherscan-signals-v3.service
+
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,65 @@
-# ZEC On-Chain Trading Signals V2
+# ZEC simulated trading
+
+## V3 forward test
+
+`v3.1-sma50` holds ZEC when yesterday's stored USD price is strictly above
+its trailing 50-day mean. Otherwise it holds cash. The two comparisons are
+`buy_and_hold` (always long) and `sma200` (the same rule with a 200-day mean).
+This is a fixed 365-day simulation with no established trading advantage.
+It places no real orders.
+
+On UTC decision date D+1 the job reads exactly 200 consecutive positive,
+finite `zec_price_daily` prices ending on D. The 50-day window uses the
+last 50 of those rows. The stored dates stay unchanged. The convention for
+this run is `utc_00_open`, so D's price represents D at 00:00 UTC, over
+24 hours before the first scheduled decision. The job saves the observation
+and means before requesting CoinGecko ZEC/USD spot. The raw provider time
+must be present and between receipt minus ten minutes and receipt, inclusive.
+Retries reuse the same saved inputs and accepted quote.
+
+Each account starts with $10,000 cash. On a change of position it buys with
+all available cash or sells all ZEC. Fees of 0.15% and slippage of 0.10% come
+out of the deployed cash or gross sale proceeds. The first buy leaves $9,975
+of equity. Each successful day marks all three accounts at the shared spot
+price, including accounts that did not trade. Drawdown measures the largest
+percentage drop from a previous peak, including the starting cash.
+
+### Operation on the active mainnet primary
+
+Apply [migration 066](../deploy/migrations/066_signals_v3_paper.sql) as the
+job's database owner. The seven append-only tables live in `paper_v3`.
+The original V3 and paper tables remain archived. Follow the
+[installation steps](../deploy/README.md#v3-paper-trading) to replace the old
+cron entry and install the timer. From the repository root, activate once:
+
+```sh
+node server/signals/paper-trade.js --activate
+```
+
+Activation starts the calendar on the current UTC date, or tomorrow if the
+last scheduled retry has passed. Repeating activation preserves the original
+run. The hourly job exits cleanly before activation. It runs from 00:45
+through 23:45 UTC. Missing prices and invalid quotes record an `INCOMPLETE`
+attempt. The last unsuccessful attempt expires the date as `MISSED_EXPIRED`.
+After downtime, skipped dates also expire. Positions carry forward without a
+fill or a new mark. The job never trades a past day.
+
+A single transaction saves the three decisions, any fills, all daily values
+and the plain-text Telegram report. Reports include coverage and expired
+days. Reports are sent from 07:00 UTC. Later hourly runs retry reports
+without a delivery receipt, even after day 365. Telegram acceptance and the
+database receipt are separate operations. An interruption between them can
+cause a repeat message. An unresolved decision failure at or after 08:00 UTC
+can trigger one alert per date.
+
+Days 90 and 180 include operational reviews. Day 365 ends the run. Review
+reports use the last actual values if the review date expires. Fewer than six
+SMA50 fills gives **INCONCLUSIVE**. Otherwise **KEEP** requires a higher net
+return than buying and holding, or at least 15 percentage points less maximum
+drawdown while trailing by at most 10 percentage points in return. All other
+results give **RETIRE**.
+
+## V2 on-chain signals
 
 Private signal engine that computes buy/sell indicators from CipherScan's on-chain data.
 
@@ -85,14 +146,14 @@ curl -H "X-Service-Key: $KEY" https://api.mainnet.cipherscan.app/api/signals/his
 curl -H "X-Service-Key: $KEY" https://api.mainnet.cipherscan.app/api/signals/performance?horizon=7
 ```
 
-## Cron Setup
+## V2 cron setup
 
 ```
 # Compute signal once per hour
 0 * * * * cd /root/cipherscan/server/signals && node compute.js >> /var/log/signals.log 2>&1
 
-# Hourly price fetch
-5 * * * * cd /root/cipherscan/server/signals && node fetch-hourly-price.js >> /var/log/hourly-price.log 2>&1
+# Daily Telegram notification
+0 6 * * * cd /root/cipherscan/server/signals && node notify.js >> /var/log/signals-notify.log 2>&1
 ```
 
 ## Schema Additions (V2)

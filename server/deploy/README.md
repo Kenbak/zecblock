@@ -46,8 +46,32 @@ After block coverage is complete and validated:
 crontab server/deploy/crontab.production
 ```
 
-`crontab.production` is the schedule running on the mainnet primary. Edit the file,
+`crontab.production` defines the mainnet primary schedule. Edit the file,
 merge it, then install it; do not edit the server's crontab directly.
+
+## V3 paper trading
+
+Only on the active mainnet primary, apply migration 066 as the job owner
+and install the revised production crontab first. Confirm the old 21:00
+V3 entry is gone, including any copy pointing to an analytics checkout.
+Keep `cipherscan-prices.timer` enabled for daily prices, the pool model and
+MVRV. The separate `cipherscan-signals-v3.timer` starts the paper worker at
+minute 45 of each UTC hour from `/root/cipherscan`. The oneshot service and
+PostgreSQL advisory lock 839341 prevent overlapping runs.
+
+```sh
+cd /root/cipherscan
+sudo cp server/deploy/cipherscan-signals-v3.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cipherscan-signals-v3.timer
+export NODE_PATH=/root/cipherscan/server/api/node_modules
+node server/signals/paper-trade.js --activate
+```
+
+Check the [run rules](../signals/README.md#v3-forward-test) and Telegram
+configuration before activation. To stop scheduling, run
+`sudo systemctl disable --now cipherscan-signals-v3.timer` and keep all rows.
+Leave the timer disabled on standby.
 
 ## Calendar source watcher
 

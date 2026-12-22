@@ -2,6 +2,7 @@
 'use strict';
 const {loadEnv}=require('../lib/job-utils');
 const {getPool}=require('../lib/db-pool');
+const {STATE_KEY}=require('../lib/address-clusters');
 // Small aggregate tables only; no full-chain scan in a health check.
 const TABLES=['privacy_trends_daily','zec_price_daily','utxo_age_daily','miner_destination_daily','mvrv_daily','analytics_history_daily','transparent_realized_cap_daily','pool_realized_cap_daily'];
 function freshnessHealthy(datasets) {
@@ -15,6 +16,13 @@ async function snapshotFreshness(db) {
  const {rows:[r]}=await db.query("SELECT (EXTRACT(EPOCH FROM NOW()-MAX(snapshot_time))/3600)::float8 AS age_hours FROM chain_snapshots");
  const age=r?.age_hours;
  return {present:true,age_hours:age??null,healthy:typeof age==='number'&&age<=SNAPSHOT_MAX_AGE_HOURS};
+}
+// Runs every ten minutes. It once went four months without a run unnoticed.
+const CLUSTERS_MAX_AGE_HOURS=2;
+async function clusterFreshness(db) {
+ const {rows:[r]}=await db.query("SELECT value,(EXTRACT(EPOCH FROM NOW()-updated_at)/3600)::float8 AS age_hours FROM indexer_state WHERE key=$1",[STATE_KEY]);
+ if(!r)return {present:false,healthy:true};
+ return {present:true,through_height:Number(r.value),age_hours:r.age_hours,healthy:r.age_hours<=CLUSTERS_MAX_AGE_HOURS};
 }
 async function report(db) {
  const result={checkedAt:new Date().toISOString(),datasets:{}};
@@ -40,7 +48,8 @@ async function report(db) {
  result.replayHealthy=!replay.noncanonical&&!replay.missing_derivatives&&!replay.inconsistent_ages&&!replay.inconsistent_destinations&&!replay.stale_dependencies&&!replay.inconsistent_mining;
  result.sourcesHealthy=['privacy_trends_daily','zec_price_daily'].every(table=>{const d=result.datasets[table];return d.count>0&&!d.interior_missing&&d.stale_days<=1;});
  result.chainSnapshots=await snapshotFreshness(db);
- result.freshnessHealthy=freshnessHealthy(result.datasets)&&result.chainSnapshots.healthy;
+ result.addressClusters=await clusterFreshness(db);
+ result.freshnessHealthy=freshnessHealthy(result.datasets)&&result.chainSnapshots.healthy&&result.addressClusters.healthy;
  return result;
 }
 async function run() {
@@ -49,4 +58,4 @@ async function run() {
  finally{await db.end();}
 }
 if(require.main===module)run().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={report,TABLES,freshnessHealthy,snapshotFreshness};
+module.exports={report,TABLES,freshnessHealthy,snapshotFreshness,clusterFreshness};

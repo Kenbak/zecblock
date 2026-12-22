@@ -242,9 +242,9 @@ print(r.json()["data"]["blockHeight"])
 | Network | gRPC endpoint |
 |---------|---------------|
 | **Mainnet** | `rpc.zecblock.com:443` |
-| **Testnet** | `lightwalletd.testnet.cipherscan.app:443` |
+| **Testnet** | `testnet.rpc.zecblock.com:443` |
 
-Wallets and apps can use it through the standard `CompactTxStreamer` API. The previous mainnet address, `lightwalletd.mainnet.cipherscan.app:443`, still works.
+Wallets and apps can use it through the standard `CompactTxStreamer` API. The previous `lightwalletd.mainnet.cipherscan.app` and `lightwalletd.testnet.cipherscan.app` addresses still work.
 
 The old `api.mainnet.cipherscan.app/api/*` REST host is deprecated. Use `https://api.zecblock.com/v1`.
 

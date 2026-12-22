@@ -237,12 +237,14 @@ print(r.json()["data"]["blockHeight"])
 | **MCP server** (for AI assistants, no auth) | `https://api.zecblock.com/v1/mcp` · [setup](https://zecblock.com/docs/mcp) |
 | **llms.txt** | [zecblock.com/llms.txt](https://zecblock.com/llms.txt) |
 
-### Lightwalletd
+### Light client server (gRPC)
 
 | Network | gRPC endpoint |
 |---------|---------------|
-| **Mainnet** | `lightwalletd.mainnet.cipherscan.app:443` |
+| **Mainnet** | `rpc.zecblock.com:443` |
 | **Testnet** | `lightwalletd.testnet.cipherscan.app:443` |
+
+Wallets and apps can use it through the standard `CompactTxStreamer` API. The previous mainnet address, `lightwalletd.mainnet.cipherscan.app:443`, still works.
 
 The old `api.mainnet.cipherscan.app/api/*` REST host is deprecated. Use `https://api.zecblock.com/v1`.
 

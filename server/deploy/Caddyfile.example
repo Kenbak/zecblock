@@ -20,7 +20,10 @@ api.mainnet.cipherscan.app {
 	}
 }
 
-lightwalletd.mainnet.cipherscan.app {
+rpc.zecblock.com, eu.rpc.zecblock.com, lightwalletd.mainnet.cipherscan.app {
+	# Ztreamer also serves its index replication on this port. Wallet calls only.
+	@not_wallet not path /cash.z.wallet.sdk.rpc.CompactTxStreamer/*
+	respond @not_wallet 404
 	reverse_proxy 127.0.0.1:9067 {
 		transport http {
 			versions h2c

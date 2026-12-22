@@ -163,6 +163,22 @@ test('job classifies, uses only recorder observers, survives reorgs and feeds th
     assert.equal(data.points.at(-1).partial, true);
     assert.equal(JSON.stringify(data).includes('local-node'), false, 'observer names are never served');
 
+    // Running again on the same data neither rewrites nor locks a row.
+    const versions = async () => (await client.query(`SELECT txid AS id, xmin::text, xmax::text FROM transaction_waits
+      UNION ALL SELECT height::text, xmin::text, xmax::text FROM confirmation_wait_blocks ORDER BY 1`)).rows;
+    const stored = await versions();
+    assert.ok(stored.length > 30);
+    await computeConfirmationWaits(client, { network: 'mainnet', now: NOW });
+    assert.deepEqual(await versions(), stored);
+    // A transaction that is no longer part of its block loses its row.
+    const { rows: [moved] } = await client.query('SELECT txid, block_height FROM transaction_waits WHERE block_height = 104 LIMIT 1');
+    await client.query('UPDATE transactions SET block_height = 999999 WHERE txid = $1', [moved.txid]);
+    await computeConfirmationWaits(client, { network: 'mainnet', now: NOW });
+    assert.equal((await client.query('SELECT 1 FROM transaction_waits WHERE txid = $1', [moved.txid])).rowCount, 0);
+    await client.query('UPDATE transactions SET block_height = $2 WHERE txid = $1', [moved.txid, moved.block_height]);
+    await computeConfirmationWaits(client, { network: 'mainnet', now: NOW });
+    assert.equal((await client.query('SELECT 1 FROM transaction_waits WHERE txid = $1', [moved.txid])).rowCount, 1);
+
     // Reorg: block 103 replaced. Its rows are recomputed from the new hash.
     await client.query('UPDATE blocks SET hash = $1 WHERE height = 103', [hash(9103)]);
     await client.query('UPDATE transactions SET block_hash = $1 WHERE block_height = 103', [hash(9103)]);

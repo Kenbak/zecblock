@@ -142,14 +142,15 @@ router.get('/health/deep', async (req, res) => {
     } else {
       try {
         const lagBlocks = await routing.replicaLagBlocks();
+        const behind = routing.getCircuitState().replicaBehind === true;
         checks.replica = {
-          status: circuit.state === 'OPEN' ? 'circuit_open' : 'up',
+          status: circuit.state === 'OPEN' ? 'circuit_open' : behind ? 'behind' : 'up',
           role: replicaRole,
           lag_blocks: lagBlocks,
           circuit: circuit.state,
           failures: circuit.consecutiveFailures,
         };
-        if (lagBlocks > maxAcceptableLag || circuit.state !== 'CLOSED') degraded = true;
+        if (behind || lagBlocks > maxAcceptableLag || circuit.state !== 'CLOSED') degraded = true;
       } catch {
         checks.replica = {
           status: 'down',

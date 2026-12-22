@@ -87,4 +87,25 @@ function getReadPool(opts = {}) {
   return _replicaPool;
 }
 
-module.exports = { getPool, getReadPool, hasReadReplica };
+/**
+ * getReadPool(), but only while the replica is current: a job that publishes
+ * figures for "now" must not compute them from a replica that is behind. Uses
+ * the primary when the replica is more than `maxLagBlocks` behind, sits on a
+ * replaced block, or does not answer.
+ */
+async function getCurrentReadPool(opts = {}, { maxLagBlocks = 3, primary = getPool(), replica = hasReadReplica() ? getReadPool(opts) : null } = {}) {
+  if (!replica) return primary;
+  try {
+    const tip = (await replica.query('SELECT height, hash FROM blocks ORDER BY height DESC LIMIT 1')).rows[0];
+    const reference = (await primary.query(
+      'SELECT (SELECT MAX(height) FROM blocks) AS height, (SELECT hash FROM blocks WHERE height = $1) AS hash', [tip.height],
+    )).rows[0];
+    if (Number(reference.height) - Number(tip.height) <= maxLagBlocks && reference.hash === tip.hash) return replica;
+    console.warn('[db-pool] Replica is behind; reading from the primary');
+  } catch {
+    console.warn('[db-pool] Replica check failed; reading from the primary');
+  }
+  return primary;
+}
+
+module.exports = { getPool, getReadPool, getCurrentReadPool, hasReadReplica };

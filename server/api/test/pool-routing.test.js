@@ -197,6 +197,7 @@ test('configureFromEnv without REPLICA_DATABASE_URL leaves the routing single-pr
       openedAt: null,
       replicaConfigured: false,
       replicaRole: 'not_configured',
+      replicaBehind: false,
       cachedLagBlocks: 0,
     });
   } finally {
@@ -360,4 +361,72 @@ test('replica recovery conflict (40001) still falls back to primary and counts a
   assert.deepEqual(result.rows, [{ source: 'primary' }]);
   assert.equal(primaryCalls, 1);
   assert.equal(routing.getCircuitState().consecutiveFailures, 1);
+});
+
+// A replica that answers every query, and a primary to compare it with.
+function lagFixture() {
+  const tip = { primary: 100, replica: 100, primaryHash: 'a', replicaHash: 'a' };
+  const reads = { primary: 0, replica: 0 };
+  const primary = fakePool({ query: async (sql) => {
+    if (/MAX\(height\)/.test(sql)) return { rows: [{ h: tip.primary, hash: tip.primaryHash }] };
+    reads.primary++; return { rows: [] };
+  } });
+  const replica = fakePool({ query: async (sql) => {
+    if (/ORDER BY height DESC LIMIT 1/.test(sql)) return { rows: [{ h: tip.replica, hash: tip.replicaHash }] };
+    reads.replica++; return { rows: [] };
+  } });
+  return { tip, reads, primary, replica };
+}
+
+test('a replica that answers but is behind gets no reads until a lag check finds it caught up', async () => {
+  const routing = freshPoolRouting();
+  const { tip, reads, primary, replica } = lagFixture();
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    routing.configure({ primary, replica });
+    const check = () => { now += 31_000; return routing.replicaLagBlocks(); };
+    tip.replica = 96;
+    assert.equal(await check(), 4);
+    for (let i = 0; i < 20; i++) await routing.queryWithReplicaFallback('SELECT 1');
+    const client = await routing.createSmartReadPool().connect();
+    client.release();
+    assert.deepEqual(reads, { primary: 20, replica: 0 });
+    assert.equal(routing.getCircuitState().replicaBehind, true);
+    assert.equal(routing.getCircuitState().state, 'CLOSED', 'lag is not a connection failure');
+
+    tip.replica = 100;
+    await check();
+    await routing.queryWithReplicaFallback('SELECT 1');
+    assert.equal(reads.replica, 1, 'reads return once a lag check passes');
+  } finally { Date.now = realNow; }
+});
+
+test('a replica left on a replaced block at the same height is behind after two checks, not one', async () => {
+  const routing = freshPoolRouting();
+  const { tip, primary, replica } = lagFixture();
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    routing.configure({ primary, replica });
+    const check = async () => { now += 31_000; await routing.replicaLagBlocks(); return routing.getCircuitState().replicaBehind; };
+    tip.replicaHash = 'replaced';
+    assert.equal(await check(), false, 'one mismatch can be a reorg between the two reads');
+    assert.equal(await check(), true);
+    tip.replicaHash = 'a';
+    assert.equal(await check(), false);
+  } finally { Date.now = realNow; }
+});
+
+test('jobs read from the primary when the replica is behind, on a replaced block or silent', async () => {
+  const { getCurrentReadPool } = require('../../lib/db-pool');
+  const pool = (row) => ({ query: async () => { if (!row) throw new Error('down'); return { rows: [row] }; } });
+  const primary = pool({ height: 100, hash: 'a' });
+  const pick = (replica) => getCurrentReadPool({}, { primary, replica });
+  const current = pool({ height: 99, hash: 'a' });
+  assert.equal(await pick(current), current);
+  for (const replica of [pool({ height: 90, hash: 'a' }), pool({ height: 100, hash: 'b' }), pool(null), null])
+    assert.equal(await pick(replica), primary);
 });

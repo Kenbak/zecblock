@@ -12,6 +12,10 @@
  *   OPEN    — replica is broken, all reads go to primary
  *   HALF_OPEN — probing replica with a single test query
  *
+ * Lag is tracked apart from the circuit: a replica can answer every query and
+ * still be behind. Once measured as behind it gets no reads until a later lag
+ * check finds it caught up; successful queries never clear that.
+ *
  * The smart read pool (createSmartReadPool) wraps this logic into a
  * drop-in replacement for pg.Pool, so routes need zero changes.
  */
@@ -77,6 +81,8 @@ let replicaPool = null;
 let _replicaRole = 'not_configured';
 let _lastLagCheck = 0;
 let _cachedLag = 0;
+let _replicaBehind = false;
+let _tipMismatches = 0;
 
 let _circuitState = CircuitState.CLOSED;
 let _consecutiveFailures = 0;
@@ -111,6 +117,8 @@ function configure({ primary, replica = null }) {
   _halfOpenProbeInFlight = false;
   _lastLagCheck = 0;
   _cachedLag = 0;
+  _replicaBehind = false;
+  _tipMismatches = 0;
 }
 
 function configureFromEnv({ primary }) {
@@ -199,7 +207,7 @@ function _recordSuccess() {
 
 // Pure read-only check used by pool metric getters (must never mutate state).
 function _isReplicaActive() {
-  return Boolean(replicaPool) && _replicaRole === 'standby' && _circuitState === CircuitState.CLOSED;
+  return Boolean(replicaPool) && _replicaRole === 'standby' && !_replicaBehind && _circuitState === CircuitState.CLOSED;
 }
 
 // Acquires permission to send a request to the replica. In HALF_OPEN, admits
@@ -208,6 +216,7 @@ function _isReplicaActive() {
 function _acquireReplicaSlot() {
   if (!replicaPool) return { useReplica: false, isProbe: false };
   if (_replicaRole !== 'standby') return { useReplica: false, isProbe: false };
+  if (_replicaBehind) return { useReplica: false, isProbe: false };
   if (_circuitState === CircuitState.CLOSED) return { useReplica: true, isProbe: false };
   if (_circuitState === CircuitState.OPEN) {
     if (Date.now() - _circuitOpenedAt >= OPEN_DURATION_MS) {
@@ -232,12 +241,10 @@ function _startHealthCheck() {
     if (!replicaPool) return;
     try {
       if (await verifyReplicaRole()) {
-        const lag = await replicaLagBlocks();
-        if (lag <= MAX_ACCEPTABLE_LAG_BLOCKS) {
-          _recordSuccess();
-        } else {
-          _recordFailure();
-        }
+        // A measured lag updates _replicaBehind. Infinity means the check got
+        // no answer, which counts as a failure like any other.
+        if (Number.isFinite(await replicaLagBlocks())) _recordSuccess();
+        else _recordFailure();
       }
       // verifyReplicaRole() already recorded failure or opened the circuit on
       // role mismatch; avoid double-counting here.
@@ -327,18 +334,28 @@ async function replicaLagBlocks() {
   const now = Date.now();
   if (now - _lastLagCheck < LAG_CHECK_INTERVAL_MS) return _cachedLag;
   try {
-    const [primaryResult, replicaResult] = await withTimeout(
-      Promise.all([
-        primaryPool.query('SELECT MAX(height) AS h FROM blocks'),
-        replicaPool.query('SELECT MAX(height) AS h FROM blocks'),
-      ]),
-      REPLICA_HEALTH_CHECK_TIMEOUT_MS,
-      'replica lag check',
-    );
-    const primaryHeight = parseInt(primaryResult.rows[0]?.h, 10) || 0;
-    const replicaHeight = parseInt(replicaResult.rows[0]?.h, 10) || 0;
+    // Replica first: the primary is then at least as recent as what it is
+    // compared with.
+    const { primaryHeight, replicaHeight, sameBlock } = await withTimeout((async () => {
+      const replicaTip = (await replicaPool.query('SELECT height AS h, hash FROM blocks ORDER BY height DESC LIMIT 1')).rows[0];
+      const height = parseInt(replicaTip?.h, 10) || 0;
+      const primary = (await primaryPool.query(
+        'SELECT (SELECT MAX(height) FROM blocks) AS h, (SELECT hash FROM blocks WHERE height = $1) AS hash', [height],
+      )).rows[0];
+      return { primaryHeight: parseInt(primary?.h, 10) || 0, replicaHeight: height, sameBlock: (primary?.hash ?? null) === (replicaTip?.hash ?? null) };
+    })(), REPLICA_HEALTH_CHECK_TIMEOUT_MS, 'replica lag check');
     _cachedLag = Math.max(0, primaryHeight - replicaHeight);
     _lastLagCheck = now;
+    // A reorg can leave the replica on a replaced block at the same height. One
+    // mismatch can be a reorg landing between the two reads; two are lag.
+    _tipMismatches = sameBlock ? 0 : _tipMismatches + 1;
+    const behind = _cachedLag > MAX_ACCEPTABLE_LAG_BLOCKS || _tipMismatches >= 2;
+    if (behind !== _replicaBehind) {
+      console.warn(behind
+        ? `[pool-routing] Replica is behind (${_cachedLag} blocks, tip ${sameBlock ? 'matches' : 'differs'}) — reads use the primary`
+        : '[pool-routing] Replica caught up — reads use the replica');
+    }
+    _replicaBehind = behind;
     return _cachedLag;
   } catch {
     _cachedLag = Infinity;
@@ -358,6 +375,7 @@ function getCircuitState() {
     openedAt: _circuitOpenedAt || null,
     replicaConfigured: replicaPool !== null,
     replicaRole: _replicaRole,
+    replicaBehind: _replicaBehind,
     cachedLagBlocks: Number.isFinite(_cachedLag) ? _cachedLag : null,
   };
 }

@@ -14,6 +14,10 @@ COMMENT ON ROLE zecblock_api IS 'Public API: read all, write only tip_reports an
 ALTER ROLE zecblock_api SET statement_timeout = '15s';
 ALTER ROLE zecblock_api SET idle_in_transaction_session_timeout = '60s';
 ALTER ROLE zecblock_api SET temp_file_limit = '2GB';
+-- Per sort or hash step. Above 32 MB the planner drops the parallel plan of the
+-- mining pool queries (6.1 s instead of 1.7 s). The few larger joins ask for
+-- more themselves: server/api/lib/query-memory.js.
+ALTER ROLE zecblock_api SET work_mem = '32MB';
 GRANT CONNECT ON DATABASE :"db" TO zecblock_api;
 GRANT USAGE ON SCHEMA public TO zecblock_api;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO zecblock_api;

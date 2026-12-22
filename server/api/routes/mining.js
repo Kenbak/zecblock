@@ -87,6 +87,12 @@ router.get('/api/mining/software', async (req,res) => {
   }
 });
 
+// Part of the cache key, so a new block or a reorg gives a fresh result.
+function tipParams(req) {
+  const tip = req.app.locals.chainTip;
+  return { tipHeight: tip?.height ?? 0, tipHash: tip?.hash ?? '' };
+}
+
 router.get('/api/mining/orphan-rates', async (req, res) => {
   try {
     // Read-only. The node schedule only selects NU7 windows; without it the
@@ -95,7 +101,7 @@ router.get('/api/mining/orphan-rates', async (req, res) => {
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
     const nu7Height = schedule?.nu7Height ?? null;
     const { value: data } = await (req.app.locals.listCache || softwareCacheFallback).getOrLoad({
-      family: 'mining-orphan-rates-v1', params: { nu7Height }, freshTtlSeconds: 30, staleTtlSeconds: 60,
+      family: 'mining-orphan-rates-v1', params: { nu7Height, ...tipParams(req) }, freshTtlSeconds: 30, staleTtlSeconds: 60,
       shouldCache: value => value?.success === true, load: () => orphanRates(pool, { nu7Height }),
     });
     res.set('Cache-Control', 'public, max-age=30');
@@ -115,9 +121,9 @@ router.get('/api/mining/orphan-rates/daily', async (req, res) => {
     const { pool, callZebraRPC } = req.app.locals;
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
     const nu7Height = schedule?.nu7Height ?? null;
-    // Both views scan every block in the window, so visitors share one result.
+    // Both views scan every block in the window, so visitors share one result per block.
     const { value: data } = await (req.app.locals.listCache || softwareCacheFallback).getOrLoad({
-      family: 'mining-orphan-rates-daily-v2', params: { days, byPool, nu7Height }, freshTtlSeconds: 60, staleTtlSeconds: 120,
+      family: 'mining-orphan-rates-daily-v2', params: { days, byPool, nu7Height, ...tipParams(req) }, freshTtlSeconds: 60, staleTtlSeconds: 120,
       shouldCache: value => value?.success === true, load: () => orphanRateDaily(pool, { days, byPool, nu7Height }),
     });
     res.set('Cache-Control', 'public, max-age=60');

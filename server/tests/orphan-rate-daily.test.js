@@ -113,7 +113,7 @@ test('a known payout address skips tag matching; an unknown one still gets it', 
   assert.throws(() => getUnnamedPoolTagSql('b.miner_address; --', 'b.coinbase_hex'));
 });
 
-test('route: visitors share one cached result per view', async () => {
+test('route: visitors share one cached result per view and block', async () => {
   const calls = [];
   const app = express();
   const store = new Map();
@@ -126,10 +126,14 @@ test('route: visitors share one cached result per view', async () => {
   app.use(require('../api/routes/mining'));
   const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   try {
-    for (const q of ['?days=30', '?days=30', '?days=7'])
-      assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/mining/orphan-rates/daily${q}`)).status, 200);
+    const get = async q => assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/mining/orphan-rates/daily${q}`)).status, 200);
+    app.locals.chainTip = { height: 1, hash: 'a' };
+    for (const q of ['?days=30', '?days=30', '?days=7']) await get(q);
+    assert.equal(calls.length, 2);
+    app.locals.chainTip = { height: 1, hash: 'b' };
+    await get('?days=30');
   } finally { await new Promise(r => server.close(r)); }
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3, 'a replaced tip is a new result');
 });
 
 test('route: byPool selects the per-pool query; absent or false keeps the network response', async () => {

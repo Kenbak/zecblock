@@ -17,6 +17,7 @@ import { getEndpointsByCategory } from '@/app/docs/endpoints';
 import { getTools } from '@/server/api/v1/mcp/catalog';
 import { markdownPathFor } from './paths';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
+import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
 import { PAGE_ABOUT } from '@/lib/page-about';
 import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle } from '@/lib/zcashmining';
 
@@ -259,6 +260,12 @@ export function apiReferenceMarkdown(): string {
     '- Shielded amounts, recipients and memos are encrypted on chain and stay private. A Unified Address does not reveal shielded history.',
     '- Responses carry `RateLimit-*` headers. On HTTP 429, wait for `Retry-After`.',
     `- OpenAPI 3.1 description: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL} (no authentication).`,
+    '',
+    '## Light client server (gRPC)',
+    '',
+    'Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the lightwalletd protocol), over TLS. Free, no API key. Separate from the REST API; it does not expose the node RPC.',
+    '',
+    ...LIGHT_CLIENT_SERVERS.map(({ label, address }) => `- ${label}: \`${address}\``),
     '',
     '## Endpoints',
     '',

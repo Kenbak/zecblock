@@ -4,6 +4,7 @@ import { getApiUrl, NETWORK } from '@/lib/api-config';
 import { getBaseUrl } from '@/lib/seo';
 import ApiReference from './components/ApiReference';
 import { getEndpointsByCategory } from './endpoints';
+import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
 import styles from './docs.module.css';
 
 // Keep in step with PROBLEM_TYPES in server/api/v1/lib/problem.js (checked by test/v1/problem-docs.test.js).
@@ -103,6 +104,13 @@ if (meta.page?.hasNext && meta.page.nextCursor) {
         <p>The <code>type</code> URI points to the matching entry below. Match on it, not on <code>title</code> or <code>detail</code>.</p>
         <dl className={styles.problemList}>{PROBLEM_TYPES.map(([slug, status, description]) => <div key={slug} id={`error-${slug}`} className="contents"><dt><code>{slug}</code> <span>{status}</span></dt><dd>{description}</dd></div>)}</dl>
         <p>Scan endpoints have additional range and rate limits. Avoid automatically retrying writes after a timeout: the operation may already have completed.</p>
+      </section>
+      <section id="light-client-server" className={styles.guide}>
+        <h2>Light client server (gRPC)</h2>
+        <p>Wallets and apps can sync from ZecBlock over gRPC, using the same <code>CompactTxStreamer</code> service as lightwalletd. It is free and needs no API key or account.</p>
+        <dl className={styles.errorList}>{LIGHT_CLIENT_SERVERS.map(({ label, address }) => <div key={address} className="contents"><dt>{label}</dt><dd><code>{address}</code></dd></div>)}</dl>
+        <p>Connect with TLS. In a wallet that accepts a custom server, enter <code>https://</code> followed by the address. This service is separate from the REST API and does not expose the node’s own RPC.</p>
+        <p>To check public servers from other operators, see <a href="https://zecblock.com/network/wallet-servers">Zcash wallet servers</a>.</p>
       </section>
     </ApiReference>
   </div>;

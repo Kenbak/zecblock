@@ -38,6 +38,13 @@ curl 'https://api.zecblock.com/v1/shielded-pools/overview'
 - Responses carry `RateLimit-*` headers. On HTTP 429, wait for `Retry-After`.
 - OpenAPI 3.1 description: https://zecblock.com/openapi-v1.json. Read-only MCP server for AI assistants: https://api.zecblock.com/v1/mcp (no authentication).
 
+## Light client server (gRPC)
+
+Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the lightwalletd protocol), over TLS. Free, no API key. Separate from the REST API; it does not expose the node RPC.
+
+- Mainnet: `rpc.zecblock.com:443`
+- Testnet: `testnet.rpc.zecblock.com:443`
+
 ## Endpoints
 
 ### Blocks

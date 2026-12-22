@@ -43,6 +43,7 @@ export default function ZcashApisPage() {
       <h2>Which one to use</h2>
       <ul>
         <li><strong>No key, Zcash-specific data:</strong> the <Link href="/docs">ZecBlock API</Link> at <code>https://api.zecblock.com/v1</code>, with shielded pool balances and an <Link href="/docs/mcp">MCP server</Link> for AI assistants.</li>
+        <li><strong>Syncing a wallet:</strong> the <Link href="/docs#light-client-server">ZecBlock light client server</Link> at <code>rpc.zecblock.com:443</code> (gRPC), not a REST API.</li>
         <li><strong>One API for many chains:</strong> Blockchair or SoChain, within their key and usage terms.</li>
         <li><strong>Full control:</strong> run a Zebra node and use its RPC, or run your own Blockbook.</li>
       </ul>

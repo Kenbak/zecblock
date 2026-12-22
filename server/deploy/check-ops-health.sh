@@ -315,8 +315,14 @@ mark_check "Node sync" "${node_ok}"
 # --- API real-time bridge ---
 realtime_ok=1
 if command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  realtime_status="$(curl -fsS --max-time 5 "${API_GRPC_STATUS_URL}" 2>/dev/null || true)"
-  realtime_connected="$(printf '%s' "${realtime_status}" | jq -r '.connected // false' 2>/dev/null || echo "false")"
+  # A deployment restarts the API for some seconds. This check runs every ten
+  # minutes, so a single miss would stand as an urgent alert until the next run.
+  for realtime_attempt in 1 2 3 4 5 6 7; do
+    realtime_status="$(curl -fsS --max-time 5 "${API_GRPC_STATUS_URL}" 2>/dev/null || true)"
+    realtime_connected="$(printf '%s' "${realtime_status}" | jq -r '.connected // false' 2>/dev/null || echo "false")"
+    [[ "${realtime_connected}" == "true" || "${realtime_attempt}" == 7 ]] && break
+    sleep "${API_REALTIME_RETRY_SECONDS:-5}"
+  done
   if [[ "${realtime_connected}" != "true" ]]; then
     failures+=("API gRPC real-time bridge disconnected")
     realtime_ok=0

@@ -7,9 +7,8 @@ loadEnv(__dirname);
 
 const {
   computePrivacyBatchClusters,
-  upsertPrivacyBatchClusters,
-  upsertPrivacyLinkageEdges,
 } = require('../api/privacy-linkage');
+const { publishPrivacyBatchClusters } = require('../lib/linkage-store');
 
 const args = process.argv.slice(2).reduce((acc, arg) => {
   const [key, value] = arg.replace('--', '').split('=');
@@ -18,17 +17,17 @@ const args = process.argv.slice(2).reduce((acc, arg) => {
 }, {});
 
 const CONFIG = {
-  period: parseInt(args.period, 10) || 30,
+  period: parseInt(args.period, 10) || 90,
   minBatchCount: parseInt(args['min-batch'], 10) || 3,
   minAmountZec: parseFloat(args['min-amount']) || 10,
   minScore: parseInt(args['min-score'], 10) || 35,
-  limit: parseInt(args.limit, 10) || 12000,
+  limit: parseInt(args.limit, 10) || 60000,
   dryRun: args['dry-run'] === true,
 };
 
 const pool = getPool({ max: 2, idleTimeoutMillis: 10000 });
 // computePrivacyBatchClusters() only ever SELECTs; the write pool is
-// reserved for the upsert*() calls and the cleanup query below. Clearly
+// reserved for the publish call and the cleanup query below. Clearly
 // separable because the compute/write phases already call different
 // exported functions with the pool passed in as a parameter.
 const readPool = getReadPool({ max: 2, idleTimeoutMillis: 10000 });
@@ -45,7 +44,7 @@ async function main() {
   console.log('═'.repeat(60));
 
   try {
-    const { clusters, derivedEdges } = await computePrivacyBatchClusters(readPool, {
+    const { clusters, since } = await computePrivacyBatchClusters(readPool, {
       timeWindowDays: CONFIG.period,
       minBatchCount: CONFIG.minBatchCount,
       minAmountZat: Math.round(CONFIG.minAmountZec * 100000000),
@@ -54,13 +53,10 @@ async function main() {
     });
 
     console.log(`Detected ${clusters.length} batch clusters`);
-    console.log(`Derived ${derivedEdges.length} batch linkage edges`);
 
     if (!CONFIG.dryRun) {
-      await upsertPrivacyBatchClusters(pool, clusters);
-      if (derivedEdges.length > 0) {
-        await upsertPrivacyLinkageEdges(pool, derivedEdges);
-      }
+      const { retired } = await publishPrivacyBatchClusters(pool, clusters, since);
+      console.log(`Retired: ${retired}`);
       const cleanupResult = await pool.query('SELECT cleanup_expired_privacy_linkage() AS deleted');
       console.log(`Expired rows removed: ${cleanupResult.rows[0]?.deleted || 0}`);
     }

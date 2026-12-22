@@ -1,79 +1,125 @@
 'use strict';
 
-// The per-transaction pair query must return exactly the batch query's pairs
-// that involve the transaction, without joining the whole window.
+// The published links, the live answer for one transaction and the replacement of
+// earlier results, against real PostgreSQL.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  ALL_PAIR_CANDIDATES_SQL, TX_PAIR_CANDIDATES_SQL, computePrivacyLinkageEdges,
-} = require('../api/privacy-linkage');
+const { DEFAULTS, PUBLISH_SCORE, scoreLinks } = require('../lib/linkage-model');
+const linkage = { ...require('../api/privacy-linkage'), ...require('../lib/linkage-store') };
 
 const DAY = 86400;
-const MIN_AMOUNT = 100000;
-const TOLERANCE = 100000;
 const txid = (n) => n.toString(16).padStart(64, '0');
 
-test('a single transaction looks up its own pairs, not every pair in the window', async () => {
-  const queries = [];
-  const pool = { query: async (text, params) => { queries.push({ text, params }); return { rows: [] }; } };
-  await computePrivacyLinkageEdges(pool, { specificTxid: txid(1), limit: 100 });
-  assert.equal(queries[0].text, TX_PAIR_CANDIDATES_SQL);
-  assert.deepEqual(queries[0].params.slice(1), [MIN_AMOUNT, TOLERANCE, txid(1), 100]);
-  queries.length = 0;
-  await computePrivacyLinkageEdges(pool, { limit: 50 });
-  assert.equal(queries[0].text, ALL_PAIR_CANDIDATES_SQL);
-  assert.deepEqual(queries[0].params.slice(1), [MIN_AMOUNT, TOLERANCE, 50]);
+test('an empty source never retires the published links', async () => {
+  const pool = { query: async () => ({ rows: [] }) };
+  await assert.rejects(linkage.computePrivacyLinkageEdges(pool), /No shielded flows/);
 });
 
-test('per-transaction pairs equal the batch pairs for every transaction', {
-  skip: !process.env.ADDRESS_TEST_DATABASE_URL,
-}, async (t) => {
+test('publishing, retiring and single-transaction lookups', { skip: !process.env.ADDRESS_TEST_DATABASE_URL }, async (t) => {
   const { Client } = require('pg');
   const db = new Client({ connectionString: process.env.ADDRESS_TEST_DATABASE_URL });
   await db.connect();
   t.after(() => db.end());
-  await db.query(`CREATE TEMP TABLE shielded_flows(
-    txid text NOT NULL, block_height integer NOT NULL, block_time integer NOT NULL,
-    flow_type text NOT NULL, amount_zat bigint NOT NULL, pool text NOT NULL, UNIQUE (txid, flow_type))`);
+  // One session stands in for the pool, so the temporary tables are visible.
+  const pool = { query: (...args) => db.query(...args), connect: async () => ({ query: (...args) => db.query(...args), release() {} }) };
+  await db.query(`
+    CREATE TEMP TABLE shielded_flows(txid text NOT NULL, block_height integer NOT NULL, block_time integer NOT NULL,
+      flow_type text NOT NULL, amount_zat bigint NOT NULL, pool text NOT NULL, UNIQUE (txid, flow_type));
+    CREATE TEMP TABLE transactions(txid text);
+    CREATE TEMP TABLE transaction_inputs(txid text, address text);
+    CREATE TEMP TABLE transaction_outputs(txid text, address text);
+    CREATE TEMP TABLE privacy_linkage_edges(id serial, edge_hash varchar(64) NOT NULL UNIQUE, edge_type varchar(32) NOT NULL,
+      candidate_rank integer NOT NULL DEFAULT 1, src_txid text NOT NULL, src_block_height integer, src_block_time integer NOT NULL,
+      src_amount_zat bigint NOT NULL, src_pool text, dst_txid text NOT NULL, dst_block_height integer, dst_block_time integer NOT NULL,
+      dst_amount_zat bigint NOT NULL, dst_pool text, anchor_txid text, amount_diff_zat bigint NOT NULL DEFAULT 0,
+      time_delta_seconds integer NOT NULL, amount_rarity_score numeric(6,2) NOT NULL DEFAULT 0, amount_weirdness_score numeric(6,2) NOT NULL DEFAULT 0,
+      timing_score numeric(6,2) NOT NULL DEFAULT 0, recipient_reuse_score numeric(6,2) NOT NULL DEFAULT 0, confidence_score integer NOT NULL,
+      confidence_margin integer NOT NULL DEFAULT 0, ambiguity_score integer NOT NULL DEFAULT 0, warning_level varchar(10) NOT NULL,
+      evidence jsonb NOT NULL DEFAULT '{}', detected_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(),
+      expires_at timestamptz DEFAULT now() + interval '90 days');
+    CREATE TEMP TABLE privacy_batch_clusters(id serial, cluster_hash varchar(64) NOT NULL UNIQUE, cluster_type varchar(32) NOT NULL,
+      anchor_txid text, anchor_block_height integer, anchor_block_time integer, anchor_amount_zat bigint, member_txids text[] NOT NULL,
+      member_count integer NOT NULL, total_amount_zat bigint NOT NULL, representative_amount_zat bigint NOT NULL, first_tx_time integer NOT NULL,
+      last_tx_time integer NOT NULL, time_span_seconds integer NOT NULL, confidence_score integer NOT NULL, confidence_margin integer NOT NULL DEFAULT 0,
+      ambiguity_score integer NOT NULL DEFAULT 0, warning_level varchar(10) NOT NULL, evidence jsonb NOT NULL DEFAULT '{}',
+      detected_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), expires_at timestamptz DEFAULT now() + interval '90 days');`);
 
-  const now = 1_800_000_000;
-  const minTime = now - 200 * DAY;
+  const now = Math.floor(Date.now() / 1000);
   const flows = [];
-  const add = (n, type, time, amount) => flows.push([txid(n), time, type, amount]);
-  // Edges of every condition around one shield of 5,000,000 zat.
-  add(1, 'shield', now - 100 * DAY, 5_000_000);
-  add(2, 'deshield', now - 99 * DAY, 5_000_000);
-  add(3, 'deshield', now - 99 * DAY, 5_000_000 + TOLERANCE);
-  add(4, 'deshield', now - 99 * DAY, 5_000_000 + TOLERANCE + 1);
-  add(5, 'deshield', now - 99 * DAY, 5_000_000 - TOLERANCE);
-  add(6, 'deshield', now - 100 * DAY, 5_000_000);
-  add(7, 'deshield', now - 10 * DAY, 5_000_000);
-  add(8, 'deshield', now - 10 * DAY - 1, 5_000_000);
-  // Below the minimum amount, outside the window, and both flow types at once.
-  add(9, 'shield', now - 50 * DAY, MIN_AMOUNT - 1);
-  add(10, 'deshield', now - 49 * DAY, MIN_AMOUNT);
-  add(11, 'shield', minTime, 5_000_000);
-  add(12, 'shield', now - 30 * DAY, 5_000_000);
-  add(12, 'deshield', now - 30 * DAY, 5_000_000);
-  // A deterministic crowd with many near-equal amounts.
-  for (let i = 0; i < 300; i++) {
-    add(100 + i, i % 2 ? 'shield' : 'deshield', now - ((i * 7919) % (190 * DAY)) - 1, 1_000_000 + ((i * 37) % 40) * 30_000);
+  const add = async (n, type, time, amount) => {
+    flows.push({ txid: txid(n), time, type, amountZat: amount });
+    await db.query("INSERT INTO shielded_flows VALUES ($1, 1, $2, $3, $4, 'ironwood')", [txid(n), time, type, amount]);
+  };
+  await add(1, 'shield', now - 5 * DAY, 1234567891);
+  await add(2, 'deshield', now - 5 * DAY + 300, 1234567891);
+  await add(3, 'shield', now - 3 * DAY, 2234577891); // fee-sized gap
+  await add(4, 'deshield', now - 3 * DAY + 200, 2234567891);
+  await add(5, 'deshield', now - 2 * DAY, 3234567891); // deposit comes later
+  await add(6, 'shield', now - 2 * DAY + 60, 3234567891);
+  for (let i = 0; i < 4; i++) await add(20 + i, 'deshield', now - DAY + i * 600, 1777777777);
+  for (let i = 0; i < 400; i++) { // a crowd with repeated amounts, some of them linkable
+    await add(100 + i, i % 2 ? 'shield' : 'deshield', now - ((i * 7919) % (60 * DAY)) - 1, 1_000_000 + ((i * 37) % 97) * 5_000);
   }
-  for (const [id, time, type, amount] of flows) {
-    await db.query('INSERT INTO shielded_flows VALUES ($1, 1, $2, $3, $4, \'orchard\')', [id, time, type, amount]);
+  await db.query('INSERT INTO transaction_inputs VALUES ($1, $2)', [txid(1), 't1same']);
+  await db.query('INSERT INTO transaction_outputs VALUES ($1, $2)', [txid(2), 't1same']);
+  // A row from the earlier scoring is neither served nor touched.
+  await db.query(`INSERT INTO privacy_linkage_edges (edge_hash, edge_type, src_txid, src_block_time, src_amount_zat, dst_txid, dst_block_time, dst_amount_zat, time_delta_seconds, confidence_score, warning_level)
+    VALUES ('old', 'PAIR_LINK', 'x', $1, 1, 'y', $1, 1, 1, 90, 'HIGH')`, [now - DAY]);
+
+  const publish = async () => {
+    const { edges, since } = await linkage.computePrivacyLinkageEdges(pool);
+    return { edges, ...await linkage.publishPrivacyLinkageEdges(pool, edges, since) };
+  };
+  const first = await publish();
+  const pairs = first.edges.map((edge) => `${edge.srcTxid}>${edge.dstTxid}`);
+  const expected = scoreLinks(flows).filter((link) => link.score >= PUBLISH_SCORE).map((link) => `${link.source.txid}>${link.exit.txid}`);
+  assert.deepEqual([...pairs].sort(), expected.sort());
+  assert.ok(pairs.includes(`${txid(1)}>${txid(2)}`));
+
+  const query = { period: '30d', minScore: 0, limit: 100 };
+  const listed = await linkage.queryPrivacyLinkageEdges(pool, query);
+  assert.equal(listed.pagination.total, first.edges.length);
+  assert.equal(listed.sharedAddress, 1);
+  assert.ok(listed.medianSeconds > 0);
+  const shared = listed.transactions.find((row) => row.shieldTxid === txid(1));
+  assert.deepEqual(shared.evidence, { sameAmountSeen: 1, rivalSources: 0, rivalExits: 0, sharedAddress: true });
+  assert.equal(shared.warningLevel, 'HIGH');
+
+  // Without stored rows, each transaction gets the same links as the full run.
+  for (const flow of flows) {
+    const live = await linkage.computeTransactionLinks(pool, { ...flow, height: 1, pool: 'ironwood' });
+    const own = pairs.filter((pair) => pair.includes(flow.txid));
+    assert.deepEqual(live.map((edge) => `${edge.srcTxid}>${edge.dstTxid}`).sort(), own.sort(), `${flow.type} ${flow.txid}`);
   }
 
-  const key = (row) => JSON.stringify(row);
-  const all = (await db.query(ALL_PAIR_CANDIDATES_SQL, [minTime, MIN_AMOUNT, TOLERANCE, 1_000_000])).rows;
-  assert.ok(all.length > 300, `fixture has too few pairs (${all.length})`);
-  for (const id of new Set(flows.map(([value]) => value))) {
-    const expected = all.filter((row) => row.src_txid === id || row.dst_txid === id).map(key).sort();
-    const { rows } = await db.query(TX_PAIR_CANDIDATES_SQL, [minTime, MIN_AMOUNT, TOLERANCE, id, 1_000_000]);
-    assert.deepEqual(rows.map(key).sort(), expected, id);
-  }
-  // The shield's own matches: tolerance is inclusive, both time bounds are not.
-  const own = await db.query(TX_PAIR_CANDIDATES_SQL, [minTime, MIN_AMOUNT, TOLERANCE, txid(1), 1_000_000]);
-  const matched = new Set(own.rows.map((row) => row.dst_txid));
-  assert.deepEqual([2, 3, 4, 5, 6, 7, 8].filter((n) => matched.has(txid(n))), [2, 3, 5, 8]);
+  // A second identical run writes nothing; competing withdrawals retire a link.
+  const rowVersion = async () => (await db.query("SELECT string_agg(xmin::text, ',' ORDER BY id) AS v FROM privacy_linkage_edges")).rows[0].v;
+  const before = await rowVersion();
+  assert.equal((await publish()).retired, 0);
+  assert.equal(await rowVersion(), before);
+  for (let i = 0; i < 40; i++) await add(1000 + i, 'deshield', now - 5 * DAY + 600 + i, 1234567891);
+  const later = await publish();
+  assert.ok(later.retired >= 1);
+  const result = await linkage.findLinkedTransactions(pool, txid(2));
+  assert.deepEqual([result.linkedTransactions.length, result.warningLevel, result.highestScore], [0, 'LOW', 0]);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM privacy_linkage_edges WHERE edge_hash = 'old'")).rows[0].n, 1);
+
+  const { clusters, since } = await linkage.computePrivacyBatchClusters(pool, { minConfidence: 0 });
+  await linkage.publishPrivacyBatchClusters(pool, clusters, since);
+  const groups = await linkage.queryPrivacyBatchClusters(pool, { period: '7d', minScore: 0, limit: 50 });
+  const group = groups.patterns.find((pattern) => pattern.txids.includes(txid(20)));
+  assert.equal(group.batchCount, 4);
+  assert.equal(group.matchingShield, null);
+  assert.equal(group.breakdown.matchingShield.found, false);
+  // The group grows: the smaller version is replaced, not listed twice.
+  await add(24, 'deshield', now - DAY + 3000, 1777777777);
+  const grown = await linkage.computePrivacyBatchClusters(pool, { minConfidence: 0 });
+  assert.equal((await linkage.publishPrivacyBatchClusters(pool, grown.clusters, grown.since)).retired, 1);
+  assert.equal((await linkage.getPrivacyGraph(pool, txid(24))).clusters[0].batchCount, 5);
+});
+
+test('constants the published numbers were measured with', () => {
+  assert.equal(PUBLISH_SCORE, 0.976);
+  assert.deepEqual([DEFAULTS.windowSeconds, DEFAULTS.rateWindowSeconds], [7 * DAY, 30 * DAY]);
 });

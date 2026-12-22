@@ -31,7 +31,7 @@ import json
 import hashlib
 import argparse
 from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 import numpy as np
 import psycopg2
@@ -78,36 +78,6 @@ def fetch_deshields(conn, period_days: int, min_amount_zat: int) -> List[Dict]:
               AND amount_zat >= %s
             ORDER BY block_time DESC
         """, (min_time, min_amount_zat))
-
-        return [dict(row) for row in cur.fetchall()]
-
-
-def fetch_shields(conn, total_amount_zat: int, before_time: int, tolerance_zat: int = 1000000) -> List[Dict]:
-    """Find shields that match a total amount."""
-    min_time = before_time - (90 * 24 * 3600)  # Look back 90 days
-
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute("""
-            SELECT
-                txid,
-                block_height,
-                block_time,
-                amount_zat,
-                pool
-            FROM shielded_flows
-            WHERE flow_type = 'shield'
-              AND amount_zat BETWEEN %s AND %s
-              AND block_time < %s
-              AND block_time > %s
-            ORDER BY ABS(amount_zat - %s) ASC, block_time DESC
-            LIMIT 5
-        """, (
-            total_amount_zat - tolerance_zat,
-            total_amount_zat + tolerance_zat,
-            before_time,
-            min_time,
-            total_amount_zat
-        ))
 
         return [dict(row) for row in cur.fetchall()]
 
@@ -215,7 +185,7 @@ def cluster_by_amount(deshields: List[Dict], eps: float = 0.0001, min_samples: i
     return clusters
 
 
-def score_cluster(cluster: List[Dict], matching_shield: Optional[Dict] = None) -> Dict:
+def score_cluster(cluster: List[Dict]) -> Dict:
     """
     Score a cluster of identical deshields.
 
@@ -224,7 +194,9 @@ def score_cluster(cluster: List[Dict], matching_shield: Optional[Dict] = None) -
     - Amount uniformity (identical amounts = suspicious)
     - Round number (psychological fingerprint)
     - Time clustering (all close together = suspicious)
-    - Matching shield (sum matches = very suspicious)
+
+    No source deposit is scored: sums match impossible (later) deposits as often
+    as real ones.
     """
     amounts = [tx['amount_zat'] for tx in cluster]
     times = [tx['block_time'] for tx in cluster]
@@ -304,30 +276,6 @@ def score_cluster(cluster: List[Dict], matching_shield: Optional[Dict] = None) -
     score += time_score
     breakdown['time_clustering'] = {'hours': float(time_span_hours), 'points': time_score}
 
-    # Factor 5: Matching shield
-    match_score = 0
-    if matching_shield:
-        total_deshielded = sum(amounts)
-        shield_amount = matching_shield['amount_zat']
-        diff_pct = abs(total_deshielded - shield_amount) / shield_amount * 100 if shield_amount > 0 else 100
-
-        if diff_pct < 0.01:  # Perfect match
-            match_score = 25
-        elif diff_pct < 0.1:
-            match_score = 22
-        elif diff_pct < 1:
-            match_score = 18
-        elif diff_pct < 5:
-            match_score = 12
-        else:
-            match_score = 5
-        score += match_score
-    breakdown['matching_shield'] = {
-        'found': matching_shield is not None,
-        'txid': matching_shield['txid'] if matching_shield else None,
-        'points': match_score
-    }
-
     # Cap score at 100
     score = min(score, 100)
 
@@ -351,7 +299,7 @@ def score_cluster(cluster: List[Dict], matching_shield: Optional[Dict] = None) -
     }
 
 
-def build_pattern(cluster: List[Dict], score_result: Dict, matching_shield: Optional[Dict] = None) -> Dict:
+def build_pattern(cluster: List[Dict], score_result: Dict) -> Dict:
     """Build a pattern object for storage."""
     amounts = [tx['amount_zat'] for tx in cluster]
     times = [tx['block_time'] for tx in cluster]
@@ -379,15 +327,6 @@ def build_pattern(cluster: List[Dict], score_result: Dict, matching_shield: Opti
         'stats': score_result['stats'],
     }
 
-    if matching_shield:
-        pattern['shield_txids'] = [matching_shield['txid']]
-        pattern['matching_shield'] = {
-            'txid': matching_shield['txid'],
-            'amount_zec': matching_shield['amount_zat'] / 1e8,
-            'block_height': matching_shield['block_height'],
-            'block_time': matching_shield['block_time'],
-        }
-
     # Generate explanation
     amount_zec = pattern['per_tx_amount_zec']
     total_zec = pattern['total_amount_zec']
@@ -403,10 +342,6 @@ def build_pattern(cluster: List[Dict], score_result: Dict, matching_shield: Opti
             f"ML detected {len(cluster)} identical deshields of {amount_zec:.4f} ZEC "
             f"(total: {total_zec:.2f} ZEC). Unusual identical amount = highly suspicious!"
         )
-
-    if matching_shield:
-        shield_zec = matching_shield['amount_zat'] / 1e8
-        pattern['explanation'] += f" Matches shield of {shield_zec:.2f} ZEC."
 
     return pattern
 
@@ -454,23 +389,15 @@ def detect_patterns(
             if len(cluster) < min_cluster_size:
                 continue
 
-            # Calculate total and find matching shield
-            total_zat = sum(tx['amount_zat'] for tx in cluster)
-            first_time = min(tx['block_time'] for tx in cluster)
-
-            # Look for matching shield
-            matching_shields = fetch_shields(conn, total_zat, first_time)
-            matching_shield = matching_shields[0] if matching_shields else None
-
             # Score the cluster
-            score_result = score_cluster(cluster, matching_shield)
+            score_result = score_cluster(cluster)
 
             # Skip low-quality patterns
             if score_result['score'] < 35:
                 continue
 
             # Build pattern
-            pattern = build_pattern(cluster, score_result, matching_shield)
+            pattern = build_pattern(cluster, score_result)
             patterns.append(pattern)
 
             # Store in database
@@ -535,8 +462,6 @@ def main():
             icon = '🔴' if p['warning_level'] == 'HIGH' else '🟡' if p['warning_level'] == 'MEDIUM' else '🟢'
             print(f"{icon} [{p['score']:3d}] {p['batch_count']}× {p['per_tx_amount_zec']:.4f} ZEC = {p['total_amount_zec']:.2f} ZEC")
 
-            if p.get('matching_shield'):
-                print(f"   └─ Matches shield: {p['matching_shield']['txid'][:12]}... ({p['matching_shield']['amount_zec']:.2f} ZEC)")
 
             # Show if it's a non-round amount (extra suspicious!)
             if not p['breakdown']['round_number']['is_round'] and p['breakdown']['uniformity']['points'] >= 10:

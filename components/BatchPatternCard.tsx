@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { HashLink } from '@/components/ui/HashLink';
-import { RiskScore, ScoreEvidence, riskButtonClass } from '@/components/privacy/RiskEvidence';
+import { Evidence, riskButtonClass } from '@/components/privacy/RiskEvidence';
 import dynamic from 'next/dynamic';
 const PrivacyLinkGraph = dynamic(() => import('@/components/PrivacyLinkGraph').then(module => module.PrivacyLinkGraph), { ssr: false });
 
@@ -61,16 +61,6 @@ export function BatchPatternCard({ pattern }: { pattern: BatchPattern }) {
 
   const clusterPanel = useMemo(() => {
     const graphNodes = [
-      ...(pattern.matchingShield
-        ? [{
-            id: pattern.matchingShield.txid,
-            type: 'transaction' as const,
-            label: pattern.matchingShield.txid,
-            amountZec: pattern.matchingShield.amountZec,
-            blockTime: pattern.matchingShield.blockTime,
-            subtitle: 'Candidate shielding event',
-          }]
-        : []),
       {
         id: `cluster:${pattern.clusterHash || pattern.txids[0]}`,
         type: 'cluster' as const,
@@ -86,14 +76,6 @@ export function BatchPatternCard({ pattern }: { pattern: BatchPattern }) {
     ];
 
     const graphEdges = [
-      ...(pattern.matchingShield ? [{
-            id: `${pattern.matchingShield.txid}-cluster`,
-            source: pattern.matchingShield.txid,
-            target: `cluster:${pattern.clusterHash || pattern.txids[0]}`,
-            type: 'BATCH_LINK',
-            confidence: pattern.score,
-            label: 'Candidate link',
-          }] : []),
       ...((pattern.breakdown.addressAnalysis?.topAddresses || []).slice(0, 3).map((address, index) => ({
             id: `cluster-${address}`,
             source: `cluster:${pattern.clusterHash || pattern.txids[0]}`,
@@ -115,16 +97,18 @@ export function BatchPatternCard({ pattern }: { pattern: BatchPattern }) {
   return <article id={cardId} className="rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-5 scroll-mt-24">
     <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
       <h3 className="text-sm font-medium text-primary">Repeated withdrawal pattern</h3>
-      <RiskScore score={pattern.score} level={pattern.warningLevel} />
     </header>
     <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
       {[{ label: 'Withdrawals', value: pattern.batchCount.toLocaleString() }, { label: 'Representative amount', value: `${pattern.perTxAmountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC` }, { label: 'Combined public amount', value: `${pattern.totalAmountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC` }, { label: 'Observation span', value: span }].map(item => <div key={item.label}><dt className="text-xs text-muted">{item.label}</dt><dd className="mt-2 font-mono text-lg text-primary tabular-nums">{item.value}</dd></div>)}
     </dl>
-    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-secondary">
-      {pattern.matchingShield ? <p>Candidate shielding event: <HashLink value={pattern.matchingShield.txid} href={`/tx/${pattern.matchingShield.txid}`} copy={false} /> · {pattern.matchingShield.amountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC</p> : <p>No candidate shielding event was returned for this pattern.</p>}
-      <span className="text-muted">{pattern.addressCount == null ? 'Recipient count unavailable' : `${pattern.addressCount} public recipients`}</span>
-    </div>
-    <ScoreEvidence rows={[{ label: 'Batch size', value: pattern.breakdown.batchCount.points }, { label: 'Amount structure', value: pattern.breakdown.roundNumber.points }, { label: 'Candidate shield', value: pattern.breakdown.matchingShield.points }, { label: 'Time clustering', value: pattern.breakdown.timeClustering.points }, { label: 'Address analysis', value: pattern.breakdown.addressAnalysis?.points }, { label: 'Shield timing', value: pattern.breakdown.shieldTiming?.points }]} ambiguity={pattern.ambiguityScore} margin={pattern.confidenceMargin} />
+    <Evidence rows={[
+      { label: 'Withdrawals grouped', value: `${pattern.batchCount.toLocaleString()} of nearly the same amount` },
+      { label: 'Longest pause between them', value: 'Under 6 hours' },
+      { label: 'Public recipients', value: pattern.addressCount == null ? 'Unavailable' : pattern.addressCount.toLocaleString() },
+      { label: 'Paid to the most common address', value: pattern.sameAddressRatio == null ? 'Unavailable' : `${pattern.sameAddressRatio}%` },
+    ]}>
+      <p className="text-xs text-muted">Nothing here shows where the ZEC was shielded, or that one person made every withdrawal.</p>
+    </Evidence>
     <div className="flex flex-wrap items-center gap-3 border-t border-cipher-border pt-4">
       <button className={riskButtonClass} aria-expanded={showGraph} aria-controls={`${cardId}-graph`} onClick={() => setShowGraph(value => !value)}>{showGraph ? 'Close linkage graph' : 'Explore linkage graph'}</button>
       <button className={riskButtonClass} aria-expanded={expanded} aria-controls={`${cardId}-members`} onClick={() => setExpanded(value => !value)}>{expanded ? 'Hide' : 'View'} member transactions ({memberCount})</button>

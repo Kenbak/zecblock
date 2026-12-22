@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { scoreLinks, reverseTime, calibrate } = require('../lib/privacy-linkage-v2');
-const { evaluate } = require('../scripts/shadow-privacy-linkage');
+const { scoreLinks, reverseTime, calibrate } = require('../lib/linkage-model');
+const { evaluate } = require('../scripts/measure-privacy-linkage');
 
 const DAY = 86400; const T = 100 * DAY;
 let id = 0;

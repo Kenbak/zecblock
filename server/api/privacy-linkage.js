@@ -1,22 +1,24 @@
 const crypto = require('crypto');
+const { DEFAULTS: LINKAGE, PUBLISH_SCORE, MODEL_VERSION, CURRENT_MODEL, scoreLinks, reverseTime } = require('../lib/linkage-model');
 
 const ZATOSHI = 100000000;
 
 const CONFIG = {
   MIN_AMOUNT_ZAT: 100000,
   PAIR_TOLERANCE_ZAT: 100000,
-  MAX_LINK_WINDOW_SECONDS: 90 * 24 * 60 * 60,
-  PAIR_LOOKBACK_DAYS: 30,
-  BATCH_LOOKBACK_DAYS: 30,
+  LOOKBACK_DAYS: 90,
   MAX_BATCH_GAP_SECONDS: 6 * 60 * 60,
   MIN_BATCH_COUNT: 3,
-  MAX_PAIR_CANDIDATES: 8000,
-  MAX_BATCH_ROWS: 12000,
-  MAX_EDGE_CANDIDATES_PER_TX: 3,
+  MAX_BATCH_ROWS: 60000,
   WARNING: {
     HIGH: 75,
     MEDIUM: 55,
   },
+};
+
+const LINK_ALGORITHM = {
+  version: MODEL_VERSION,
+  note: 'A link needs an exact or fee-sized amount match within 7 days that is unlikely to be a coincidence. Competing deposits and withdrawals lower the score.',
 };
 
 function clamp(value, min, max) {
@@ -141,24 +143,6 @@ function scoreRecipientCoherence(uniqueCount, memberCount, dominantRatio) {
   if (dominantRatio >= 0.75) return 8;
   if (dominantRatio >= 0.5) return 5;
   return 0;
-}
-
-function scoreShieldConservation(totalAmountZat, shieldAmountZat) {
-  const diff = Math.abs(totalAmountZat - shieldAmountZat);
-  const diffPercent = shieldAmountZat > 0 ? (diff / shieldAmountZat) * 100 : 100;
-
-  if (diff === 0) return 24;
-  if (diff <= CONFIG.PAIR_TOLERANCE_ZAT) return 22;
-  if (diffPercent <= 0.1) return 18;
-  if (diffPercent <= 1) return 12;
-  if (diffPercent <= 5) return 6;
-  return 0;
-}
-
-function buildAmbiguityScore(candidateCount, margin) {
-  const countPenalty = Math.max(0, candidateCount - 1) * 12;
-  const marginPenalty = margin >= 12 ? 0 : margin >= 8 ? 8 : margin >= 4 ? 16 : 24;
-  return clamp(countPenalty + marginPenalty, 0, 100);
 }
 
 async function getAmountFrequencyMap(pool, minTime, minAmountZat) {
@@ -294,228 +278,144 @@ async function getBatchAddressStats(pool, txids) {
   };
 }
 
-function buildPairEdgeObject(row, rank, candidateCount, margin, occurrences, addressMaps) {
-  const amountDiffZat = Math.abs(Number(row.src_amount_zat) - Number(row.dst_amount_zat));
-  const timeDeltaSeconds = Number(row.dst_block_time) - Number(row.src_block_time);
-  const amountSimilarity = scoreAmountSimilarity(amountDiffZat);
-  const timing = scoreTimeProximity(timeDeltaSeconds);
-  const rarity = scoreAmountRarity(occurrences);
-  const weirdAmount = scoreAmountWeirdness(Number(row.src_amount_zat), occurrences);
-  const poolMatch = row.src_pool && row.dst_pool && row.src_pool === row.dst_pool ? 4 : 0;
-  const baseScore = amountSimilarity + timing + rarity + weirdAmount + poolMatch;
-  const ambiguityScore = buildAmbiguityScore(candidateCount, margin);
-  const confidenceScore = clamp(Math.round(baseScore - ambiguityScore * 0.25), 0, 100);
-  const shieldAddresses = addressMaps.shield.get(row.src_txid) || [];
-  const deshieldAddresses = addressMaps.deshield.get(row.dst_txid) || [];
+const FLOW_COLUMNS = 'txid, block_height, block_time, flow_type, amount_zat, pool';
+const toFlow = (row) => ({
+  txid: row.txid,
+  height: Number(row.block_height),
+  time: Number(row.block_time),
+  type: row.flow_type,
+  amountZat: Number(row.amount_zat),
+  pool: row.pool,
+});
 
+function buildLinkEdge(link, addressMaps) {
+  const { source, exit } = link;
+  const srcAddresses = addressMaps.shield.get(source.txid) || [];
+  const dstAddresses = addressMaps.deshield.get(exit.txid) || [];
+  const confidenceScore = Math.floor(link.score * 100);
+  const ambiguityScore = clamp(Math.round(link.rivalShare * 100), 0, 100);
+  const breakdown = {
+    amountSimilarity: scoreAmountSimilarity(link.gapZat),
+    timeProximity: scoreTimeProximity(link.lagSeconds),
+    amountRarity: scoreAmountRarity(link.sameAmountSeen),
+    weirdAmount: scoreAmountWeirdness(source.amountZat, link.sameAmountSeen),
+  };
   return {
-    edgeHash: generateHash(['PAIR_LINK', row.src_txid, row.dst_txid, String(rank)]),
+    edgeHash: generateHash(['PAIR_LINK', MODEL_VERSION, source.txid, exit.txid]),
     edgeType: 'PAIR_LINK',
-    candidateRank: rank,
-    srcTxid: row.src_txid,
-    srcBlockHeight: Number(row.src_block_height),
-    srcBlockTime: Number(row.src_block_time),
-    srcAmountZat: Number(row.src_amount_zat),
-    srcPool: row.src_pool,
-    dstTxid: row.dst_txid,
-    dstBlockHeight: Number(row.dst_block_height),
-    dstBlockTime: Number(row.dst_block_time),
-    dstAmountZat: Number(row.dst_amount_zat),
-    dstPool: row.dst_pool,
-    anchorTxid: null,
-    amountDiffZat,
-    timeDeltaSeconds,
-    amountRarityScore: rarity,
-    amountWeirdnessScore: weirdAmount,
-    timingScore: timing,
-    recipientReuseScore: 0,
+    candidateRank: 1,
+    srcTxid: source.txid,
+    srcBlockHeight: source.height,
+    srcBlockTime: source.time,
+    srcAmountZat: source.amountZat,
+    srcPool: source.pool,
+    dstTxid: exit.txid,
+    dstBlockHeight: exit.height,
+    dstBlockTime: exit.time,
+    dstAmountZat: exit.amountZat,
+    dstPool: exit.pool,
+    amountDiffZat: link.gapZat,
+    timeDeltaSeconds: link.lagSeconds,
+    amountRarityScore: breakdown.amountRarity,
+    amountWeirdnessScore: breakdown.weirdAmount,
+    timingScore: breakdown.timeProximity,
     confidenceScore,
-    confidenceMargin: Math.max(0, Math.round(margin)),
+    confidenceMargin: Math.max(0, confidenceScore - ambiguityScore),
     ambiguityScore,
-    warningLevel: getWarningLevel(confidenceScore),
+    warningLevel: 'HIGH',
     evidence: {
-      srcAddresses: shieldAddresses,
-      dstAddresses: deshieldAddresses,
-      occurrences,
-      breakdown: {
-        amountSimilarity,
-        timeProximity: timing,
-        amountRarity: rarity,
-        weirdAmount,
-        poolMatch,
-        ambiguityPenalty: Math.round(ambiguityScore * 0.25),
-      },
+      model: MODEL_VERSION,
+      srcAddresses,
+      dstAddresses,
+      sameAmountSeen: link.sameAmountSeen,
+      rivalSources: link.rivalSources,
+      rivalExits: link.rivalExits,
+      sharedAddress: srcAddresses.some((address) => dstAddresses.includes(address)),
+      breakdown,
     },
   };
 }
 
-const PAIR_COLUMNS_SQL = `
-      s.txid AS src_txid,
-      s.block_height AS src_block_height,
-      s.block_time AS src_block_time,
-      s.amount_zat AS src_amount_zat,
-      s.pool AS src_pool,
-      d.txid AS dst_txid,
-      d.block_height AS dst_block_height,
-      d.block_time AS dst_block_time,
-      d.amount_zat AS dst_amount_zat,
-      d.pool AS dst_pool`;
-
-// Every shield/deshield pair in the window (the batch job).
-// $1 min time, $2 min amount, $3 tolerance, $4 limit.
-const ALL_PAIR_CANDIDATES_SQL = `
-    WITH recent_shields AS (
-      SELECT txid, block_height, block_time, amount_zat, pool
-      FROM shielded_flows
-      WHERE flow_type = 'shield'
-        AND block_time > $1
-        AND amount_zat >= $2
-    ),
-    recent_deshields AS (
-      SELECT txid, block_height, block_time, amount_zat, pool
-      FROM shielded_flows
-      WHERE flow_type = 'deshield'
-        AND block_time > $1
-        AND amount_zat >= $2
-    )
-    SELECT ${PAIR_COLUMNS_SQL}
-    FROM recent_shields s
-    JOIN recent_deshields d
-      ON d.block_time > s.block_time
-     AND d.block_time < s.block_time + ${CONFIG.MAX_LINK_WINDOW_SECONDS}
-     AND ABS(d.amount_zat - s.amount_zat) <= $3
-    ORDER BY d.block_time DESC
-    LIMIT $4
-  `;
-
-// The same pairs for one transaction, starting from its own flows so each side
-// is a range scan on (flow_type, amount_zat, block_time). Filtering the query
-// above by txid instead joins the whole window first: 18 s on mainnet
-// (2026-12-21) against about 1 ms here.
-// $1 min time, $2 min amount, $3 tolerance, $4 txid, $5 limit.
-const TX_PAIR_CANDIDATES_SQL = `
-    WITH target AS MATERIALIZED (
-      SELECT txid, block_height, block_time, amount_zat, pool, flow_type
-      FROM shielded_flows
-      WHERE txid = $4
-        AND block_time > $1
-        AND amount_zat >= $2
-    )
-    SELECT * FROM (
-      SELECT ${PAIR_COLUMNS_SQL}
-      FROM target s
-      JOIN shielded_flows d
-        ON d.flow_type = 'deshield'
-       AND d.amount_zat >= $2
-       AND d.amount_zat BETWEEN s.amount_zat - $3 AND s.amount_zat + $3
-       AND d.block_time > s.block_time
-       AND d.block_time < s.block_time + ${CONFIG.MAX_LINK_WINDOW_SECONDS}
-      WHERE s.flow_type = 'shield'
-      UNION ALL
-      SELECT ${PAIR_COLUMNS_SQL}
-      FROM target d
-      JOIN shielded_flows s
-        ON s.flow_type = 'shield'
-       AND s.block_time > $1
-       AND s.amount_zat >= $2
-       AND s.amount_zat BETWEEN d.amount_zat - $3 AND d.amount_zat + $3
-       AND s.block_time < d.block_time
-       AND s.block_time > d.block_time - ${CONFIG.MAX_LINK_WINDOW_SECONDS}
-      WHERE d.flow_type = 'deshield'
-    ) pairs
-    ORDER BY dst_block_time DESC
-    LIMIT $5
-  `;
-
-async function computePrivacyLinkageEdges(pool, options = {}) {
-  const {
-    minAmountZat = CONFIG.MIN_AMOUNT_ZAT,
-    timeWindowDays = CONFIG.PAIR_LOOKBACK_DAYS,
-    toleranceZat = CONFIG.PAIR_TOLERANCE_ZAT,
-    limit = CONFIG.MAX_PAIR_CANDIDATES,
-    topCandidatesPerTx = CONFIG.MAX_EDGE_CANDIDATES_PER_TX,
-    minConfidence = 35,
-    specificTxid = null,
-  } = options;
-
-  const minTime = Math.floor(Date.now() / 1000) - timeWindowDays * 86400;
-  const params = [minTime, minAmountZat, toleranceZat];
-  if (specificTxid) params.push(specificTxid);
-  params.push(limit);
-  const query = specificTxid ? TX_PAIR_CANDIDATES_SQL : ALL_PAIR_CANDIDATES_SQL;
-
-  const [candidateResult, frequencyMap] = await Promise.all([
-    pool.query(query, params),
-    getAmountFrequencyMap(pool, minTime, minAmountZat),
-  ]);
-
-  if (candidateResult.rows.length === 0) return [];
-
-  const shieldTxids = [...new Set(candidateResult.rows.map((row) => row.src_txid))];
-  const deshieldTxids = [...new Set(candidateResult.rows.map((row) => row.dst_txid))];
-  const addressMaps = await getAddressMaps(pool, shieldTxids, deshieldTxids);
-
-  const groupedByDst = new Map();
-  for (const row of candidateResult.rows) {
-    const diff = Math.abs(Number(row.src_amount_zat) - Number(row.dst_amount_zat));
-    const timeDeltaSeconds = Number(row.dst_block_time) - Number(row.src_block_time);
-    const occurrences = frequencyMap.get(Number(row.src_amount_zat)) || 1;
-    const preliminary = scoreAmountSimilarity(diff)
-      + scoreTimeProximity(timeDeltaSeconds)
-      + scoreAmountRarity(occurrences)
-      + scoreAmountWeirdness(Number(row.src_amount_zat), occurrences)
-      + (row.src_pool === row.dst_pool ? 4 : 0);
-    const keyed = { ...row, preliminary, occurrences };
-    if (!groupedByDst.has(row.dst_txid)) groupedByDst.set(row.dst_txid, []);
-    groupedByDst.get(row.dst_txid).push(keyed);
-  }
-
-  const edges = [];
-  for (const candidates of groupedByDst.values()) {
-    candidates.sort((a, b) => b.preliminary - a.preliminary || b.src_block_time - a.src_block_time);
-    const nextScore = candidates[1]?.preliminary ?? 0;
-
-    candidates.slice(0, topCandidatesPerTx).forEach((candidate, index) => {
-      const currentMargin = index === 0
-        ? candidate.preliminary - nextScore
-        : candidate.preliminary - (candidates[index + 1]?.preliminary ?? 0);
-      const edge = buildPairEdgeObject(
-        candidate,
-        index + 1,
-        candidates.length,
-        currentMargin,
-        candidate.occurrences,
-        addressMaps
-      );
-
-      if (edge.confidenceScore >= minConfidence) {
-        edges.push(edge);
-      }
-    });
-  }
-
-  return edges.sort((a, b) => b.confidenceScore - a.confidenceScore || b.dstBlockTime - a.dstBlockTime);
+async function linkEdges(pool, links) {
+  if (links.length === 0) return [];
+  const addressMaps = await getAddressMaps(
+    pool,
+    [...new Set(links.map((link) => link.source.txid))],
+    [...new Set(links.map((link) => link.exit.txid))]
+  );
+  return links.map((link) => buildLinkEdge(link, addressMaps));
 }
 
-function buildClusterExplanation(cluster, breakdown, matchingShield) {
+/** Every publishable link whose withdrawal falls in the period, with the measured coincidence rate. */
+async function computePrivacyLinkageEdges(pool, { timeWindowDays = CONFIG.LOOKBACK_DAYS } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const since = now - timeWindowDays * 86400;
+  const { rows } = await pool.query(
+    `SELECT ${FLOW_COLUMNS} FROM shielded_flows WHERE block_time > $1 AND amount_zat >= $2`,
+    [since - LINKAGE.rateWindowSeconds, LINKAGE.minAmountZat]
+  );
+  // Never let an empty or lagging source retire every published link.
+  if (rows.length === 0) throw new Error('No shielded flows in the linkage window');
+  const flows = rows.map(toFlow);
+  const published = (links) => links.filter((link) => link.score >= PUBLISH_SCORE && Math.abs(link.exit.time) > since);
+  const links = published(scoreLinks(flows));
+  // Backwards in time, the first 30 days lack the history the scorer needs.
+  const settled = (list) => list.filter((link) => Math.abs(link.exit.time) < now - LINKAGE.rateWindowSeconds).length;
+  const chance = { links: settled(links), impossible: settled(published(scoreLinks(reverseTime(flows)))) };
+  return { edges: await linkEdges(pool, links), since, chance };
+}
+
+// The amounts that can compete with a flow: its counterparts, and theirs.
+function neighbourAmounts(flow) {
+  const gaps = LINKAGE.gaps.map(([gap]) => gap);
+  const sign = flow.type === 'shield' ? -1 : 1;
+  const amounts = new Set([flow.amountZat]);
+  for (const gap of gaps) {
+    amounts.add(flow.amountZat + sign * gap);
+    for (const other of gaps) amounts.add(flow.amountZat + sign * (gap - other));
+  }
+  return [...amounts].filter((amount) => amount >= LINKAGE.minAmountZat);
+}
+
+/** The same scoring for one transaction, reading only flows that can affect it. */
+async function computeTransactionLinks(pool, flow) {
+  if (flow.amountZat < LINKAGE.minAmountZat) return [];
+  const { rows } = await pool.query(
+    `SELECT ${FLOW_COLUMNS} FROM shielded_flows
+     WHERE flow_type IN ('shield', 'deshield') AND amount_zat = ANY($1::bigint[])
+       AND block_time BETWEEN $2 AND $3`,
+    [neighbourAmounts(flow), flow.time - LINKAGE.rateWindowSeconds - LINKAGE.windowSeconds, flow.time + LINKAGE.windowSeconds]
+  );
+  const flows = rows.map(toFlow);
+  const involved = (links) => links.filter((link) => link.score >= PUBLISH_SCORE
+    && (flow.type === 'shield' ? link.source : link.exit).txid === flow.txid);
+  // Counting similar amounts only lowers a score, so skip it when nothing qualifies.
+  if (involved(scoreLinks(flows, { classCounts: new Map() })).length === 0) return [];
+  const { rows: classes } = await pool.query(
+    `SELECT length(amount_zat::text) AS digits,
+            length(amount_zat::text) - length(rtrim(amount_zat::text, '0')) AS zeros, count(*)::int AS seen
+     FROM shielded_flows
+     WHERE flow_type = 'shield' AND amount_zat >= $1 AND block_time >= $2 AND block_time < $3
+     GROUP BY 1, 2`,
+    [LINKAGE.minAmountZat, flow.time - LINKAGE.rateWindowSeconds, flow.time]
+  );
+  const classCounts = new Map(classes.map((row) => [`${row.digits}:${row.zeros}`, row.seen]));
+  return linkEdges(pool, involved(scoreLinks(flows, { classCounts })));
+}
+
+function buildClusterExplanation(cluster, breakdown) {
   const representative = toZec(cluster.representativeAmountZat);
   const total = toZec(cluster.totalAmountZat);
   let summary = `Detected ${cluster.memberCount} deshields around ${representative.toFixed(4)} ZEC (total ${total.toLocaleString()} ZEC)`;
 
   if (cluster.timeSpanSeconds < 24 * 60 * 60) {
-    summary += ` within ${Math.max(1, Math.round(cluster.timeSpanSeconds / 3600))} hours. `;
+    summary += ` within ${Math.max(1, Math.round(cluster.timeSpanSeconds / 3600))} hours.`;
   } else {
-    summary += ` over ${Math.max(1, Math.round(cluster.timeSpanSeconds / 86400))} days. `;
-  }
-
-  if (matchingShield) {
-    summary += `The summed amount closely matches shield ${matchingShield.txid.slice(0, 10)}..., which raises attribution confidence.`;
-  } else {
-    summary += `No clear source shield stands out, so this remains a suspicious but ambiguous split pattern.`;
+    summary += ` over ${Math.max(1, Math.round(cluster.timeSpanSeconds / 86400))} days.`;
   }
 
   if (breakdown.recipientCoherence.points > 0) {
-    summary += ` Recipient reuse also suggests coordinated withdrawals.`;
+    summary += ` Several of them pay the same address.`;
   }
 
   return summary;
@@ -524,7 +424,7 @@ function buildClusterExplanation(cluster, breakdown, matchingShield) {
 async function computePrivacyBatchClusters(pool, options = {}) {
   const {
     minAmountZat = 10 * ZATOSHI,
-    timeWindowDays = CONFIG.BATCH_LOOKBACK_DAYS,
+    timeWindowDays = CONFIG.LOOKBACK_DAYS,
     minBatchCount = CONFIG.MIN_BATCH_COUNT,
     amountBucketToleranceZat = CONFIG.PAIR_TOLERANCE_ZAT,
     maxGapSeconds = CONFIG.MAX_BATCH_GAP_SECONDS,
@@ -548,7 +448,7 @@ async function computePrivacyBatchClusters(pool, options = {}) {
   );
 
   if (rows.length === 0) {
-    return { clusters: [], derivedEdges: [] };
+    return { clusters: [], since: minTime };
   }
 
   const buckets = new Map();
@@ -583,12 +483,11 @@ async function computePrivacyBatchClusters(pool, options = {}) {
   }
 
   const clusters = [];
-  const derivedEdges = [];
   const seen = new Set();
 
   for (const members of candidateWindows) {
     const memberTxids = members.map((member) => member.txid);
-    const clusterHash = generateHash(['BATCH_DESHIELD', ...memberTxids.slice().sort()]);
+    const clusterHash = generateHash(['BATCH_DESHIELD', MODEL_VERSION, ...memberTxids.slice().sort()]);
     if (seen.has(clusterHash)) continue;
     seen.add(clusterHash);
 
@@ -601,39 +500,6 @@ async function computePrivacyBatchClusters(pool, options = {}) {
     const lastTxTime = Math.max(...times);
     const timeSpanSeconds = lastTxTime - firstTxTime;
     const addressStats = await getBatchAddressStats(pool, memberTxids);
-
-    const matchingShieldResult = await pool.query(
-      `
-        SELECT txid, block_height, block_time, amount_zat, pool
-        FROM shielded_flows
-        WHERE flow_type = 'shield'
-          AND block_time < $1
-          AND block_time > $1 - ${CONFIG.MAX_LINK_WINDOW_SECONDS}
-          AND amount_zat BETWEEN $2 AND $3
-        ORDER BY ABS(amount_zat - $4) ASC, block_time DESC
-        LIMIT 5
-      `,
-      [
-        firstTxTime,
-        totalAmountZat - amountBucketToleranceZat * members.length,
-        totalAmountZat + amountBucketToleranceZat * members.length,
-        totalAmountZat,
-      ]
-    );
-
-    const bestShield = matchingShieldResult.rows[0]
-      ? {
-          txid: matchingShieldResult.rows[0].txid,
-          blockHeight: Number(matchingShieldResult.rows[0].block_height),
-          blockTime: Number(matchingShieldResult.rows[0].block_time),
-          amountZat: Number(matchingShieldResult.rows[0].amount_zat),
-          pool: matchingShieldResult.rows[0].pool,
-        }
-      : null;
-
-    const secondShield = matchingShieldResult.rows[1]
-      ? Number(matchingShieldResult.rows[1].amount_zat)
-      : null;
 
     const breakdown = {
       batchCount: {
@@ -658,24 +524,15 @@ async function computePrivacyBatchClusters(pool, options = {}) {
         dominantRatio: Number(addressStats.dominantRatio.toFixed(2)),
         points: scoreRecipientCoherence(addressStats.uniqueCount, members.length, addressStats.dominantRatio),
       },
-      matchingShield: {
-        found: !!bestShield,
-        points: bestShield ? scoreShieldConservation(totalAmountZat, bestShield.amountZat) : 0,
-      },
     };
 
     const preliminaryScore = breakdown.batchCount.points
       + breakdown.uniformity.points
       + breakdown.timeClustering.points
       + breakdown.amountFingerprint.weirdPoints
-      + breakdown.recipientCoherence.points
-      + breakdown.matchingShield.points;
+      + breakdown.recipientCoherence.points;
 
-    const conservationMargin = bestShield
-      ? Math.abs(totalAmountZat - (secondShield || totalAmountZat)) / ZATOSHI
-      : 0;
-    const ambiguityScore = buildAmbiguityScore(matchingShieldResult.rows.length || 1, conservationMargin * 2);
-    const confidenceScore = clamp(Math.round(preliminaryScore - ambiguityScore * 0.2), 0, 100);
+    const confidenceScore = clamp(Math.round(preliminaryScore), 0, 100);
     if (confidenceScore < minConfidence) continue;
 
     const explanation = buildClusterExplanation(
@@ -685,17 +542,12 @@ async function computePrivacyBatchClusters(pool, options = {}) {
         totalAmountZat,
         timeSpanSeconds,
       },
-      breakdown,
-      bestShield
+      breakdown
     );
 
     const cluster = {
       clusterHash,
       clusterType: 'BATCH_DESHIELD',
-      anchorTxid: bestShield?.txid || null,
-      anchorBlockHeight: bestShield?.blockHeight || null,
-      anchorBlockTime: bestShield?.blockTime || null,
-      anchorAmountZat: bestShield?.amountZat || null,
       memberTxids,
       memberCount: members.length,
       totalAmountZat,
@@ -704,10 +556,9 @@ async function computePrivacyBatchClusters(pool, options = {}) {
       lastTxTime,
       timeSpanSeconds,
       confidenceScore,
-      confidenceMargin: Math.max(0, Math.round(conservationMargin)),
-      ambiguityScore,
       warningLevel: getWarningLevel(confidenceScore),
       evidence: {
+        model: MODEL_VERSION,
         txids: memberTxids,
         heights,
         times,
@@ -718,221 +569,15 @@ async function computePrivacyBatchClusters(pool, options = {}) {
         perTxRecipientMap: Object.fromEntries(addressStats.perTx),
         breakdown,
         explanation,
-        matchingShield: bestShield
-          ? {
-              txid: bestShield.txid,
-              blockHeight: bestShield.blockHeight,
-              blockTime: bestShield.blockTime,
-              amountZec: toZec(bestShield.amountZat),
-            }
-          : null,
       },
     };
 
     clusters.push(cluster);
 
-    if (bestShield) {
-      const shieldAddresses = await getTransparentAddresses(pool, bestShield.txid, 'shield');
-      for (const member of members) {
-        const recipientAddresses = addressStats.perTx.get(member.txid) || [];
-        const edgeScore = clamp(Math.round(confidenceScore - 5), 0, 100);
-        derivedEdges.push({
-          edgeHash: generateHash(['BATCH_LINK', bestShield.txid, member.txid, clusterHash]),
-          edgeType: 'BATCH_LINK',
-          candidateRank: 1,
-          srcTxid: bestShield.txid,
-          srcBlockHeight: bestShield.blockHeight,
-          srcBlockTime: bestShield.blockTime,
-          srcAmountZat: bestShield.amountZat,
-          srcPool: bestShield.pool,
-          dstTxid: member.txid,
-          dstBlockHeight: member.blockHeight,
-          dstBlockTime: member.blockTime,
-          dstAmountZat: member.amountZat,
-          dstPool: member.pool,
-          anchorTxid: bestShield.txid,
-          amountDiffZat: Math.abs(totalAmountZat - bestShield.amountZat),
-          timeDeltaSeconds: member.blockTime - bestShield.blockTime,
-          amountRarityScore: breakdown.amountFingerprint.occurrences,
-          amountWeirdnessScore: breakdown.amountFingerprint.weirdPoints,
-          timingScore: breakdown.timeClustering.points,
-          recipientReuseScore: breakdown.recipientCoherence.points,
-          confidenceScore: edgeScore,
-          confidenceMargin: cluster.confidenceMargin,
-          ambiguityScore,
-          warningLevel: getWarningLevel(edgeScore),
-          evidence: {
-            clusterHash,
-            clusterType: 'BATCH_DESHIELD',
-            srcAddresses: shieldAddresses,
-            dstAddresses: recipientAddresses,
-            clusterMemberCount: members.length,
-            explanation,
-          },
-        });
-      }
-    }
   }
 
   clusters.sort((a, b) => b.confidenceScore - a.confidenceScore || b.firstTxTime - a.firstTxTime);
-  derivedEdges.sort((a, b) => b.confidenceScore - a.confidenceScore || b.dstBlockTime - a.dstBlockTime);
-  return { clusters, derivedEdges };
-}
-
-async function upsertPrivacyLinkageEdges(pool, edges) {
-  for (const edge of edges) {
-    await pool.query(
-      `
-        INSERT INTO privacy_linkage_edges (
-          edge_hash,
-          edge_type,
-          candidate_rank,
-          src_txid,
-          src_block_height,
-          src_block_time,
-          src_amount_zat,
-          src_pool,
-          dst_txid,
-          dst_block_height,
-          dst_block_time,
-          dst_amount_zat,
-          dst_pool,
-          anchor_txid,
-          amount_diff_zat,
-          time_delta_seconds,
-          amount_rarity_score,
-          amount_weirdness_score,
-          timing_score,
-          recipient_reuse_score,
-          confidence_score,
-          confidence_margin,
-          ambiguity_score,
-          warning_level,
-          evidence,
-          expires_at
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-          $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25,
-          NOW() + INTERVAL '90 days'
-        )
-        ON CONFLICT (edge_hash) DO UPDATE SET
-          candidate_rank = EXCLUDED.candidate_rank,
-          amount_diff_zat = EXCLUDED.amount_diff_zat,
-          time_delta_seconds = EXCLUDED.time_delta_seconds,
-          amount_rarity_score = EXCLUDED.amount_rarity_score,
-          amount_weirdness_score = EXCLUDED.amount_weirdness_score,
-          timing_score = EXCLUDED.timing_score,
-          recipient_reuse_score = EXCLUDED.recipient_reuse_score,
-          confidence_score = EXCLUDED.confidence_score,
-          confidence_margin = EXCLUDED.confidence_margin,
-          ambiguity_score = EXCLUDED.ambiguity_score,
-          warning_level = EXCLUDED.warning_level,
-          evidence = EXCLUDED.evidence,
-          updated_at = NOW(),
-          expires_at = NOW() + INTERVAL '90 days'
-      `,
-      [
-        edge.edgeHash,
-        edge.edgeType,
-        edge.candidateRank,
-        edge.srcTxid,
-        edge.srcBlockHeight,
-        edge.srcBlockTime,
-        edge.srcAmountZat,
-        edge.srcPool,
-        edge.dstTxid,
-        edge.dstBlockHeight,
-        edge.dstBlockTime,
-        edge.dstAmountZat,
-        edge.dstPool,
-        edge.anchorTxid,
-        edge.amountDiffZat,
-        edge.timeDeltaSeconds,
-        edge.amountRarityScore,
-        edge.amountWeirdnessScore,
-        edge.timingScore,
-        edge.recipientReuseScore,
-        edge.confidenceScore,
-        edge.confidenceMargin,
-        edge.ambiguityScore,
-        edge.warningLevel,
-        JSON.stringify(edge.evidence),
-      ]
-    );
-  }
-}
-
-async function upsertPrivacyBatchClusters(pool, clusters) {
-  for (const cluster of clusters) {
-    await pool.query(
-      `
-        INSERT INTO privacy_batch_clusters (
-          cluster_hash,
-          cluster_type,
-          anchor_txid,
-          anchor_block_height,
-          anchor_block_time,
-          anchor_amount_zat,
-          member_txids,
-          member_count,
-          total_amount_zat,
-          representative_amount_zat,
-          first_tx_time,
-          last_tx_time,
-          time_span_seconds,
-          confidence_score,
-          confidence_margin,
-          ambiguity_score,
-          warning_level,
-          evidence,
-          expires_at
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-          $11, $12, $13, $14, $15, $16, $17, $18,
-          NOW() + INTERVAL '90 days'
-        )
-        ON CONFLICT (cluster_hash) DO UPDATE SET
-          anchor_txid = EXCLUDED.anchor_txid,
-          anchor_block_height = EXCLUDED.anchor_block_height,
-          anchor_block_time = EXCLUDED.anchor_block_time,
-          anchor_amount_zat = EXCLUDED.anchor_amount_zat,
-          member_txids = EXCLUDED.member_txids,
-          member_count = EXCLUDED.member_count,
-          total_amount_zat = EXCLUDED.total_amount_zat,
-          representative_amount_zat = EXCLUDED.representative_amount_zat,
-          first_tx_time = EXCLUDED.first_tx_time,
-          last_tx_time = EXCLUDED.last_tx_time,
-          time_span_seconds = EXCLUDED.time_span_seconds,
-          confidence_score = EXCLUDED.confidence_score,
-          confidence_margin = EXCLUDED.confidence_margin,
-          ambiguity_score = EXCLUDED.ambiguity_score,
-          warning_level = EXCLUDED.warning_level,
-          evidence = EXCLUDED.evidence,
-          updated_at = NOW(),
-          expires_at = NOW() + INTERVAL '90 days'
-      `,
-      [
-        cluster.clusterHash,
-        cluster.clusterType,
-        cluster.anchorTxid,
-        cluster.anchorBlockHeight,
-        cluster.anchorBlockTime,
-        cluster.anchorAmountZat,
-        cluster.memberTxids,
-        cluster.memberCount,
-        cluster.totalAmountZat,
-        cluster.representativeAmountZat,
-        cluster.firstTxTime,
-        cluster.lastTxTime,
-        cluster.timeSpanSeconds,
-        cluster.confidenceScore,
-        cluster.confidenceMargin,
-        cluster.ambiguityScore,
-        cluster.warningLevel,
-        JSON.stringify(cluster.evidence),
-      ]
-    );
-  }
+  return { clusters, since: minTime };
 }
 
 function mapEdgeRowToRisk(row) {
@@ -964,13 +609,18 @@ function mapEdgeRowToRisk(row) {
       amountRarity: Number(breakdown.amountRarity || 0),
       weirdAmount: Number(breakdown.weirdAmount || 0),
     },
+    evidence: {
+      sameAmountSeen: evidence.sameAmountSeen ?? null,
+      rivalSources: evidence.rivalSources ?? null,
+      rivalExits: evidence.rivalExits ?? null,
+      sharedAddress: evidence.sharedAddress ?? null,
+    },
   };
 }
 
 function mapClusterRowToPattern(row) {
   const evidence = row.evidence || {};
   const breakdown = evidence.breakdown || {};
-  const matchingShield = evidence.matchingShield || null;
 
   return {
     patternType: row.cluster_type,
@@ -988,7 +638,9 @@ function mapClusterRowToPattern(row) {
     lastTime: Number(row.last_tx_time),
     timeSpanHours: Number((Number(row.time_span_seconds) / 3600).toFixed(1)),
     isRoundNumber: scoreRoundness(toZec(row.representative_amount_zat)) > 0,
-    matchingShield,
+    // Naming a source deposit for a group was no better than chance; the fields
+    // stay for API compatibility.
+    matchingShield: null,
     score: Number(row.confidence_score),
     warningLevel: row.warning_level,
     ambiguityScore: Number(row.ambiguity_score),
@@ -1002,9 +654,9 @@ function mapClusterRowToPattern(row) {
         points: breakdown.amountFingerprint?.roundPoints || 0,
       },
       matchingShield: {
-        found: Boolean(matchingShield),
-        txid: matchingShield?.txid || null,
-        points: breakdown.matchingShield?.points || 0,
+        found: false,
+        txid: null,
+        points: 0,
       },
       timeClustering: breakdown.timeClustering || { hours: Number((Number(row.time_span_seconds) / 3600).toFixed(1)), points: 0 },
       addressAnalysis: {
@@ -1015,10 +667,8 @@ function mapClusterRowToPattern(row) {
         points: breakdown.recipientCoherence?.points || 0,
       },
       shieldTiming: {
-        hoursAfterShield: matchingShield
-          ? Number(((Number(row.first_tx_time) - Number(matchingShield.blockTime)) / 3600).toFixed(1))
-          : null,
-        points: breakdown.matchingShield?.points || 0,
+        hoursAfterShield: null,
+        points: 0,
       },
     },
   };
@@ -1044,8 +694,8 @@ async function queryPrivacyLinkageEdges(pool, options = {}) {
   const minTime = Math.floor(Date.now() / 1000) - (periodMap[period] || periodMap['7d']);
   const params = [minTime, minScore];
   const clauses = [
+    CURRENT_MODEL,
     `edge_type = 'PAIR_LINK'`,
-    `candidate_rank = 1`,
     `expires_at > NOW()`,
     `dst_block_time > $1`,
     `confidence_score >= $2`,
@@ -1089,10 +739,18 @@ async function queryPrivacyLinkageEdges(pool, options = {}) {
     GROUP BY warning_level
   `;
 
-  const [result, countResult, riskCountResult] = await Promise.all([
+  const summaryQuery = `
+    SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY time_delta_seconds) AS median_seconds,
+           COUNT(*) FILTER (WHERE evidence @> '{"sharedAddress":true}')::int AS shared_address
+    FROM privacy_linkage_edges
+    WHERE ${clauses.join(' AND ')}
+  `;
+
+  const [result, countResult, riskCountResult, summaryResult] = await Promise.all([
     pool.query(query, params),
     pool.query(countQuery, params.slice(0, -2)),
     pool.query(riskCountQuery, params.slice(0, -2)),
+    pool.query(summaryQuery, params.slice(0, -2)),
   ]);
 
   const riskBreakdown = { HIGH: 0, MEDIUM: 0, LOW: 0 };
@@ -1100,6 +758,7 @@ async function queryPrivacyLinkageEdges(pool, options = {}) {
     riskBreakdown[row.warning_level] = row.cnt;
   }
 
+  const summary = summaryResult.rows[0] || {};
   const transactions = result.rows.map(mapEdgeRowToRisk);
   const total = Number(countResult.rows[0]?.total || 0);
   return {
@@ -1112,6 +771,8 @@ async function queryPrivacyLinkageEdges(pool, options = {}) {
       hasMore: offset + transactions.length < total,
     },
     riskBreakdown,
+    medianSeconds: summary.median_seconds == null ? null : Number(summary.median_seconds),
+    sharedAddress: summary.shared_address ?? 0,
   };
 }
 
@@ -1134,6 +795,7 @@ async function queryPrivacyBatchClusters(pool, options = {}) {
   const minTime = Math.floor(Date.now() / 1000) - (periodMap[period] || periodMap['30d']);
   const filterParams = [minTime, minScore];
   const clauses = [
+    CURRENT_MODEL,
     `expires_at > NOW()`,
     `first_tx_time > $1`,
     `confidence_score >= $2`,
@@ -1217,8 +879,7 @@ async function queryPrivacyBatchClusters(pool, options = {}) {
 async function findLinkedTransactions(pool, txid, options = {}) {
   const txResult = await pool.query(
     `
-      SELECT txid, block_height, block_time, flow_type, amount_zat, pool,
-             transparent_addresses, transparent_value_zat
+      SELECT ${FLOW_COLUMNS}
       FROM shielded_flows
       WHERE txid = $1
     `,
@@ -1251,6 +912,7 @@ async function findLinkedTransactions(pool, txid, options = {}) {
           FROM privacy_linkage_edges
           WHERE src_txid = $1
             AND edge_type = 'PAIR_LINK'
+            AND ${CURRENT_MODEL}
             AND expires_at > NOW()
           ORDER BY confidence_score DESC, dst_block_time DESC
           LIMIT $2
@@ -1260,6 +922,7 @@ async function findLinkedTransactions(pool, txid, options = {}) {
           FROM privacy_linkage_edges
           WHERE dst_txid = $1
             AND edge_type = 'PAIR_LINK'
+            AND ${CURRENT_MODEL}
             AND expires_at > NOW()
           ORDER BY confidence_score DESC, src_block_time DESC
           LIMIT $2
@@ -1271,13 +934,9 @@ async function findLinkedTransactions(pool, txid, options = {}) {
   }
 
   if (edges.length === 0) {
-    const computed = await computePrivacyLinkageEdges(pool, {
-      specificTxid: txid,
-      limit: 100,
-      topCandidatesPerTx: limit,
-    });
+    // Newer than the last run, or older than the published period.
+    const computed = await computeTransactionLinks(pool, toFlow(tx));
     edges = computed
-      .filter((edge) => edge.srcTxid === txid || edge.dstTxid === txid)
       .slice(0, limit)
       .map((edge) => ({
         src_txid: edge.srcTxid,
@@ -1340,12 +999,9 @@ async function findLinkedTransactions(pool, txid, options = {}) {
     transparentAddresses,
     linkedTransactions,
     totalMatches: linkedTransactions.length,
-    warningLevel: getWarningLevel(highestScore),
+    warningLevel: linkedTransactions.length > 0 ? 'HIGH' : 'LOW',
     highestScore,
-    algorithm: {
-      version: '2.0',
-      note: 'Scores combine amount similarity, timing, amount rarity, weird-amount detection, and ambiguity penalties.',
-    },
+    algorithm: LINK_ALGORITHM,
   };
 }
 
@@ -1368,7 +1024,6 @@ async function detectBatchDeshields(pool, options = {}) {
     mapClusterRowToPattern({
       cluster_hash: cluster.clusterHash,
       cluster_type: cluster.clusterType,
-      anchor_txid: cluster.anchorTxid,
       member_txids: cluster.memberTxids,
       member_count: cluster.memberCount,
       total_amount_zat: cluster.totalAmountZat,
@@ -1377,8 +1032,8 @@ async function detectBatchDeshields(pool, options = {}) {
       last_tx_time: cluster.lastTxTime,
       time_span_seconds: cluster.timeSpanSeconds,
       confidence_score: cluster.confidenceScore,
-      confidence_margin: cluster.confidenceMargin,
-      ambiguity_score: cluster.ambiguityScore,
+      confidence_margin: 0,
+      ambiguity_score: 0,
       warning_level: cluster.warningLevel,
       evidence: cluster.evidence,
     })
@@ -1386,23 +1041,6 @@ async function detectBatchDeshields(pool, options = {}) {
 }
 
 async function detectBatchForShield(pool, shieldTxid) {
-  let clusterRows = [];
-  try {
-    const result = await pool.query(
-      `
-        SELECT *
-        FROM privacy_batch_clusters
-        WHERE anchor_txid = $1
-          AND expires_at > NOW()
-        ORDER BY confidence_score DESC, first_tx_time DESC
-      `,
-      [shieldTxid]
-    );
-    clusterRows = result.rows;
-  } catch (error) {
-    if (error.code !== '42P01') throw error;
-  }
-
   const shieldResult = await pool.query(
     `
       SELECT txid, amount_zat, block_time, block_height
@@ -1418,16 +1056,16 @@ async function detectBatchForShield(pool, shieldTxid) {
   }
 
   const shield = shieldResult.rows[0];
-  const patterns = clusterRows.map(mapClusterRowToPattern);
-
   return {
     shieldTxid,
     shieldAmountZec: toZec(shield.amount_zat),
     shieldBlockHeight: Number(shield.block_height),
     shieldBlockTime: Number(shield.block_time),
-    potentialBatchWithdrawals: patterns,
-    hasBatchPattern: patterns.length > 0,
-    warningLevel: patterns[0]?.warningLevel || 'NONE',
+    // Summed amounts matched impossible (later) deposits as often as real ones,
+    // so no withdrawals are attributed to a deposit.
+    potentialBatchWithdrawals: [],
+    hasBatchPattern: false,
+    warningLevel: 'NONE',
   };
 }
 
@@ -1436,8 +1074,9 @@ async function getPrivacyGraph(pool, txid) {
     `
       SELECT *
       FROM privacy_linkage_edges
-      WHERE expires_at > NOW()
-        AND (src_txid = $1 OR dst_txid = $1 OR anchor_txid = $1)
+      WHERE ${CURRENT_MODEL}
+        AND expires_at > NOW()
+        AND (src_txid = $1 OR dst_txid = $1)
       ORDER BY confidence_score DESC, detected_at DESC
       LIMIT 50
     `,
@@ -1448,8 +1087,9 @@ async function getPrivacyGraph(pool, txid) {
     `
       SELECT *
       FROM privacy_batch_clusters
-      WHERE expires_at > NOW()
-        AND (anchor_txid = $1 OR $1 = ANY(member_txids))
+      WHERE ${CURRENT_MODEL}
+        AND expires_at > NOW()
+        AND member_txids @> ARRAY[$1::text]
       ORDER BY confidence_score DESC, detected_at DESC
       LIMIT 20
     `,
@@ -1484,12 +1124,12 @@ async function getPrivacyGraph(pool, txid) {
 
   for (const row of edgeResult.rows) {
     const evidence = row.evidence || {};
-    ensureTxNode(row.src_txid, row.edge_type === 'PAIR_LINK' ? 'Shield' : 'Anchor Shield', {
+    ensureTxNode(row.src_txid, 'Shield', {
       amountZec: toZec(row.src_amount_zat),
       blockTime: Number(row.src_block_time),
       pool: row.src_pool,
     });
-    ensureTxNode(row.dst_txid, row.edge_type === 'PAIR_LINK' ? 'Deshield' : 'Batch Member', {
+    ensureTxNode(row.dst_txid, 'Deshield', {
       amountZec: toZec(row.dst_amount_zat),
       blockTime: Number(row.dst_block_time),
       pool: row.dst_pool,
@@ -1524,9 +1164,7 @@ async function getPrivacyGraph(pool, txid) {
       type: row.edge_type,
       confidence: Number(row.confidence_score),
       ambiguityScore: Number(row.ambiguity_score),
-      label: row.edge_type === 'PAIR_LINK'
-        ? `${toZec(row.src_amount_zat).toFixed(4)} -> ${toZec(row.dst_amount_zat).toFixed(4)}`
-        : `Batch member (${toZec(row.dst_amount_zat).toFixed(4)} ZEC)`,
+      label: `${toZec(row.src_amount_zat).toFixed(4)} -> ${toZec(row.dst_amount_zat).toFixed(4)}`,
     });
   }
 
@@ -1541,15 +1179,12 @@ async function getPrivacyGraph(pool, txid) {
 }
 
 module.exports = {
-  ALL_PAIR_CANDIDATES_SQL,
-  TX_PAIR_CANDIDATES_SQL,
   CONFIG,
   formatTimeDelta,
   getTransparentAddresses,
   computePrivacyLinkageEdges,
+  computeTransactionLinks,
   computePrivacyBatchClusters,
-  upsertPrivacyLinkageEdges,
-  upsertPrivacyBatchClusters,
   queryPrivacyLinkageEdges,
   queryPrivacyBatchClusters,
   findLinkedTransactions,

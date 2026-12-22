@@ -92,7 +92,7 @@ async function storePattern(pattern) {
       patternHash,
       pattern.score,
       pattern.warningLevel,
-      pattern.matchingShield ? [pattern.matchingShield.txid] : [],
+      [],
       pattern.txids,
       Math.round(pattern.totalAmountZec * 100000000),
       Math.round(pattern.perTxAmountZec * 100000000),
@@ -157,9 +157,6 @@ async function runScanner() {
       const icon = pattern.warningLevel === 'HIGH' ? '🔴' : pattern.warningLevel === 'MEDIUM' ? '🟡' : '🟢';
       console.log(`${icon} [${pattern.score}] ${pattern.batchCount}× ${pattern.perTxAmountZec} ZEC = ${pattern.totalAmountZec} ZEC`);
       console.log(`   Txids: ${pattern.txids.slice(0, 3).map(t => t.slice(0, 8)).join(', ')}...`);
-      if (pattern.matchingShield) {
-        console.log(`   Matches shield: ${pattern.matchingShield.txid.slice(0, 8)}... (${pattern.matchingShield.amountZec} ZEC)`);
-      }
       console.log(`   Explanation: ${pattern.explanation}`);
       console.log('');
 

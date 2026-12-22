@@ -71,13 +71,22 @@ def probe(runner=subprocess.run,config_path=RECOVERY_CONFIG):
     except Exception:errors=['analytics_probe_failed'];warming=[]
     return errors,verified,warming
 
+def confirmed_probe(check=probe,sleep=time.sleep,clock=time.monotonic):
+    """Probe again after a quick failure. A probe that starts just before admission
+    commits reads a verification time later than its own clock, so the datasets look
+    unready for a moment. A slow failure is final: a second probe could exceed the
+    unit's 40 s limit."""
+    started=clock();result=check()
+    if not result[0] or clock()-started>=3:return result
+    sleep(3);return check()
+
 def notification_text(event,signature):
     if event=='recovery':return 'ZecBlock research data readiness restored: admission, datasets, query worker and reader guard checks passed.'
     return 'ZecBlock research data readiness blocked. Checks: '+signature+'. Ask research must remain unavailable until freshness and isolation checks pass.'
 
 def main():
     path=pathlib.Path('/var/lib/zecblock-ask-analytics-alerts/state.json');previous=json.loads(path.read_text()) if path.exists() else {}
-    errors,verified,warming=probe()
+    errors,verified,warming=confirmed_probe()
     now=time.time();state,event=alerts.transition(previous,errors,verified,now)
     if event:
         text=notification_text(event,state['signature'])

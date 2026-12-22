@@ -91,4 +91,14 @@ class Probe(unittest.TestCase):
  def test_unreadable_probe_is_never_healthy(self):
   def broken(*args,**kwargs):raise RuntimeError('secret fixture is never output')
   errors,_,warming=a.probe(broken);self.assertEqual(errors,['analytics_probe_failed']);self.assertEqual(warming,[])
+ def test_a_quick_failure_is_confirmed_before_it_counts(self):
+  failed=(['datasets_unavailable'],None,[]);healthy=([],'now',[])
+  def run(results,seconds=0):
+   calls=[];sleeps=[];now=[0]
+   def check():calls.append(1);now[0]+=seconds;return results[len(calls)-1]
+   return a.confirmed_probe(check,sleeps.append,lambda:now[0]),len(calls),sleeps
+  self.assertEqual(run([healthy]),(healthy,1,[]))
+  self.assertEqual(run([failed,healthy]),(healthy,2,[3]))
+  self.assertEqual(run([failed,failed]),(failed,2,[3]))
+  self.assertEqual(run([failed,healthy],seconds=3),(failed,1,[]))
 if __name__=='__main__':unittest.main()

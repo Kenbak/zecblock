@@ -40,7 +40,7 @@ export const PAGE_ABOUT: Record<string, HomeAbout> = {
   },
   '/privacy-risks': {
     heading: 'About Zcash privacy risks',
-    intro: ['Shielded transfers hide the sender, receiver and amount, but ZEC enters and leaves the shielded pools in public. This page looks for amount and timing patterns at those boundaries, candidate transaction links and withdrawal batches, and shows the evidence for each.'],
+    intro: ['Shielded transfers hide the sender, receiver and amount, but ZEC enters and leaves the shielded pools in public. This page looks for amount and timing patterns at those boundaries, likely round trips and unusual bursts of equal withdrawals, and shows the evidence for each.'],
     items: [{
       question: 'Can Zcash transactions be traced?',
       answer: ['Inside the shielded pools, no explorer can follow payments. At the pool boundaries, similar amounts and timing can suggest that a deposit and a withdrawal are linked. These are leads, not proof of a transfer or common ownership. To blend in, ', { href: '/tools/blend-check', text: 'check your amount' }, ' before shielding.'],

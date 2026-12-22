@@ -8,6 +8,7 @@
  */
 
 const { callZebraRPC } = require('../../lib/zebra-rpc');
+const { CURRENT_MODEL } = require('../../lib/linkage-model');
 
 // ─── Chain state ─────────────────────────────────────────────────────────────
 
@@ -323,14 +324,17 @@ async function getRecentLargeSwaps(pool, { minUsd, since }) {
 
 // ─── Privacy risk aggregates ──────────────────────────────────────────────
 
+// Counted by when the withdrawal happened: a re-run of the scoring rewrites rows
+// and must not make old links look new.
 async function getRecentHighRiskLinkages(pool, { since }) {
   const { rows } = await pool.query(`
     SELECT
       COUNT(*) AS high_count,
       COALESCE(SUM(src_amount_zat), 0) AS total_amount_zat
     FROM privacy_linkage_edges
-    WHERE warning_level = 'HIGH'
-      AND detected_at >= $1
+    WHERE ${CURRENT_MODEL}
+      AND warning_level = 'HIGH'
+      AND dst_block_time >= EXTRACT(EPOCH FROM $1::timestamptz)
   `, [since]);
   return {
     highCount: Number(rows[0].high_count),
@@ -345,7 +349,8 @@ async function getRecentBatchClusters(pool, { since }) {
       COALESCE(SUM(member_count), 0) AS total_members,
       COALESCE(SUM(total_amount_zat), 0) AS total_amount_zat
     FROM privacy_batch_clusters
-    WHERE detected_at >= $1
+    WHERE ${CURRENT_MODEL}
+      AND last_tx_time >= EXTRACT(EPOCH FROM $1::timestamptz)
       AND warning_level IN ('HIGH', 'MEDIUM')
   `, [since]);
   return {

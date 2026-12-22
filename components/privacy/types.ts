@@ -21,6 +21,12 @@ export interface RiskyTransaction {
     amountRarity: number;
     weirdAmount?: number;
   };
+  evidence?: {
+    sameAmountSeen: number | null;
+    rivalSources: number | null;
+    rivalExits: number | null;
+    sharedAddress: boolean | null;
+  };
   ambiguityScore?: number;
   confidenceMargin?: number;
 }

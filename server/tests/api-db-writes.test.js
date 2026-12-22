@@ -24,8 +24,6 @@ const READ_ONLY_IMPORTS = {
   'server/lib/post-quantum-flow-summary.js': ['readQuantumSummary', 'unsummarisedHeights'],
   'server/lib/census-vantages.js': ['PRIMARY_SOURCES', 'isCollectorSource', 'isPrimarySource'],
   'server/lib/crosschain/ingest.js': ['STATUSES', 'INGEST_STATUSES', 'INGEST_SCOPE'],
-  'server/api/privacy-linkage.js': ['findLinkedTransactions', 'formatTimeDelta', 'getTransparentAddresses',
-    'detectBatchDeshields', 'detectBatchForShield', 'queryPrivacyLinkageEdges', 'queryPrivacyBatchClusters', 'getPrivacyGraph'],
 };
 
 // Distinctive DML is matched in any case; keywords that are also English words

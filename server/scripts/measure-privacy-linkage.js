@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 "use strict";
-// Read-only comparison of linkage v2 with the published v1 pairs. Writes nothing.
-// Usage: node shadow-privacy-linkage.js [--days=90] [--json]
+// Measures how often the linkage scorer would match by coincidence, and the score
+// that keeps it rare. Read-only. Run it before changing PUBLISH_SCORE.
+// Usage: node measure-privacy-linkage.js [--days=90] [--json]
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../api/.env'), quiet: true });
 const { Pool } = require('pg');
-const { DEFAULTS, scoreLinks, reverseTime, calibrate } = require('../lib/privacy-linkage-v2');
+const { DEFAULTS, PUBLISH_SCORE, scoreLinks, reverseTime, calibrate } = require('../lib/linkage-model');
 
 const DAY = 86400;
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => { const [k, v] = arg.replace(/^--/, '').split('='); return [k, v ?? true]; }));
@@ -41,21 +42,11 @@ async function main() {
     const flows = rows.map((r) => ({ txid: r.txid, time: Number(r.time), type: r.type, amountZat: Number(r.amount), pool: r.pool }));
     const { links, tiers } = evaluate(flows, { now, days });
     const since = now - 7 * DAY;
-    const { rows: published } = await pool.query(
-      `SELECT src_txid, dst_txid, warning_level FROM privacy_linkage_edges
-       WHERE edge_type='PAIR_LINK' AND candidate_rank=1 AND expires_at > now() AND dst_block_time > $1`, [since]);
-    const likely = tiers[1].threshold ?? Infinity;
-    const recent = new Map(links.filter((l) => l.score >= likely && l.exit.time > since).map((l) => [l.exit.txid, l.source.txid]));
-    const byLevel = {};
-    for (const row of published) {
-      const level = (byLevel[row.warning_level] ||= { published: 0, sameLinkInV2: 0 });
-      level.published++;
-      if (recent.get(row.dst_txid) === row.src_txid) level.sameLinkInV2++;
-    }
-    const report = { flows: flows.length, days, tiers, last7Days: { v2Links: recent.size, v1: byLevel } };
+    const published = links.filter((l) => l.score >= PUBLISH_SCORE && l.exit.time > since).length;
+    const report = { flows: flows.length, days, tiers, publishScore: PUBLISH_SCORE, last7DaysPublished: published };
     console.log(args.json ? JSON.stringify(report) : JSON.stringify(report, null, 2));
   } finally { await pool.end(); }
 }
 
-if (require.main === module) main().catch((error) => { console.error('Shadow comparison failed:', error.message); process.exit(1); });
+if (require.main === module) main().catch((error) => { console.error('Measurement failed:', error.message); process.exit(1); });
 module.exports = { evaluate };

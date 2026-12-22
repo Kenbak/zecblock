@@ -49,12 +49,12 @@ function PossibleLink({ tx }: { tx: RiskyTransaction }) {
   return <div className={styles.caveat}>
     <p className={styles.caveatLabel}>
       {inputs.length === 1 && outputs.length === 1 ? <>
-        Possible link between {address(inputs[0])} and {address(outputs[0])}.
+        Likely link between {address(inputs[0])} and {address(outputs[0])}.
       </> : inputs.length && outputs.length ? <>
-        Possible link between {inputs.length} public input {inputs.length === 1 ? 'address' : 'addresses'} and {outputs.length} public output {outputs.length === 1 ? 'address' : 'addresses'}.
-      </> : 'Possible link between these public events.'}
+        Likely link between {inputs.length} public input {inputs.length === 1 ? 'address' : 'addresses'} and {outputs.length} public output {outputs.length === 1 ? 'address' : 'addresses'}.
+      </> : 'Likely link between these public events.'}
     </p>
-    <p className={styles.caveatDetail}>Not proven. Matching observations do not establish a transfer or common ownership.</p>
+    <p className={styles.caveatDetail}>Not proven. A matching amount and time do not establish a transfer or common ownership.</p>
   </div>;
 }
 

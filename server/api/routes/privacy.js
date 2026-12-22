@@ -69,7 +69,7 @@ router.get('/api/privacy/risks', validate('privacyRisks'), async (req, res) => {
       });
     }
 
-    const { transactions, pagination, riskBreakdown } = await queryPrivacyLinkageEdges(pool, {
+    const { transactions, pagination, riskBreakdown, medianSeconds, sharedAddress } = await queryPrivacyLinkageEdges(pool, {
       limit,
       offset,
       minScore: req.query.minScore != null ? Number(req.query.minScore) : undefined,
@@ -86,6 +86,8 @@ router.get('/api/privacy/risks', validate('privacyRisks'), async (req, res) => {
       avgScore: transactions.length > 0
         ? Math.round(transactions.reduce((sum, row) => sum + row.score, 0) / transactions.length)
         : 0,
+      medianSeconds,
+      sharedAddress,
       period: req.query.period,
     };
 
@@ -173,8 +175,8 @@ router.get('/api/privacy/batch-risks', validate('privacyBatchRisks'), async (req
       pagination: result.pagination,
       stats,
       algorithm: {
-        version: '2.0',
-        description: 'Precomputed batch clusters with amount, timing, conservation, and ambiguity scoring',
+        version: '3.0',
+        description: 'Withdrawals grouped by near-identical amount and timing. No source deposit is named.',
       },
     });
   } catch (error) {
@@ -313,12 +315,20 @@ router.get('/api/privacy/patterns', async (req, res) => {
       LIMIT $${paramIndex++} OFFSET $${paramIndex++}
     `, params);
 
+    // Rows written before 2026-12-22 name a source deposit found by summing the
+    // group. That was no better than chance, so it is no longer returned.
+    const withoutSource = ({ shield_txids: _txids, matching_shield: _shield, breakdown, explanation, ...metadata } = {}) => ({
+      ...metadata,
+      ...(breakdown && { breakdown: { ...breakdown, matching_shield: { found: false, txid: null, points: 0 } } }),
+      ...(explanation && { explanation: explanation.replace(/ Matches shield of .*$/, '') }),
+    });
+
     const patterns = result.rows.map(row => ({
       id: row.id,
       patternType: row.pattern_type,
       score: row.score,
       warningLevel: row.warning_level,
-      shieldTxids: row.shield_txids || [],
+      shieldTxids: [],
       deshieldTxids: row.deshield_txids || [],
       totalAmountZec: parseFloat(row.total_amount_zec),
       perTxAmountZec: parseFloat(row.per_tx_amount_zec),
@@ -326,7 +336,7 @@ router.get('/api/privacy/patterns', async (req, res) => {
       firstTime: row.first_tx_time,
       lastTime: row.last_tx_time,
       timeSpanHours: parseFloat(row.time_span_hours),
-      metadata: row.metadata,
+      metadata: withoutSource(row.metadata || {}),
       detectedAt: row.detected_at,
     }));
 

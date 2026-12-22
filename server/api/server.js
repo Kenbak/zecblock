@@ -8,6 +8,7 @@ const { createBlockWarmers } = require('./lib/block-warmers');
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const { drainConnections } = require('./drain-connections');
 const { allowedHttpOrigins, allowedWebSocketOrigins } = require('./cors-origins');
 const { createLegacyHostHeaders } = require('./legacy-host');
 const { apiIndex, setIndexHeaders } = require('./v1/lib/discovery');
@@ -915,7 +916,7 @@ app.locals.forkMonitor = forkMonitor;
 // the mempool stream stayed healthy, `grpcConnected` never flipped to
 // false and this fallback never engaged — new blocks silently stopped
 // being detected until the whole process restarted.
-setInterval(async () => {
+const blockPollFallback = setInterval(async () => {
   if (zebraGrpc.getStatus().chainTip) return;
 
   try {
@@ -1034,6 +1035,7 @@ function shutdown(signal) {
   forkMonitor.stop();
   void indexNow.stop();
   clearInterval(wsAliveCheck);
+  clearInterval(blockPollFallback);
 
   // Upgraded WebSocket connections are not closed by http.Server.close(), so
   // a connected browser could keep every deploy waiting for the force-exit
@@ -1044,7 +1046,7 @@ function shutdown(signal) {
   }
   wss.close();
 
-  server.close(async () => {
+  drainConnections(server, async () => {
     try {
       await Promise.allSettled([
         redisClient.isOpen ? redisClient.close() : null,
@@ -1074,7 +1076,6 @@ function shutdown(signal) {
       }
     });
   });
-  server.closeIdleConnections?.();
 }
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));

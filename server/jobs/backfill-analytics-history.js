@@ -20,6 +20,15 @@ function options(args) {
  if(result.maxDays<1||result.maxDays>366||result.pauseMs<1000||result.pauseMs>60000) throw new Error('Unsafe batch bounds');
  return result;
 }
+// The day's price is collected hourly after midnight UTC, and the first block of
+// the new day takes a moment. Until this grace ends, yesterday waits for the
+// next run instead of failing; after it, missing inputs are an error again.
+const INPUT_GRACE_HOURS=3;
+function readyDates(dates,{yesterday,hasPrice,tipTimestamp,now}) {
+ const midnight=(parseDay(yesterday)+1)*DAY;
+ if(dates.at(-1)!==yesterday || now-midnight>=INPUT_GRACE_HOURS*3600) return dates;
+ return hasPrice && tipTimestamp>=midnight ? dates : dates.slice(0,-1);
+}
 async function health(writer,reader) {
  if(os.loadavg()[0]/os.cpus().length>0.5) throw new Error('PAUSE: host load exceeds 0.5 per CPU');
  const tip=(await writer.query('SELECT height,hash,timestamp FROM blocks ORDER BY height DESC LIMIT 1')).rows[0];
@@ -164,7 +173,7 @@ async function run(args=process.argv.slice(2)) {
   const yesterday=dateOf(Math.floor(Date.now()/1000/DAY)-1);
   const genesis=dateOf(Math.floor(Number((await reader.query('SELECT timestamp FROM blocks ORDER BY height LIMIT 1')).rows[0].timestamp)/DAY));
   // Missing checkpoints identify resumable progress, including interior holes.
-  const dates=(await writer.query(`WITH expected AS (
+  let dates=(await writer.query(`WITH expected AS (
  SELECT d::date date FROM generate_series($1::date,$2::date,interval '1 day') d
  ), first_gap AS (
  SELECT MIN(e.date) date FROM expected e
@@ -179,6 +188,12 @@ async function run(args=process.argv.slice(2)) {
  OR (a.fees->>'minerDestinationRows')::int IS DISTINCT FROM COALESCE(md.rows,0)
  ) SELECT e.date::text FROM expected e,first_gap g WHERE e.date>=g.date ORDER BY e.date LIMIT $3`,[genesis,yesterday,opt.maxDays])).rows.map(r=>r.date);
   if(!dates.length && opt.refresh) for(let day=Math.max(parseDay(genesis),parseDay(yesterday)-Math.min(7,opt.maxDays)+1);day<=parseDay(yesterday);day++) dates.push(dateOf(day));
+  const inputs=(await reader.query(`SELECT EXISTS(SELECT 1 FROM zec_price_daily WHERE date=$1 AND price_usd>0) has_price,
+ (SELECT timestamp FROM blocks ORDER BY height DESC LIMIT 1) tip_timestamp`,[yesterday])).rows[0];
+  const ready=readyDates(dates,{yesterday,hasPrice:inputs.has_price,tipTimestamp:Number(inputs.tip_timestamp),now:Date.now()/1000});
+  const waiting=ready.length<dates.length;
+  if(waiting) log(`Waiting for the price or first block after ${yesterday}; retrying on the next run`);
+  dates=ready;
   for(let i=0;i<dates.length;i++) {
    await health(writer,reader);
    log(JSON.stringify(await replayDay(writer,reader,dates[i],opt.apply,withRevived)));
@@ -199,11 +214,11 @@ async function run(args=process.argv.slice(2)) {
    } catch(error) {log(`Cache invalidation deferred: ${error.name}`);}
    finally {if(cache.isOpen)await cache.quit();}
   }
-  log(JSON.stringify({completed:!dates.length,applied:opt.apply}));
+  log(JSON.stringify({completed:!dates.length&&!waiting,applied:opt.apply}));
  } finally {
   for(const lock of held.reverse()) await writer.query('SELECT pg_advisory_unlock($1)',[lock]).catch(()=>{});
   writer.release();reader.release();await primary.end();await replica.end();
  }
 }
 if(require.main===module) run().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={options,advance,health,replayDay,writeResult,readSources,run};
+module.exports={options,readyDates,advance,health,replayDay,writeResult,readSources,run};

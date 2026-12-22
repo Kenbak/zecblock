@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');
 const {advance,priceUnits,usd,CREATIONS_SQL,SPENDS_SQL,dateOf}=require('../lib/analytics-history');
-const {options,writeResult,readSources}=require('../jobs/backfill-analytics-history');
+const {options,readyDates,writeResult,readSources}=require('../jobs/backfill-analytics-history');
 const databaseUrl=process.env.TEST_ANALYTICS_DATABASE_URL || process.env.TEST_UTXO_DATABASE_URL;
 const day=20000,date=dateOf(day),prices=new Map([[date,'10.0000'],[dateOf(day+1),'20.0000']]);
 const creation=(v,n)=>({value_zat:String(v),output_count:String(n),invalid:0});
@@ -22,6 +22,18 @@ test('missing source rows, prices and inconsistent cohorts cannot be published',
  for(const value of [null,undefined,'',0,'0.0000','1.00001',-1]) assert.throws(()=>priceUnits(value));
  assert.equal(priceUnits('123.4567'),1234567n);
  assert.throws(()=>options(['--max-days=10000']));assert.throws(()=>options(['--pause-ms=0']));
+});
+test('yesterday waits for its price and next block, but only for three hours',()=>{
+ const yesterday=dateOf(day),older=dateOf(day-1),midnight=(day+1)*86400;
+ const at=(over={})=>({yesterday,hasPrice:true,tipTimestamp:midnight+60,now:midnight+600,...over});
+ assert.deepEqual(readyDates([older,yesterday],at()),[older,yesterday]);
+ assert.deepEqual(readyDates([older,yesterday],at({hasPrice:false})),[older]);
+ assert.deepEqual(readyDates([yesterday],at({tipTimestamp:midnight-1})),[]);
+ // Past the grace the day is attempted, so a missing price fails loudly.
+ assert.deepEqual(readyDates([yesterday],at({hasPrice:false,now:midnight+3*3600})),[yesterday]);
+ // Older gaps are never hidden.
+ assert.deepEqual(readyDates([older],at({hasPrice:false})),[older]);
+ assert.deepEqual(readyDates([],at({hasPrice:false})),[]);
 });
 test('cohort age boundaries and values beyond floating-point precision remain exact',()=>{
  const cohorts=[29,30,90,180,365,730].map(age=>[day-age,'9007199254740993','1']);

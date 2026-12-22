@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { classifySwaps, findUnclassified, findOpen, findChanged, readShielding, parseShieldingFilters } = require('../lib/crosschain/shielding');
+const { classifySwaps, findUnclassified, findOpen, findChanged, recordCheck, readShielding, parseShieldingFilters } = require('../lib/crosschain/shielding');
 
 const enabled = process.env.CROSSCHAIN_SHIELDING_POSTGRES === '1' || Boolean(process.env.TEST_CROSSCHAIN_SHIELDING_DATABASE_URL);
 const strip = (sql) => sql.replace(/^BEGIN;\s*$/m, '').replace(/^COMMIT;\s*$/m, '');
@@ -32,6 +32,7 @@ async function withFixture(fn) {
       CREATE TABLE transaction_outputs (txid text, vout_index int, address text, value bigint, PRIMARY KEY (txid, vout_index));
       CREATE TABLE transaction_inputs (txid text, vout_index int, prev_txid text, prev_vout int, PRIMARY KEY (txid, vout_index));
       CREATE TABLE shielded_flows (id serial, txid text, flow_type text, pool text, amount_zat bigint, block_time bigint);
+      CREATE TABLE sync_state (job_name text PRIMARY KEY, last_sync_timestamp timestamptz, last_sync_count int DEFAULT 0, updated_at timestamptz DEFAULT now());
       CREATE TABLE address_labels (address text PRIMARY KEY, category text);`);
     await db.query(v2Sql.replace(/public\./g, ''));
     await db.query(migration.replace(/public\./g, ''));
@@ -102,10 +103,30 @@ test('classifies arrivals and one-hop outcomes with exact zatoshis', { skip: !en
     assert.equal((await row(db, 6)).arrival, 'tx_not_indexed');
     assert.equal((await row(db, 7)).arrival, 'unmatched');
 
+    // A fresh result is checked again for a while, in case its block is reorganised.
+    assert.equal((await findOpen(db, { limit: 100, days: 100000 })).length, 8);
+
+    // Nothing changed: held rows are not candidates, and rechecking writes nothing.
+    await db.query("UPDATE crosschain_shielding SET classified_at = now() - interval '1 day'");
+    const before = (await db.query('SELECT *, xmin::text FROM crosschain_shielding ORDER BY deposit_address')).rows;
+    assert.deepEqual((await findOpen(db, { limit: 100, days: 100000 })).map((o) => o.address).sort(), ['dep6', 'dep7']);
+    assert.equal(await classifySwaps(db, targets, { v2: true }), 0);
+    assert.deepEqual((await db.query('SELECT *, xmin::text FROM crosschain_shielding ORDER BY deposit_address')).rows, before);
+    // Seeing the same provider record again is not a change; a new amount is.
+    await db.query('UPDATE crosschain_swaps_v2 SET last_seen_at = now()');
+    assert.deepEqual(await findChanged(db, { v2: true, limit: 100 }), []);
+    await db.query(`UPDATE crosschain_swaps_v2 SET dest_amount = 0.26 WHERE deposit_address = 'dep4'`);
+    assert.deepEqual((await findChanged(db, { v2: true, limit: 100 })).map((c) => c.address), ['dep4']);
+    await db.query(`UPDATE crosschain_swaps_v2 SET dest_amount = 0.25 WHERE deposit_address = 'dep4'`);
+    // The freshness fields report the last completed check, not the last change.
+    const checked = new Date();
+    await recordCheck(db, checked);
+    const fresh = (await readShielding(db, { period: 'all' }, { v2: true })).coverage;
+    assert.equal(fresh.lastClassifiedAt, checked.toISOString());
+
     // Held output later shielded; late-indexed tx; both are rechecked as open rows.
     await tx(db, T(102), ARRIVE + 60); await spend(db, T(102), T(2)); await flow(db, T(102), 'shield');
     await tx(db, T(6)); await out(db, T(6), 0, TADDR, 50000000);
-    await db.query("UPDATE crosschain_shielding SET classified_at = now() - interval '1 hour'");
     const open = await findOpen(db, { limit: 100, days: 100000 });
     assert.deepEqual(open.map((o) => o.address).sort(), ['dep2', 'dep6', 'dep7']);
     await classifySwaps(db, open, { v2: true });
@@ -134,6 +155,14 @@ test('classifies arrivals and one-hop outcomes with exact zatoshis', { skip: !en
     assert.equal(result.coverage.pendingClassification, 0);
     assert.equal(result.timeToShield.samples, 2);
     assert.equal(result.daily.length, 1);
+
+    // A reorg that drops the delivery reopens a held row.
+    await db.query('DELETE FROM transaction_outputs WHERE txid = $1', [T(6)]);
+    await db.query('DELETE FROM transactions WHERE txid = $1', [T(6)]);
+    const reorged = await findOpen(db, { limit: 100, days: 100000 });
+    assert.ok(reorged.some((o) => o.address === 'dep6'));
+    await classifySwaps(db, reorged, { v2: true });
+    assert.equal((await row(db, 6)).arrival, 'tx_not_indexed');
   });
 });
 

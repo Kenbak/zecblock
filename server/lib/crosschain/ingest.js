@@ -132,9 +132,9 @@ function explorerClient({
       }
       if (res.status === 429 || res.status >= 500) {
         if (attempt === maxAttempts - 1)
-          throw new Error(
+          throw Object.assign(new Error(
             `Explorer unavailable (${res.status}); checkpoint preserved`,
-          );
+          ), { code: "EXPLORER_UNAVAILABLE" });
         const retry = res.headers.get("retry-after");
         const retryMs = /^\d+$/.test(retry || "")
           ? Number(retry) * 1000

@@ -90,6 +90,26 @@ test('one unavailable day does not starve other testnet reward dates', async () 
   assert.deepEqual(inserted,['2026-10-14']);
 });
 
+test('a reorg during one mining day is retried and does not stop the later days', async()=>{
+  let anchorChecks=0; const inserted=[];
+  const genesis='00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08';
+  const writer={query:async(sql,args)=>{
+    if(sql.includes('current_database()'))return {rows:[{database:'x',recovery:false,genesis}]};
+    if(sql.includes('SELECT 1 FROM blocks'))return {rowCount:anchorChecks++===0?0:1,rows:[]};
+    if(sql.includes('INSERT INTO mining_behavior_daily'))inserted.push(args[0]);
+    return {rowCount:1,rows:[]};
+  }};
+  const reader={query:async(sql)=>{
+    if(sql.includes('ORDER BY height'))return {rows:[{height:2,hash:'tip',timestamp:1792108800}]};
+    if(sql.includes('incomplete_coinbases'))return {rows:[{blocks:1,incomplete_coinbases:0}]};
+    if(sql.includes('output_count'))return {rows:[{miner_address:'test-miner',blocks:1,output_count:1,total_earned:'7',total_spent:'0',spent_count:0}]};
+    return {rows:[]};
+  },release(){}};
+  const options={pauseMs:0,continueOnError:true,retryPauseMs:0};
+  assert.deepEqual(await processDates(writer,{connect:async()=>reader},['2026-10-13','2026-10-14'],options),{processed:2,failedDates:[]});
+  assert.deepEqual(inserted,['2026-10-13','2026-10-14']);
+});
+
 const databaseUrl=process.env.TEST_ANALYTICS_DATABASE_URL||process.env.TEST_UTXO_DATABASE_URL;
 test('native PostgreSQL snapshot replaces one cohort atomically and rolls back failed publication', {skip:!databaseUrl}, async () => {
   const {Client}=require('pg'), client=new Client({connectionString:databaseUrl}); await client.connect();

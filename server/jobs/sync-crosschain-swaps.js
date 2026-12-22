@@ -22,6 +22,7 @@ const { log, loadEnv } = require('../lib/job-utils');
 loadEnv(__dirname);
 
 const { getPool, getReadPool } = require('../lib/db-pool');
+const { replaceAmountStats } = require('../lib/swap-amount-stats');
 
 const LOCKFILE = path.join(__dirname, '.sync-crosschain.lock');
 
@@ -35,7 +36,7 @@ const pool = getPool({ max: 2, idleTimeoutMillis: 10000, statement_timeout: 3000
 // match decisions rather than a hard error, so they intentionally stay on
 // the primary. updateAmountStats() is the one exception: it's a standalone
 // bulk aggregate read (trailing 7d swaps) that runs before its own
-// DELETE+INSERT write phase, so it's safe to offload.
+// write phase, so it's safe to offload.
 const readPool = getReadPool({ max: 2, idleTimeoutMillis: 10000, statement_timeout: 30000 });
 
 process.on('SIGINT', async () => {
@@ -302,6 +303,16 @@ async function upsertSwap(row) {
       matched = CASE WHEN cross_chain_swaps.matched THEN true ELSE EXCLUDED.matched END,
       raw_origin_asset = COALESCE(EXCLUDED.raw_origin_asset, cross_chain_swaps.raw_origin_asset),
       raw_dest_asset = COALESCE(EXCLUDED.raw_dest_asset, cross_chain_swaps.raw_dest_asset)
+    -- Each run re-reads a 12 hour overlap; unchanged swaps are left alone.
+    WHERE (cross_chain_swaps.status, cross_chain_swaps.source_tx_hashes, cross_chain_swaps.dest_tx_hashes,
+           cross_chain_swaps.zec_txid, cross_chain_swaps.near_tx_hashes, cross_chain_swaps.matched,
+           cross_chain_swaps.raw_origin_asset, cross_chain_swaps.raw_dest_asset)
+      IS DISTINCT FROM
+          (EXCLUDED.status, EXCLUDED.source_tx_hashes, EXCLUDED.dest_tx_hashes,
+           COALESCE(EXCLUDED.zec_txid, cross_chain_swaps.zec_txid), EXCLUDED.near_tx_hashes,
+           CASE WHEN cross_chain_swaps.matched THEN true ELSE EXCLUDED.matched END,
+           COALESCE(EXCLUDED.raw_origin_asset, cross_chain_swaps.raw_origin_asset),
+           COALESCE(EXCLUDED.raw_dest_asset, cross_chain_swaps.raw_dest_asset))
     RETURNING id
   `;
 
@@ -743,8 +754,8 @@ async function updateAmountStats() {
   const today = new Date().toISOString().slice(0, 10);
 
   // Get trailing 7d swaps grouped by chain/token — standalone bulk read,
-  // safe to offload since the write phase below is a full DELETE+recompute
-  // for `today` regardless of exactly which replica snapshot fed it.
+  // safe to offload since the write phase below replaces `today` as a whole
+  // regardless of exactly which replica snapshot fed it.
   const { rows } = await readPool.query(`
     SELECT source_chain, source_token, source_amount, source_amount_usd
     FROM cross_chain_swaps
@@ -764,23 +775,11 @@ async function updateAmountStats() {
     groups[key].push({ amount: parseFloat(r.source_amount), usd: parseFloat(r.source_amount_usd) || 0 });
   }
 
-  // Clear today's stats and recompute
-  await pool.query('DELETE FROM swap_amount_stats_daily WHERE date = $1', [today]);
-
-  for (const [key, amounts] of Object.entries(groups)) {
+  const buckets = Object.entries(groups).flatMap(([key, amounts]) => {
     const [chain, token] = key.split(':');
-    const clusters = clusterAmounts(amounts);
-
-    for (const c of clusters) {
-      await pool.query(`
-        INSERT INTO swap_amount_stats_daily (date, source_chain, source_token, amount_bucket, swap_count, total_volume_usd)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (date, source_chain, source_token, amount_bucket) DO UPDATE SET
-          swap_count = EXCLUDED.swap_count,
-          total_volume_usd = EXCLUDED.total_volume_usd
-      `, [today, chain, token, c.centroid, c.count, c.totalUsd]);
-    }
-  }
+    return clusterAmounts(amounts).map(c => ({ chain, token, bucket: c.centroid, count: c.count, usd: c.totalUsd }));
+  });
+  await replaceAmountStats(pool, today, buckets);
 
   log(`Updated amount stats for ${Object.keys(groups).length} chain/token pairs`);
 }
@@ -1101,10 +1100,10 @@ async function main() {
     );
     if (newestTs.rows[0]?.ts) {
       await pool.query(`
-        INSERT INTO sync_state (job_name, last_sync_timestamp, total_synced, updated_at)
+        INSERT INTO sync_state (job_name, last_sync_timestamp, last_sync_count, updated_at)
         VALUES ('crosschain_swaps', $1, $2, NOW())
         ON CONFLICT (job_name) DO UPDATE SET
-          last_sync_timestamp = $1, total_synced = sync_state.total_synced + $2, updated_at = NOW()
+          last_sync_timestamp = $1, last_sync_count = $2, updated_at = NOW()
       `, [newestTs.rows[0].ts, totalBackfilled]);
       log(`Watermark advanced to ${newestTs.rows[0].ts}`);
     }

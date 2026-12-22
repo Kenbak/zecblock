@@ -16,6 +16,7 @@ const { getPool, getReadPool } = require('../lib/db-pool');
 loadEnv(__dirname);
 const config = require('./config');
 const indicators = require('./indicators');
+const { fillSignalPrices } = require('../lib/signal-prices');
 
 const pgPool = getPool();
 // Every indicator computation, regime detection, and adaptive-weight lookup
@@ -498,6 +499,9 @@ async function main() {
       }
     }
 
+    const filled = await fillSignalPrices(pgPool);
+    if (filled) console.log(`[signals-v2] Filled the closing price of ${filled} past signal(s).`);
+
     const result = await computeForDate(target);
     console.log(`[signals-v2] ${result.date}: ${result.signal} (composite: ${result.composite}) [${result.regime}] confidence: ${result.confidence}%`);
     console.log(`  SVR-7d: ${result.scores.svr_7d}, SVR-30d: ${result.scores.svr_30d}`);
@@ -511,7 +515,7 @@ async function main() {
     console.log(`  Network momentum: ${result.scores.network_momentum}`);
     console.log(`  Shielded TX momentum: ${result.scores.shielded_tx_momentum}`);
     console.log(`  Volume multiplier: ${result.volumeMultiplier}x`);
-    console.log(`  Price: $${result.price}`);
+    console.log(`  Price: ${result.price === null ? 'available after the UTC day closes' : `$${result.price}`}`);
   }
 
   await pgPool.end();

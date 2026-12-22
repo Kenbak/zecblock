@@ -2,27 +2,47 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CRON_TZ=UTC
 
-*/5 * * * * flock -n /run/cipherscan-sync-swaps.lock bash -lc 'cd /root/cipherscan/server/jobs && node sync-crosschain-swaps.js' >> /var/log/cipherscan/sync-swaps.log 2>&1
+# This file is the crontab running on the mainnet primary. Change it here first, then install it.
+# Jobs that need their own unit (prices, analytics, crosschain, confirmation waits) are the .timer files in this folder.
+
+# Chain, network and swap data.
+*/5 * * * * flock -n /run/cipherscan-sync-swaps.lock bash -lc 'cd /root/cipherscan/server/jobs && NODE_PATH=/root/cipherscan/server/api/node_modules NEAR_EXPLORER_SHARED_LIMIT=1 NODE_OPTIONS=--require=/opt/cipherscan-crosschain/current/server/lib/crosschain/provider-preload.js node sync-crosschain-swaps.js' >> /var/log/cipherscan/sync-swaps.log 2>&1
 */15 * * * * flock -n /run/cipherscan-sync-nodes.lock bash -lc 'cd /root/cipherscan/server/jobs && node sync-nodes.js' >> /var/log/cipherscan/sync-nodes.log 2>&1
+*/5 * * * * flock -n /run/cipherscan-ingest-crawl.lock bash -lc 'cd /root/cipherscan/server/jobs && node ingest-crawl.js' >> /var/log/cipherscan/ingest-crawl.log 2>&1
+0 * * * * flock -n /run/cipherscan-chain-snapshots.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-chain-snapshots.js' >> /var/log/cipherscan/chain-snapshots.log 2>&1
+2-59/5 * * * * flock -n /run/cipherscan-privacy-stats.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-privacy-stats.js' >> /var/log/cipherscan/privacy-stats.log 2>&1
+
+# Turnstile. The daily sweep is offset from the */5 run, which holds the same lock file.
 */5 * * * * flock -n /run/cipherscan-turnstile.lock bash -lc 'cd /root/cipherscan/server/jobs && node refresh-turnstile.js' >> /var/log/cipherscan/refresh-turnstile.log 2>&1
-# Offset from the */5 run, which holds the same lock file.
 13 4 * * * flock -n /run/cipherscan-turnstile.lock bash -lc 'cd /root/cipherscan/server/jobs && node refresh-turnstile.js --sweep' >> /var/log/cipherscan/refresh-turnstile.log 2>&1
+
 # Shielded-rate tracking (migration 044): after crosschain maintenance (:02/:07) and Turnstile.
 4-59/5 * * * * flock -n /run/cipherscan-crosschain-shielding.lock bash -lc 'cd /root/cipherscan/server/jobs && node refresh-crosschain-shielding.js' >> /var/log/cipherscan/refresh-crosschain-shielding.log 2>&1
 30 4 * * * flock -n /run/cipherscan-crosschain-shielding.lock bash -lc 'cd /root/cipherscan/server/jobs && node refresh-crosschain-shielding.js --sweep' >> /var/log/cipherscan/refresh-crosschain-shielding.log 2>&1
-2-59/5 * * * * flock -n /run/cipherscan-privacy-stats.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-privacy-stats.js' >> /var/log/cipherscan/privacy-stats.log 2>&1
-0 * * * * flock -n /run/cipherscan-chain-snapshots.lock bash -lc 'cd /root/cipherscan/server/jobs && node update-chain-snapshots.js' >> /var/log/cipherscan/chain-snapshots.log 2>&1
-0 3 * * * flock -n /run/cipherscan-mining-behavior.lock bash -lc 'cd /root/cipherscan/server/jobs && node snapshot-mining-behavior.js' >> /var/log/cipherscan/mining-behavior.log 2>&1
+
+# Derived flow tables.
+*/5 * * * * flock -n /run/cipherscan-exchange-flows.lock bash -lc 'cd /root/cipherscan/server/jobs && NODE_PATH=/root/cipherscan/server/api/node_modules node refresh-exchange-flows.js' >> /var/log/cipherscan/exchange-flows.log 2>&1
+*/2 * * * * flock -n /run/cipherscan-pool-sources.lock bash -lc 'cd /root/cipherscan/server/jobs && NODE_PATH=/root/cipherscan/server/api/node_modules node refresh-pool-sources.js' >> /var/log/cipherscan/pool-sources.log 2>&1
+*/2 * * * * flock -n /run/cipherscan-post-quantum-flows.lock bash -lc "cd /root/cipherscan/server/jobs && [ -f refresh-post-quantum-flows.js ] && node refresh-post-quantum-flows.js || true" >> /var/log/cipherscan/refresh-post-quantum-flows.log 2>&1
+17 * * * * flock -n /run/cipherscan-quantum-exposure.lock bash -lc "cd /root/cipherscan/server/jobs && [ -f snapshot-quantum-exposure.js ] && node snapshot-quantum-exposure.js || true" >> /var/log/cipherscan/snapshot-quantum-exposure.log 2>&1
+
+# Address groups for the address page. The file check keeps the old rebuild job from running.
+6-59/10 * * * * flock -n /run/cipherscan-address-clusters.lock bash -lc 'cd /root/cipherscan/server/jobs && [ -f ../lib/address-clusters.js ] && node compute-address-clusters.js || true' >> /var/log/cipherscan/address-clusters.log 2>&1
+
+# Daily snapshots.
+0 3 * * * flock -n /run/cipherscan-mining-behavior.lock bash -lc 'cd /root/cipherscan/server/jobs && node snapshot-mining-behavior.js --days=30' >> /var/log/cipherscan/mining-behavior.log 2>&1
 0 3 * * * flock -n /run/cipherscan-miner-destinations.lock bash -lc 'cd /root/cipherscan/server/jobs && node snapshot-miner-destinations.js' >> /var/log/cipherscan/miner-destinations.log 2>&1
+0 5 * * * flock -n /run/cipherscan-utxo-age.lock bash -lc 'cd /root/cipherscan/server/jobs && timeout --signal=TERM --kill-after=15s 600s node compute-utxo-age.js' >> /var/log/cipherscan/utxo-age.log 2>&1
+30 5 * * * flock -n /run/cipherscan-detect-anomalies.lock bash -lc 'cd /root/cipherscan/server/jobs && node detect-anomalies.js' >> /var/log/cipherscan/detect-anomalies.log 2>&1
+
+# Pattern scanner.
 */30 * * * * flock -n /run/cipherscan-pattern-scanners.lock /root/cipherscan/server/jobs/run-pattern-scanners.sh >> /var/log/cipherscan/pattern-scanner.log 2>&1
-0 4 * * * flock -n /run/cipherscan-zec-prices.lock bash -lc 'cd /root/cipherscan/server/scripts && node backfill-zec-prices.js' >> /var/log/cipherscan/zec-prices.log 2>&1
-0 2 * * * /root/cipherscan/server/deploy/backup-postgres.sh >> /var/log/cipherscan/backup.log 2>&1
+
+# Signals.
 0 * * * * flock -n /run/cipherscan-signals-compute.lock bash -lc 'cd /root/cipherscan/server/signals && node compute.js' >> /var/log/cipherscan/signals-compute.log 2>&1
 0 6 * * * flock -n /run/cipherscan-signals-notify.lock bash -lc 'cd /root/cipherscan/server/signals && node notify.js' >> /var/log/cipherscan/signals-notify.log 2>&1
+0 21 * * * CIPHERSCAN_ANALYTICS_SOURCE=/root/cipherscan-analytics-recovery-20261008 /root/cipherscan-analytics-recovery-20261008/server/signals/daily-v3.sh >> /var/log/cipherscan/daily-v3.log 2>&1
 
-*/5 * * * * flock -n /run/cipherscan-ingest-crawl.lock bash -lc 'cd /root/cipherscan/server/jobs && node ingest-crawl.js' >> /var/log/cipherscan/ingest-crawl.log 2>&1
-
-# lightwalletd monitoring is intentionally omitted until its service and
-# monitor-lightwalletd.sh are restored and committed.
-# Address groups (common-input ownership) for the address page's connections tab.
-6-59/10 * * * * flock -n /run/cipherscan-address-clusters.lock bash -lc 'cd /root/cipherscan/server/jobs && node compute-address-clusters.js' >> /var/log/cipherscan/address-clusters.log 2>&1
+# pgBackRest: full on Sunday, differential on the other days.
+0 3 * * 0 sudo -u postgres pgbackrest --stanza=zcash_explorer_mainnet --type=full backup >> /var/log/pgbackrest-cron/backup.log 2>&1
+0 3 * * 1-6 sudo -u postgres pgbackrest --stanza=zcash_explorer_mainnet --type=diff backup >> /var/log/pgbackrest-cron/backup.log 2>&1

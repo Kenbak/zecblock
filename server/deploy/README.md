@@ -46,6 +46,9 @@ After block coverage is complete and validated:
 crontab server/deploy/crontab.production
 ```
 
+`crontab.production` is the schedule running on the mainnet primary. Edit the file,
+merge it, then install it; do not edit the server's crontab directly.
+
 ## Calendar source watcher
 
 `cipherscan-calendar-watch.timer` runs `server/jobs/watch-calendar-sources.js`

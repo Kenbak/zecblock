@@ -6,7 +6,7 @@
 // UTC day of the block-header timestamp, in one SQL snapshot.
 
 const { RACE_WINDOW_SECONDS, lateCaptureSql, raceRate } = require('./orphan-race');
-const { getPoolTagSql } = require('../mining-pools');
+const { getUnnamedPoolTagSql } = require('../mining-pools');
 const { orphanPoolName } = require('./orphan-rates');
 
 const MIN_DAYS = 7;
@@ -91,12 +91,12 @@ WITH clock AS (
   WHERE NOT EXISTS (SELECT 1 FROM blocks canonical WHERE canonical.hash=evidence.hash)
   ORDER BY hash, priority
 ), counts AS (
-  SELECT (b.timestamp / 86400) * 86400 AS day_start, b.miner_address, ${getPoolTagSql('b.coinbase_hex')} AS tag,
+  SELECT (b.timestamp / 86400) * 86400 AS day_start, b.miner_address, ${getUnnamedPoolTagSql('b.miner_address', 'b.coinbase_hex')} AS tag,
          count(*)::bigint AS canonical_blocks, 0::bigint AS orphaned_blocks, 0::bigint AS late_orphaned_blocks
   FROM blocks b, range WHERE b.timestamp >= range.range_start AND b.timestamp < range.range_end
   GROUP BY 1, 2, 3
   UNION ALL
-  SELECT (o.timestamp / 86400) * 86400 AS day_start, o.miner_address, ${getPoolTagSql('o.coinbase_hex')} AS tag,
+  SELECT (o.timestamp / 86400) * 86400 AS day_start, o.miner_address, ${getUnnamedPoolTagSql('o.miner_address', 'o.coinbase_hex')} AS tag,
          0::bigint AS canonical_blocks, count(*)::bigint AS orphaned_blocks,
          count(*) FILTER (WHERE o.late)::bigint AS late_orphaned_blocks
   FROM observed o GROUP BY 1, 2, 3

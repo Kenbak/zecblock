@@ -105,6 +105,37 @@ async function withRoute(query, fn) {
   try { await fn(`http://127.0.0.1:${server.address().port}`); } finally { await new Promise(r => server.close(r)); }
 }
 
+test('a known payout address skips tag matching; an unknown one still gets it', () => {
+  const { getUnnamedPoolTagSql, getPoolTagSql: tags } = require('../api/mining-pools');
+  const sql = getUnnamedPoolTagSql('b.miner_address', 'b.coinbase_hex');
+  assert.ok(sql.startsWith('CASE WHEN b.miner_address IN (') && sql.includes(`'${viaBTC}'`));
+  assert.ok(sql.endsWith(`THEN NULL ELSE ${tags('b.coinbase_hex')} END`));
+  assert.throws(() => getUnnamedPoolTagSql('b.miner_address; --', 'b.coinbase_hex'));
+});
+
+test('route: visitors share one cached result per view and block', async () => {
+  const calls = [];
+  const app = express();
+  const store = new Map();
+  app.locals.pool = { query: async () => ({ rows: [row(0, 10, 1)] }) };
+  app.locals.listCache = { getOrLoad: async ({ family, params, load }) => {
+    const key = family + JSON.stringify(params);
+    if (!store.has(key)) { calls.push(key); store.set(key, await load()); }
+    return { value: store.get(key) };
+  } };
+  app.use(require('../api/routes/mining'));
+  const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  try {
+    const get = async q => assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/mining/orphan-rates/daily${q}`)).status, 200);
+    app.locals.chainTip = { height: 1, hash: 'a' };
+    for (const q of ['?days=30', '?days=30', '?days=7']) await get(q);
+    assert.equal(calls.length, 2);
+    app.locals.chainTip = { height: 1, hash: 'b' };
+    await get('?days=30');
+  } finally { await new Promise(r => server.close(r)); }
+  assert.equal(calls.length, 3, 'a replaced tip is a new result');
+});
+
 test('route: byPool selects the per-pool query; absent or false keeps the network response', async () => {
   const seen = [];
   await withRoute(async (sql, params) => {

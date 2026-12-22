@@ -1,7 +1,7 @@
 'use strict';
 
 const { networkSchedule } = require('../api/lib/network-schedule');
-const { CANDIDATES_SQL } = require('./subsidy-allocation-maintenance');
+const { findUncovered } = require('./subsidy-allocation-coverage');
 
 const MAX_AGE_MS = 5 * 60_000;
 const GAP_GRACE_BLOCKS = 24;
@@ -15,7 +15,7 @@ const AGED_BOUND_SQL = `SELECT height FROM public.blocks
   WHERE height <= $1 AND (created_at IS NULL OR created_at <= LOCALTIMESTAMP - make_interval(secs => $2))
   ORDER BY height DESC LIMIT 1`;
 
-async function checkAllocationHealth({ pool, rpc, network, state, systemd, now = Date.now(),
+async function checkAllocationHealth({ pool, rpc, network, state, systemd, store = null, now = Date.now(),
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const health = { version: 1, network, checkedAt: new Date(now).toISOString(), status: 'unhealthy', reason: '' };
   const fail = reason => ({ ...health, reason });
@@ -63,9 +63,9 @@ async function checkAllocationHealth({ pool, rpc, network, state, systemd, now =
       const bound = aged ? Number(aged.height) : null;
       if (bound !== null && (!Number.isSafeInteger(bound) || bound < 0)) return fail('coverage_unavailable');
       if (bound !== null && bound >= schedule.nu7Height) {
-        const missing = await pool.query(CANDIDATES_SQL, [schedule.nu7Height, bound, chain, 1, []]);
-        if (missing.rows.length) {
-          const height = Number(missing.rows[0].height);
+        const missing = await findUncovered(pool, { from: schedule.nu7Height, to: bound, chain, limit: 1, store, now });
+        if (missing.length) {
+          const height = Number(missing[0].height);
           return { ...fail('allocation_gap'), ...(Number.isSafeInteger(height) && height >= 0 ? { missingHeight: height } : {}) };
         }
       }

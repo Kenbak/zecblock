@@ -1,4 +1,4 @@
-const { getPoolTagSql, getPoolName, POOL_BY_TAG } = require('../mining-pools');
+const { getUnnamedPoolTagSql, getPoolName, POOL_BY_TAG } = require('../mining-pools');
 const { RACE_WINDOW_SECONDS, lateCaptureSql, raceRate } = require('./orphan-race');
 
 const PERIODS = ['24h', '7d', '30d'];
@@ -56,12 +56,12 @@ WITH clock AS (
   WHERE NOT EXISTS (SELECT 1 FROM blocks canonical WHERE canonical.hash=evidence.hash)
   ORDER BY hash, priority
 ), counts AS (
-  SELECT w.period, b.miner_address, ${getPoolTagSql('b.coinbase_hex')} AS tag,
+  SELECT w.period, b.miner_address, ${getUnnamedPoolTagSql('b.miner_address', 'b.coinbase_hex')} AS tag,
          count(*)::bigint AS canonical_blocks, 0::bigint AS orphaned_blocks, 0::bigint AS late_orphaned_blocks
   FROM windows w JOIN blocks b ON b.timestamp >= w.window_start AND b.timestamp < w.window_end
   GROUP BY w.period, b.miner_address, tag
   UNION ALL
-  SELECT w.period, ob.miner_address, ${getPoolTagSql('ob.coinbase_hex')} AS tag,
+  SELECT w.period, ob.miner_address, ${getUnnamedPoolTagSql('ob.miner_address', 'ob.coinbase_hex')} AS tag,
          0::bigint AS canonical_blocks, count(*)::bigint AS orphaned_blocks,
          count(*) FILTER (WHERE ob.late)::bigint AS late_orphaned_blocks
   FROM windows w JOIN observed ob ON ob.timestamp >= w.window_start AND ob.timestamp < w.window_end

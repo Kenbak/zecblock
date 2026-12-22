@@ -414,6 +414,17 @@ function getPoolTagSql(column = 'coinbase_hex') {
   if (!/^[a-z_]+(?:\.[a-z_]+)?$/.test(column)) throw new Error('Invalid coinbase SQL column');
   return `CASE ${TAG_PATTERNS.map(([tag, pattern]) => `WHEN ${column} ~* '${pattern}' THEN '${tag}'`).join(' ')} ELSE NULL END`;
 }
+/**
+ * Coinbase tag, only for blocks the payout address does not already name.
+ * Matching every tag pattern is the slow part of a scan over many blocks, and
+ * a known address wins over the tag anyway (see getPoolName).
+ */
+function getUnnamedPoolTagSql(addressColumn, tagColumn) {
+  if (!/^[a-z_]+(?:\.[a-z_]+)?$/.test(addressColumn)) throw new Error('Invalid address SQL column');
+  const named = Object.keys(POOL_BY_ADDRESS).filter(getAddressPoolName);
+  if (!named.every((address) => /^[a-zA-Z0-9]+$/.test(address))) throw new Error('Invalid pool address');
+  return `CASE WHEN ${addressColumn} IN (${named.map((address) => `'${address}'`).join(',')}) THEN NULL ELSE ${getPoolTagSql(tagColumn)} END`;
+}
 // Attribution strength. A payout address match comes from the indexer's
 // largest-output rule: the address received most of the block reward. A
 // coinbase tag is free text any miner can write, so a tag-only match is a
@@ -484,4 +495,4 @@ function summarizeOperators(pools, totalBlocks) {
   return { operators, unattributedBlocks, nakamotoCoefficient };
 }
 
-module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolAttribution, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, getPoolOperator, summarizeOperators };
+module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolAttribution, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, getUnnamedPoolTagSql, getPoolOperator, summarizeOperators };

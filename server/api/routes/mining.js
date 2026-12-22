@@ -93,7 +93,11 @@ router.get('/api/mining/orphan-rates', async (req, res) => {
     // rolling windows are still served and the NU7 comparison is null.
     const { pool, callZebraRPC } = req.app.locals;
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
-    const data = await orphanRates(pool, { nu7Height: schedule?.nu7Height ?? null });
+    const nu7Height = schedule?.nu7Height ?? null;
+    const { value: data } = await (req.app.locals.listCache || softwareCacheFallback).getOrLoad({
+      family: 'mining-orphan-rates-v1', params: { nu7Height }, freshTtlSeconds: 30, staleTtlSeconds: 60,
+      shouldCache: value => value?.success === true, load: () => orphanRates(pool, { nu7Height }),
+    });
     res.set('Cache-Control', 'public, max-age=30');
     res.json(data);
   } catch (error) {
@@ -111,14 +115,11 @@ router.get('/api/mining/orphan-rates/daily', async (req, res) => {
     const { pool, callZebraRPC } = req.app.locals;
     const schedule = callZebraRPC ? await callZebraRPC('getblockchaininfo').then(networkSchedule, () => null) : null;
     const nu7Height = schedule?.nu7Height ?? null;
-    // The per-pool view attributes every block in the window, so share one
-    // result across visitors for a minute instead of rescanning per request.
-    const cacheKey = byPool ? `mining:orphan-rates-daily-v1:pools:${days}:${nu7Height ?? 'none'}` : null;
-    let data = cacheKey ? await getFromCache(cacheKey) : null;
-    if (!data) {
-      data = await orphanRateDaily(pool, { days, byPool, nu7Height });
-      if (cacheKey) await setCache(cacheKey, data, 60);
-    }
+    // Both views scan every block in the window, so visitors share one result.
+    const { value: data } = await (req.app.locals.listCache || softwareCacheFallback).getOrLoad({
+      family: 'mining-orphan-rates-daily-v2', params: { days, byPool, nu7Height }, freshTtlSeconds: 60, staleTtlSeconds: 120,
+      shouldCache: value => value?.success === true, load: () => orphanRateDaily(pool, { days, byPool, nu7Height }),
+    });
     res.set('Cache-Control', 'public, max-age=60');
     res.json(data);
   } catch (error) {

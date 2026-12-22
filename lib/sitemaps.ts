@@ -1,3 +1,4 @@
+import type { ResearchArticle } from '@/lib/research';
 import type { NewsletterIssue } from '@/lib/newsletter/types';
 
 export const MAX_SITEMAP_URLS = 50_000;
@@ -266,8 +267,8 @@ function absoluteUrl(baseUrl: string, path: string): string {
   return path === '/' ? `${baseUrl}/` : `${baseUrl}${path}`;
 }
 
-function newsletterDate(value: string): Date | undefined {
-  const date = new Date(`${value}T00:00:00.000Z`);
+function newsletterDate(issue: NewsletterIssue): Date | undefined {
+  const date = new Date(issue.published ?? issue.date);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
@@ -275,6 +276,7 @@ export function getStaticSitemapEntries(
   slug: string,
   baseUrl: string,
   newsletters: NewsletterIssue[],
+  research: ResearchArticle[] = [],
 ): SitemapUrlEntry[] | null {
   if (slug === 'core') {
     return CORE_PATHS.map((path) => ({ url: absoluteUrl(baseUrl, path), ...(path.startsWith('/governance') ? { lastModified: path === '/governance/nu7' ? '2026-11-18' : path === '/governance/nu7-1-miner-poll' ? '2026-11-19' : path === '/governance/retroactive-grants-q3-2026' ? '2026-09-18' : '2026-11-15', changeFrequency: 'daily' as const, priority: 0.6 } : {}), ...(path === '/calendar' ? { lastModified: '2026-11-15', changeFrequency: 'daily' as const, priority: 0.6 } : {}), ...(path === '/ironwood' ? { lastModified: '2026-09-17' } : {}), ...(path === '/zift' ? { lastModified: '2026-10-29', changeFrequency: 'weekly' as const, priority: 0.7 } : {}), ...(path === '/network/attestations' ? { lastModified: '2026-09-09', changeFrequency: 'hourly' as const, priority: 0.6 } : {}), ...(path === '/network/wallet-servers' ? { lastModified: '2026-11-19', changeFrequency: 'hourly' as const, priority: 0.6 } : {}) }));
@@ -288,9 +290,13 @@ export function getStaticSitemapEntries(
   }
 
   if (slug === 'content') {
-    const latestNewsletterDate = newsletters[0]
-      ? newsletterDate(newsletters[0].date)
-      : undefined;
+    // The archive sorts by cover week, which can differ from publication order.
+    const issueEntries = newsletters.map((issue) => ({
+      url: `${baseUrl}/newsletter/${encodeURIComponent(issue.slug)}`,
+      lastModified: newsletterDate(issue),
+    }));
+    const latestNewsletterDate = issueEntries.reduce<Date | undefined>((latest, { lastModified }) =>
+      lastModified && (!latest || lastModified > latest) ? lastModified : latest, undefined);
     const staticEntries = CONTENT_PATHS.map((path) => ({
       url: absoluteUrl(baseUrl, path),
       ...(path === '/learn' ? { lastModified: '2026-10-26' } : {}),
@@ -300,11 +306,17 @@ export function getStaticSitemapEntries(
         ? { lastModified: latestNewsletterDate }
         : {}),
     }));
-    const issueEntries = newsletters.map((issue) => ({
-      url: `${baseUrl}/newsletter/${encodeURIComponent(issue.slug)}`,
-      lastModified: newsletterDate(issue.date),
+    const articles = research.map(article => ({
+      url: `${baseUrl}/research/${article.slug}`,
+      lastModified: new Date(article.updated ?? article.published),
     }));
-    return [...staticEntries, ...issueEntries];
+    if (articles.length) {
+      articles.unshift({
+        url: `${baseUrl}/research`,
+        lastModified: new Date(Math.max(...articles.map(entry => entry.lastModified.getTime()))),
+      });
+    }
+    return [...staticEntries, ...issueEntries, ...articles];
   }
 
   return null;

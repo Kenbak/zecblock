@@ -648,6 +648,7 @@ test('child sitemap isolates static cohorts and returns explicit 404/503 failure
     '@/lib/governance-data': { getGovernanceCatalog: async () => ({ votes: [], checkedAt: 0, unavailable: true }) },
     '@/lib/governance': { isGrantsRound: () => false },
     '@/lib/grant-rounds': { GRANT_ROUNDS: [] },
+    '@/lib/research': { getAllResearch: () => [] },
     '@/lib/newsletter': { getAllNewsletters: () => [] },
     '@/lib/refresh-cache': refreshCache,
     '@/lib/seo': {
@@ -701,6 +702,7 @@ function loadNamesSitemapRoute(listZnsRegistrations, { network = 'mainnet', getZ
     '@/lib/governance-data': { getGovernanceCatalog: async () => ({ votes: [], checkedAt: 0, unavailable: true }) },
     '@/lib/governance': { isGrantsRound: () => false },
     '@/lib/grant-rounds': { GRANT_ROUNDS: [] },
+    '@/lib/research': { getAllResearch: () => [] },
     '@/lib/newsletter': { getAllNewsletters: () => [] },
     '@/lib/refresh-cache': refreshCache,
     '@/lib/seo': {

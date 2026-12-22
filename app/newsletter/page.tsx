@@ -1,4 +1,5 @@
 import { getAllNewsletters } from '@/lib/newsletter';
+import { getAllResearch } from '@/lib/research';
 import Link from 'next/link';
 import { buildPageMetadata } from '@/lib/seo';
 
@@ -27,6 +28,12 @@ export default function NewsletterPage() {
           Weekly Zcash intelligence — protocol updates, network stats, and privacy insights.
           RSS-first. No email-open tracking. Just signal.
         </p>
+
+        {getAllResearch().length > 0 && (
+          <p className="mt-4 text-secondary">
+            For longer analyses, browse <Link className="text-cipher-gold underline" href="/research">Zcash research</Link>.
+          </p>
+        )}
 
         {/* RSS link */}
         <div className="mt-6 flex items-center gap-4">
@@ -62,6 +69,7 @@ export default function NewsletterPage() {
                       )}
                       <span className="text-xs font-mono text-muted">
                         {new Date(issue.date).toLocaleDateString('en-US', {
+                          timeZone: 'UTC',
                           year: 'numeric',
                           month: 'long',
                           day: 'numeric',

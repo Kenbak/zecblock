@@ -3,6 +3,7 @@ export interface NewsletterIssue {
   title: string;
   summary: string;
   date: string;
+  published?: string;
   issue: number;
   content: string;
 }

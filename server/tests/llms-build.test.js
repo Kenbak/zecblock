@@ -67,13 +67,31 @@ test('every llms.txt link is a built Markdown document served as text/markdown',
   }
 });
 
-test('every sitemap page, chart, newsletter issue and data page type has a Markdown version', () => {
+const research = fs.readdirSync(path.join(root, 'content/research'))
+  .filter(file => file.endsWith('.md')).map(file => `/research/${file.slice(0, -3)}`);
+const researchPages = research.length ? ['/research', ...research] : [];
+
+test('research Markdown mirrors follow published content', () => {
+  assert.deepEqual(entries.filter(entry => /^\/research[./]/.test(entry.markdownPath))
+    .map(entry => entry.markdownPath).sort(), researchPages.map(paths.markdownPathFor).sort());
+  for (const page of researchPages) {
+    const html = body(`${page.slice(1)}.html`);
+    assert.ok(html.includes(`type="text/markdown" href="https://zecblock.com${page}.md"`));
+    if (page !== '/research') assert.match(body(docFile(page + '.md')), /^## Sources$/m);
+  }
+  const robots = research.length ? 'index, follow' : 'noindex, follow';
+  assert.ok(body('research.html').includes(`name="robots" content="${robots}"`));
+  assert.equal(body('newsletter.html').includes('href="/research"'), research.length > 0);
+  assert.equal(body('about.html').includes('href="/research"'), research.length > 0);
+});
+
+test('every sitemap page, chart, newsletter issue, research article and data page type has a Markdown version', () => {
   const pages = [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS].map(page => page.split('?')[0]);
   const charts = [...read('lib/chart-catalog.ts').matchAll(/id: ?['`]([a-z0-9-]+)['`]/g)].map(match => `/charts/${match[1]}`);
   charts.push('/charts/protocol-commitments', '/charts/protocol-nullifiers');
   const issues = fs.readdirSync(path.join(root, 'content/newsletter')).filter(file => file.endsWith('.md')).map(file => `/newsletter/${file.slice(0, -3)}`);
   const templates = ['/tx/abc', '/block/1', '/address/t1abc', '/name/example'];
-  for (const page of [...new Set([...pages, ...charts, ...issues, ...templates])]) {
+  for (const page of [...new Set([...pages, ...charts, ...issues, ...researchPages, ...templates])]) {
     assert.equal(paths.hasMarkdownVersion(page), true, `${page} must advertise a Markdown version`);
     assert.ok(byMarkdownPath.has(paths.markdownPathFor(page)), `${page} has no Markdown document (${paths.markdownPathFor(page)})`);
   }
@@ -90,6 +108,8 @@ const NO_MARKDOWN = {
   '/try-post-quantum': 'interactive in-browser signing tool, Bonsai Testnet and devnets only (noindex)',
   '/governance/[slug]': 'covered per round through the sitemap governance paths',
   '/charts/[slug]': 'covered per chart from the chart catalog',
+  ...(research.length ? {} : { '/research': 'empty index is noindex until the first article' }),
+  '/research/[slug]': 'covered per article from content/research',
   '/newsletter/[slug]': 'covered per issue from content/newsletter',
   '/mining/pool/[slug]': 'covered per indexed pool from the sitemap pool paths',
 };
@@ -123,7 +143,7 @@ test('Markdown titles and descriptions match the pages’ own metadata', () => {
   const source = sources.join('\n').replace(/\\'/g, "'");
   // Grant round pages build their metadata from live proposal counts.
   const dynamicMetadata = new Set(['/governance/retroactive-grants-q4-2026.md', '/governance/retroactive-grants-q3-2026.md']);
-  for (const page of [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS]) {
+  for (const page of [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS, ...researchPages]) {
     const clean = page.split('?')[0];
     if (clean.startsWith('/charts/')) continue; // From the chart catalog by construction.
     const entry = byMarkdownPath.get(paths.markdownPathFor(clean));

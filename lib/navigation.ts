@@ -109,6 +109,9 @@ const categories: NavigationCategory[] = [
     { href: '/learn', label: 'Learn Zcash', desc: 'Wallets, privacy and resources', networks: standard, group: 'Learn' },
     { href: '/learn/crosslink', label: 'Learn Crosslink', desc: 'Finality and staking', networks: crosslink, group: 'Learn' },
     { href: '/newsletter', label: 'Newsletter', desc: 'Zcash updates and analysis', group: 'Learn' },
+    ...(process.env.NEXT_PUBLIC_HAS_RESEARCH === 'true' ? [
+      { href: '/research', label: 'Research', desc: 'In-depth analysis of Zcash data', group: 'Learn', networks: mainnet },
+    ] : []),
     { href: '/about', label: 'About', desc: 'Purpose and team', footerOnly: true, group: 'Learn' },
     { href: '/press', label: 'Press & Brand', desc: 'Brand assets and media resources', footerOnly: true, group: 'Learn' },
   ] },

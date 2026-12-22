@@ -3,7 +3,8 @@ import { NewsletterContent } from '@/components/newsletter/NewsletterContent';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
+import { ArticleSchema } from '@/components/ArticleSchema';
+import { buildPageMetadata } from '@/lib/seo';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -48,7 +49,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   return buildPageMetadata({
     title: `${issue.title} | ZecBlock`,
-    description: getIssueDescription(issue.summary, issue.date),
+    description: getIssueDescription(issue.summary, issue.published ?? issue.date),
     path: `/newsletter/${issue.slug}`,
     type: 'article',
     networks: ['mainnet'],
@@ -67,57 +68,15 @@ export default async function NewsletterIssuePage({ params }: PageProps) {
   const prevIssue = currentIdx < allIssues.length - 1 ? allIssues[currentIdx + 1] : null;
   const nextIssue = currentIdx > 0 ? allIssues[currentIdx - 1] : null;
   const discussesIronwood = /\bironwood\b/i.test(issue.content);
-  const baseUrl = getBaseUrl();
-  const pageUrl = new URL(`/newsletter/${issue.slug}`, `${baseUrl}/`).toString();
-  const description = getIssueDescription(issue.summary, issue.date);
-  const datePublished = /^\d{4}-\d{2}-\d{2}$/.test(issue.date)
-    ? `${issue.date}T00:00:00.000Z`
-    : issue.date;
-  const articleJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    '@id': `${pageUrl}#article`,
-    url: pageUrl,
-    headline: issue.title,
-    description,
-    datePublished,
-    inLanguage: 'en-US',
-    image: `${baseUrl}/opengraph-image`,
-    mainEntityOfPage: {
-      '@type': 'WebPage',
-      '@id': pageUrl,
-    },
-    isPartOf: {
-      '@type': 'WebSite',
-      '@id': `${baseUrl}/#website`,
-      name: 'ZecBlock',
-      url: `${baseUrl}/`,
-    },
-    author: {
-      '@type': 'Organization',
-      '@id': 'https://zecblock.com/#organization',
-      name: 'ZecBlock',
-      url: 'https://zecblock.com',
-    },
-    publisher: {
-      '@type': 'Organization',
-      '@id': 'https://zecblock.com/#organization',
-      name: 'ZecBlock',
-      url: 'https://zecblock.com',
-      logo: {
-        '@type': 'ImageObject',
-        url: 'https://zecblock.com/apple-touch-icon.png',
-      },
-    },
-  };
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(articleJsonLd).replace(/</g, '\\u003c'),
-        }}
+      <ArticleSchema
+        section="Newsletter"
+        path={`/newsletter/${issue.slug}`}
+        title={issue.title}
+        description={getIssueDescription(issue.summary, issue.published ?? issue.date)}
+        published={issue.published ?? issue.date}
       />
       <div className="relative max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
       <Link
@@ -137,8 +96,9 @@ export default async function NewsletterIssuePage({ params }: PageProps) {
               Edition #{issue.issue}
             </span>
           )}
-          <time className="text-xs font-mono text-muted">
+          <time dateTime={issue.date} className="text-xs font-mono text-muted">
             {new Date(issue.date).toLocaleDateString('en-US', {
+              timeZone: 'UTC',
               weekday: 'long',
               year: 'numeric',
               month: 'long',

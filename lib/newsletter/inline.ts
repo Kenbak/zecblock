@@ -115,3 +115,42 @@ function renderTable(block: string): string {
   html += '</tbody></table></div>';
   return html;
 }
+
+function researchBlockType(line: string) {
+  if (line.startsWith('## ')) return 'h2';
+  if (line.startsWith('### ')) return 'h3';
+  if (line.startsWith('|')) return 'table';
+  if (line.startsWith('>')) return 'quote';
+  if (/^[-*] /.test(line)) return 'ul';
+  if (/^\d+\. /.test(line)) return 'ol';
+  return 'paragraph';
+}
+
+// Separate adjacent blocks even when a heading or list has no blank line.
+// Reuse Weekly's escaped prose and tables without its timeline and stat cards.
+export function researchMarkdown(md: string): string {
+  const lines = md.split(/\r?\n/).map(line => line.trim());
+  const html: string[] = [];
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i++];
+    if (!line) continue;
+    const type = researchBlockType(line);
+    if (type === 'h2' || type === 'h3') {
+      const size = type === 'h2' ? 'text-2xl' : 'text-xl';
+      const heading = inlineMarkdown(line.replace(/^#+ /, ''));
+      html.push(`<${type} class="mt-10 mb-4 font-semibold text-primary ${size}">${heading}</${type}>`);
+      continue;
+    }
+    const block = [line];
+    while (lines[i] && researchBlockType(lines[i]) === type) block.push(lines[i++]);
+    if (type === 'table') {
+      html.push(renderTable(block.join('\n')));
+    } else if (type === 'ol') {
+      const items = block.map(item => `<li>${inlineMarkdown(item.replace(/^\d+\. /, ''))}</li>`);
+      html.push(`<ol class="my-4 pl-6 list-decimal space-y-2">${items.join('')}</ol>`);
+    } else {
+      html.push(proseMarkdown(block.join('\n')));
+    }
+  }
+  return html.join('\n');
+}

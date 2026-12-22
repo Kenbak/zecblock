@@ -33,12 +33,12 @@ export function markdownRouteSegments(markdownPath: string): string[] {
 
 /**
  * Whether a page has a Markdown version: every static sitemap page, every
- * chart and newsletter issue, and the shared data page types. CI checks the
+ * chart, newsletter issue and research article, and the shared data page types. CI checks the
  * documents behind this rule exist (server/tests/llms-docs.test.js).
  */
 export function hasMarkdownVersion(path: string): boolean {
   const clean = path.split(/[?#]/)[0] || '/';
-  if (STATIC_PAGES.has(clean)) return true;
+  if (clean === '/research' || STATIC_PAGES.has(clean)) return true;
   if (Object.keys(MARKDOWN_TEMPLATES).some(prefix => clean.startsWith(prefix))) return true;
-  return /^\/(charts|newsletter)\/[a-z0-9][a-z0-9_-]*$/i.test(clean);
+  return /^\/(charts|newsletter|research)\/[a-z0-9][a-z0-9_-]*$/i.test(clean);
 }

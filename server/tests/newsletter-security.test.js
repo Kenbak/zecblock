@@ -80,7 +80,7 @@ test('RSS encodes issue paths and escapes XML text and attribute URLs', async ()
   }
   const { GET } = load('app/newsletter/rss/route.ts', {
     '@/lib/newsletter': { getAllNewsletters: () => [{ slug: 'issue/<tag>&"', title: '<title>', summary: 'A & B', date: '2026-09-27' }] },
-    'next/server': { NextResponse: Response },
+    '@/lib/article-feed': load('lib/article-feed.ts', { 'next/server': { NextResponse: Response } }),
   }, { env: { NEXT_PUBLIC_SITE_URL: 'https://example.com/a?x=1&y="q"' } });
   const response = await GET();
   assert.match(response.body, /<title>&lt;title&gt;<\/title>/);

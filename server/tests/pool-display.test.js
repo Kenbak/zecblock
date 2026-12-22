@@ -72,3 +72,26 @@ test('activation markers use sample positions, skip out-of-range milestones and 
   assert.deepEqual(supplyMilestoneMarkers(['2025-01-01', '2025-02-01']), []);
   assert.deepEqual(supplyMilestoneMarkers([]), []);
 });
+
+test('supply table rows add up to issued supply and to the 21M cap', () => {
+  const { buildSupplyRows, formatSupplyShare } = load('components/pools/supply-rows.ts');
+  const Z = 1e8, order = ['ironwood', 'orchard', 'sapling', 'sprout'];
+  const snap = { ironwood: 40 * Z, orchard: 5 * Z, sapling: 4 * Z, sprout: Z, shielded: 50 * Z, transparent: 140 * Z, chainSupply: 200 * Z, bonsai: 2 * Z, lockbox: 9 * Z, fdldf: Z };
+  const rows = buildSupplyRows(snap, { transparent: 3, shielded: 5, chainSupply: 10, bonsai: 2 }, order);
+  assert.deepEqual(rows.map(r => r.key), ['transparent', 'pq', 'shielded', ...order, 'lockboxes', 'lockbox', 'fdldf', 'issued', 'unmined']);
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  const parts = rows.filter(r => !r.nested && r.key !== 'issued');
+  assert.equal(parts.reduce((sum, r) => sum + r.zat, 0), MAX_SUPPLY_ZAT);
+  assert.equal(by.transparent.zat + by.shielded.zat + by.lockboxes.zat, by.issued.zat);
+  assert.equal(by.lockboxes.zat, 10 * Z);
+  assert.equal(by.lockboxes.delta, 2);
+  assert.equal(by.unmined.delta, -10);
+  assert.deepEqual([0, 0.02, 57.62].map(formatSupplyShare), ['0%', '<0.1%', '57.6%']);
+  // An unknown change stays unknown, never zero.
+  const bare = Object.fromEntries(buildSupplyRows(snap, { shielded: 5 }, order).map(r => [r.key, r]));
+  for (const key of ['transparent', 'lockboxes', 'issued', 'unmined']) assert.equal(bare[key].delta, null);
+  // Days before the lockboxes and Bonsai have no such rows; conflicting totals render nothing.
+  const early = buildSupplyRows({ ...snap, chainSupply: 190 * Z, bonsai: null, lockbox: null, fdldf: null }, {}, order).map(r => r.key);
+  assert.ok(!early.includes('lockboxes') && !early.includes('pq'));
+  assert.deepEqual(buildSupplyRows({ ...snap, chainSupply: 100 * Z }, {}, order), []);
+});

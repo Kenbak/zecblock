@@ -153,6 +153,8 @@ router.get('/api/pools/overview', async (req, res) => {
           orchard: computeDeltas(s.orchard_pool_size, 'orchard_pool_size'),
           ironwood: computeDeltas(s.ironwood_pool_size, 'ironwood_pool_size'),
           shielded: computeDeltas(s.shielded_pool_size, 'pool_size'),
+          transparent: computeDeltas(s.transparent_pool_size, 'transparent_pool_size'),
+          chainSupply: computeDeltas(s.chain_supply, 'chain_supply'),
         },
       };
     });

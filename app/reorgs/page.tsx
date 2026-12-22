@@ -192,12 +192,12 @@ export default function ForkWatchPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <PageHeader
-        eyebrow="FORK_WATCH"
-        title="Fork Watch"
+        eyebrow="FORKS_AND_REORGS"
+        title="Zcash Forks & Reorgs"
         subtitle="When two miners find a block at the same height, the network keeps one and the other becomes an orphan. This page tracks those competing blocks, reorgs on our node, and whether monitored nodes agree on the tip."
       />
 
-      <nav aria-label="Fork Watch sections" className="sticky top-14 z-10 -mx-4 mb-8 flex gap-5 overflow-x-auto border-b border-cipher-border bg-cipher-bg/90 px-4 py-3 text-caption font-mono text-muted backdrop-blur sm:mx-0 sm:px-0">
+      <nav aria-label="Forks and reorgs sections" className="sticky top-14 z-10 -mx-4 mb-8 flex gap-5 overflow-x-auto border-b border-cipher-border bg-cipher-bg/90 px-4 py-3 text-caption font-mono text-muted backdrop-blur sm:mx-0 sm:px-0">
         {SECTIONS.map(section => <a key={section.id} href={`#${section.id}`} className="shrink-0 hover:text-primary">{section.label}</a>)}
       </nav>
 

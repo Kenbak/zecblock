@@ -126,9 +126,9 @@ test('every page that left the masthead is still linked from the footer or its h
 test('specialist pages stay in the masthead as small links under their parent', () => {
   const nested = network => Object.fromEntries(Object.entries(getNestedNavigation(network)).map(([parent, items]) => [parent, items.map(item => item.href)]));
   assert.deepEqual(nested('mainnet'), {
-    '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/mining': ['/mining/orphans', '/mining/concentration', '/zodl'], '/charts': ['/pulse', '/usage-clock'],
+    '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/mining': ['/mining/orphans', '/mining/concentration', '/zodl'],
   });
-  assert.deepEqual(nested('testnet'), { '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'], '/charts': ['/pulse'] });
+  assert.deepEqual(nested('testnet'), { '/pools': ['/turnstile'], '/privacy-risks': ['/privacy/wallets'] });
   assert.deepEqual(nested('crosslink'), {});
 });
 

@@ -26,7 +26,7 @@ export default function MiningOrphansPage() {
       <nav aria-label="Related mining pages" className="grid sm:grid-cols-3 gap-3">
         {[
           { href: '/mining#ranking', title: 'Compare pools', text: 'Quality score, blocks found and orphan rate per pool.' },
-          { href: '/reorgs', title: 'Forks & orphaned blocks', text: 'Each observed reorg and competing block.' },
+          { href: '/reorgs', title: 'Forks & reorgs', text: 'Each observed reorg and competing block.' },
           { href: '/mining/concentration', title: 'Pool concentration', text: 'Who finds the blocks, over time.' },
         ].map(l => (
           <Link key={l.href} href={l.href} className="border border-cipher-border rounded-lg p-4 hover:bg-glass-3">

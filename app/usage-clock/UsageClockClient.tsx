@@ -496,7 +496,7 @@ export function UsageClockClient({
 
   return (
     <div className={`${styles.page} max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10`}>
-      <PageHeader eyebrow="USAGE_CLOCK" title="The Rhythm of Zcash"
+      <PageHeader eyebrow="USAGE_CLOCK" title="Zcash Usage Clock"
         subtitle="Explore when Zcash transactions happen. Compare the daily activity pattern with daylight and the observed node network." />
 
       {/* Period selector + range */}

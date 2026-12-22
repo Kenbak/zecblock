@@ -60,7 +60,7 @@ export function OrphanSummary() {
         <p id="timing" className="scroll-mt-36 text-caption text-muted">
           Windows before and since NU7, orphans by pool, and header time vs first seen are on{' '}
           <Link href="/mining/orphans" className="text-secondary underline underline-offset-4 hover:text-primary">the orphan rate page</Link>; individual forks are on{' '}
-          <Link href="/reorgs" className="text-secondary underline underline-offset-4 hover:text-primary">Forks &amp; orphaned blocks</Link>.
+          <Link href="/reorgs" className="text-secondary underline underline-offset-4 hover:text-primary">Forks &amp; reorgs</Link>.
         </p>
       </CardBody></Card>
     </section>

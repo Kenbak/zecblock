@@ -14,7 +14,7 @@ export async function generateMetadata({
 }) {
   const query = await searchParams;
   return buildPageMetadata({
-    title: "ZEC Cross-Chain Swap Analytics | ZecBlock",
+    title: "ZEC Cross-Chain Swaps | ZecBlock",
     description:
       "Explore native ZEC swaps through NEAR Intents, Maya and THORChain with venue-specific charts, transaction records and explicit historical coverage.",
     path: "/crosschain",
@@ -75,7 +75,7 @@ export default async function CrosschainPage({
       <div className="max-w-7xl mx-auto space-y-6">
         <PageHeader
           eyebrow="CROSSCHAIN"
-          title="ZEC Cross-Chain Analytics"
+          title="ZEC Cross-Chain Swaps"
           subtitle={
             <span className="text-muted">
               Explore native ZEC activity through NEAR Intents, Maya and THORChain.

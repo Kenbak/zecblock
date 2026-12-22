@@ -50,7 +50,7 @@ const ALIASES: Record<string, string[]> = {
   '/network/wallet-servers': ['lightwalletd', 'ztreamer', 'fastz', 'zec.rocks', 'indexer', 'light wallet'],
   '/validators': ['finalizer', 'validator', 'validators', 'stake', 'staking', 'staking period', 'staking window', 'delegation', 'roster'],
   '/mining': ['miner', 'miners', 'difficulty'],
-  '/zodl': ['hodl', 'selling'],
+  '/zodl': ['zodl', 'miner zodl', 'hodl', 'selling'],
   '/network/block-speed': ['block time', 'blocktime', 'block interval'],
   '/quantum': ['quantum', 'post-quantum', 'bonsai', 'sphincs', 'quantum readiness', 'quantum safe', 'recoverability'],
   '/network/upgrades': ['upgrade', 'network upgrade', 'nu5', 'nu6', 'nu7'],

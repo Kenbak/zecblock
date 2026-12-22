@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseOptions, maintainVenue, main, PAGE_BUDGET_MS } = require('../jobs/maintain-crosschain-venues');
+const { parseOptions, maintainVenue, main, PAGE_BUDGET_MS, REQUEST_TIMEOUT_MS } = require('../jobs/maintain-crosschain-venues');
+const { createVenueClient } = require('../lib/crosschain/venue-providers');
 
 test('defaults cover both venues with bounded pages and reject unknown options', () => {
   const options = parseOptions(['--apply']);
@@ -46,6 +47,13 @@ test('each run syncs the head first, backfills within budget and refreshes pendi
   calls.length = 0;
   await maintainVenue({}, {}, 'maya', options, () => 150000, () => {}, { ...deps, traverse: async (_p, _c, opts) => { calls.push([opts.mode, opts.maxPages]); return { complete: false }; } });
   assert.deepEqual(calls.map(([mode]) => mode), ['sync', 'backfill'], 'no pending refresh after an unfinished sync');
+});
+
+test('the job waits longer than a slow uncached Midgard answer and the client accepts it', () => {
+  assert.ok(REQUEST_TIMEOUT_MS >= 20000);
+  assert.doesNotThrow(() => createVenueClient({ venue: 'thorchain', timeoutMs: REQUEST_TIMEOUT_MS }));
+  assert.ok(PAGE_BUDGET_MS > REQUEST_TIMEOUT_MS);
+  assert.ok(parseOptions([]).budgetMs >= PAGE_BUDGET_MS * 5);
 });
 
 test('the systemd unit uses its own lock, the writer flag and a deadline above the job budget', () => {

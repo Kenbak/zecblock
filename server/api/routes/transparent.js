@@ -43,12 +43,6 @@ router.use((req, res, next) => {
   next();
 });
 
-function isCanonicalIntegerQuery(value) {
-  if (value === undefined) return true;
-  if (typeof value !== 'string' || !/^-?\d+$/.test(value)) return false;
-  return Number.isSafeInteger(Number.parseInt(value, 10));
-}
-
 /**
  * GET /api/transparent/exposed
  *
@@ -78,16 +72,12 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
       }));
     }
 
-    const cacheable = isCanonicalIntegerQuery(req.query.limit)
-      && isCanonicalIntegerQuery(req.query.offset)
-      && isCanonicalIntegerQuery(req.query.min_balance);
-
     const cached = await listCache.getOrLoad({
       family: 'transparent-exposed',
       params: { limit, offset, cursor, sort, minBalance, tipHeight: chainTip.height },
       freshTtlSeconds: 300,
       staleTtlSeconds: 1800,
-      cacheable,
+      cacheable: true, // validate() already normalised every key part to an integer
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => {
         let listResult;

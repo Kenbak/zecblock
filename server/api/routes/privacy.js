@@ -148,13 +148,13 @@ router.get('/api/privacy/linkage-edges', validate('privacyLinkageEdges'), async 
 router.get('/api/privacy/batch-risks', validate('privacyBatchRisks'), async (req, res) => {
   try {
     const result = await queryPrivacyBatchClusters(pool, {
-      limit: Number(req.query.limit),
+      limit: req.query.limit,
       period: req.query.period,
       riskLevel: req.query.riskLevel,
       sort: req.query.sort,
-      afterScore: req.query.afterScore ? Number(req.query.afterScore) : null,
-      afterAmount: req.query.afterAmount ? Number(req.query.afterAmount) : null,
-      minScore: Number(req.query.minScore || 35),
+      afterScore: req.query.afterScore ?? null,
+      afterAmount: req.query.afterAmount ?? null,
+      minScore: req.query.minScore,
     });
 
     const stats = {
@@ -189,13 +189,13 @@ router.get('/api/privacy/batch-risks', validate('privacyBatchRisks'), async (req
 router.get('/api/privacy/clusters', validate('privacyBatchRisks'), async (req, res) => {
   try {
     const result = await queryPrivacyBatchClusters(pool, {
-      limit: Number(req.query.limit),
+      limit: req.query.limit,
       period: req.query.period,
       riskLevel: req.query.riskLevel,
       sort: req.query.sort,
-      afterScore: req.query.afterScore ? Number(req.query.afterScore) : null,
-      afterAmount: req.query.afterAmount ? Number(req.query.afterAmount) : null,
-      minScore: Number(req.query.minScore || 35),
+      afterScore: req.query.afterScore ?? null,
+      afterAmount: req.query.afterAmount ?? null,
+      minScore: req.query.minScore,
     });
 
     res.json({

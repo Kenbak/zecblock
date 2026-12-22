@@ -217,7 +217,15 @@ function validate(schemaName) {
             details: result.error.issues.map(i => ({ field: i.path.join('.'), message: i.message })),
           });
         }
-        req.query = { ...req.query, ...result.data };
+        // Express 5 defines req.query as a prototype getter that re-parses the
+        // URL on every read, so plain assignment is silently ignored and the
+        // schema's defaults and number coercion never reach the handler.
+        Object.defineProperty(req, 'query', {
+          value: { ...req.query, ...result.data },
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
       }
 
       if (schema.body) {

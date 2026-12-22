@@ -10,6 +10,7 @@ router.use('/api/crosschain', mainnetOnly('NEAR Intents'));
 router.use(require('./crosschain-analytics'));
 router.use(require('./crosschain-venues'));
 const { getNearIntentsClient, CHAIN_CONFIG } = require('../near-intents');
+const { getSwapPage, getSwapStats } = require('../../lib/crosschain/recent');
 const { validate } = require('../validation');
 const { parseSafePagePagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
@@ -19,106 +20,58 @@ const { logSafeError } = require('../lib/safe-log');
 // force an ever-growing OFFSET scan.
 const MAX_CROSSCHAIN_HISTORY_OFFSET = 50_000;
 
+// NEAR retired /transactions-pages, which these three routes used to call on
+// every request. The sync job already stores the same records, so they are
+// served from the database: no provider call, key or rate limit involved.
+async function sendSwapPage(req, res, direction, query) {
+  try {
+    const { limit, page, offset, requestedOffset, offsetExceeded } = parseSafePagePagination(query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      maxOffset: MAX_CROSSCHAIN_HISTORY_OFFSET,
+    });
+    if (offsetExceeded) {
+      return res.status(400).json(offsetExceededError({
+        requestedOffset,
+        maxOffset: MAX_CROSSCHAIN_HISTORY_OFFSET,
+      }));
+    }
+    const data = await getSwapPage(req.app.locals.pool, { direction, limit, page, offset });
+    res.json({ success: true, ...data });
+  } catch (error) {
+    logSafeError(`❌ [CROSSCHAIN] ${direction} error:`, error);
+    res.status(500).json({ success: false, error: `Failed to fetch cross-chain ${direction}s` });
+  }
+}
+
 /**
  * GET /api/crosschain/stats
- * Get cross-chain ZEC swap statistics via NEAR Intents
+ * Cross-chain ZEC swap statistics for the last 24 hours
  */
 router.get('/api/crosschain/stats', async (req, res) => {
   try {
-    const client = getNearIntentsClient();
-
-    // Check if API key is configured
-    if (!client.hasApiKey()) {
-      return res.status(503).json({
-        success: false,
-        error: 'NEAR Intents API key not configured',
-        message: 'Set NEAR_INTENTS_API_KEY environment variable',
-        docsUrl: 'https://docs.near-intents.org/near-intents/integration/distribution-channels/intents-explorer-api',
-      });
-    }
-
-    console.log('🌉 [CROSSCHAIN] Fetching cross-chain stats...');
-
-    const stats = await client.getCrossChainStats();
-
-    res.json({
-      success: true,
-      ...stats,
-      chainConfig: CHAIN_CONFIG,
-    });
+    const stats = await getSwapStats(req.app.locals.pool);
+    res.json({ success: true, ...stats, chainConfig: CHAIN_CONFIG });
   } catch (error) {
     logSafeError('❌ [CROSSCHAIN] Error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch cross-chain stats',
-    });
+    res.status(500).json({ success: false, error: 'Failed to fetch cross-chain stats' });
   }
 });
 
 /**
  * GET /api/crosschain/inflows
- * Get recent ZEC inflows (other chains → ZEC)
+ * Recent ZEC inflows (other chains → ZEC)
  */
 router.get('/api/crosschain/inflows', async (req, res) => {
-  try {
-    const client = getNearIntentsClient();
-
-    if (!client.hasApiKey()) {
-      return res.status(503).json({
-        success: false,
-        error: 'NEAR Intents API key not configured',
-      });
-    }
-
-    const limit = Math.min(parseInt(req.query.limit) || 50, 100);
-    const page = parseInt(req.query.page) || 1;
-
-    const data = await client.getZecInflows({ limit, page });
-
-    res.json({
-      success: true,
-      ...data,
-    });
-  } catch (error) {
-    logSafeError('❌ [CROSSCHAIN] Inflows error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch cross-chain inflows',
-    });
-  }
+  await sendSwapPage(req, res, 'inflow', { limit: req.query.limit, page: req.query.page });
 });
 
 /**
  * GET /api/crosschain/outflows
- * Get recent ZEC outflows (ZEC → other chains)
+ * Recent ZEC outflows (ZEC → other chains)
  */
 router.get('/api/crosschain/outflows', async (req, res) => {
-  try {
-    const client = getNearIntentsClient();
-
-    if (!client.hasApiKey()) {
-      return res.status(503).json({
-        success: false,
-        error: 'NEAR Intents API key not configured',
-      });
-    }
-
-    const limit = Math.min(parseInt(req.query.limit) || 50, 100);
-    const page = parseInt(req.query.page) || 1;
-
-    const data = await client.getZecOutflows({ limit, page });
-
-    res.json({
-      success: true,
-      ...data,
-    });
-  } catch (error) {
-    logSafeError('❌ [CROSSCHAIN] Outflows error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch cross-chain outflows',
-    });
-  }
+  await sendSwapPage(req, res, 'outflow', { limit: req.query.limit, page: req.query.page });
 });
 
 /**

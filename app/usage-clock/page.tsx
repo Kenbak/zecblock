@@ -33,7 +33,7 @@ export default async function UsageClockPage() {
   const structuredData = {
     '@context': 'https://schema.org', '@type': 'WebPage',
     '@id': `${base}/usage-clock#webpage`, url: `${base}/usage-clock`,
-    name: 'The Rhythm of Zcash',
+    name: 'Zcash Usage Clock',
     description: 'Daily Zcash transaction activity, daylight simulation and observed node geography.',
     isPartOf: { '@id': `${base}/#website` },
     publisher: { '@id': 'https://zecblock.com/#organization' },

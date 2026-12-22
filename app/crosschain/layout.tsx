@@ -2,7 +2,7 @@ import { buildPageMetadata, getBaseUrl } from "@/lib/seo";
 import { PageAbout } from '@/components/HomeAbout';
 
 export const metadata = buildPageMetadata({
-  title: "Crosschain - ZEC Cross-Chain Swap Analytics | ZecBlock",
+  title: "ZEC Cross-Chain Swaps | ZecBlock",
   description:
     "Explore native ZEC swaps through NEAR Intents, Maya and THORChain with venue-specific charts, transaction records and explicit historical coverage.",
   keywords: [

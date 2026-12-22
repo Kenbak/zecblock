@@ -207,7 +207,7 @@ export default async function PoolPage({ params }: { params: Params }) {
       <nav className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Related mining pages">
         <Link href="/mining#ranking" className="text-cipher-gold hover:underline">All pools ranked →</Link>
         <Link href="/mining/orphans" className="text-cipher-gold hover:underline">Orphan rates for every pool →</Link>
-        <Link href="/reorgs" className="text-cipher-gold hover:underline">Forks &amp; orphaned blocks →</Link>
+        <Link href="/reorgs" className="text-cipher-gold hover:underline">Forks &amp; reorgs →</Link>
       </nav>
 
       <p className="text-caption text-muted font-mono">

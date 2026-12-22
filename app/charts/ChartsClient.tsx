@@ -22,8 +22,8 @@ const TOOLS=[
   {title:'Supply timeline',href:'/pools#overview',description:'Move through recorded supply snapshots and inspect the shielded pool split.'},
   {title:'Ironwood migration',href:'/ironwood',description:'Explore pool migration, supply verification and observed inflows.'},
   {title:'Privacy risk scanner',href:'/privacy-risks',description:'Inspect public transaction patterns flagged by heuristics, with their evidence and limitations.'},
-  {title:'Network pulse',href:'/pulse',description:'Explore statistical anomalies detected in indexed network activity.'},
-  {title:'Usage clock',href:'/usage-clock',description:'Explore transaction activity by time of day.'},
+  {title:'Network Pulse',href:'/pulse',description:'Explore statistical anomalies detected in indexed network activity.'},
+  {title:'Usage Clock',href:'/usage-clock',description:'Explore transaction activity by time of day.'},
   {title:'Turnstile tracker',href:'/turnstile',description:'Follow the publicly observable path of value after deshielding.'},
 ];
 
@@ -92,7 +92,7 @@ export function ChartsClient() {
   const charts=CHART_CATALOG.filter(c=>(category==='All'||c.category===category)&&`${c.title} ${c.description} ${c.category}`.toLowerCase().includes(query.toLowerCase()));
   return <>
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-cipher-border pb-5 mb-8"><div className="flex flex-wrap gap-2" aria-label="Chart categories">{CATEGORIES.map(c=><button type="button" key={c} aria-pressed={category===c} onClick={()=>setCategory(c)} className={`filter-btn ${category===c?'filter-btn-active':''}`}>{c}</button>)}</div><label className="flex items-center gap-3 text-caption text-muted"><span className="sr-only">Find a chart</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a chart…" className="w-full sm:w-56 rounded-lg border border-cipher-border bg-cipher-surface px-3 py-2 text-sm text-primary"/></label></div>
-    <div className="flex flex-wrap justify-between gap-3 mb-5 text-caption text-muted"><p role="status">{charts.length} charts{category==='All'?'':` · ${category}`}</p><a href="#interactive-tools" className="font-mono hover:text-primary">Interactive tools ↓</a></div>
+    <div className="flex flex-wrap justify-between gap-3 mb-5 text-caption text-muted"><p role="status">{charts.length} charts{category==='All'?'':` · ${category}`}</p><nav aria-label="More analytics" className="flex flex-wrap gap-x-5 gap-y-2 font-mono"><Link href="/pulse" className="hover:text-primary">Network Pulse →</Link>{NETWORK==='mainnet'&&<Link href="/usage-clock" className="hover:text-primary">Usage Clock →</Link>}<a href="#interactive-tools" className="hover:text-primary">All interactive tools ↓</a></nav></div>
     {charts.length?<div className="grid xl:grid-cols-2 gap-4 items-stretch">{charts.map(chart=><CatalogCard key={chart.id} chart={chart}/>)}</div>:<p className="py-16 text-muted text-center">No charts match. Try another term or category.</p>}
     <section id="interactive-tools" className="mt-16 scroll-mt-56 sm:scroll-mt-36"><h2 className="text-sm font-mono text-primary mb-3">{'>'} interactive_tools</h2><p className="text-xs text-muted mb-6">Open the full visualization to interact with its data and controls.</p><div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{TOOLS.map(tool=><Link key={tool.href} href={tool.href} className="rounded-xl border border-cipher-border p-5 hover:bg-glass-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cipher-gold"><div className="flex justify-between gap-3 text-sm font-semibold"><span>{tool.title}</span><span aria-hidden="true">↗</span></div><p className="text-xs text-muted leading-relaxed mt-3">{tool.description}</p></Link>)}</div></section>
     <p className="text-caption text-muted mt-8">Dates use UTC. The latest day may be incomplete.</p>

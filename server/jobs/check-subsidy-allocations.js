@@ -10,6 +10,7 @@ const { getPool } = require('../lib/db-pool');
 const { callZebraRPC } = require('../lib/zebra-rpc');
 const { DEFAULT_STATE_FILE, readAllocationState, writePrivateJson } = require('../lib/subsidy-allocation-state');
 const { checkAllocationHealth } = require('../lib/subsidy-allocation-health');
+const { coverageStore } = require('../lib/subsidy-allocation-coverage');
 
 const execute = promisify(execFile);
 const pool = getPool({ max: 1, connectionTimeoutMillis: 5000, statement_timeout: 5000, query_timeout: 6000 });
@@ -33,6 +34,8 @@ async function main() {
       systemdProperties('cipherscan-subsidy-allocations.service', ['Result']),
     ]);
     health = await checkAllocationHealth({ pool, rpc: callZebraRPC, network: process.env.NETWORK, state,
+      // Separate from the worker's file: the check keeps verifying on its own.
+      store: coverageStore(path.join(path.dirname(stateFile), 'health-coverage.json')),
       systemd: { timerActive: timer.ActiveState, timerEnabled: timer.UnitFileState, serviceResult: service.Result } });
   } catch {
     health = { version: 1, network: process.env.NETWORK ?? null, checkedAt: new Date().toISOString(), status: 'unhealthy',

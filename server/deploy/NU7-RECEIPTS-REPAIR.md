@@ -44,6 +44,9 @@ permitted reward, and does not reconstruct historical NSM/supply/pool snapshots.
    allocation gaps older than 24 blocks.
    Backed-off hashes remain visible to this check. State and health reports live
    in `/var/lib/cipherscan-subsidy-allocations` with private file permissions.
+   Each job also keeps a `*-coverage.json` file there with the last verified block, so
+   a run reads only newer blocks. The full range is read again every hour. Deleting
+   the file is safe and causes one full read.
    After a healthy report exists, set the API `SUBSIDY_ALLOCATION_HEALTH_FILE` to
    its `health.json`. The uncached deep-health endpoint returns HTTP 503 for a
    missing, invalid, stale or unhealthy configured report. Confirm an external

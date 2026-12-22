@@ -1,20 +1,11 @@
 'use strict';
 
 const { networkSchedule } = require('../api/lib/network-schedule');
-const { sampledAllocationsSql, parseRpcSubsidyAllocations } = require('../api/lib/subsidy-allocations');
+const { parseRpcSubsidyAllocations } = require('../api/lib/subsidy-allocations');
+const { CANDIDATES_SQL, findUncovered } = require('./subsidy-allocation-coverage');
 
 const LOCK_ID = 360036;
 const HASH = /^[0-9a-f]{64}$/;
-const sampled = sampledAllocationsSql('a');
-const CANDIDATES_SQL = `SELECT b.height, b.hash FROM public.blocks b
-  LEFT JOIN public.node_accounting_observations a
-    ON a.height=b.height AND a.hash=b.hash AND a.chain=$3
-  WHERE b.height BETWEEN $1 AND $2
-    AND (${sampled.founders} IS NULL OR ${sampled.funding} IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM public.block_subsidy_allocations c
-      WHERE c.hash=b.hash AND c.height=b.height AND c.chain=$3)
-    AND NOT (b.hash = ANY($5::text[]))
-  ORDER BY b.height LIMIT $4`;
 
 // One statement rechecks DB identity; a later reorg can retain an orphan cache
 // record, but canonical hash/height/network joins can never expose it as current.
@@ -32,7 +23,7 @@ class AllocationBudgetError extends Error {
 }
 
 async function maintainAllocations(pool, rpc, {
-  network, limit = 100, timeBudgetMs = 45000, now = Date.now, excludeHashes = [],
+  network, limit = 100, timeBudgetMs = 45000, now = Date.now, excludeHashes = [], store = null,
 } = {}) {
   const expectedChain = { mainnet: 'main', testnet: 'test' }[network];
   if (!expectedChain) throw new Error('Explicit NETWORK=mainnet or testnet is required');
@@ -68,7 +59,8 @@ async function maintainAllocations(pool, rpc, {
     const hash = genesis.rows[0]?.hash;
     if (!HASH.test(hash ?? '') || await call('getblockhash', [0]) !== hash) throw new Error('Database and serving node genesis do not match');
 
-    const { rows } = await client.query(CANDIDATES_SQL, [schedule.nu7Height, info.blocks, expectedChain, limit, exclusions]);
+    const rows = await findUncovered(client, { from: schedule.nu7Height, to: info.blocks, chain: expectedChain,
+      limit, excludeHashes: exclusions, store, now: now() });
     result.candidates = rows.length;
     for (const row of rows) {
       if (now() >= deadline) { result.status = 'budget'; break; }

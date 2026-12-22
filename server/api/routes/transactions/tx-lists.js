@@ -8,6 +8,7 @@ const { unsummarisedHeights } = require('../../../lib/post-quantum-flow-summary'
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
+const { queryWithLargeJoinMemory } = require('../../lib/query-memory');
 
 // Exact COUNT(*)s that only feed the page count take 0.7-2 s on mainnet
 // (shielded flows, fully shielded, and the shielded/transparent/coinbase
@@ -18,11 +19,12 @@ const { logSafeError } = require('../../lib/safe-log');
 const COUNT_CACHE_TTL_MS = 10 * 60 * 1000;
 const COUNT_CACHE_MAX = 200;
 const countCache = new Map();
-async function runCount(pool, sql, params) {
-  const result = await pool.query(sql, params);
+async function runCount(pool, sql, params, run) {
+  const result = await run(pool, sql, params);
   return parseInt(result.rows[0]?.count, 10) || 0;
 }
-async function cachedCount(pool, sql, params = [], now = Date.now) {
+const plainQuery = (pool, sql, params) => pool.query(sql, params);
+async function cachedCount(pool, sql, params = [], now = Date.now, run = plainQuery) {
   const key = `${sql}\u0000${JSON.stringify(params)}`;
   const hit = countCache.get(key);
   const store = (value) => {
@@ -33,11 +35,11 @@ async function cachedCount(pool, sql, params = [], now = Date.now) {
   if (hit && hit.expires > now()) return hit.value;
   if (hit) {
     if (!hit.refreshing) {
-      hit.refreshing = runCount(pool, sql, params).then(store).catch(() => { hit.refreshing = null; });
+      hit.refreshing = runCount(pool, sql, params, run).then(store).catch(() => { hit.refreshing = null; });
     }
     return hit.value;
   }
-  return store(await runCount(pool, sql, params));
+  return store(await runCount(pool, sql, params, run));
 }
 const {
   deps,
@@ -138,7 +140,7 @@ router.get('/api/transactions/list', async (req, res) => {
             `SELECT COUNT(*) as count
              FROM transactions t
              JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
-             WHERE true ${typeCondition}`);
+             WHERE true ${typeCondition}`, [], Date.now, queryWithLargeJoinMemory);
         });
 
         const txCols = `t.txid, t.block_height, t.block_hash, t.block_time, t.tx_index,

@@ -6,6 +6,7 @@
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
+const { queryWithLargeJoinMemory } = require('../lib/query-memory');
 const router = express.Router();
 
 const MAX_BLOCK_RANGE = 50_000;
@@ -70,13 +71,13 @@ router.get('/api/sitemaps/blocks', async (req, res) => {
 
 router.get('/api/sitemaps/transactions/recent', async (_req, res) => {
   try {
-    const result = await pool.query(
+    const result = await queryWithLargeJoinMemory(
+      pool,
       `SELECT t.txid, t.block_time
        FROM transactions t
        JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
        ORDER BY t.block_height DESC, t.tx_index DESC
-       LIMIT $1`,
-      [RECENT_TRANSACTION_LIMIT],
+       LIMIT ${RECENT_TRANSACTION_LIMIT}`,
     );
 
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');

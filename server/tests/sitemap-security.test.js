@@ -898,7 +898,7 @@ test('sitemap API feeds enforce bounds and canonical transaction identity', asyn
   assert.equal(transactions.body.transactions.length, 100);
   assert.match(queries[0].sql, /JOIN blocks b ON b\.height = t\.block_height AND b\.hash = t\.block_hash/);
   assert.match(queries[0].sql, /ORDER BY t\.block_height DESC, t\.tx_index DESC/);
-  assert.deepEqual(queries[0].params, [100]);
+  assert.match(queries[0].sql, /LIMIT 100$/);
   assert.equal(queries[0].sql.includes('mempool'), false);
 });
 

@@ -1,5 +1,6 @@
 "use strict";
-// Shield -> deshield linkage, version 2 (shadow: nothing public reads it).
+// Shield -> deshield linkage: the scorer behind /privacy-risks, the privacy API
+// and the round-trip check on transaction pages.
 //
 // Each candidate is weighed against how often the same match would appear by
 // coincidence: a rare exact amount minutes apart is strong evidence, a common
@@ -20,15 +21,26 @@ const DEFAULTS = {
   lagSoftening: 600,
 };
 
+// Published links need at least this score. Fitted on 30 days and checked on the
+// next 30 (2026-12-22): 24 impossible matches against 2,084 real ones. Links just
+// below it are about one third coincidence, so there is no lower tier.
+const PUBLISH_SCORE = 0.976;
+
+// Stored rows carry the version that wrote them. Rows from earlier scoring are
+// never served; they stay until they expire.
+const MODEL_VERSION = '3.0';
+const CURRENT_MODEL = `evidence @> '{"model":"${MODEL_VERSION}"}'`;
+
 function trailingZeros(amount) {
   let zeros = 0;
   while (amount > 0 && amount % 10 === 0) { amount /= 10; zeros++; }
   return zeros;
 }
-const amountClass = (amount) => `${Math.floor(Math.log10(amount))}:${trailingZeros(amount)}`;
+const digitCount = (amount) => String(amount).length;
+const amountClass = (amount) => `${digitCount(amount)}:${trailingZeros(amount)}`;
 // How many distinct amounts share a class: same digit count, same roundness.
 function classSize(amount) {
-  const digits = Math.floor(Math.log10(amount)) + 1 - trailingZeros(amount);
+  const digits = digitCount(amount) - trailingZeros(amount);
   return digits === 1 ? 9 : 81 * 10 ** (digits - 2);
 }
 function lowerBound(times, value) {
@@ -38,8 +50,12 @@ function lowerBound(times, value) {
 }
 const countBetween = (times, from, to) => (times ? lowerBound(times, to) - lowerBound(times, from) : 0);
 
-/** flows: [{ txid, time, type: 'shield'|'deshield', amountZat, pool }]. Returns at most one link per withdrawal. */
-function scoreLinks(flows, options = {}) {
+/**
+ * flows: [{ txid, time, type: 'shield'|'deshield', amountZat, pool }]. Returns at most one link per withdrawal.
+ * When flows hold only the amounts around one transaction, `classCounts` supplies
+ * the 30-day number of deposits per amount class that the full set would show.
+ */
+function scoreLinks(flows, { classCounts = null, ...options } = {}) {
   const config = { ...DEFAULTS, ...options };
   const usable = flows.filter((flow) => flow.amountZat >= config.minAmountZat);
   const shields = usable.filter((flow) => flow.type === 'shield').sort((a, b) => a.time - b.time);
@@ -63,7 +79,9 @@ function scoreLinks(flows, options = {}) {
       if (!entry) continue;
       const from = exit.time - config.rateWindowSeconds;
       const seen = countBetween(entry.times, from, exit.time);
-      const background = countBetween(byClass.get(amountClass(amount)), from, exit.time) / classSize(amount);
+      const key = amountClass(amount);
+      const similar = classCounts ? classCounts.get(key) || 0 : countBetween(byClass.get(key), from, exit.time);
+      const background = similar / classSize(amount);
       for (let i = lowerBound(entry.times, exit.time) - 1; i >= 0; i--) {
         const lag = exit.time - entry.times[i];
         if (lag > config.windowSeconds) break;
@@ -85,7 +103,9 @@ function scoreLinks(flows, options = {}) {
     const source = bySource.get(candidate.source); const exit = byExit.get(candidate.exit);
     // Rivals on either side share the belief: one deposit cannot be the likely
     // source of hundreds of withdrawals.
-    candidate.score = candidate.evidence / (1 + source.evidence + exit.evidence - candidate.evidence);
+    const total = 1 + source.evidence + exit.evidence - candidate.evidence;
+    candidate.score = candidate.evidence / total;
+    candidate.rivalShare = (source.evidence + exit.evidence - 2 * candidate.evidence) / total;
     candidate.rivalSources = exit.count - 1;
     candidate.rivalExits = source.count - 1;
     const current = best.get(candidate.exit);
@@ -110,4 +130,4 @@ function calibrate(links, impossible, maxChance) {
   return threshold;
 }
 
-module.exports = { DEFAULTS, scoreLinks, reverseTime, calibrate };
+module.exports = { DEFAULTS, PUBLISH_SCORE, MODEL_VERSION, CURRENT_MODEL, scoreLinks, reverseTime, calibrate };

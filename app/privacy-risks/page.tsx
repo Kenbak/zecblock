@@ -9,13 +9,13 @@ export default function PrivacyRisksPage() {
   const schema = {
     '@context': 'https://schema.org', '@type': 'WebPage', '@id': `${base}/privacy-risks#webpage`,
     url: `${base}/privacy-risks`, name: 'Zcash Privacy Risk Analysis',
-    description: 'Explore public amount and timing patterns around shielded activity. Candidate links are heuristic observations, not proof of ownership.',
+    description: 'Find ZEC that was shielded and withdrawn again in a way public data can link. Links are inferences, not proof of ownership.',
     isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' },
   };
   return <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
-    <PageHeader eyebrow="PRIVACY_ANALYSIS" title="Zcash Privacy Risk Analysis" subtitle="Explore public amount and timing patterns around shielded activity. Inspect the evidence behind each candidate link." />
-    <p className="mb-8 max-w-4xl text-sm text-secondary leading-relaxed">Scores rank patterns in public data. A high score is a lead to check, not proof that two transactions are linked.</p>
+    <PageHeader eyebrow="PRIVACY_ANALYSIS" title="Zcash Privacy Risk Analysis" subtitle="See where ZEC was shielded and withdrawn again in a way anyone can link." />
+    <p className="mb-8 max-w-4xl text-sm text-secondary leading-relaxed">Withdrawing the exact amount you just shielded is the clearest giveaway. Each link below is an inference from public amounts and times, not proof that one person made both transactions.</p>
     <Suspense fallback={<RiskResultsSkeleton />}><PrivacyRisksClient /></Suspense>
   </div>;
 }

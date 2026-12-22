@@ -143,22 +143,21 @@ export function PrivacyRiskInline({ txid, variant = 'full', embedded = false }: 
 
   // Compact variant: single-line alert for hero sections.
   if (variant === 'compact') {
-    const hasRisk = data.linkedTransactions.length > 0 && data.warningLevel !== 'LOW';
-    const isHigh = data.warningLevel === 'HIGH';
+    const hasRisk = data.linkedTransactions.length > 0;
 
     return (
       <Badge
-        color={hasRisk ? (isHigh ? 'danger' : 'orange') : 'green'}
+        color={hasRisk ? 'danger' : 'green'}
         icon={hasRisk ? <WarningIcon /> : <ClearIcon />}
         variant="subtle"
       >
-        {hasRisk ? `Privacy risk ${data.highestScore}/100 — round-trip` : 'No round-trip detected'}
+        {hasRisk ? 'Privacy risk: likely round trip' : 'No round-trip detected'}
       </Badge>
     );
   }
 
   // No linkage found — the reassuring, low-key state.
-  if (data.linkedTransactions.length === 0 || data.warningLevel === 'LOW') {
+  if (data.linkedTransactions.length === 0) {
     const amountZec = (data.amount || 0).toFixed(4);
     const flowVerb = data.flowType === 'shield' ? 'shielded' : 'deshielded';
     const address = data.transparentAddresses?.[0];
@@ -169,7 +168,6 @@ export function PrivacyRiskInline({ txid, variant = 'full', embedded = false }: 
           <Badge color="green" icon={<ClearIcon />} variant="subtle">
             No round-trip detected
           </Badge>
-          <span className="text-caption font-mono text-muted">0/100</span>
         </div>
 
         <p className="text-caption text-muted leading-relaxed">
@@ -183,8 +181,8 @@ export function PrivacyRiskInline({ txid, variant = 'full', embedded = false }: 
               <AddressDisplay address={address} className="text-caption" />
             </>
           )}
-          . No matching {data.flowType === 'shield' ? 'deshield' : 'shield'} with a similar amount and timing turned up
-          on the other side of the pool, so there's nothing here for an outside observer to connect.
+          . No single {data.flowType === 'shield' ? 'withdrawal' : 'deposit'} on the other side of the pool stands out as
+          its match by amount and timing. That is not a guarantee of privacy.
         </p>
       </div>
     );
@@ -194,17 +192,15 @@ export function PrivacyRiskInline({ txid, variant = 'full', embedded = false }: 
   const linkedAddress = topMatch?.transparentAddresses?.[0];
   const currentAddress = data.transparentAddresses?.[0];
   const isDeshield = data.flowType === 'deshield';
-  const isHigh = data.warningLevel === 'HIGH';
   const amountZec = data.amount.toFixed(4);
   const timeDelta = cleanTimeDelta(topMatch?.timeDelta);
 
   return (
     <div className={embedded ? 'border-t border-cipher-border pt-3' : 'card card-compact'}>
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-        <Badge color={isHigh ? 'danger' : 'orange'} icon={<WarningIcon />} variant="subtle">
-          {isHigh ? 'High' : 'Medium'} privacy risk — {data.highestScore}/100
+        <Badge color="danger" icon={<WarningIcon />} variant="subtle">
+          Privacy risk: likely round trip
         </Badge>
-        <span className="text-caption font-mono text-muted uppercase tracking-wider">round-trip pattern</span>
       </div>
 
       <p className="text-sm text-secondary leading-relaxed">
@@ -215,7 +211,7 @@ export function PrivacyRiskInline({ txid, variant = 'full', embedded = false }: 
         {isDeshield ? 'out of the shielded pool to' : 'from'}{' '}
         {currentAddress ? <AddressDisplay address={currentAddress} className="text-xs" /> : 'a transparent address'}
         {isDeshield ? '' : ' into the shielded pool'}.{' '}
-        {timeDelta && <>{timeDelta.charAt(0).toUpperCase() + timeDelta.slice(1)}, </>}a very similar amount was{' '}
+        {timeDelta && <>{timeDelta.charAt(0).toUpperCase() + timeDelta.slice(1)}, </>}{topMatch.amount === data.amount ? 'the same amount' : 'the same amount, give or take a fee,'} was{' '}
         {isDeshield ? 'shielded' : 'deshielded'}{' '}
         {linkedAddress ? (
           <>

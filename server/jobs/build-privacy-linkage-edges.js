@@ -7,8 +7,8 @@ loadEnv(__dirname);
 
 const {
   computePrivacyLinkageEdges,
-  upsertPrivacyLinkageEdges,
 } = require('../api/privacy-linkage');
+const { publishPrivacyLinkageEdges } = require('../lib/linkage-store');
 
 const args = process.argv.slice(2).reduce((acc, arg) => {
   const [key, value] = arg.replace('--', '').split('=');
@@ -17,15 +17,13 @@ const args = process.argv.slice(2).reduce((acc, arg) => {
 }, {});
 
 const CONFIG = {
-  period: parseInt(args.period, 10) || 30,
-  minScore: parseInt(args['min-score'], 10) || 35,
-  limit: parseInt(args.limit, 10) || 8000,
+  period: parseInt(args.period, 10) || 90,
   dryRun: args['dry-run'] === true,
 };
 
 const pool = getPool({ max: 2, idleTimeoutMillis: 10000 });
 // computePrivacyLinkageEdges() only ever SELECTs; the write pool is reserved
-// for upsertPrivacyLinkageEdges() and the cleanup call below. Clearly
+// for publishPrivacyLinkageEdges() and the cleanup call below. Clearly
 // separable because the compute/write phases already call different
 // exported functions with the pool passed in as a parameter.
 const readPool = getReadPool({ max: 2, idleTimeoutMillis: 10000 });
@@ -35,36 +33,25 @@ async function main() {
   console.log('═'.repeat(60));
   console.log('PRIVACY LINKAGE EDGE BUILDER');
   console.log(`Period: ${CONFIG.period} days`);
-  console.log(`Min score: ${CONFIG.minScore}`);
   console.log(`Dry run: ${CONFIG.dryRun}`);
   console.log('═'.repeat(60));
 
   try {
-    const edges = await computePrivacyLinkageEdges(readPool, {
-      timeWindowDays: CONFIG.period,
-      minConfidence: CONFIG.minScore,
-      limit: CONFIG.limit,
-    });
+    const { edges, since, chance } = await computePrivacyLinkageEdges(readPool, { timeWindowDays: CONFIG.period });
 
     console.log(`Detected ${edges.length} linkage edges`);
+    // The same scorer on time-reversed flows finds only coincidences.
+    const share = chance.links ? (100 * chance.impossible) / chance.links : 0;
+    console.log(`Coincidence check: ${chance.impossible} impossible against ${chance.links} real links (${share.toFixed(1)}%)`);
+    if (share > 5) console.warn('WARNING: coincidence rate above 5%, refit PUBLISH_SCORE with measure-privacy-linkage.js');
 
     if (!CONFIG.dryRun) {
-      await upsertPrivacyLinkageEdges(pool, edges);
+      const { retired } = await publishPrivacyLinkageEdges(pool, edges, since);
+      console.log(`Retired: ${retired}`);
       const cleanupResult = await pool.query('SELECT cleanup_expired_privacy_linkage() AS deleted');
       console.log(`Expired rows removed: ${cleanupResult.rows[0]?.deleted || 0}`);
     }
 
-    const high = edges.filter((edge) => edge.warningLevel === 'HIGH').length;
-    const medium = edges.filter((edge) => edge.warningLevel === 'MEDIUM').length;
-    const top = edges.slice(0, 10);
-    for (const edge of top) {
-      console.log(
-        `[${edge.warningLevel}] ${edge.confidenceScore}/100 ${edge.srcTxid.slice(0, 10)}... -> ${edge.dstTxid.slice(0, 10)}...`
-      );
-    }
-
-    console.log(`High: ${high}`);
-    console.log(`Medium: ${medium}`);
     console.log(`Elapsed: ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
     console.log('═'.repeat(60));
   } finally {

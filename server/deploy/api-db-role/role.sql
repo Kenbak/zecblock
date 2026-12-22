@@ -9,6 +9,11 @@ SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zecblock_api') AS nee
 \endif
 ALTER ROLE zecblock_api PASSWORD :'pw';
 COMMENT ON ROLE zecblock_api IS 'Public API: read all, write only tip_reports and fork_monitor_nodes (2026-12-05 data-integrity review)';
+-- Server-side safety net behind the API's own 15 s limit. The heaviest API
+-- queries average about 91 MB of temporary files per run (2026-12-22).
+ALTER ROLE zecblock_api SET statement_timeout = '15s';
+ALTER ROLE zecblock_api SET idle_in_transaction_session_timeout = '60s';
+ALTER ROLE zecblock_api SET temp_file_limit = '2GB';
 GRANT CONNECT ON DATABASE :"db" TO zecblock_api;
 GRANT USAGE ON SCHEMA public TO zecblock_api;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO zecblock_api;

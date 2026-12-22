@@ -129,11 +129,20 @@ function researchBlockType(line: string) {
 // Separate adjacent blocks even when a heading or list has no blank line.
 // Reuse Weekly's escaped prose and tables without its timeline and stat cards.
 export function researchMarkdown(md: string): string {
-  const lines = md.split(/\r?\n/).map(line => line.trim());
+  const raw = md.split(/\r?\n/);
+  const lines = raw.map(line => line.trim());
   const html: string[] = [];
   for (let i = 0; i < lines.length;) {
     const line = lines[i++];
     if (!line) continue;
+    // Fenced code keeps its indentation and is escaped, never interpreted.
+    if (line.startsWith('```')) {
+      const code: string[] = [];
+      while (i < lines.length && !lines[i].startsWith('```')) code.push(raw[i++]);
+      i++;
+      html.push(`<pre class="my-6 overflow-x-auto rounded-lg border border-cipher-border bg-cipher-card p-4 text-sm leading-relaxed"><code class="font-mono">${escapeHtml(code.join('\n'))}</code></pre>`);
+      continue;
+    }
     const type = researchBlockType(line);
     if (type === 'h2' || type === 'h3') {
       const size = type === 'h2' ? 'text-2xl' : 'text-xl';

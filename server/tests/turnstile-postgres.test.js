@@ -69,6 +69,7 @@ test('turnstile days are complete UTC days on a Berlin-time database', async () 
 
 test('--rebuild recomputes history month by month, drops stale days and keeps the bookmark', async () => {
   await withBerlinDatabase(async (db, run) => {
+    await deshield(db, 'sprout-era', '2016-11-01T12:00:00Z', 3); // before the history this table keeps
     await deshield(db, 'old', '2026-01-31T23:30:00Z', 5);
     await deshield(db, 'new', '2026-02-01T12:00:00Z', 7);
     await db.query("INSERT INTO transaction_inputs VALUES ('spend','new',0)");

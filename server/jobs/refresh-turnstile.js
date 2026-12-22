@@ -58,7 +58,7 @@ const REPAIR_DATE = dateFlag('date');
 const REBUILD_FROM = dateFlag('from');
 const RECENT_HELD_DAYS = 7;
 const SWEEP_WINDOW_DAYS = 120; // older outputs rarely move; a --rebuild covers those
-const FIRST_DATE = '2016-10-28'; // Zcash launch
+const FIRST_DATE = '2018-10-29'; // Sapling activation: the history this table keeps
 const MAX_AUTO_DATES = 31; // safety cap for non-rebuild runs
 
 
@@ -98,6 +98,8 @@ async function recomputeDates(client, dates) {
   const minDate = sorted[0];
   const maxDate = sorted[sorted.length - 1];
 
+  // Fresh temp tables have no statistics. Without ANALYZE the planner scans all
+  // inputs, or every output an exchange ever received, for larger months.
   await client.query('BEGIN');
   try {
     // Step 1: Collect deshield txids within the date range (uses idx_shielded_flows_time)
@@ -111,6 +113,7 @@ async function recomputeDates(client, dates) {
         AND sf.block_time < EXTRACT(EPOCH FROM ($2::date + 1))::bigint
         AND DATE(TO_TIMESTAMP(sf.block_time)) = ANY($3::date[])
     `, [minDate, maxDate, dates]);
+    await client.query('ANALYZE _deshield_txs');
 
     // Step 2: Filter to "pure" deshields (no transparent inputs in the tx)
     // Uses idx_tx_inputs_txid for the NOT EXISTS check
@@ -122,6 +125,7 @@ async function recomputeDates(client, dates) {
         SELECT 1 FROM transaction_inputs ti WHERE ti.txid = dt.txid
       )
     `);
+    await client.query('ANALYZE _pure_deshields');
 
     // Step 3: Get transparent outputs for those txids (uses idx_tx_outputs_txid)
     await client.query(`
@@ -131,6 +135,7 @@ async function recomputeDates(client, dates) {
       JOIN transaction_outputs txo ON txo.txid = pd.txid
       WHERE txo.address LIKE 't%' AND txo.script_type IS DISTINCT FROM 'pq_bonsai'
     `);
+    await client.query('ANALYZE _outputs');
 
     // Step 4: Find spends (uses idx_tx_inputs_prev_tx on prev_txid, prev_vout)
     await client.query(`
@@ -141,6 +146,7 @@ async function recomputeDates(client, dates) {
       LEFT JOIN transaction_inputs ti
         ON ti.prev_txid = o.txid AND ti.prev_vout = o.vout_index
     `);
+    await client.query('ANALYZE _with_spend');
 
     // Step 5: Classify spending txids — priority: reshield > exchange > bridge > transferred
     // 5a: Reshields (uses idx_shielded_flows_txid)
@@ -151,6 +157,7 @@ async function recomputeDates(client, dates) {
       JOIN shielded_flows sf ON sf.txid = ws.spending_txid AND sf.flow_type = 'shield'
       WHERE ws.spending_txid IS NOT NULL
     `);
+    await client.query('ANALYZE _reshield');
 
     // 5b: Exchange destinations (uses idx_tx_outputs_txid + address_labels PK)
     await client.query(`
@@ -162,6 +169,7 @@ async function recomputeDates(client, dates) {
       WHERE ws.spending_txid IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM _reshield r WHERE r.spending_txid = ws.spending_txid)
     `);
+    await client.query('ANALYZE _exchange');
 
     // 5c: Bridge destinations
     await client.query(`
@@ -174,6 +182,7 @@ async function recomputeDates(client, dates) {
         AND NOT EXISTS (SELECT 1 FROM _reshield r WHERE r.spending_txid = ws.spending_txid)
         AND NOT EXISTS (SELECT 1 FROM _exchange e WHERE e.spending_txid = ws.spending_txid)
     `);
+    await client.query('ANALYZE _bridge');
 
     // Step 6: Aggregate and insert
     await client.query('DELETE FROM turnstile_daily WHERE date = ANY($1::date[])', [dates]);

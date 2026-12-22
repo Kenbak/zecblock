@@ -236,12 +236,22 @@ async function computeInSnapshot(db, { network, now }) {
 
   const first = blocks[0].height;
   const last = blocks[blocks.length - 1].height;
-  await db.query('DELETE FROM confirmation_wait_blocks WHERE network = $1 AND height BETWEEN $2 AND $3', [network, first, last]);
+  // Recomputed blocks are updated in place: deleting them would cascade to every
+  // transaction row. Only transactions no longer measured in this range go.
+  await db.query(`DELETE FROM transaction_waits w WHERE w.network = $1 AND w.block_height BETWEEN $2 AND $3
+    AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS n(txid) WHERE n.txid = w.txid)`,
+  [network, first, last, waits.map((w) => w.txid)]);
   await db.query(`
     INSERT INTO confirmation_wait_blocks (height, hash, network, header_time, block_seen_at, covered, uncovered_reason, transactions, observers)
     SELECT h, hash, $1, ht, seen, cov, reason, n, obs
       FROM unnest($2::bigint[], $3::text[], $9::timestamptz[], $4::timestamptz[], $5::boolean[], $6::text[], $7::int[], $8::smallint[])
-        AS x(h, hash, ht, seen, cov, reason, n, obs)`,
+        AS x(h, hash, ht, seen, cov, reason, n, obs)
+     WHERE NOT EXISTS (SELECT 1 FROM confirmation_wait_blocks c WHERE c.height = x.h
+       AND (c.hash, c.network, c.header_time, c.block_seen_at, c.covered, c.uncovered_reason, c.transactions, c.observers)
+         IS NOT DISTINCT FROM (x.hash, $1, x.ht, x.seen, x.cov, x.reason, x.n, x.obs))
+    ON CONFLICT (height) DO UPDATE SET hash = EXCLUDED.hash, network = EXCLUDED.network, header_time = EXCLUDED.header_time,
+      block_seen_at = EXCLUDED.block_seen_at, covered = EXCLUDED.covered, uncovered_reason = EXCLUDED.uncovered_reason,
+      transactions = EXCLUDED.transactions, observers = EXCLUDED.observers, computed_at = now()`,
   [network, blocks.map((b) => b.height), blocks.map((b) => b.hash),
     blocks.map((b) => (b.seenAtMs == null ? null : new Date(b.seenAtMs))),
     blocks.map((b) => b.covered), blocks.map((b) => b.reason),
@@ -253,15 +263,18 @@ async function computeInSnapshot(db, { network, now }) {
         blocks_waited, observer_count, arrival_spread_ms, mempool_count, fee_zat, conv_actions, kind)
       SELECT * FROM unnest($1::text[], $2::text[], $3::bigint[], $4::text[], $5::timestamptz[], $6::timestamptz[],
         $7::bigint[], $8::int[], $9::smallint[], $10::bigint[], $11::int[], $12::bigint[], $13::int[], $14::text[])
+        AS n(txid, network, block_height, status, arrived_at, block_seen_at, wait_ms, blocks_waited,
+          observer_count, arrival_spread_ms, mempool_count, fee_zat, conv_actions, kind)
+      -- ON CONFLICT locks, and so writes, every row it meets: leave equal rows out first.
+      WHERE NOT EXISTS (SELECT 1 FROM transaction_waits w WHERE w.txid = n.txid AND (w.network, w.block_height, w.status, w.arrived_at, w.block_seen_at, w.wait_ms, w.blocks_waited,
+          w.observer_count, w.arrival_spread_ms, w.mempool_count, w.fee_zat, w.conv_actions, w.kind)
+          IS NOT DISTINCT FROM (n.network, n.block_height, n.status, n.arrived_at, n.block_seen_at, n.wait_ms, n.blocks_waited,
+          n.observer_count, n.arrival_spread_ms, n.mempool_count, n.fee_zat, n.conv_actions, n.kind))
       ON CONFLICT (txid) DO UPDATE SET network = EXCLUDED.network, block_height = EXCLUDED.block_height,
         status = EXCLUDED.status, arrived_at = EXCLUDED.arrived_at, block_seen_at = EXCLUDED.block_seen_at,
         wait_ms = EXCLUDED.wait_ms, blocks_waited = EXCLUDED.blocks_waited, observer_count = EXCLUDED.observer_count,
         arrival_spread_ms = EXCLUDED.arrival_spread_ms, mempool_count = EXCLUDED.mempool_count,
-        fee_zat = EXCLUDED.fee_zat, conv_actions = EXCLUDED.conv_actions, kind = EXCLUDED.kind, computed_at = now()
-      WHERE (transaction_waits.network, transaction_waits.block_height, transaction_waits.status, transaction_waits.arrived_at, transaction_waits.block_seen_at, transaction_waits.wait_ms, transaction_waits.blocks_waited,
-        transaction_waits.observer_count, transaction_waits.arrival_spread_ms, transaction_waits.mempool_count, transaction_waits.fee_zat, transaction_waits.conv_actions, transaction_waits.kind)
-        IS DISTINCT FROM (EXCLUDED.network, EXCLUDED.block_height, EXCLUDED.status, EXCLUDED.arrived_at, EXCLUDED.block_seen_at, EXCLUDED.wait_ms, EXCLUDED.blocks_waited,
-        EXCLUDED.observer_count, EXCLUDED.arrival_spread_ms, EXCLUDED.mempool_count, EXCLUDED.fee_zat, EXCLUDED.conv_actions, EXCLUDED.kind)`,
+        fee_zat = EXCLUDED.fee_zat, conv_actions = EXCLUDED.conv_actions, kind = EXCLUDED.kind, computed_at = now()`,
     [waits.map((w) => w.txid), waits.map(() => network), waits.map((w) => w.height), waits.map((w) => w.status),
       waits.map((w) => w.arrivedAt), waits.map((w) => w.seenAt), waits.map((w) => w.waitMs),
       waits.map((w) => w.blocksWaited), waits.map((w) => w.observerCount), waits.map((w) => w.spreadMs),

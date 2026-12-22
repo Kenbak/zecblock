@@ -129,26 +129,27 @@ async function classifySwaps(client, targets, { v2 }) {
            SELECT sum(o.value)::bigint AS delivered FROM transaction_outputs o
            WHERE o.txid = s.zec_txid AND o.address = s.recipient AND s.recipient ~ '^(tu1|tutest1|turegtest1)'
          ) pq ON true
-       )
-       INSERT INTO crosschain_shielding (deposit_address, deposit_memo, swap_created_at, source_chain,
-         recipient, zec_txid, arrival, arrival_block_time, delivered_zat, amount_source,
-         held_zat, shielded_zat, exchange_zat, bridge_zat, transferred_zat, first_shield_block_time, classified_at)
+       ), next AS (
        SELECT deposit_address, deposit_memo, swap_created_at, source_chain, recipient, zec_txid, arrival,
-         CASE WHEN arrival IN ('shielded','transparent','post_quantum') THEN block_time END,
-         CASE arrival WHEN 'transparent' THEN delivered WHEN 'shielded' THEN reported_zat WHEN 'post_quantum' THEN pq_delivered END,
-         CASE arrival WHEN 'transparent' THEN 'chain_output' WHEN 'shielded' THEN 'provider_reported' WHEN 'post_quantum' THEN 'chain_output' END,
-         CASE WHEN arrival='transparent' THEN held ELSE 0 END,
-         CASE WHEN arrival='transparent' THEN shielded ELSE 0 END,
-         CASE WHEN arrival='transparent' THEN exchange ELSE 0 END,
-         CASE WHEN arrival='transparent' THEN bridge ELSE 0 END,
-         CASE WHEN arrival='transparent' THEN transferred ELSE 0 END,
-         CASE arrival WHEN 'transparent' THEN first_shield WHEN 'shielded' THEN block_time END,
-         now()
-       FROM classified
+         CASE WHEN arrival IN ('shielded','transparent','post_quantum') THEN block_time END AS arrival_block_time,
+         CASE arrival WHEN 'transparent' THEN delivered WHEN 'shielded' THEN reported_zat WHEN 'post_quantum' THEN pq_delivered END AS delivered_zat,
+         CASE arrival WHEN 'transparent' THEN 'chain_output' WHEN 'shielded' THEN 'provider_reported' WHEN 'post_quantum' THEN 'chain_output' END AS amount_source,
+         CASE WHEN arrival='transparent' THEN held ELSE 0 END AS held_zat,
+         CASE WHEN arrival='transparent' THEN shielded ELSE 0 END AS shielded_zat,
+         CASE WHEN arrival='transparent' THEN exchange ELSE 0 END AS exchange_zat,
+         CASE WHEN arrival='transparent' THEN bridge ELSE 0 END AS bridge_zat,
+         CASE WHEN arrival='transparent' THEN transferred ELSE 0 END AS transferred_zat,
+         CASE arrival WHEN 'transparent' THEN first_shield WHEN 'shielded' THEN block_time END AS first_shield_block_time
+       FROM classified)
+       INSERT INTO crosschain_shielding (deposit_address, deposit_memo, ${RESULT_COLUMNS.join(", ")}, classified_at)
+       SELECT deposit_address, deposit_memo, ${RESULT_COLUMNS.join(", ")}, now() FROM next n
+       -- Equal rows are left out here: ON CONFLICT locks, and so writes, every row it meets.
+       WHERE NOT EXISTS (SELECT 1 FROM crosschain_shielding c
+         WHERE c.deposit_address = n.deposit_address AND c.deposit_memo = n.deposit_memo
+           AND (${RESULT_COLUMNS.map((c) => `c.${c}`).join(", ")})
+             IS NOT DISTINCT FROM (${RESULT_COLUMNS.map((c) => `n.${c}`).join(", ")}))
        ON CONFLICT (deposit_address, deposit_memo) DO UPDATE SET
-         ${RESULT_COLUMNS.map((c) => `${c} = EXCLUDED.${c}`).join(", ")}, classified_at = EXCLUDED.classified_at
-       WHERE (${RESULT_COLUMNS.map((c) => `crosschain_shielding.${c}`).join(", ")})
-         IS DISTINCT FROM (${RESULT_COLUMNS.map((c) => `EXCLUDED.${c}`).join(", ")})`,
+         ${RESULT_COLUMNS.map((c) => `${c} = EXCLUDED.${c}`).join(", ")}, classified_at = EXCLUDED.classified_at`,
     );
     await client.query("COMMIT");
     return result.rowCount + removed.rowCount;

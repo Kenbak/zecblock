@@ -22,7 +22,7 @@ const { log, loadEnv } = require('../lib/job-utils');
 loadEnv(__dirname);
 
 const { getPool, getReadPool } = require('../lib/db-pool');
-const { replaceAmountStats } = require('../lib/swap-amount-stats');
+const { replaceAmountStats, isSwapStored } = require('../lib/swap-amount-stats');
 
 const LOCKFILE = path.join(__dirname, '.sync-crosschain.lock');
 
@@ -303,20 +303,14 @@ async function upsertSwap(row) {
       matched = CASE WHEN cross_chain_swaps.matched THEN true ELSE EXCLUDED.matched END,
       raw_origin_asset = COALESCE(EXCLUDED.raw_origin_asset, cross_chain_swaps.raw_origin_asset),
       raw_dest_asset = COALESCE(EXCLUDED.raw_dest_asset, cross_chain_swaps.raw_dest_asset)
-    -- Each run re-reads a 12 hour overlap; unchanged swaps are left alone.
-    WHERE (cross_chain_swaps.status, cross_chain_swaps.source_tx_hashes, cross_chain_swaps.dest_tx_hashes,
-           cross_chain_swaps.zec_txid, cross_chain_swaps.near_tx_hashes, cross_chain_swaps.matched,
-           cross_chain_swaps.raw_origin_asset, cross_chain_swaps.raw_dest_asset)
-      IS DISTINCT FROM
-          (EXCLUDED.status, EXCLUDED.source_tx_hashes, EXCLUDED.dest_tx_hashes,
-           COALESCE(EXCLUDED.zec_txid, cross_chain_swaps.zec_txid), EXCLUDED.near_tx_hashes,
-           CASE WHEN cross_chain_swaps.matched THEN true ELSE EXCLUDED.matched END,
-           COALESCE(EXCLUDED.raw_origin_asset, cross_chain_swaps.raw_origin_asset),
-           COALESCE(EXCLUDED.raw_dest_asset, cross_chain_swaps.raw_dest_asset))
     RETURNING id
   `;
 
   const matched = row.zec_txid ? await checkTxExists(row.zec_txid) : false;
+
+  // Each run re-reads a 12 hour overlap. Unchanged swaps skip the upsert, which
+  // would lock, and so write, the row even when nothing differs.
+  if (await isSwapStored(pool, row, matched)) return null;
 
   const values = [
     row.deposit_address, row.direction, row.status,

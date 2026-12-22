@@ -108,10 +108,10 @@ test('classifies arrivals and one-hop outcomes with exact zatoshis', { skip: !en
 
     // Nothing changed: held rows are not candidates, and rechecking writes nothing.
     await db.query("UPDATE crosschain_shielding SET classified_at = now() - interval '1 day'");
-    const before = (await db.query('SELECT *, xmin::text FROM crosschain_shielding ORDER BY deposit_address')).rows;
+    const before = (await db.query('SELECT *, xmin::text, xmax::text FROM crosschain_shielding ORDER BY deposit_address')).rows;
     assert.deepEqual((await findOpen(db, { limit: 100, days: 100000 })).map((o) => o.address).sort(), ['dep6', 'dep7']);
     assert.equal(await classifySwaps(db, targets, { v2: true }), 0);
-    assert.deepEqual((await db.query('SELECT *, xmin::text FROM crosschain_shielding ORDER BY deposit_address')).rows, before);
+    assert.deepEqual((await db.query('SELECT *, xmin::text, xmax::text FROM crosschain_shielding ORDER BY deposit_address')).rows, before);
     // Seeing the same provider record again is not a change; a new amount is.
     await db.query('UPDATE crosschain_swaps_v2 SET last_seen_at = now()');
     assert.deepEqual(await findChanged(db, { v2: true, limit: 100 }), []);

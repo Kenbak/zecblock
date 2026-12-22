@@ -92,4 +92,4 @@ WHERE height BETWEEN 3685000 AND 3701801
 GROUP BY 1 ORDER BY 1
 ```
 
-Live figures are on the [quantum exposure page](https://zecblock.com/quantum).
+Live figures are on the [quantum exposure page](https://zecblock.com/quantum), and every block and transaction above can be opened in the [ZecBlock Zcash explorer](https://zecblock.com/).

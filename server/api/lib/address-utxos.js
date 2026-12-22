@@ -56,6 +56,8 @@ function addressTag(address) {
 }
 
 function parseLimit(raw) {
+  // validate() hands over a coerced integer; direct callers pass query text.
+  if (typeof raw === 'number') raw = String(raw);
   if (raw === undefined) return DEFAULT_LIMIT;
   if (typeof raw !== 'string' || !/^[1-9][0-9]{0,3}$/.test(raw) || Number(raw) > MAX_LIMIT) {
     throw new AddressUtxoError(`limit must be an integer from 1 to ${MAX_LIMIT}`, 'UTXO_LIMIT_INVALID');

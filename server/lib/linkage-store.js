@@ -2,12 +2,13 @@
 // Writes the precomputed privacy links and withdrawal groups. Used by cron jobs
 // only: the public API reads these tables and never loads this file.
 const { CURRENT_MODEL } = require('./linkage-model');
+const { CURRENT_BURSTS } = require('./withdrawal-bursts');
 
 // Replace the current model's rows for a period in one transaction, so readers
 // never see a half-written set. Rows the new run no longer supports (a competing
 // match appeared, a reorg, a group that grew) are removed. Unchanged rows are not
 // rewritten.
-async function publishRows(pool, { table, key, columns, rows, since, timeColumn }) {
+async function publishRows(pool, { table, model, key, columns, rows, since, timeColumn }) {
   const names = columns.map(([name]) => name);
   const client = await pool.connect();
   try {
@@ -30,7 +31,7 @@ async function publishRows(pool, { table, key, columns, rows, since, timeColumn 
       );
     }
     const retired = await client.query(
-      `DELETE FROM ${table} WHERE ${CURRENT_MODEL} AND ${timeColumn} > $1 AND ${key} <> ALL($2::text[])`,
+      `DELETE FROM ${table} WHERE ${model} AND ${timeColumn} > $1 AND ${key} <> ALL($2::text[])`,
       [since, rows.map((row) => row[key])]
     );
     await client.query('COMMIT');
@@ -63,10 +64,10 @@ const camel = (name) => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperC
 const toRows = (columns, items) => items.map((item) => Object.fromEntries(columns.map(([name]) => [name, item[camel(name)]])));
 
 const publishPrivacyLinkageEdges = (pool, edges, since) => publishRows(pool, {
-  table: 'privacy_linkage_edges', key: 'edge_hash', columns: EDGE_COLUMNS, rows: toRows(EDGE_COLUMNS, edges), since, timeColumn: 'dst_block_time',
+  table: 'privacy_linkage_edges', model: CURRENT_MODEL, key: 'edge_hash', columns: EDGE_COLUMNS, rows: toRows(EDGE_COLUMNS, edges), since, timeColumn: 'dst_block_time',
 });
 const publishPrivacyBatchClusters = (pool, clusters, since) => publishRows(pool, {
-  table: 'privacy_batch_clusters', key: 'cluster_hash', columns: CLUSTER_COLUMNS, since, timeColumn: 'last_tx_time',
+  table: 'privacy_batch_clusters', model: CURRENT_BURSTS, key: 'cluster_hash', columns: CLUSTER_COLUMNS, since, timeColumn: 'last_tx_time',
   rows: toRows(CLUSTER_COLUMNS, clusters.map((cluster) => ({ confidenceMargin: 0, ambiguityScore: 0, ...cluster }))),
 });
 

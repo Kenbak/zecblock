@@ -58,9 +58,9 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  # ----- pip: Python ML jobs -----
+  # ----- pip: open data export -----
   - package-ecosystem: pip
-    directory: "/server/jobs"
+    directory: "/server/open-data"
     schedule:
       interval: weekly
     open-pull-requests-limit: 3

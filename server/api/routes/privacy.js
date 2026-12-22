@@ -25,8 +25,9 @@ router.use('/api/privacy/common-amounts', (req, res, next) => {
 const { validate } = require('../validation');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
+const { BURST_VERSION } = require('../../lib/withdrawal-bursts');
 
-// privacy_linkage_edges/detected_patterns are curated, expiry-bounded
+// privacy_linkage_edges/privacy_batch_clusters are curated, expiry-bounded
 // tables (90-day TTL on linkage edges), far smaller than raw chain tables,
 // but still capped for consistency and to guard against future retention
 // changes.
@@ -37,7 +38,7 @@ let pool;
 let redisClient;
 let queryPrivacyLinkageEdges;
 let queryPrivacyBatchClusters;
-let detectBatchDeshields;
+let queryPrivacyPatterns;
 let detectBatchForShield;
 let getPrivacyGraph;
 
@@ -47,7 +48,7 @@ router.use((req, res, next) => {
   redisClient = req.app.locals.redisClient;
   queryPrivacyLinkageEdges = req.app.locals.queryPrivacyLinkageEdges;
   queryPrivacyBatchClusters = req.app.locals.queryPrivacyBatchClusters;
-  detectBatchDeshields = req.app.locals.detectBatchDeshields;
+  queryPrivacyPatterns = req.app.locals.queryPrivacyPatterns;
   detectBatchForShield = req.app.locals.detectBatchForShield;
   getPrivacyGraph = req.app.locals.getPrivacyGraph;
   next();
@@ -175,8 +176,8 @@ router.get('/api/privacy/batch-risks', validate('privacyBatchRisks'), async (req
       pagination: result.pagination,
       stats,
       algorithm: {
-        version: '3.0',
-        description: 'Withdrawals grouped by near-identical amount and timing. No source deposit is named.',
+        version: BURST_VERSION,
+        description: 'Withdrawals of nearly the same amount within an hour of each other, far more often than that amount normally occurs. No source deposit is named.',
       },
     });
   } catch (error) {
@@ -252,7 +253,8 @@ router.get('/api/privacy/shield/:txid/batch', validate('privacyGraph'), async (r
 /**
  * GET /api/privacy/patterns
  *
- * Get stored legacy patterns from the detected_patterns table.
+ * Withdrawal bursts in the older list shape. The separate detector behind it was
+ * retired on 2026-12-22: its groups were no more common than chance.
  */
 router.get('/api/privacy/patterns', async (req, res) => {
   try {
@@ -269,76 +271,12 @@ router.get('/api/privacy/patterns', async (req, res) => {
       });
     }
 
-    const patternType = req.query.type?.toUpperCase();
-    const riskLevel = (req.query.riskLevel || 'ALL').toUpperCase();
-
-    let whereClause = 'WHERE expires_at > NOW()';
-    const params = [];
-    let paramIndex = 1;
-
-    if (patternType) {
-      whereClause += ` AND pattern_type = $${paramIndex++}`;
-      params.push(patternType);
-    }
-
-    if (riskLevel !== 'ALL') {
-      whereClause += ` AND warning_level = $${paramIndex++}`;
-      params.push(riskLevel);
-    }
-
-    const countResult = await pool.query(
-      `SELECT COUNT(*) as total FROM detected_patterns ${whereClause}`,
-      params
-    );
-    const totalCount = parseInt(countResult.rows[0]?.total) || 0;
-
-    params.push(limit, offset);
-    const result = await pool.query(`
-      SELECT
-        id,
-        pattern_type,
-        score,
-        warning_level,
-        shield_txids,
-        deshield_txids,
-        total_amount_zat / 100000000.0 as total_amount_zec,
-        per_tx_amount_zat / 100000000.0 as per_tx_amount_zec,
-        batch_count,
-        first_tx_time,
-        last_tx_time,
-        time_span_hours,
-        metadata,
-        detected_at
-      FROM detected_patterns
-      ${whereClause}
-      ORDER BY score DESC, detected_at DESC
-      LIMIT $${paramIndex++} OFFSET $${paramIndex++}
-    `, params);
-
-    // Rows written before 2026-12-22 name a source deposit found by summing the
-    // group. That was no better than chance, so it is no longer returned.
-    const withoutSource = ({ shield_txids: _txids, matching_shield: _shield, breakdown, explanation, ...metadata } = {}) => ({
-      ...metadata,
-      ...(breakdown && { breakdown: { ...breakdown, matching_shield: { found: false, txid: null, points: 0 } } }),
-      ...(explanation && { explanation: explanation.replace(/ Matches shield of .*$/, '') }),
+    const { patterns, total: totalCount } = await queryPrivacyPatterns(pool, {
+      limit,
+      offset,
+      riskLevel: String(req.query.riskLevel || 'ALL').toUpperCase(),
+      type: req.query.type ? String(req.query.type).toUpperCase() : null,
     });
-
-    const patterns = result.rows.map(row => ({
-      id: row.id,
-      patternType: row.pattern_type,
-      score: row.score,
-      warningLevel: row.warning_level,
-      shieldTxids: [],
-      deshieldTxids: row.deshield_txids || [],
-      totalAmountZec: parseFloat(row.total_amount_zec),
-      perTxAmountZec: parseFloat(row.per_tx_amount_zec),
-      batchCount: row.batch_count,
-      firstTime: row.first_tx_time,
-      lastTime: row.last_tx_time,
-      timeSpanHours: parseFloat(row.time_span_hours),
-      metadata: withoutSource(row.metadata || {}),
-      detectedAt: row.detected_at,
-    }));
 
     res.json({
       success: true,
@@ -350,7 +288,7 @@ router.get('/api/privacy/patterns', async (req, res) => {
         returned: patterns.length,
         hasMore: offset + limit < totalCount,
       },
-      note: 'Legacy detected_patterns view. Prefer /api/privacy/clusters for the new linkage pipeline.',
+      note: 'Same withdrawal bursts as /api/privacy/clusters, in the older format.',
     });
   } catch (error) {
     if (error.code === '42P01') {

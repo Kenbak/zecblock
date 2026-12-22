@@ -29,19 +29,12 @@ and historical testnet price endpoints return null prices with
 
 ## Pattern scanner runtime
 
-On Debian/Ubuntu install `python3-venv`, then run:
-
 ```sh
-bash server/deploy/install-pattern-scanner.sh
 flock -n /run/cipherscan-pattern-scanners.lock bash server/jobs/run-pattern-scanners.sh --dry-run
 flock -n /run/cipherscan-pattern-scanners.lock bash server/jobs/run-pattern-scanners.sh
 ```
 
-The installer provisions `/opt/cipherscan-pattern-scanner/venv` using the pinned
-requirements. Override `PATTERN_SCANNER_VENV` for installation and
-`PATTERN_SCANNER_PYTHON` for the cron interpreter if using another location.
-The cron runner never installs packages. Python writes must succeed for the
-job to report completion. BLAS/OpenMP concurrency defaults to one thread.
+It needs Node only. The Python detector it used to run was retired.
 
 ## Legacy Zebra service retirement
 

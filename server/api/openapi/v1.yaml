@@ -10159,7 +10159,7 @@ paths:
   /v1/privacy/batch-risks:
     get:
       operationId: get_privacy_Batch-risks
-      summary: Batch deshield/for-shield risk detection.
+      summary: Unusual bursts of equal withdrawals.
       tags:
         - privacy
       parameters:
@@ -10231,7 +10231,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Batch deshield/for-shield risk detection.
+          description: Unusual bursts of equal withdrawals.
           content:
             application/json:
               schema:
@@ -10318,7 +10318,7 @@ paths:
   /v1/privacy/clusters:
     get:
       operationId: get_privacy_Clusters
-      summary: Precomputed batch clusters.
+      summary: The same withdrawal bursts, without totals.
       tags:
         - privacy
       parameters:
@@ -10390,7 +10390,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Precomputed batch clusters.
+          description: The same withdrawal bursts, without totals.
           content:
             application/json:
               schema:
@@ -10681,7 +10681,7 @@ paths:
   /v1/privacy/patterns:
     get:
       operationId: get_privacy_Patterns
-      summary: Detected privacy-relevant transaction patterns.
+      summary: The same withdrawal bursts in an older format.
       tags:
         - privacy
       parameters:
@@ -10715,7 +10715,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Detected privacy-relevant transaction patterns.
+          description: The same withdrawal bursts in an older format.
           content:
             application/json:
               schema:

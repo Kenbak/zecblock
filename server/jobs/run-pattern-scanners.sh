@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Unified Pattern Scanner Runner
-# Runs the precomputed privacy linkage pipeline plus the ML explorer
+# Runs the precomputed privacy linkage pipeline
 #
 # Cron example (every 10 minutes):
 # */10 * * * * /path/to/server/jobs/run-pattern-scanners.sh >> /var/log/pattern-scanner.log 2>&1
@@ -35,28 +35,14 @@ else
 fi
 
 echo ""
-echo "📋 Step 1/3: Pair Linkage Edges"
+echo "📋 Step 1/2: Pair Linkage Edges"
 echo "─────────────────────────────────────────"
 node "$SCRIPT_DIR/build-privacy-linkage-edges.js" "$@"
 
 echo ""
-echo "📦 Step 2/3: Batch Clusters"
+echo "📦 Step 2/2: Batch Clusters"
 echo "─────────────────────────────────────────"
 node "$SCRIPT_DIR/build-privacy-batch-clusters.js" "$@"
-
-echo ""
-echo "🤖 Step 3/3: ML Clustering Explorer (Python)"
-echo "─────────────────────────────────────────"
-
-# Dependencies are provisioned once, outside cron, in an isolated environment.
-PYTHON="${PATTERN_SCANNER_PYTHON:-/opt/cipherscan-pattern-scanner/venv/bin/python}"
-if ! "$PYTHON" -c "import sklearn, psycopg2, numpy" 2>/dev/null; then
-    echo "Pattern scanner runtime missing. Run server/deploy/install-pattern-scanner.sh" >&2
-    exit 1
-fi
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
-export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
-"$PYTHON" "$SCRIPT_DIR/ml-pattern-detector.py" "$@"
 
 echo ""
 echo "════════════════════════════════════════════════════════════"

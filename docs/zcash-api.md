@@ -134,15 +134,15 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 ### Privacy
 
 - `GET /v1/privacy/anonymity-set`: Counts of public shielding and deshielding flows at overlapping amount thresholds.
-- `GET /v1/privacy/batch-risks`: Batch deshield/for-shield risk detection.
+- `GET /v1/privacy/batch-risks`: Unusual bursts of equal withdrawals.
 - `GET /v1/privacy/blend-check`: Transaction "blend" (mixing quality) check.
 - `GET /v1/privacy/blend-check/split`: Blend-check split breakdown.
-- `GET /v1/privacy/clusters`: Precomputed batch clusters.
+- `GET /v1/privacy/clusters`: The same withdrawal bursts, without totals.
 - `GET /v1/privacy/common-amounts`: Observed public-flow amount buckets; not a measured anonymity set.
 - `GET /v1/privacy/fee-lanes`: Fee-lane privacy heuristics.
 - `GET /v1/privacy/graph/:txid`: Privacy linkage graph rooted at a transaction.
 - `GET /v1/privacy/linkage-edges`: Precomputed address linkage edges.
-- `GET /v1/privacy/patterns`: Detected privacy-relevant transaction patterns.
+- `GET /v1/privacy/patterns`: The same withdrawal bursts in an older format.
 - `GET /v1/privacy/recommended-swap-amounts`: Common round swap amounts observed in public flows; no privacy guarantee.
 - `GET /v1/privacy/risks`: Per-transaction privacy risk indicators.
 - `GET /v1/privacy/shield/:txid/batch`: Batch-shield linkage for a transaction.

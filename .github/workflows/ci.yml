@@ -258,7 +258,7 @@ jobs:
         run: wasm-pack build --target web --release
 
   # ---------------------------------------------------------------------------
-  # Python ML jobs: install deps + byte-compile
+  # Python jobs: install deps + byte-compile
   # ---------------------------------------------------------------------------
   python-environments:
     name: Python dependencies (${{ matrix.python }})
@@ -270,7 +270,7 @@ jobs:
         python: ["3.12", "3.13"]
     defaults:
       run:
-        working-directory: server/jobs
+        working-directory: server/open-data
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -280,8 +280,6 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip check
-      - name: Import the scheduled job without running database work
-        run: python3 -c "import runpy; runpy.run_path('ml-pattern-detector.py', run_name='dependency_check')"
       - name: Compile sources in memory
         run: python3 -c "import pathlib; [compile(path.read_text(), str(path), 'exec') for path in pathlib.Path('.').rglob('*.py')]"
 

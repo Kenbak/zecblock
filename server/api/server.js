@@ -96,7 +96,7 @@ const {
   findLinkedTransactions,
   formatTimeDelta,
   getTransparentAddresses,
-  detectBatchDeshields,
+  queryPrivacyPatterns,
   detectBatchForShield,
   queryPrivacyLinkageEdges,
   queryPrivacyBatchClusters,
@@ -457,7 +457,7 @@ app.locals.grpc = grpc;
 app.locals.findLinkedTransactions = findLinkedTransactions;
 app.locals.formatTimeDelta = formatTimeDelta;
 app.locals.getTransparentAddresses = getTransparentAddresses;
-app.locals.detectBatchDeshields = detectBatchDeshields;
+app.locals.queryPrivacyPatterns = queryPrivacyPatterns;
 app.locals.detectBatchForShield = detectBatchForShield;
 app.locals.queryPrivacyLinkageEdges = queryPrivacyLinkageEdges;
 app.locals.queryPrivacyBatchClusters = queryPrivacyBatchClusters;

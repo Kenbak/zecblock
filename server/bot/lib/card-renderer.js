@@ -708,7 +708,7 @@ async function renderPrivacyRisk({ highLinkages, batchClusters }) {
   if (hasLinkages) {
     drawHero(ctx, PAD - 4, 240, String(highLinkages.highCount), 'high-confidence linkages');
   } else if (hasClusters) {
-    drawHero(ctx, PAD - 4, 240, String(batchClusters.clusterCount), 'batch deshielding clusters');
+    drawHero(ctx, PAD - 4, 240, String(batchClusters.clusterCount), 'bursts of equal withdrawals');
   }
 
   // Secondary muted line
@@ -732,7 +732,7 @@ async function renderPrivacyRisk({ highLinkages, batchClusters }) {
   drawStatRow(ctx, 428, [
     { label: 'HIGH-CONF LINKAGES', value: String(highLinkages.highCount || 0), color: C.orange },
     { label: 'ZEC LINKED', value: `${fmtZec(highLinkages.totalAmountZat || 0)} ZEC` },
-    { label: 'BATCH CLUSTERS', value: hasClusters ? `${batchClusters.clusterCount} (${batchClusters.totalMembers} txs)` : '0' },
+    { label: 'WITHDRAWAL BURSTS', value: hasClusters ? `${batchClusters.clusterCount} (${batchClusters.totalMembers} txs)` : '0' },
   ], { accentBorder: 'rgba(255, 107, 53, 0.18)' });
 
   await drawFooter(ctx, 'cipherscan.app/privacy-risks');

@@ -34,6 +34,7 @@ export interface BatchPattern {
   ambiguityScore?: number;
   confidenceMargin?: number;
   explanation: string;
+  evidence?: { sameAmountSeen: number | null; expectedByChance: number | null };
   breakdown: {
     batchCount: { count: number; points: number };
     roundNumber: { amountZec: number; isRound: boolean; points: number };
@@ -65,7 +66,7 @@ export function BatchPatternCard({ pattern }: { pattern: BatchPattern }) {
         id: `cluster:${pattern.clusterHash || pattern.txids[0]}`,
         type: 'cluster' as const,
         label: `${pattern.batchCount} withdrawals`,
-        subtitle: `${pattern.perTxAmountZec.toFixed(4)} ZEC each in ${pattern.timeSpanHours < 24 ? `${Math.round(pattern.timeSpanHours)}h` : `${Math.round(pattern.timeSpanHours / 24)}d`}`,
+        subtitle: `${pattern.perTxAmountZec.toFixed(4)} ZEC each in ${pattern.timeSpanHours < 24 ? `${pattern.timeSpanHours < 1 ? '<1' : Math.round(pattern.timeSpanHours)}h` : `${Math.round(pattern.timeSpanHours / 24)}d`}`,
       },
       ...(pattern.breakdown.addressAnalysis?.topAddresses || []).slice(0, 3).map((address) => ({
         id: `address:${address}`,
@@ -92,22 +93,22 @@ export function BatchPatternCard({ pattern }: { pattern: BatchPattern }) {
     };
   }, [pattern]);
 
-  const span = pattern.timeSpanHours < 24 ? `${pattern.timeSpanHours.toFixed(1)} hours` : `${(pattern.timeSpanHours / 24).toFixed(1)} days`;
+  const minutes = Math.round((pattern.lastTime - pattern.firstTime) / 60);
+  const span = minutes < 90 ? (minutes < 1 ? 'Under a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`) : pattern.timeSpanHours < 24 ? `${pattern.timeSpanHours.toFixed(1)} hours` : `${(pattern.timeSpanHours / 24).toFixed(1)} days`;
   const memberCount = pattern.txids.length;
   return <article id={cardId} className="rounded-xl border border-cipher-border bg-cipher-card p-4 sm:p-5 scroll-mt-24">
     <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <h3 className="text-sm font-medium text-primary">Repeated withdrawal pattern</h3>
+      <h3 className="text-sm font-medium text-primary">Unusual burst of equal withdrawals</h3>
     </header>
     <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
       {[{ label: 'Withdrawals', value: pattern.batchCount.toLocaleString() }, { label: 'Representative amount', value: `${pattern.perTxAmountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC` }, { label: 'Combined public amount', value: `${pattern.totalAmountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC` }, { label: 'Observation span', value: span }].map(item => <div key={item.label}><dt className="text-xs text-muted">{item.label}</dt><dd className="mt-2 font-mono text-lg text-primary tabular-nums">{item.value}</dd></div>)}
     </dl>
     <Evidence rows={[
-      { label: 'Withdrawals grouped', value: `${pattern.batchCount.toLocaleString()} of nearly the same amount` },
-      { label: 'Longest pause between them', value: 'Under 6 hours' },
+      { label: 'All withdrawals of this amount in 90 days', value: pattern.evidence?.sameAmountSeen?.toLocaleString() ?? 'Unavailable' },
       { label: 'Public recipients', value: pattern.addressCount == null ? 'Unavailable' : pattern.addressCount.toLocaleString() },
       { label: 'Paid to the most common address', value: pattern.sameAddressRatio == null ? 'Unavailable' : `${pattern.sameAddressRatio}%` },
     ]}>
-      <p className="text-xs text-muted">Nothing here shows where the ZEC was shielded, or that one person made every withdrawal.</p>
+      <p className="text-xs text-muted">At its usual frequency, this amount would almost never appear this many times so close together. Nothing here shows where the ZEC was shielded, or that one person made every withdrawal.</p>
     </Evidence>
     <div className="flex flex-wrap items-center gap-3 border-t border-cipher-border pt-4">
       <button className={riskButtonClass} aria-expanded={showGraph} aria-controls={`${cardId}-graph`} onClick={() => setShowGraph(value => !value)}>{showGraph ? 'Close linkage graph' : 'Explore linkage graph'}</button>

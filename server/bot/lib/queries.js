@@ -9,6 +9,7 @@
 
 const { callZebraRPC } = require('../../lib/zebra-rpc');
 const { CURRENT_MODEL } = require('../../lib/linkage-model');
+const { CURRENT_BURSTS } = require('../../lib/withdrawal-bursts');
 
 // ─── Chain state ─────────────────────────────────────────────────────────────
 
@@ -349,9 +350,8 @@ async function getRecentBatchClusters(pool, { since }) {
       COALESCE(SUM(member_count), 0) AS total_members,
       COALESCE(SUM(total_amount_zat), 0) AS total_amount_zat
     FROM privacy_batch_clusters
-    WHERE ${CURRENT_MODEL}
+    WHERE ${CURRENT_BURSTS}
       AND last_tx_time >= EXTRACT(EPOCH FROM $1::timestamptz)
-      AND warning_level IN ('HIGH', 'MEDIUM')
   `, [since]);
   return {
     clusterCount: Number(rows[0].cluster_count),

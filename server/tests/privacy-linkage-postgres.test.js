@@ -14,6 +14,7 @@ const txid = (n) => n.toString(16).padStart(64, '0');
 test('an empty source never retires the published links', async () => {
   const pool = { query: async () => ({ rows: [] }) };
   await assert.rejects(linkage.computePrivacyLinkageEdges(pool), /No shielded flows/);
+  await assert.rejects(linkage.computePrivacyBatchClusters(pool), /No withdrawals/);
 });
 
 test('publishing, retiring and single-transaction lookups', { skip: !process.env.ADDRESS_TEST_DATABASE_URL }, async (t) => {
@@ -105,18 +106,25 @@ test('publishing, retiring and single-transaction lookups', { skip: !process.env
   assert.deepEqual([result.linkedTransactions.length, result.warningLevel, result.highestScore], [0, 'LOW', 0]);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM privacy_linkage_edges WHERE edge_hash = 'old'")).rows[0].n, 1);
 
-  const { clusters, since } = await linkage.computePrivacyBatchClusters(pool, { minConfidence: 0 });
+  const { clusters, since } = await linkage.computePrivacyBatchClusters(pool);
   await linkage.publishPrivacyBatchClusters(pool, clusters, since);
   const groups = await linkage.queryPrivacyBatchClusters(pool, { period: '7d', minScore: 0, limit: 50 });
   const group = groups.patterns.find((pattern) => pattern.txids.includes(txid(20)));
   assert.equal(group.batchCount, 4);
+  assert.equal(group.evidence.sameAmountSeen, 4);
+  assert.ok(group.score >= 70 && group.warningLevel === 'MEDIUM');
   assert.equal(group.matchingShield, null);
   assert.equal(group.breakdown.matchingShield.found, false);
   // The group grows: the smaller version is replaced, not listed twice.
   await add(24, 'deshield', now - DAY + 3000, 1777777777);
-  const grown = await linkage.computePrivacyBatchClusters(pool, { minConfidence: 0 });
+  const grown = await linkage.computePrivacyBatchClusters(pool);
   assert.equal((await linkage.publishPrivacyBatchClusters(pool, grown.clusters, grown.since)).retired, 1);
   assert.equal((await linkage.getPrivacyGraph(pool, txid(24))).clusters[0].batchCount, 5);
+  const old = await linkage.queryPrivacyPatterns(pool, { limit: 10, offset: 0, type: 'BATCH_DESHIELD_ML' });
+  assert.equal(old.total, 2); // with the 40 competing withdrawals added above
+  const listedBurst = old.patterns.find((pattern) => pattern.deshieldTxids.includes(txid(24)));
+  assert.deepEqual([listedBurst.deshieldTxids.length, listedBurst.shieldTxids], [5, []]);
+  assert.equal((await linkage.queryPrivacyPatterns(pool, { limit: 10, offset: 0, riskLevel: 'HIGH' })).total, 0);
 });
 
 test('constants the published numbers were measured with', () => {

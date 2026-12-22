@@ -3678,7 +3678,7 @@
   {
     "method": "GET",
     "path": "/v1/privacy/batch-risks",
-    "description": "Batch deshield/for-shield risk detection.",
+    "description": "Unusual bursts of equal withdrawals.",
     "category": "privacy",
     "query": [
       "afterAmount",
@@ -3787,7 +3787,7 @@
   {
     "method": "GET",
     "path": "/v1/privacy/clusters",
-    "description": "Precomputed batch clusters.",
+    "description": "The same withdrawal bursts, without totals.",
     "category": "privacy",
     "query": [
       "afterAmount",
@@ -3942,7 +3942,7 @@
   {
     "method": "GET",
     "path": "/v1/privacy/patterns",
-    "description": "Detected privacy-relevant transaction patterns.",
+    "description": "The same withdrawal bursts in an older format.",
     "category": "privacy",
     "query": [
       "limit",

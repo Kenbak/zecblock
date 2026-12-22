@@ -85,7 +85,7 @@ jobs:
           fi
           if grep -Eq '(^|/)package(-lock)?\.json$' <<< "$changed"; then echo "npm=true" >> "$GITHUB_OUTPUT"; else echo "npm=false" >> "$GITHUB_OUTPUT"; fi
           if grep -Eq '^wasm/Cargo\.(toml|lock)$' <<< "$changed"; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
-          if grep -Eq '^server/jobs/requirements[^/]*\.txt$' <<< "$changed"; then echo "python=true" >> "$GITHUB_OUTPUT"; else echo "python=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -Eq '^server/open-data/requirements[^/]*\.txt$' <<< "$changed"; then echo "python=true" >> "$GITHUB_OUTPUT"; else echo "python=false" >> "$GITHUB_OUTPUT"; fi
 
   # ---------------------------------------------------------------------------
   # npm audit across every package.json in the repo
@@ -178,7 +178,7 @@ jobs:
     if: needs.dependency-changes.outputs.python == 'true'
     defaults:
       run:
-        working-directory: server/jobs
+        working-directory: server/open-data
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

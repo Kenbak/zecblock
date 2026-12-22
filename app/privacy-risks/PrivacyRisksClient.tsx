@@ -113,11 +113,11 @@ export default function PrivacyRisksClient() {
   };
   const count = tab === 'roundtrip' ? transactions.length : patterns.length;
   return <div className="space-y-6">
-    <Tabs tabs={[{ id: 'roundtrip', label: 'Likely round trips' }, { id: 'batch', label: 'Withdrawal batches' }]} active={tab} onChange={changeTab} />
+    <Tabs tabs={[{ id: 'roundtrip', label: 'Likely round trips' }, { id: 'batch', label: 'Withdrawal bursts' }]} active={tab} onChange={changeTab} />
     <div className="flex flex-wrap justify-between gap-4 items-end">
       <div className="flex flex-wrap gap-x-6 gap-y-4">
         <div><p className="text-xs text-muted mb-2">Observation window</p><FilterGroup>{(tab === 'roundtrip' ? ['24h', '7d', '30d'] : ['7d', '30d', '90d']).map(value => <FilterButton key={value} active={period === value} onClick={() => setPeriod(value as Period)}>{value.toUpperCase()}</FilterButton>)}</FilterGroup></div>
-        {tab === 'batch' && <div><p className="text-xs text-muted mb-2">Order</p><FilterGroup>{(['score', 'recent'] as const).map(value => <FilterButton key={value} active={sort === value} onClick={() => setSort(value)}>{value === 'score' ? 'Strongest pattern' : 'Newest first'}</FilterButton>)}</FilterGroup></div>}
+        {tab === 'batch' && <div><p className="text-xs text-muted mb-2">Order</p><FilterGroup>{(['score', 'recent'] as const).map(value => <FilterButton key={value} active={sort === value} onClick={() => setSort(value)}>{value === 'score' ? 'Most unusual' : 'Newest first'}</FilterButton>)}</FilterGroup></div>}
       </div>
       <button className={riskButtonClass} onClick={() => void fetchResults()} disabled={loading || loadingMore}>Refresh observations</button>
     </div>
@@ -127,12 +127,12 @@ export default function PrivacyRisksClient() {
           { label: 'Likely round trips', value: stats?.total.toLocaleString() },
           { label: 'Median time between', value: stats?.medianSeconds == null ? undefined : duration(stats.medianSeconds) },
           { label: 'Back to a funding address', value: stats?.sharedAddress?.toLocaleString() },
-        ] : [{ label: 'Withdrawal batches', value: stats?.total.toLocaleString() }]).map(item => <div key={item.label} className="p-4 sm:p-6"><dt className="text-xs text-muted">{item.label}</dt><dd className="mt-2 font-mono text-2xl sm:text-3xl text-primary tabular-nums">{loading ? <span className="block h-8 w-16 skeleton-bg rounded motion-safe:animate-pulse" /> : item.value ?? '—'}</dd></div>)}
+        ] : [{ label: 'Withdrawal bursts', value: stats?.total.toLocaleString() }]).map(item => <div key={item.label} className="p-4 sm:p-6"><dt className="text-xs text-muted">{item.label}</dt><dd className="mt-2 font-mono text-2xl sm:text-3xl text-primary tabular-nums">{loading ? <span className="block h-8 w-16 skeleton-bg rounded motion-safe:animate-pulse" /> : item.value ?? '—'}</dd></div>)}
       </dl>
-      <div className="border-t border-cipher-border px-4 sm:px-6 py-3 flex flex-wrap justify-between gap-2 text-xs text-muted"><span>Counts match the selected window. Pairs and batches can overlap.</span><span>{refreshed ? `Fetched at ${refreshed} · precomputed observations` : 'Precomputed observations'}</span></div>
+      <div className="border-t border-cipher-border px-4 sm:px-6 py-3 flex flex-wrap justify-between gap-2 text-xs text-muted"><span>Counts match the selected window. Round trips and bursts can overlap.</span><span>{refreshed ? `Fetched at ${refreshed} · precomputed observations` : 'Precomputed observations'}</span></div>
     </section>
     <div className="flex flex-wrap justify-between gap-3 items-start">
-      <div><h2 className="text-lg font-semibold text-primary">{tab === 'roundtrip' ? 'Shielded, then withdrawn' : 'Repeated withdrawal patterns'}</h2><p className="mt-2 text-sm text-secondary max-w-3xl">{tab === 'roundtrip' ? 'The same amount went into a shielded pool and came out again soon after, and few other transactions fit. Compare the public addresses on each side.' : 'Withdrawals of nearly the same amount, close together in time. The page does not say where the ZEC was shielded.'}</p></div>
+      <div><h2 className="text-lg font-semibold text-primary">{tab === 'roundtrip' ? 'Shielded, then withdrawn' : 'Unusual withdrawal bursts'}</h2><p className="mt-2 text-sm text-secondary max-w-3xl">{tab === 'roundtrip' ? 'The same amount went into a shielded pool and came out again soon after, and few other transactions fit. Compare the public addresses on each side.' : 'Withdrawals of nearly the same amount, close together in time. The page does not say where the ZEC was shielded.'}</p></div>
       <a href="#risk-methodology" className="text-xs text-secondary underline underline-offset-4 py-2">How to read this analysis ↓</a>
     </div>
     {error && <div role="alert" className="rounded-xl border border-cipher-border p-5 text-sm text-secondary"><p>{error}</p><button className={`${riskButtonClass} mt-3`} onClick={() => void fetchResults(count > 0)}>Try again</button></div>}
@@ -145,6 +145,7 @@ export default function PrivacyRisksClient() {
         <div><h3 className="text-primary font-medium mb-2">2. What makes a link</h3><p>The amounts match exactly, or differ by a typical fee, within 7 days. The amount must be rare enough, and the wait short enough, that a coincidence is unlikely. When several deposits or withdrawals fit equally well, no link is shown.</p></div>
         <div><h3 className="text-primary font-medium mb-2">3. How often it is wrong</h3><p>We run the same rules with time reversed, so every match is impossible. That finds about 1 link for every 100 shown here. It measures coincidence, not who owns an address.</p></div>
       </div>
+      <div className="text-sm text-secondary leading-relaxed"><h3 className="text-primary font-medium mb-2">Withdrawal bursts</h3><p>At least 3 withdrawals of 1 ZEC or more, of nearly the same amount, each within an hour of the last, and far more often than that amount normally occurs. With the same amounts at shuffled times, about 2 bursts appear for every 100 shown here. A burst can still come from several people.</p></div>
       <details className="rounded-xl border border-cipher-border p-5">
         <summary className="cursor-pointer text-sm text-secondary">Observed common amounts · {period.toUpperCase()}</summary>
         <div className="pt-5"><p className="text-xs text-muted mb-4">Public flow amounts are rounded to 0.01 ZEC. Counts and percentages cover flow records of at least 0.01 ZEC in this window. Frequency is not an anonymity guarantee or a recommended transfer size.</p>{common ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">{common.map(row => <div key={row.amountZec}><p className="font-mono text-sm text-primary">{row.amountZec.toLocaleString(undefined, { maximumFractionDigits: 8 })} ZEC</p><p className="text-xs text-muted mt-1">{row.txCount.toLocaleString()} observations · {row.percentage}%</p></div>)}</div> : <p className="text-sm text-muted">Amount-frequency data is unavailable.</p>}</div>

@@ -275,7 +275,7 @@ function formatPrivacyRiskAlert({ highLinkages, batchClusters }) {
   if (highLinkages.highCount > 0) {
     detail = `${highLinkages.highCount} high-confidence linkage patterns detected on Zcash in 24h.`;
   } else if (batchClusters.clusterCount > 0) {
-    detail = `${batchClusters.clusterCount} batch deshielding clusters detected on Zcash in 24h.`;
+    detail = `${batchClusters.clusterCount} unusual bursts of equal withdrawals on Zcash in 24h.`;
   }
 
   const lines = [

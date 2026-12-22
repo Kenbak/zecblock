@@ -18,10 +18,6 @@ const args = process.argv.slice(2).reduce((acc, arg) => {
 
 const CONFIG = {
   period: parseInt(args.period, 10) || 90,
-  minBatchCount: parseInt(args['min-batch'], 10) || 3,
-  minAmountZec: parseFloat(args['min-amount']) || 10,
-  minScore: parseInt(args['min-score'], 10) || 35,
-  limit: parseInt(args.limit, 10) || 60000,
   dryRun: args['dry-run'] === true,
 };
 
@@ -37,22 +33,18 @@ async function main() {
   console.log('═'.repeat(60));
   console.log('PRIVACY BATCH CLUSTER BUILDER');
   console.log(`Period: ${CONFIG.period} days`);
-  console.log(`Min batch count: ${CONFIG.minBatchCount}`);
-  console.log(`Min amount: ${CONFIG.minAmountZec} ZEC`);
-  console.log(`Min score: ${CONFIG.minScore}`);
   console.log(`Dry run: ${CONFIG.dryRun}`);
   console.log('═'.repeat(60));
 
   try {
-    const { clusters, since } = await computePrivacyBatchClusters(readPool, {
+    const { clusters, since, chance } = await computePrivacyBatchClusters(readPool, {
       timeWindowDays: CONFIG.period,
-      minBatchCount: CONFIG.minBatchCount,
-      minAmountZat: Math.round(CONFIG.minAmountZec * 100000000),
-      minConfidence: CONFIG.minScore,
-      limit: CONFIG.limit,
     });
 
     console.log(`Detected ${clusters.length} batch clusters`);
+    const rate = chance.bursts > 0 ? chance.expected / chance.bursts : 0;
+    console.log(`Coincidence check: ${chance.expected.toFixed(1)} expected by chance of ${chance.bursts} (${(100 * rate).toFixed(1)}%)`);
+    if (rate > 0.05) console.warn('WARNING: more than 5% of withdrawal bursts would appear by chance');
 
     if (!CONFIG.dryRun) {
       const { retired } = await publishPrivacyBatchClusters(pool, clusters, since);
@@ -61,8 +53,6 @@ async function main() {
       console.log(`Expired rows removed: ${cleanupResult.rows[0]?.deleted || 0}`);
     }
 
-    const high = clusters.filter((cluster) => cluster.warningLevel === 'HIGH').length;
-    const medium = clusters.filter((cluster) => cluster.warningLevel === 'MEDIUM').length;
     const totalZec = clusters.reduce((sum, cluster) => sum + cluster.totalAmountZat / 100000000, 0);
 
     for (const cluster of clusters.slice(0, 10)) {
@@ -71,8 +61,6 @@ async function main() {
       );
     }
 
-    console.log(`High: ${high}`);
-    console.log(`Medium: ${medium}`);
     console.log(`Total ZEC flagged: ${totalZec.toLocaleString()}`);
     console.log(`Elapsed: ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
     console.log('═'.repeat(60));

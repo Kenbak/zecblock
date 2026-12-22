@@ -23,7 +23,7 @@ function loadTS(file) {
 }
 const { analyticsPageUrl } = loadTS('lib/analytics-privacy.ts');
 test('analytics excludes sensitive tools, identifiers and unknown routes', () => {
-  for (const path of ['/address/u1secret', '/tx/private-hash', '/block/123', '/ask', '/decrypt', '/tools/decode', '/search', '/unknown-secret', '/pools/secret']) {
+  for (const path of ['/address/u1secret', '/tx/private-hash', '/block/123', '/ask', '/zift', '/decrypt', '/tools/decode', '/search', '/unknown-secret', '/pools/secret']) {
     assert.equal(analyticsPageUrl(`https://zecblock.com${path}`), null, path);
   }
   assert.equal(analyticsPageUrl('not a url'), null);
@@ -32,6 +32,13 @@ test('analytics excludes sensitive tools, identifiers and unknown routes', () =>
 test('analytics allows only sanitized landing page URLs', () => {
   assert.equal(analyticsPageUrl('https://zecblock.com/pools?address=secret#viewing-key'), 'https://zecblock.com/pools');
   assert.equal(analyticsPageUrl('https://zecblock.com/?q=secret'), 'https://zecblock.com/');
+});
+test('analytics counts every page in the header menu except Zift', () => {
+  process.env.NEXT_PUBLIC_HAS_RESEARCH = 'true';
+  const { getNavigation, getNestedNavigation } = loadTS('lib/navigation.ts');
+  const pages = [...getNavigation('mainnet').flatMap(menu => menu.items), ...Object.values(getNestedNavigation('mainnet')).flat()];
+  const uncounted = pages.map(page => page.href).filter(href => !analyticsPageUrl(`https://zecblock.com${href}`));
+  assert.deepEqual(uncounted, ['/zift']);
 });
 test('font guard covers CSS shorthand, decimal px and rem declarations', async () => {
   const { undersizedCssFonts } = await import('../../scripts/typography-rules.mjs');

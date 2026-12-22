@@ -120,3 +120,30 @@ test("request budget yields finish normally while provider errors remain failure
   await assert.rejects(invoke(Object.assign(new Error("cooldown"), { code: "NEAR_COOLDOWN" })), { code: "NEAR_COOLDOWN" });
   await assert.rejects(invoke(new Error("Unexpected provider response")), /Unexpected provider response/);
 });
+
+test("a provider outage defers the history sweep and only fails after a day without progress", async () => {
+  const outage = () => Object.assign(new Error("Explorer unavailable (500); checkpoint preserved"), { code: "EXPLORER_UNAVAILABLE" });
+  const run = async (updatedAt, failMode = "reconcile", error = outage) => {
+    const calls = [], logs = [];
+    const states = ["inflow", "outflow"].map((direction) => ({ direction, window_end: now, updated_at: updatedAt }));
+    const result = await maintain(database(states), unexpectedRequest, new Map(), {
+      now, log: (entry) => logs.push(entry),
+      traverseFn: async (_db, _request, _tokens, options) => {
+        calls.push(`${options.mode}:${options.direction}`);
+        if (options.mode === failMode) throw error();
+        return { complete: true, pages: 1 };
+      },
+      refreshFn: async () => { calls.push("refresh"); },
+    });
+    return { result, calls, logs };
+  };
+  const recent = new Date(now.getTime() - 23 * 3600000);
+  const { result, calls, logs } = await run(recent);
+  assert.deepEqual(result, { yielded: false, deferred: true });
+  assert.deepEqual(calls, ["sync:inflow", "sync:outflow", "reconcile:inflow", "reconcile:outflow"]);
+  assert.equal(logs.filter((entry) => entry.deferred).length, 2);
+  await assert.rejects(run(new Date(now.getTime() - 25 * 3600000)), /Explorer unavailable/);
+  await assert.rejects(run(null), /Explorer unavailable/);
+  await assert.rejects(run(recent, "sync"), /Explorer unavailable/, "live sync outages still fail");
+  await assert.rejects(run(recent, "reconcile", () => new Error("bad rows")), /bad rows/);
+});

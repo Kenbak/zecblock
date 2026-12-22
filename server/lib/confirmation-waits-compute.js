@@ -257,7 +257,11 @@ async function computeInSnapshot(db, { network, now }) {
         status = EXCLUDED.status, arrived_at = EXCLUDED.arrived_at, block_seen_at = EXCLUDED.block_seen_at,
         wait_ms = EXCLUDED.wait_ms, blocks_waited = EXCLUDED.blocks_waited, observer_count = EXCLUDED.observer_count,
         arrival_spread_ms = EXCLUDED.arrival_spread_ms, mempool_count = EXCLUDED.mempool_count,
-        fee_zat = EXCLUDED.fee_zat, conv_actions = EXCLUDED.conv_actions, kind = EXCLUDED.kind, computed_at = now()`,
+        fee_zat = EXCLUDED.fee_zat, conv_actions = EXCLUDED.conv_actions, kind = EXCLUDED.kind, computed_at = now()
+      WHERE (transaction_waits.network, transaction_waits.block_height, transaction_waits.status, transaction_waits.arrived_at, transaction_waits.block_seen_at, transaction_waits.wait_ms, transaction_waits.blocks_waited,
+        transaction_waits.observer_count, transaction_waits.arrival_spread_ms, transaction_waits.mempool_count, transaction_waits.fee_zat, transaction_waits.conv_actions, transaction_waits.kind)
+        IS DISTINCT FROM (EXCLUDED.network, EXCLUDED.block_height, EXCLUDED.status, EXCLUDED.arrived_at, EXCLUDED.block_seen_at, EXCLUDED.wait_ms, EXCLUDED.blocks_waited,
+        EXCLUDED.observer_count, EXCLUDED.arrival_spread_ms, EXCLUDED.mempool_count, EXCLUDED.fee_zat, EXCLUDED.conv_actions, EXCLUDED.kind)`,
     [waits.map((w) => w.txid), waits.map(() => network), waits.map((w) => w.height), waits.map((w) => w.status),
       waits.map((w) => w.arrivedAt), waits.map((w) => w.seenAt), waits.map((w) => w.waitMs),
       waits.map((w) => w.blocksWaited), waits.map((w) => w.observerCount), waits.map((w) => w.spreadMs),

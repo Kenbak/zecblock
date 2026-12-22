@@ -24,11 +24,11 @@ const { log, loadEnv, withAdvisoryLock } = require("../lib/job-utils");
 loadEnv(__dirname);
 
 const { getPool } = require("../lib/db-pool");
-const { classifySwaps, findUnclassified, findOpen, findChanged, pruneStale } = require("../lib/crosschain/shielding");
+const { classifySwaps, findUnclassified, findOpen, findChanged, pruneStale, recordCheck } = require("../lib/crosschain/shielding");
 
 // Temp tables are connection-scoped: stay on one primary client, like Turnstile.
 const pool = getPool({ max: 2 });
-const LOCK_ID = 839272;
+const LOCK_ID = 839273;
 
 function intFlag(name, fallback, min, max) {
   const raw = process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -38,6 +38,7 @@ function intFlag(name, fallback, min, max) {
   return n;
 }
 const BATCH = intFlag("batch", 500, 1, 5000);
+const OPEN_LIMIT = 20000;
 const MAX_BATCHES = intFlag("max-batches", 200, 1, 10000);
 const BACKFILL = process.argv.includes("--backfill");
 const SWEEP = process.argv.includes("--sweep");
@@ -51,6 +52,7 @@ const dedupe = (rows) => {
 };
 
 async function run(client) {
+  const startedAt = new Date();
   let written = 0;
   let batches = 0;
   // 1. unclassified (backfill loops; incremental takes one batch)
@@ -64,17 +66,19 @@ async function run(client) {
     if (!BACKFILL || batches >= MAX_BATCHES || fresh.length < BATCH) break;
   }
   // 2 + 3. changed provider records and open rows
-  const recheck = dedupe([
-    ...(await findChanged(client, { v2, limit: BATCH })),
-    ...(await findOpen(client, { limit: BATCH })),
-  ]);
+  const changed = await findChanged(client, { v2, limit: BATCH });
+  const open = await findOpen(client, { limit: OPEN_LIMIT });
+  const recheck = dedupe([...changed, ...open]);
   if (recheck.length) {
     if (DRY_RUN) log(`[dry-run] would recheck ${recheck.length} swap(s)`);
     else {
-      written += await classifySwaps(client, recheck, { v2 });
-      log(`Rechecked ${recheck.length} swap(s)`);
+      const updated = await classifySwaps(client, recheck, { v2 });
+      written += updated;
+      log(`Rechecked ${recheck.length} swap(s), ${updated} changed`);
     }
   }
+  // A full page of candidates means some open rows are still waiting.
+  if (!DRY_RUN && open.length < OPEN_LIMIT) await recordCheck(client, startedAt);
   if (SWEEP && !DRY_RUN) log(`Pruned ${await pruneStale(client, { v2 })} stale row(s)`);
   return written;
 }

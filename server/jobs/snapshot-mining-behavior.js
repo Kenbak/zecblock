@@ -133,7 +133,7 @@ async function computeDay(client, dateStr, reader = readPool) {
   return writeDay(client, dateStr, await readDay(reader, dateStr));
 }
 
-async function processDates(client, readers, dates, { network = 'mainnet', pauseMs = 100, continueOnError = false } = {}) {
+async function processDates(client, readers, dates, { network = 'mainnet', pauseMs = 100, continueOnError = false, retryPauseMs = null } = {}) {
   const expectedGenesis = {
     mainnet: '00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08',
     testnet: '05a60a92d99d85997cce3b87616c089f6124d7342af37106edc76126334a2c38',
@@ -146,12 +146,20 @@ async function processDates(client, readers, dates, { network = 'mainnet', pause
   const failedDates = [];
   for (const date of dates) {
     try {
-      await processDate(client, readers, date);
+      try {
+        await processDate(client, readers, date);
+      } catch (error) {
+        // A reorg at the tip between the read and the write rejects one day.
+        if (retryPauseMs === null) throw error;
+        log(`Retrying ${date}: ${error.code || error.message}`);
+        await pause(retryPauseMs);
+        await processDate(client, readers, date);
+      }
       processed++;
     } catch (error) {
       if (!continueOnError) throw error;
       failedDates.push(date);
-      log(`ERROR: snapshot ${date} unavailable`);
+      log(`ERROR: snapshot ${date} unavailable (${error.code || error.message})`);
     }
     await pause(pauseMs);
   }
@@ -212,7 +220,7 @@ async function run() {
     const dates = selectSnapshotDates(args, new Date(), earliest);
     const network = process.env.NETWORK || 'mainnet';
     await withAdvisoryLock(client, LOCK_ID, async () => {
-      const result = await processDates(client, readPool, network === 'testnet' ? dates.reverse() : dates, { network, continueOnError: network === 'testnet' });
+      const result = await processDates(client, readPool, network === 'testnet' ? dates.reverse() : dates, { network, continueOnError: true, retryPauseMs: 10000 });
       if (result.failedDates.length) process.exitCode = 1;
       log(`Finished: ${result.processed} dates refreshed, ${result.failedDates.length} unavailable`);
     });

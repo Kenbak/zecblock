@@ -1,4 +1,6 @@
 "use strict";
+// A provider outage may delay the weekly history sweep this long before the job fails.
+const RECONCILE_STALL_MS = 24 * 3600000;
 const { INGEST_SCOPE, traverse, refreshUnsettled } = require("./ingest");
 
 // Live scans use a short creation overlap. Older status changes are covered by
@@ -53,16 +55,30 @@ async function maintain(db, request, tokens, {
     return updated(a) - updated(b);
   });
   const completed = new Set();
+  let deferred = false;
   // Interleave committed pages so a slow first direction cannot consume the
   // entire batch before the other direction gets a turn. The durable timestamps
   // give the least recently advanced direction the first turn next time.
   for (let page = 0; page < 4; page++) {
     for (const direction of directions) {
       if (completed.has(direction)) continue;
-      const result = await runTraversal({
-        mode: "reconcile", direction, maxPages: 1, pageSize: 100, now,
-        reconcileDatePages,
-      });
+      let result;
+      try {
+        result = await runTraversal({
+          mode: "reconcile", direction, maxPages: 1, pageSize: 100, now,
+          reconcileDatePages,
+        });
+      } catch (err) {
+        // Live windows are already committed. The sweep resumes from its
+        // checkpoint next run, so only a long stall is a failure.
+        const state = states.find((s) => s.direction === direction);
+        const advanced = state?.updated_at ? new Date(state.updated_at).getTime() : 0;
+        if (err.code !== "EXPLORER_UNAVAILABLE" || now.getTime() - advanced > RECONCILE_STALL_MS) throw err;
+        log({ mode: "reconcile", scope: INGEST_SCOPE, direction, deferred: true, reason: err.message });
+        completed.add(direction);
+        deferred = true;
+        continue;
+      }
       log({ mode: "reconcile", scope: INGEST_SCOPE, direction, ...result });
       if (result.yielded) return { yielded: true };
       if (result.complete) completed.add(direction);
@@ -70,6 +86,7 @@ async function maintain(db, request, tokens, {
   }
   // A broad identity lookup must not starve the resumable history sweep.
   if (!shouldContinue()) return { yielded: true };
+  if (deferred) return { yielded: false, deferred: true };
   try {
     await refreshFn(db, request, tokens, 1);
   } catch (err) {

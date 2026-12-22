@@ -454,11 +454,13 @@ async function ingestCrawl({ rpc = callCrawlerRPC, peerRpc = callZebraRPC, now =
         const torFlagged = await client.query(`
           UPDATE ${targetTable} SET is_tor = (onion_address IS NOT NULL OR ip = ANY($1::varchar[])),
             tor_type = CASE WHEN onion_address IS NOT NULL THEN 'relay' WHEN ip = ANY($1::varchar[]) THEN 'exit' ELSE NULL END
-          WHERE is_active = TRUE
+          WHERE is_active = TRUE AND (is_tor, tor_type) IS DISTINCT FROM (
+            (onion_address IS NOT NULL OR ip = ANY($1::varchar[])),
+            CASE WHEN onion_address IS NOT NULL THEN 'relay' WHEN ip = ANY($1::varchar[]) THEN 'exit' ELSE NULL END)
           RETURNING id
         `, [[...torExitIPs]]);
         if (torFlagged.rowCount > 0) {
-          log(`Refreshed Tor classification for ${torFlagged.rowCount} active nodes`);
+          log(`Changed Tor classification for ${torFlagged.rowCount} active nodes`);
         }
       }
 

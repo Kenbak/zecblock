@@ -12,6 +12,12 @@ const { source } = require("./analytics");
 const ARRIVALS = ["no_zec_tx", "tx_not_indexed", "unmatched", "shielded", "transparent"];
 const COVERED = ["shielded", "transparent"];
 const OUTCOMES = ["held", "shielded", "exchange", "bridge", "transferred"];
+// Everything a classification decides; classified_at only moves when one changes.
+const RESULT_COLUMNS = ["swap_created_at", "source_chain", "recipient", "zec_txid", "arrival",
+  "arrival_block_time", "delivered_zat", "amount_source", "held_zat", "shielded_zat", "exchange_zat",
+  "bridge_zat", "transferred_zat", "first_shield_block_time"];
+const REORG_HOURS = 6;
+const CHECK_JOB = "crosschain_shielding"; // sync_state row: last completed check of every open row
 const RECHECK_DAYS = 120; // held/uncovered rows newer than this are re-examined
 // Swaps credited to a NEAR Intents balance never reach a Zcash address, so they
 // are outside the population (reported separately), not uncovered deliveries.
@@ -75,10 +81,14 @@ async function classifySwaps(client, targets, { v2 }) {
               (SELECT t.block_time FROM transactions t WHERE t.txid = sp.spending_txid) AS block_time
        FROM (SELECT DISTINCT spending_txid FROM _cs_outputs WHERE spending_txid IS NOT NULL) sp`,
     );
-    await client.query(
+    // Identities that are no longer successful inflows lose their row. Everything
+    // else is upserted below, and a row is only written when its result changed.
+    const removed = await client.query(
       `DELETE FROM crosschain_shielding c
        USING unnest($1::text[], $2::text[]) AS t(address, memo)
-       WHERE c.deposit_address = t.address AND c.deposit_memo = t.memo`,
+       WHERE c.deposit_address = t.address AND c.deposit_memo = t.memo
+         AND NOT EXISTS (SELECT 1 FROM _cs_swaps s
+                         WHERE s.deposit_address = c.deposit_address AND s.deposit_memo = c.deposit_memo)`,
       [addresses, memos],
     );
     const result = await client.query(
@@ -134,10 +144,14 @@ async function classifySwaps(client, targets, { v2 }) {
          CASE WHEN arrival='transparent' THEN transferred ELSE 0 END,
          CASE arrival WHEN 'transparent' THEN first_shield WHEN 'shielded' THEN block_time END,
          now()
-       FROM classified`,
+       FROM classified
+       ON CONFLICT (deposit_address, deposit_memo) DO UPDATE SET
+         ${RESULT_COLUMNS.map((c) => `${c} = EXCLUDED.${c}`).join(", ")}, classified_at = EXCLUDED.classified_at
+       WHERE (${RESULT_COLUMNS.map((c) => `crosschain_shielding.${c}`).join(", ")})
+         IS DISTINCT FROM (${RESULT_COLUMNS.map((c) => `EXCLUDED.${c}`).join(", ")})`,
     );
     await client.query("COMMIT");
-    return result.rowCount;
+    return result.rowCount + removed.rowCount;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -159,19 +173,47 @@ async function findUnclassified(client, { v2, limit }) {
 }
 
 /**
- * Rows whose classification can still change: delivery not indexed yet, held
- * outputs that may be spent, or recipients not yet matched. Bounded window.
+ * Open rows to classify again: held outputs whose chain data no longer matches
+ * the stored amount (spent, or delivery gone after a reorg), and arrivals not
+ * resolved yet, and anything classified in the last hours, settled or not, so a
+ * reorg of its delivery or spend is corrected. All open rows in the window are compared on every run, so none
+ * waits for a rotation and unchanged rows are never rewritten.
  */
-async function findOpen(client, { limit, minAgeSeconds = 240, days = RECHECK_DAYS }) {
+async function findOpen(client, { limit, days = RECHECK_DAYS, recentHours = REORG_HOURS }) {
   const r = await client.query(
-    `SELECT deposit_address AS address, deposit_memo AS memo FROM crosschain_shielding
-     WHERE (arrival IN ('tx_not_indexed','unmatched') OR (arrival='transparent' AND held_zat > 0))
-       AND classified_at < now() - make_interval(secs => $2)
-       AND swap_created_at >= now() - make_interval(days => $3)
-     ORDER BY classified_at LIMIT $1`,
-    [limit, minAgeSeconds, days],
+    `SELECT c.deposit_address AS address, c.deposit_memo AS memo FROM crosschain_shielding c
+     WHERE c.swap_created_at >= now() - make_interval(days => $2)
+       AND (c.classified_at > now() - make_interval(hours => $3)
+         OR c.arrival IN ('tx_not_indexed','unmatched') OR (c.arrival='transparent' AND c.held_zat > 0
+         AND (NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = c.zec_txid)
+              OR c.held_zat IS DISTINCT FROM (
+                SELECT COALESCE(sum(o.value),0)::bigint FROM transaction_outputs o
+                WHERE o.txid = c.zec_txid AND o.address = c.recipient
+                  AND NOT EXISTS (SELECT 1 FROM transaction_inputs ti
+                                  WHERE ti.prev_txid = o.txid AND ti.prev_vout = o.vout_index)))))
+     ORDER BY (c.arrival = 'transparent') DESC, c.swap_created_at DESC LIMIT $1`,
+    [limit, days, recentHours],
   );
   return r.rows;
+}
+
+/** Records that every open row in the window was checked at `at`. */
+async function recordCheck(client, at) {
+  await client.query(
+    `INSERT INTO sync_state (job_name, last_sync_timestamp, updated_at) VALUES ($1, $2, now())
+     ON CONFLICT (job_name) DO UPDATE SET last_sync_timestamp = EXCLUDED.last_sync_timestamp, updated_at = now()`,
+    [CHECK_JOB, at],
+  );
+}
+
+async function lastCheck(db) {
+  try {
+    const r = await db.query("SELECT last_sync_timestamp AS at FROM sync_state WHERE job_name=$1", [CHECK_JOB]);
+    return r.rows[0]?.at ?? null;
+  } catch (err) {
+    if (err.code === "42P01") return null; // database without the sync_state table
+    throw err;
+  }
 }
 
 /** Swaps whose provider record changed after classification (late tx hash). */
@@ -181,8 +223,15 @@ async function findChanged(client, { v2, limit }) {
     `SELECT c.deposit_address AS address, c.deposit_memo AS memo
      FROM crosschain_shielding c JOIN crosschain_swaps_v2 v
        ON v.deposit_address=c.deposit_address AND v.deposit_memo=c.deposit_memo
-     WHERE v.last_seen_at > c.classified_at OR v.status <> 'SUCCESS'
-        OR v.payload->>'recipientType' = 'INTENTS'
+     WHERE v.status <> 'SUCCESS' OR v.payload->>'recipientType' = 'INTENTS'
+        OR (v.last_seen_at > c.classified_at AND (
+             v.swap_created_at IS DISTINCT FROM c.swap_created_at
+             OR v.source_chain IS DISTINCT FROM c.source_chain
+             OR v.payload->>'recipient' IS DISTINCT FROM c.recipient
+             OR CASE WHEN v.payload->'destinationChainTxHashes'->>0 ~ '^[0-9a-f]{64}$'
+                     THEN v.payload->'destinationChainTxHashes'->>0 END IS DISTINCT FROM c.zec_txid
+             OR (c.amount_source = 'provider_reported'
+                 AND round(v.dest_amount * 100000000) IS DISTINCT FROM c.delivered_zat)))
      ORDER BY c.classified_at LIMIT $1`,
     [limit],
   );
@@ -245,6 +294,7 @@ async function readShielding(db, q, { v2 }) {
     COALESCE(sum(bridge_zat),0)::text AS bridge_zat,
     COALESCE(sum(transferred_zat),0)::text AS transferred_zat`;
 
+  const checkedAt = await lastCheck(db);
   const [totalRow, dailyRows, chainRows, sourceRow, freshRow, delayRow] = await Promise.all([
     db.query(`SELECT ${sums} FROM crosschain_shielding WHERE ${window}`, params).then((r) => r.rows[0]),
     db.query(
@@ -265,8 +315,13 @@ async function readShielding(db, q, { v2 }) {
       params,
     ).then((r) => r.rows[0]),
     db.query(
-      `SELECT min(classified_at) FILTER (WHERE arrival IN ('tx_not_indexed','unmatched') OR held_zat > 0) AS oldest_open,
-              max(classified_at) AS last_classified FROM crosschain_shielding`,
+      // Unchanged rows keep their old classified_at, so a check counts from the
+      // last completed run for every open row still inside the recheck window.
+      `SELECT min(CASE WHEN swap_created_at >= now() - make_interval(days => $2)
+                       THEN GREATEST(classified_at, $1::timestamptz) ELSE classified_at END)
+                FILTER (WHERE arrival IN ('tx_not_indexed','unmatched') OR held_zat > 0) AS oldest_open,
+              GREATEST(max(classified_at), $1::timestamptz) AS last_classified FROM crosschain_shielding`,
+      [checkedAt, RECHECK_DAYS],
     ).then((r) => r.rows[0]),
     db.query(
       `SELECT count(*)::int AS samples,
@@ -338,6 +393,6 @@ async function readShielding(db, q, { v2 }) {
 
 module.exports = {
   ARRIVALS, COVERED, OUTCOMES, RECHECK_DAYS,
-  classifySwaps, findUnclassified, findOpen, findChanged, pruneStale,
+  classifySwaps, findUnclassified, findOpen, findChanged, pruneStale, recordCheck,
   parseShieldingFilters, readShielding,
 };

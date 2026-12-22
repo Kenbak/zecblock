@@ -24,3 +24,5 @@ CRON_TZ=UTC
 
 # lightwalletd monitoring is intentionally omitted until its service and
 # monitor-lightwalletd.sh are restored and committed.
+# Address groups (common-input ownership) for the address page's connections tab.
+6-59/10 * * * * flock -n /run/cipherscan-address-clusters.lock bash -lc 'cd /root/cipherscan/server/jobs && node compute-address-clusters.js' >> /var/log/cipherscan/address-clusters.log 2>&1

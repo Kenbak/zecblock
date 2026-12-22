@@ -296,7 +296,7 @@ async function boundedJson(response, maxBytes) {
 function createVenueClient({ venue, fetchImpl = fetch, timeoutMs = 8000, maxBytes = MAX_BYTES,
   now = Date.now } = {}) {
   const config = venueConfig(venue);
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 15000 ||
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000 ||
       !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_BYTES)
     throw invalid("Invalid venue request bounds");
   async function request(query) {

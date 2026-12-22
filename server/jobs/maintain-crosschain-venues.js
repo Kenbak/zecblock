@@ -12,8 +12,11 @@ const { logSafeError } = require("../api/lib/safe-log");
 const { createVenueClient, VENUES } = require("../lib/crosschain/venue-providers");
 const { traverseVenue, refreshUnsettled } = require("../lib/crosschain/venue-store");
 
-// Worst case per provider page: 8s request timeout plus the inter-page delay.
-const PAGE_BUDGET_MS = 10000;
+// THORChain's Midgard gateway takes 5-11 s for an answer it has not cached
+// (measured 2026-12-22), so the client's 8 s default failed half the runs.
+const REQUEST_TIMEOUT_MS = 25000;
+// Worst case per provider page: the request timeout plus the inter-page delay.
+const PAGE_BUDGET_MS = REQUEST_TIMEOUT_MS + 2000;
 const DEFAULTS = { syncPages: 3, backfillPages: 5, refreshPending: 2, delayMs: 1000, budgetMs: 150000 };
 
 function parseOptions(args) {
@@ -77,7 +80,7 @@ async function main(args = process.argv.slice(2), env = process.env) {
     for (const venue of options.venues) {
       // One provider failure must not stop the other venue; checkpoints persist per page.
       try {
-        console.log(JSON.stringify(await maintainVenue(pool, createVenueClient({ venue }), venue, options, remaining, log)));
+        console.log(JSON.stringify(await maintainVenue(pool, createVenueClient({ venue, timeoutMs: REQUEST_TIMEOUT_MS }), venue, options, remaining, log)));
       } catch (err) {
         logSafeError(`Venue maintenance failed for ${venue}; checkpoint retained`, err);
         process.exitCode = 1;
@@ -92,4 +95,4 @@ if (require.main === module) main().catch((err) => {
   logSafeError("Venue maintenance failed; checkpoints retained", err);
   process.exitCode = 1;
 });
-module.exports = { parseOptions, maintainVenue, main, PAGE_BUDGET_MS };
+module.exports = { parseOptions, maintainVenue, main, PAGE_BUDGET_MS, REQUEST_TIMEOUT_MS };

@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from 'node:fs';
 import type { NextConfig } from "next";
 
 // Baseline browser protections for every response. The CSP deliberately does
@@ -15,6 +16,11 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Both server and client navigation need the same build-time content flag.
+  env: {
+    NEXT_PUBLIC_HAS_RESEARCH: String(existsSync('content/research') &&
+      readdirSync('content/research').some(file => file.endsWith('.md'))),
+  },
   output: 'standalone',
   outputFileTracingRoot: process.cwd(),
   experimental: {

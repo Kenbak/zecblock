@@ -10,7 +10,7 @@ function load(file, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => dependencies[name] ?? require(name) });
+  }).outputText, { exports, process: { env: {} }, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
 

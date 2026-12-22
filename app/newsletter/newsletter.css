@@ -1,6 +1,5 @@
 /*
- * Newsletter prose styles — loaded only on /newsletter routes via
- * app/newsletter/layout.tsx. These style rendered markdown/longform HTML
+ * Shared prose styles for newsletter routes and research articles. These style rendered markdown/longform HTML
  * (nl-* and .newsletter-content), so CSS classes are the right tool here.
  * Uses the same design tokens as the rest of the app (globals.css).
  */

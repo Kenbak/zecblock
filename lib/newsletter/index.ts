@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseNewsletterSource } from './frontmatter';
 import type { NewsletterIssue } from './types';
-import { extractSections, parseNewsletterContent } from './parser';
+import { parseNewsletterContent } from './parser';
 
 export type {
   NewsletterIssue,
@@ -31,20 +31,7 @@ export function getAllNewsletters(): NewsletterIssue[] {
   );
 
   return files
-    .map((file) => {
-      const slug = file.replace('.md', '');
-      const raw = fs.readFileSync(path.join(NEWSLETTER_DIR, file), 'utf8');
-      const { data, content } = parseNewsletterSource(raw);
-
-      return {
-        slug,
-        title: data.title || `Issue ${slug}`,
-        summary: data.summary || '',
-        date: data.date ? String(data.date) : slug,
-        issue: data.issue || 0,
-        content,
-      };
-    })
+    .map(file => readIssue(file.slice(0, -3)))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -53,14 +40,20 @@ export function getNewsletter(slug: string): NewsletterIssue | null {
   const filePath = path.join(NEWSLETTER_DIR, `${slug}.md`);
   if (!fs.existsSync(filePath)) return null;
 
-  const raw = fs.readFileSync(filePath, 'utf8');
+  return readIssue(slug);
+}
+
+function readIssue(slug: string): NewsletterIssue {
+  const raw = fs.readFileSync(path.join(NEWSLETTER_DIR, `${slug}.md`), 'utf8');
   const { data, content } = parseNewsletterSource(raw);
 
+  const date = data.date || slug;
   return {
     slug,
     title: data.title || `Issue ${slug}`,
     summary: data.summary || '',
-    date: data.date ? String(data.date) : slug,
+    date,
+    published: data.published ?? date,
     issue: data.issue || 0,
     content,
   };

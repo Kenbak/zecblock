@@ -11,6 +11,7 @@
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
+import { getAllResearch, researchIndex } from '@/lib/research';
 import { getAllNewsletters } from '@/lib/newsletter';
 import { getEndpointsByCategory } from '@/app/docs/endpoints';
 import { getTools } from '@/server/api/v1/mcp/catalog';
@@ -34,11 +35,12 @@ export type LlmsSection =
   | 'Tools'
   | 'Developers'
   | 'About'
-  | 'Newsletter';
+  | 'Newsletter'
+  | 'Research';
 
 export const SECTION_ORDER: LlmsSection[] = [
   'Explorer', 'Developers', 'Data pages', 'Network and mining', 'Privacy and shielded pools', 'Charts and valuation',
-  'Governance', 'Tools', 'About', 'Newsletter',
+  'Governance', 'Tools', 'About', 'Newsletter', 'Research',
 ];
 
 export interface LlmsDoc {
@@ -297,13 +299,41 @@ function newsletterDocs(): LlmsDoc[] {
       `# ${issue.title}`,
       '',
       ...(issue.summary ? [`> ${issue.summary}`, ''] : []),
-      `Published ${issue.date}${issue.issue ? ` · Issue ${issue.issue}` : ''} · Page: ${SITE_URL}${path}`,
+      `Published ${issue.published ?? issue.date}${issue.issue ? ` · Issue ${issue.issue}` : ''} · Page: ${SITE_URL}${path}`,
       '',
       issue.content.trim(),
       '',
     ].join('\n');
     return { path, markdownPath: markdownPathFor(path), section: 'Newsletter' as const, title: `${issue.title} | ZecBlock`, description: issue.summary, markdown };
   });
+}
+
+function researchDocs(): LlmsDoc[] {
+  const articles = getAllResearch();
+  if (!articles.length) return [];
+  const index = {
+    ...researchIndex,
+    section: 'Research' as const,
+    body: [
+      `RSS feed: ${SITE_URL}/research/rss`, '',
+      ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published} — ${article.summary}`),
+    ].join('\n'),
+  };
+  return [
+    { ...index, markdownPath: markdownPathFor(index.path), markdown: pageMarkdown(index, SITE_URL + index.path) },
+    ...articles.map(article => {
+      const path = `/research/${article.slug}`;
+      const markdown = [
+        `# ${article.title}`, '',
+        `> ${article.summary}`, '',
+        `Published ${article.published}${article.updated ? ` · Updated ${article.updated}` : ''} · Page: ${SITE_URL}${path}`, '',
+        article.content, '',
+        '## Sources', '',
+        ...article.sources.map(({ label, url }) => `- [${label}](${url})`), '',
+      ].join('\n');
+      return { path, markdownPath: markdownPathFor(path), section: 'Research' as const, title: `${article.title} | ZecBlock`, description: article.summary, markdown };
+    }),
+  ];
 }
 
 function chartDocs(): LlmsDoc[] {
@@ -336,7 +366,7 @@ export function getLlmsDocs(): LlmsDoc[] {
     description: entry.description,
     markdown: pageMarkdown(entry, `${SITE_URL}${entry.path}${TEMPLATE_PARAMS[entry.path]}`),
   }));
-  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs()];
+  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs()];
   cached = SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section));
   return cached;
 }
@@ -375,6 +405,7 @@ export function renderLlmsTxt(): string {
     '',
     `- [llms-full.txt](${SITE_URL}/llms-full.txt): every Markdown document above in one file.`,
     `- [Newsletter RSS](${SITE_URL}/newsletter/rss): weekly issues as a feed.`,
+    ...(docs.some(doc => doc.section === 'Research') ? [`- [Research RSS](${SITE_URL}/research/rss): research articles as a feed.`] : []),
     `- [Sitemap](${SITE_URL}/sitemap.xml): every indexable HTML page.`,
     '',
   );

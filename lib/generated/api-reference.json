@@ -123,6 +123,7 @@
             "learn",
             "learn_build",
             "newsletter",
+            "research",
             "about",
             "press",
             "attestations",
@@ -208,9 +209,9 @@
                   "type": "string",
                   "enum": [
                     "all",
+                    "sapling",
                     "orchard",
-                    "ironwood",
-                    "sapling"
+                    "ironwood"
                   ]
                 },
                 "view": {
@@ -599,10 +600,10 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "sprout",
+                  "sapling",
                   "orchard",
                   "ironwood",
-                  "sapling",
-                  "sprout",
                   "transparent"
                 ]
               }
@@ -799,9 +800,9 @@
               "type": "string",
               "enum": [
                 "all",
+                "sapling",
                 "orchard",
-                "ironwood",
-                "sapling"
+                "ironwood"
               ]
             },
             "view": {
@@ -1013,9 +1014,9 @@
                   "type": "string",
                   "enum": [
                     "all",
+                    "sapling",
                     "orchard",
-                    "ironwood",
-                    "sapling"
+                    "ironwood"
                   ]
                 },
                 "view": {

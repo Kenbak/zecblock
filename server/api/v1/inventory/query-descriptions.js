@@ -2,6 +2,8 @@
  * Documentation only. Fields backed by validation.js inherit their schema in
  * parameter-schemas.js. Supply bounds here for handlers that parse queries directly.
  */
+const { FLOW_POOL_IDS } = require('../../../lib/pools');
+
 const choice = (description, values, fallback) => ({
   description, type: 'string', enum: values, ...(fallback === undefined ? {} : { default: fallback }),
 });
@@ -153,7 +155,7 @@ module.exports = {
   '/v1/transactions/shielded': {
     flow_type: choice('Choose a public pool flow or fully shielded transactions.', ['all', 'shield', 'deshield', 'fully_shielded'], 'all'),
     min_zec: { type: 'number', minimum: 0, default: 0, description: 'Inclusive minimum in ZEC, rounded to zatoshis. Filters the fee for flow_type=fully_shielded and the amount for shielding or deshielding. A positive minimum in the all view excludes fully shielded rows.' },
-    pool: choice('Filter by pool. Mixed applies to public flows only. A specific pool in the all view excludes fully shielded rows.', ['all', 'sapling', 'orchard', 'ironwood', 'mixed'], 'all'),
+    pool: choice('Filter by pool. Mixed applies to public flows only. A specific pool in the all view excludes fully shielded rows.', ['all', ...FLOW_POOL_IDS, 'mixed'], 'all'),
     pq: flag('Require a Bonsai input or output. Fully shielded transactions cannot match.'),
   },
   '/v1/transactions/shielded-summary': {

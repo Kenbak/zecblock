@@ -1,8 +1,9 @@
 'use strict';
 
+const { POOL_IDS: POOLS } = require('../../lib/pools');
+
 const DAY_MS = 86400000;
 const PERIOD_DAYS = Object.freeze({ '7d': 7, '30d': 30, '90d': 90, '1y': 365 });
-const POOLS = Object.freeze(['sprout', 'sapling', 'orchard', 'ironwood']);
 
 // One database snapshot binds transaction counts to canonical block identities.
 // The surrounding height range detects missing blocks without treating ordinary

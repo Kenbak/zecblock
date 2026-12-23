@@ -4,6 +4,7 @@
 
 const express = require('express');
 const { bonsaiFlowSql } = require('../../lib/bonsai-sql');
+const { FLOW_POOL_IDS } = require('../../../lib/pools');
 const { unsummarisedHeights } = require('../../../lib/post-quantum-flow-summary');
 const router = express.Router();
 const { applyListCacheHeaders } = require('../../list-cache');
@@ -246,7 +247,7 @@ router.get('/api/shielded/list', async (req, res) => {
       && (req.query.cursor_txid === undefined || cursorTxid !== '')
       && isKnownQueryValue(req.query.direction, ['next', 'prev'])
       && isKnownQueryValue(req.query.flow_type, ['all', 'shield', 'deshield', 'fully_shielded'])
-      && isKnownQueryValue(req.query.pool, ['all', 'sapling', 'orchard', 'ironwood', 'mixed'])
+      && isKnownQueryValue(req.query.pool, ['all', ...FLOW_POOL_IDS, 'mixed'])
       && isCanonicalDecimalQuery(req.query.min_zec);
 
     const outcome = await deps.listCache.getOrLoad({

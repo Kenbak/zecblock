@@ -1,5 +1,5 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
-function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>load(path.resolve(path.dirname(file),name+'.ts')));return m.exports;}
+function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>name.endsWith('.json')?require(path.resolve(path.dirname(file),name)):load(path.resolve(path.dirname(file),name+'.ts')));return m.exports;}
 const {CHART_CATALOG}=load('lib/chart-catalog.ts');
 const sharing=load('lib/chart-sharing.ts');const {chartGeometry,chartMarkerIndices}=load('lib/chart-geometry.ts');
 const chart=CHART_CATALOG.find(c=>c.id==='shielded-supply');
@@ -166,7 +166,7 @@ test('category snapshot labels use the source timestamp, never the current time'
 function loadRoute(file, overrides={}) {
  const {createRequire}=require('node:module');const filename=path.resolve(file);
  const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:filename,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>{
+ const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>{if(name.endsWith('.json'))return createRequire(filename)(name);
   if(name in overrides)return overrides[name];
   if(name==='server-only')return {};
   if(name.startsWith('@/components/')||name==='../ChartsClient')return new Proxy({},{get:()=>()=>null});

@@ -2,7 +2,7 @@
 // Draft checks that compare AI-written SQL with the question it answers.
 // Observed on staging: an Orchard question was answered from all shielded
 // transactions, and a "last 7 days" window ended after today.
-const POOLS = ['orchard', 'ironwood', 'sapling', 'sprout'];
+const { POOL_IDS: POOLS } = require('../../../lib/pools');
 const POOL_SOURCES = {
   orchard: 'count(*) FILTER (WHERE orchard) on transactions, daily.orchard for pool balances, or flows/flow_daily with pool = \'orchard\'',
   ironwood: 'count(*) FILTER (WHERE ironwood) on transactions, daily.ironwood for pool balances, or flows/flow_daily with pool = \'ironwood\'',

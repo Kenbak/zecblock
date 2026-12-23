@@ -1,10 +1,13 @@
+import registry from '../../lib/pool-registry.json';
+import type { ShieldedPoolKey } from '../../lib/shielded-pools';
+
 export const MAX_SUPPLY_ZAT = 21_000_000 * 1e8;
 
 export type TopLevelKey = 'public' | 'shielded' | 'unmined';
-export type ShieldedPoolKey = 'sprout' | 'sapling' | 'orchard' | 'ironwood';
+export type { ShieldedPoolKey };
 export type SupplyPoolKey = TopLevelKey | ShieldedPoolKey | 'transparent' | 'otherIssued';
 
-export const SHIELDED_POOL_KEYS: ShieldedPoolKey[] = ['sprout', 'sapling', 'orchard', 'ironwood'];
+export const SHIELDED_POOL_KEYS = registry.pools.map(pool => pool.id as ShieldedPoolKey);
 
 export function isShieldedPoolKey(key: SupplyPoolKey | null): key is ShieldedPoolKey {
   return key != null && (SHIELDED_POOL_KEYS as string[]).includes(key);

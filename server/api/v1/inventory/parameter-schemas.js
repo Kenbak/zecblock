@@ -2,6 +2,7 @@
 const queryDescriptions = require('./query-descriptions');
 const { z } = require('zod');
 const { schemas } = require('../../validation');
+const { POOL_IDS } = require('../../../lib/pools');
 const routeSchemas = {
   '/v1/addresses/:address': 'addressById',
   '/v1/transactions/shielded-summary': 'shieldedTxs',
@@ -122,7 +123,7 @@ function getQueryConstraint(route, name) {
     return { required: false, schema: { type: 'string', enum: ['24h', 'today', '3d', '7d', '30d', '90d', '6m', '1y', 'all'], default: '30d' }, description: 'Most recent completed UTC days plus today so far; 24h and today mean since 00:00 UTC only; 6m is 180 days; all reads the daily history rollups.' };
   }
   if (route === '/v1/shielded-pools/sources') {
-    if (name === 'pool') return { required: true, schema: { type: 'string', enum: ['sprout', 'sapling', 'orchard', 'ironwood'] }, description: 'Shielded pool.' };
+    if (name === 'pool') return { required: true, schema: { type: 'string', enum: [...POOL_IDS] }, description: 'Shielded pool.' };
     if (name === 'period') return { required: false, schema: { type: 'string', enum: ['today', '7d', '30d', '90d', '1y', 'all'], default: '30d' }, description: 'Most recent completed UTC days plus today so far; today is since 00:00 UTC. Not combined with from/to.' };
     if (name === 'from' || name === 'to') return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day, inclusive. Default today when from is given.' : 'First UTC day, inclusive. Required with to. At most 4000 days.' };
     if (name === 'granularity') return { required: false, schema: { type: 'string', enum: ['day', 'week', 'month'] }, description: 'Bucket size. Default day up to 120 days, week up to 800, else month.' };

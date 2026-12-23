@@ -3,7 +3,7 @@
 // them across days adds the same coins up once per day. Observed in the agent
 // comparison: "is sapling dying" summed daily.sapling over 30 days and called
 // the result Sapling transactions.
-const STOCKS = new Set(['orchard', 'ironwood', 'sapling', 'sprout']);
+const STOCKS = new Set(require('../../../lib/pools').POOL_IDS);
 const DAILY = new Set(['daily', 'daily_query']);
 
 const lastName = fields => fields?.at(-1)?.String?.sval?.toLowerCase();

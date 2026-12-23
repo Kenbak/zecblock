@@ -206,6 +206,11 @@ const pageGuides = [
     questions: { 'Are newsletter figures live network readings?': 'Treat them as observations published for that issue and its stated date or window. They are not automatically current readings. Check the linked source and its dates before comparing an issue with today’s explorer data.' },
   },
   {
+    id: 'research', title: 'Using Research', url: '/research',
+    text: 'Research collects longer dated analyses of Zcash data. Each article shows its publication date, and an RSS feed announces new ones. Open an article to read its figures, method and linked sources.\n\nThis guide does not receive an article’s text automatically. For current supported network data, ask a specific analytics question; for an article’s claim, check the article’s date, method and cited source.',
+    questions: { 'Do research articles update with the network?': 'Treat an article’s figures as observations for its stated dates or block range, not as live readings. Compare them with the relevant explorer page or a new query when you need the current state.' },
+  },
+  {
     id: 'about', title: 'Reading About ZecBlock', url: '/about',
     text: 'About explains the explorer’s purpose, development history, open-source work and contribution links. Its network cards are public observations; the timeline describes product development rather than protocol activation.\n\nUse the explorer pages for current block and transaction records, the API documentation for integration details and the linked project resources for contribution information. Ask does not infer today’s product deployment state from an old timeline entry.',
     questions: { 'Where do I find integration details?': 'Open API Docs for endpoint parameters, response schemas, units and examples. The About page provides project context; it is not the API contract.' },

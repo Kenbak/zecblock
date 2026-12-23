@@ -1,0 +1,8 @@
+{
+  "pools": [
+    { "id": "sprout", "label": "Sprout", "publicFlows": false },
+    { "id": "sapling", "label": "Sapling", "publicFlows": true },
+    { "id": "orchard", "label": "Orchard", "publicFlows": true },
+    { "id": "ironwood", "label": "Ironwood", "publicFlows": true }
+  ]
+}

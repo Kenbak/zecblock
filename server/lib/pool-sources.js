@@ -39,13 +39,13 @@
 
 const crypto = require('crypto');
 const x = require('./exchange-flows');
+const { POOL_IDS: POOLS } = require('./pools');
 const { POOL_BY_ADDRESS, getPoolName } = require('../api/mining-pools');
 
 // Bump when classification or the SQL changes meaning: stored rows become
 // stale and need `refresh-pool-sources --rebuild`.
 // 2: post-quantum (Bonsai) legs are "post_quantum" instead of "transparent".
 const CLASSIFIER_VERSION = 2;
-const POOLS = Object.freeze(['sprout', 'sapling', 'orchard', 'ironwood']);
 const IN_CATEGORIES = Object.freeze(['migration', 'coinbase', 'mining', 'funding', 'other_coinbase', 'exchange', 'post_quantum', 'transparent', 'unknown']);
 const OUT_CATEGORIES = Object.freeze(['migration', 'fee', 'exchange', 'post_quantum', 'transparent', 'unknown']);
 
@@ -600,7 +600,7 @@ function parseQuery(query = {}, now = Date.now()) {
   const allowed = new Set(['pool', 'period', 'from', 'to', 'granularity']);
   for (const key of Object.keys(query)) if (!allowed.has(key)) throw new PoolSourceQueryError('Unknown query parameter');
   const pool = String(query.pool ?? '');
-  if (!POOLS.includes(pool)) throw new PoolSourceQueryError('pool must be sprout, sapling, orchard or ironwood');
+  if (!POOLS.includes(pool)) throw new PoolSourceQueryError(`pool must be one of ${POOLS.join(', ')}`);
   const today = new Date(now).toISOString().slice(0, 10);
   const hasRange = query.from != null || query.to != null;
   if (hasRange && query.period != null) throw new PoolSourceQueryError('Use period or from/to, not both');

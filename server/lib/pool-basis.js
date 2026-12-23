@@ -9,7 +9,7 @@
 //   price. Leaving value that does not re-enter a pool (deshields, fees)
 //   removes its modeled cost.
 // These are modeled USD amounts, not private note cost basis or owner profit.
-const POOLS = Object.freeze(['sprout', 'sapling', 'orchard', 'ironwood']);
+const { POOL_IDS: POOLS } = require('./pools');
 
 function average(state) {
   return state.balance_zat > 0 ? state.realized_cap_usd / (state.balance_zat / 1e8) : 0;

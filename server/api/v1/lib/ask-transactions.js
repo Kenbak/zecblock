@@ -2,6 +2,7 @@
 const { stripQuestionPunctuation } = require('../../../../lib/ask/text');
 const { z } = require('zod');
 const { createHash } = require('node:crypto');
+const { POOL_IDS } = require('../../../lib/pools');
 const txidSchema = z.string().regex(/^[a-fA-F0-9]{64}$/);
 const transactionQuerySchema = z.object({ mode: z.enum(['latest', 'detail']), txid: txidSchema.nullable(), limit: z.number().int().min(1).max(10) }).strict();
 function resolveTransactionQuery(input) {
@@ -39,8 +40,8 @@ function row(raw, kind) {
   const list = kind === 'list', pending = kind === 'pending';
   if (!list && !pending && !['confirmed', 'stale', 'unknown'].includes(raw.status)) throw new Error('Invalid transaction status');
   if (!list && !pending && ((raw.status === 'confirmed') !== (raw.isCanonical === true))) throw new Error('Inconsistent transaction status');
-  const pools = ['sprout', 'sapling', 'orchard', 'ironwood'].filter(pool => raw[list ? `has_${pool}` : `has${pool[0].toUpperCase()}${pool.slice(1)}`] === true).map(pool => pool[0].toUpperCase() + pool.slice(1));
-  const flagsComplete = ['sprout', 'sapling', 'orchard', 'ironwood'].every(pool => typeof raw[list ? `has_${pool}` : `has${pool[0].toUpperCase()}${pool.slice(1)}`] === 'boolean');
+  const pools = POOL_IDS.filter(pool => raw[list ? `has_${pool}` : `has${pool[0].toUpperCase()}${pool.slice(1)}`] === true).map(pool => pool[0].toUpperCase() + pool.slice(1));
+  const flagsComplete = POOL_IDS.every(pool => typeof raw[list ? `has_${pool}` : `has${pool[0].toUpperCase()}${pool.slice(1)}`] === 'boolean');
   const blockHash = pending ? null : raw[list ? 'block_hash' : 'blockHash'] ?? null;
   if (blockHash !== null && !txidSchema.safeParse(blockHash).success) throw new Error('Invalid transaction block hash');
   const status = pending ? 'pending' : list ? 'indexed' : raw.status;

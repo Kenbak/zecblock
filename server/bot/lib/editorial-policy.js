@@ -3,6 +3,7 @@
 const { addDays } = require('../../lib/transaction-activity');
 const { formatHashrate } = require('../../api/lib/hashrate');
 const f = require('./editorial-format');
+const { FLOW_POOL_IDS } = require('../../lib/pools');
 const BASE = 'https://zecblock.com';
 const number = f.number;
 const MARK = '🟨';
@@ -158,7 +159,7 @@ function flowStory(flow) {
   // Inclusive upper tail handles ties honestly. No extrapolated percentile.
   const tailPct = 100 * (greater + equal + 1) / (n + 1);
   if (tailPct > 0.5) return null;
-  if (!/^[a-f0-9]{64}$/.test(flow.txid) || !['sapling', 'orchard', 'ironwood', 'mixed'].includes(flow.pool)) return null;
+  if (!/^[a-f0-9]{64}$/.test(flow.txid) || ![...FLOW_POOL_IDS, 'mixed'].includes(flow.pool)) return null;
   const into = flow.flow_type === 'shield';
   const pool = f.POOLS[flow.pool];
   const where = pool || 'the shielded pools';

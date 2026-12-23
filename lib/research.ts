@@ -9,8 +9,69 @@ export const researchIndex = {
   description: 'Explore Zcash network findings, how-to articles and explainers with links to the underlying data and sources.',
 };
 
+export const RESEARCH_CATEGORIES = [
+  {
+    slug: 'privacy',
+    label: 'Privacy & shielded pools',
+    description: 'What explorers can and cannot see, unified addresses, shielded pools, memos and privacy heuristics.',
+  },
+  {
+    slug: 'developers',
+    label: 'Developers & API',
+    description: 'Query blocks, transactions, mempool, UTXOs, WebSockets, gRPC, SQL and MCP with ZecBlock’s public API.',
+  },
+  {
+    slug: 'network',
+    label: 'Network, fees & supply',
+    description: 'Block speed, confirmations, transaction fees, nodes, halving schedules, supply accounting and coin age.',
+  },
+  {
+    slug: 'mining',
+    label: 'Mining & consensus',
+    description: 'Mining pools, operator concentration, coinbase software tags, miner rewards, reorgs and orphan blocks.',
+  },
+  {
+    slug: 'exchanges-and-swaps',
+    label: 'Exchanges & swaps',
+    description: 'Exchange deposit and withdrawal flows, reserves vs on-chain balances, rich list limits and cross-chain ZEC swaps.',
+  },
+  {
+    slug: 'quantum',
+    label: 'Post-quantum',
+    description: 'Quantum exposure on legacy transparent addresses, Bonsai post-quantum coins and Zcash’s upgrade path.',
+  },
+] as const;
+
+export type ResearchCategoryMeta = (typeof RESEARCH_CATEGORIES)[number];
+export type ResearchCategory = ResearchCategoryMeta['slug'];
+export const RESEARCH_CATEGORY_SLUGS = RESEARCH_CATEGORIES.map(category => category.slug) as [ResearchCategory, ...ResearchCategory[]];
+export const researchCategorySchema = z.enum(RESEARCH_CATEGORY_SLUGS);
+
+export const CATEGORY_PREVIEW_LIMIT = 6;
+export const FEATURED_RESEARCH_LIMIT = 6;
+
+export function getResearchCategory(slug: string): ResearchCategoryMeta | undefined {
+  return RESEARCH_CATEGORIES.find(category => category.slug === slug);
+}
+
+export function isResearchCategory(slug: string): slug is ResearchCategory {
+  return RESEARCH_CATEGORIES.some(category => category.slug === slug);
+}
+
+export function researchTopicPath(category: ResearchCategory): string {
+  return `/research/topic/${category}`;
+}
+
+export function researchTopicMetadata(category: ResearchCategoryMeta) {
+  return {
+    path: researchTopicPath(category.slug),
+    title: `${category.label} — Zcash Research | ZecBlock`,
+    description: category.description,
+  };
+}
+
 const text = z.string().trim().min(1);
-const slugPattern = /^(?!rss$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const slugPattern = /^(?!(?:rss|topic)$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const common = {
   title: text,
   summary: text,
@@ -20,11 +81,13 @@ const common = {
   })).min(1),
   tags: z.array(text).optional(),
   related: z.array(z.string().regex(slugPattern)).optional(),
+  featured: z.boolean().optional(),
 };
 
 const metadata = z.union([
   z.strictObject({
     ...common,
+    category: researchCategorySchema.optional(),
     published: publicationDate,
     updated: publicationDate.optional(),
     reviewed: z.never().optional(),
@@ -34,6 +97,7 @@ const metadata = z.union([
   }),
   z.strictObject({
     ...common,
+    category: researchCategorySchema,
     published: z.never().optional(),
     updated: z.never().optional(),
     reviewed: z.iso.date(),
@@ -75,11 +139,55 @@ export function getAllResearch(now = new Date()): ResearchArticle[] {
   for (const article of released) {
     if (article.related) article.related = [...new Set(article.related)].filter(slug => visible.has(slug) && slug !== article.slug);
   }
-  return released.sort((a, b) => Date.parse(b.published ?? b.releaseAt) - Date.parse(a.published ?? a.releaseAt));
+  return released.sort((a, b) =>
+    Date.parse(b.published ?? b.releaseAt) - Date.parse(a.published ?? a.releaseAt)
+    || a.slug.localeCompare(b.slug, 'en'));
 }
 
 export function relatedResearch(article: ResearchArticle, articles: ResearchArticle[]) {
   return (article.related ?? []).flatMap(slug => articles.find(item => item.slug === slug) ?? []);
+}
+
+export function getFeaturedResearch(articles: ResearchArticle[], limit = FEATURED_RESEARCH_LIMIT): ResearchArticle[] {
+  return articles.filter(article => article.featured).slice(0, limit);
+}
+
+export function getArticlesInCategory(category: ResearchCategory, articles: ResearchArticle[]): ResearchArticle[] {
+  return articles.filter(article => article.category === category);
+}
+
+/** Active categories in canonical order. Pass evergreenOnly=true on the index so dated findings stay in their own section. */
+export function getActiveResearchCategories(
+  articles: ResearchArticle[],
+  options: { evergreenOnly?: boolean } = {},
+): Array<{ category: ResearchCategoryMeta; articles: ResearchArticle[] }> {
+  const pool = options.evergreenOnly ? articles.filter(article => !article.published) : articles;
+  return RESEARCH_CATEGORIES
+    .map(category => ({ category, articles: pool.filter(article => article.category === category.slug) }))
+    .filter(group => group.articles.length > 0);
+}
+
+export function getCategoryNeighbors(
+  article: ResearchArticle,
+  articles: ResearchArticle[],
+  moreLimit = CATEGORY_PREVIEW_LIMIT,
+): {
+  category: ResearchCategoryMeta;
+  previous?: ResearchArticle;
+  next?: ResearchArticle;
+  more: ResearchArticle[];
+  total: number;
+} | null {
+  if (!article.category) return null;
+  const category = getResearchCategory(article.category);
+  if (!category) return null;
+  const group = getArticlesInCategory(category.slug, articles);
+  const index = group.findIndex(item => item.slug === article.slug);
+  if (index === -1) return null;
+  const previous = index > 0 ? group[index - 1] : undefined;
+  const next = index < group.length - 1 ? group[index + 1] : undefined;
+  const more = group.filter(item => item.slug !== article.slug).slice(0, moreLimit);
+  return { category, previous, next, more, total: group.length };
 }
 
 export function researchDate(value: string) {

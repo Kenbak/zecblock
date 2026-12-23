@@ -20,6 +20,7 @@ sources:
     url: "https://zecblock.com/block/3701771"
   - label: "Block 3,701,486 (no known pool)"
     url: "https://zecblock.com/block/3701486"
+category: "mining"
 ---
 
 Zcash added 103,656 blocks to its chain in the 30 days from November 22 to December 21, 2026. ZecBlock credits them to seventeen pool names, but most of the blocks went to very few of them. Foundry USA was credited with a quarter of all blocks on its own. ViaBTC was credited with even more, once you notice that its blocks pay out under two names.

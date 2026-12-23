@@ -16,7 +16,12 @@ const DEFAULTS = {
   windowSeconds: 7 * DAY,
   rateWindowSeconds: 30 * DAY,
   // shield minus withdrawal -> weight. Fee-sized gaps are real but far rarer.
-  gaps: [[0, 1], [5000, 0.02], [10000, 0.02], [15000, 0.005], [20000, 0.005]],
+  // 1,000 to 4,000 follow the ZIP 2009 standard (1,000 per logical action from
+  // block 3,590,000); 5,000 to 20,000 the earlier 5,000. Measured 2026-12-23 as
+  // forward minus time-reversed matches within 15 minutes, last 30 days:
+  // 1,000 22-0, 2,000 21-0, 3,000 5-0, 4,000 20-5, 5,000 7-2, 10,000 65-1
+  // (exact amounts 2,416-17). Before ZIP 2009, 1,000 to 4,000 had 1 match in all.
+  gaps: [[0, 1], [1000, 0.02], [2000, 0.02], [3000, 0.005], [4000, 0.01], [5000, 0.02], [10000, 0.02], [15000, 0.005], [20000, 0.005]],
   linkPrior: 0.08,
   lagSoftening: 600,
 };
@@ -28,7 +33,7 @@ const PUBLISH_SCORE = 0.976;
 
 // Stored rows carry the version that wrote them. Rows from earlier scoring are
 // never served; they stay until they expire.
-const MODEL_VERSION = '3.0';
+const MODEL_VERSION = '3.1';
 const CURRENT_MODEL = `evidence @> '{"model":"${MODEL_VERSION}"}'`;
 
 function trailingZeros(amount) {

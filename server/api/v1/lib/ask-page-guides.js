@@ -192,7 +192,7 @@ const pageGuides = [
   },
   {
     id: 'learn', title: 'Using Learn Zcash', url: '/learn',
-    text: 'Learn Zcash collects links to wallets, privacy explanations, node software, development tools and protocol resources. Choose the section for your task and follow the official project documentation for setup or current compatibility.\n\nA wallet manages payments, a full node validates the chain and an indexing service makes data easier to query. These roles are different. Resource descriptions are guidance, not evidence about which software produced an individual transaction.',
+    text: 'Learn Zcash collects links to wallets, privacy explanations, node software, development tools and protocol resources. Choose the section for your task and follow the official project documentation for setup or current compatibility. The privacy section also explains post-quantum status: ordinary transparent addresses are not protected, Bonsai transparent addresses are live, and Zcash Labs targets January 2027 for an in-place Ironwood upgrade.\n\nA wallet manages payments, a full node validates the chain and an indexing service makes data easier to query. These roles are different. Resource descriptions are guidance, not evidence about which software produced an individual transaction.',
     questions: { 'What is the difference between a wallet and a full node?': 'A wallet manages keys and payment workflows. A full node independently validates the blockchain and network rules. Indexing services organize data for applications. One product may combine roles, but the roles are not interchangeable.' },
   },
   {

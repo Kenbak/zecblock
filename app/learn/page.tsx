@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { PageSectionNav } from '@/components/PageSectionNav';
 import { getBaseUrl, getNetwork } from '@/lib/seo';
-import { community, moreWallets, teams } from '@/lib/learn-resources';
+import { community, moreWallets, teams, quantumIntro, quantumNote, quantumStates } from '@/lib/learn-resources';
 import styles from './learn.module.css';
 import { PrivacyTerminal } from './PrivacyTerminal';
 import { Arrow, Destination, ResourceList, SectionTitle, SectionTransition } from './ui';
@@ -124,6 +124,15 @@ export default function LearnPage() {
           <details><summary>Encrypted memos and viewing keys</summary><div><p>Shielded payments can include encrypted memos. A compatible viewing key can disclose the activity it covers without granting spending authority. Treat it as sensitive financial information.</p><p>You do not need to share a key to use an explorer. If you choose to inspect your own encrypted transaction, use the dedicated tool and read its key-handling explanation.</p><Link href="/decrypt" className={styles.textLink}>Open memo decryption <Arrow /></Link></div></details>
           <details><summary>Does shielding hide my internet connection?</summary><div><p>On-chain privacy and network privacy are separate. Wallet servers and other network services may see connection metadata such as an IP address.</p><p>Tools such as Tor or Nym can address parts of that exposure, depending on how your wallet connects.</p><div className={styles.inlineLinks}><Destination href="https://www.torproject.org/" className={styles.textLink}>Tor <Arrow external /></Destination><Destination href="https://nym.com/" className={styles.textLink}>Nym <Arrow external /></Destination></div></div></details>
         </div>
+      </div>
+      <div id="post-quantum" className={styles.quantum}>
+        <h3>What about quantum computers?</h3>
+        <p>{quantumIntro}</p>
+        <ul>{quantumStates.map(item => <li key={item.name}>
+          <span className={styles.quantumHead}><code>{item.prefix}</code><span className={styles.status} data-live={item.status === 'Live' || undefined}>{item.status}</span></span>
+          <strong>{item.name}</strong><p>{item.text}</p>
+        </li>)}</ul>
+        <div className={styles.quantumFoot}><p>{quantumNote}</p><div className={styles.inlineLinks}><Link href="/quantum" className={styles.textLink}>Follow the upgrade <Arrow /></Link><Link href="/quantum#bonsai-wallets" className={styles.textLink}>Wallets with Bonsai <Arrow /></Link></div></div>
       </div>
       <SectionTransition href="#build" label="Build on Zcash" />
     </section>

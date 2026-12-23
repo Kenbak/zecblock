@@ -10,7 +10,8 @@ source on the host.
 | `targets.json` | Desired state: host alias, network, role, unit, port, and whether the deploy workflow manages it. |
 | `host.sh` | The only install procedure. `status` reports; `deploy <sha>` checks out, installs, health-gates and rolls back. It refuses hosts with edited tracked files. |
 | `migrations.js` | Compares `server/deploy/sql` and `server/deploy/migrations` with `schema_migrations`, by number and, from 047, by file name and SHA-256. A file applies to all networks unless its header has `-- networks: <name>`. |
-| `drift-report.js` | Read-only comparison of every host with the mainnet primary, `origin/main`, `.node-version`, its role and its schema. Exits 1 on drift. |
+| `jobs.json` | The timers, services and crontab each host must have, as files in this repository. |
+| `drift-report.js` | Read-only comparison of every host with the mainnet primary, `origin/main`, `.node-version`, its role, its schema and `jobs.json`. Exits 1 on drift. |
 | `write-ssh-config.sh` | CI only: writes the `targets.json` aliases from host secrets. |
 
 `.github/workflows/deploy.yml` deploys each `"deploy": true` target in order
@@ -26,6 +27,20 @@ The aliases in `targets.json` match the operator `~/.ssh/config`:
 ```bash
 node server/deploy/release/drift-report.js
 ```
+
+## Scheduled jobs
+
+Change a job here first, then install the same file on the host.
+
+- A systemd job: add its `.service` and `.timer` to the host in `jobs.json`.
+- A cron job: edit `crontab.production` or `crontab.testnet`, and give a
+  mainnet job a rule in `server/lib/job-freshness.js` that says how old its data
+  may get. `check-analytics-completeness.js` runs those rules every thirty
+  minutes and fails when one is broken; `check-ops-health.sh` reports a job that
+  keeps failing for three hours.
+
+`server/tests/server-jobs.test.js` fails when a job is missing from these files.
+Hosts send hashes of their unit files and crontab, never the contents.
 
 ## Schema changes
 

@@ -40,11 +40,41 @@ if [[ $EUID -eq 0 ]]; then
       restart) systemctl restart "$SERVICE" ;;
       restart-also) local unit; for unit in ${ALSO_RESTART:-}; do systemctl restart "$unit" || true; done ;;
       disable) systemctl disable --now "$SERVICE" ;;
+      crontab-hash) (crontab -l 2>/dev/null || true) | job_hash ;;
     esac
   }
 else
   priv() { sudo -n /usr/local/sbin/zecblock-deploy-priv "$@"; }
 fi
+
+# Hash of a unit or crontab without comments and blank lines, as jobs.js does it.
+job_hash() { { grep -vE '^[[:space:]]*([#;]|$)' || true; } | sha256sum | cut -d' ' -f1; }
+
+# Installed timers, their services and the crontab, for jobs.json. Never fails
+# status: the deploy workflow reads the lines before these.
+jobs_status() {
+  local file name dropins copy differs path
+  for file in /etc/systemd/system/{cipherscan,zecblock}-*.{service,timer}; do
+    [[ -r "$file" ]] || continue
+    name="$(basename "$file")"
+    [[ "$name" == *@.* ]] && continue
+    dropins="$(systemctl show -p DropInPaths --value "$name" 2>/dev/null | tr ' ' '\n' | sed 's|.*/||' | paste -sd, -)"
+    printf 'unit=%s hash=%s enabled=%s active=%s dropins=%s\n' "$name" "$(job_hash < "$file")" \
+      "$(systemctl is-enabled "$name" 2>/dev/null || true)" "$(systemctl is-active "$name" 2>/dev/null || true)" "$dropins"
+  done
+  printf 'crontab=%s\n' "$(priv crontab-hash 2>/dev/null || echo unavailable)"
+  # Jobs that run from a copy of the code instead of the checkout.
+  for file in /etc/systemd/system/{cipherscan,zecblock}-*.service; do
+    [[ -r "$file" && "$file" != *@.* ]] || continue
+    copy="$(systemctl show -p WorkingDirectory --value "$(basename "$file")" 2>/dev/null)"
+    [[ "$copy" == /opt/* && -d "$copy/server" ]] || continue
+    differs="$(cd "$copy" && { find server lib -name node_modules -prune -o -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' \) -print 2>/dev/null || true; } | while read -r path; do
+      [[ -f "$CHECKOUT/$path" ]] || continue
+      cmp -s "$path" "$CHECKOUT/$path" || echo "$path"
+    done | sort | paste -sd, -)"
+    printf 'copy=%s dir=%s differs=%s\n' "$(basename "$file")" "$copy" "$differs"
+  done
+}
 
 # Tracked modifications are drift; untracked logs and deploy markers are not.
 tracked_changes() { git status --porcelain --untracked-files=no; }
@@ -78,6 +108,7 @@ status() {
   printf 'deploy_user=%s\n' "$(id -un)"
   if [[ $EUID -ne 0 ]]; then
     priv status "$([[ "$ROLE" == passive ]] && echo passive || echo serving)"
+    jobs_status || true
     return
   fi
   printf 'service=%s active=%s enabled=%s\n' "$SERVICE" \
@@ -85,6 +116,7 @@ status() {
   printf 'service_user=%s\n' "$(systemctl show -p User --value "$SERVICE")"
   printf 'pg_in_recovery=%s\n' "$(sudo -u postgres psql -qtAX -c 'SELECT pg_is_in_recovery()' 2>/dev/null || echo unknown)"
   printf 'applied_migrations=%s\n' "$(applied_migrations)"
+  jobs_status || true
 }
 
 migrations_ok() {

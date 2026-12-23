@@ -152,5 +152,7 @@ jobs:
 
       - name: Verify no drift across deployed targets
         if: always() && steps.roles.outcome == 'success' && steps.changes.outputs.deploy == 'true'
+        # `shell: bash` sets pipefail; without it tee hides the report's exit code.
+        shell: bash
         run: |
           node server/deploy/release/drift-report.js --deployed-only | tee -a "$GITHUB_STEP_SUMMARY"

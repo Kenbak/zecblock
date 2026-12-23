@@ -3,6 +3,7 @@
 const {loadEnv}=require('../lib/job-utils');
 const {getPool}=require('../lib/db-pool');
 const {STATE_KEY}=require('../lib/address-clusters');
+const {jobFreshness}=require('../lib/job-freshness');
 // Small aggregate tables only; no full-chain scan in a health check.
 const TABLES=['privacy_trends_daily','zec_price_daily','utxo_age_daily','miner_destination_daily','mvrv_daily','analytics_history_daily','transparent_realized_cap_daily','pool_realized_cap_daily'];
 function freshnessHealthy(datasets) {
@@ -54,7 +55,7 @@ async function report(db) {
 }
 async function run() {
  loadEnv(__dirname);const db=getPool({max:1,statement_timeout:5000,query_timeout:6000,application_name:'analytics-completeness'});
- try {const result=await report(db);console.log(JSON.stringify(result));if(!result.replayHealthy||!result.sourcesHealthy||!result.freshnessHealthy)process.exitCode=1;}
+ try {const result=await report(db);result.jobs=await jobFreshness(db);console.log(JSON.stringify(result));if(result.jobs.stale.length)console.error(`Stale jobs: ${result.jobs.stale.join(', ')}`);if(!result.replayHealthy||!result.sourcesHealthy||!result.freshnessHealthy||!result.jobs.healthy)process.exitCode=1;}
  finally{await db.end();}
 }
 if(require.main===module)run().catch(error=>{console.error(error.message);process.exitCode=1;});

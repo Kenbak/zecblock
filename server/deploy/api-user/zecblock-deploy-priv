@@ -25,6 +25,8 @@ case "${1:-}" in
                 ELSE (SELECT string_agg(version, ',' ORDER BY version) FROM schema_migrations) END" \
         2>/dev/null || echo 'unreadable')"
     fi ;;
+  # Root's crontab can hold secrets: only its hash leaves the host.
+  crontab-hash) (crontab -l 2>/dev/null || true) | { grep -vE '^[[:space:]]*([#;]|$)' || true; } | sha256sum | cut -d' ' -f1 ;;
   restart) systemctl restart "$SERVICE" ;;
   restart-also) for unit in ${ALSO_RESTART:-}; do systemctl restart "$unit" || true; done ;;
   disable) systemctl disable --now "$SERVICE" ;;
@@ -38,5 +40,5 @@ case "${1:-}" in
       -p NoNewPrivileges=true -p EnvironmentFile=/etc/zecblock/api.env -p EnvironmentFile=/etc/zecblock/api-db.env \
       -p WorkingDirectory="$CHECKOUT" \
       "${node:-/usr/bin/node}" server/deploy/release/migrations.js check --network "$network" ;;
-  *) echo "usage: zecblock-deploy-priv status [passive] | restart | restart-also | disable | migrations-check <network>" >&2; exit 64 ;;
+  *) echo "usage: zecblock-deploy-priv status [passive] | crontab-hash | restart | restart-also | disable | migrations-check <network>" >&2; exit 64 ;;
 esac

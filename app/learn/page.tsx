@@ -1,72 +1,23 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { PageSectionNav } from '@/components/PageSectionNav';
 import { getBaseUrl, getNetwork } from '@/lib/seo';
+import { community, moreWallets, teams } from '@/lib/learn-resources';
 import styles from './learn.module.css';
 import { PrivacyTerminal } from './PrivacyTerminal';
+import { Arrow, Destination, ResourceList, SectionTitle, SectionTransition } from './ui';
 
 const sections = [
   { id: 'start', label: 'Start here' },
   { id: 'wallets', label: 'Wallets' },
   { id: 'get-zec', label: 'Get ZEC' },
   { id: 'privacy', label: 'Privacy basics' },
-  { id: 'build', label: 'Build & run a node' },
+  { id: 'build', label: 'Build' },
   { id: 'reading', label: 'Further reading' },
   { id: 'resources', label: 'Ecosystem' },
 ];
 
-type Resource = { name: string; description: string; href: string; logo?: string };
-const nodes: Resource[] = [
-  { name: 'Zakura', description: 'Full node with pruning, snapshots and zcashd compatibility.', href: 'https://zakura.com/', logo: '/brands/zakura.svg' },
-  { name: 'Zebra', description: 'Rust full node from the Zcash Foundation.', href: 'https://github.com/ZcashFoundation/zebra', logo: '/brands/zebra.png' },
-  { name: 'Zaino', description: 'Zingolabs indexing infrastructure for wallets and apps.', href: 'https://github.com/zingolabs/zaino', logo: '/brands/zingolabs.png' },
-  { name: 'lightwalletd', description: 'Compact blockchain data for light wallets.', href: 'https://github.com/zcash/lightwalletd', logo: '/brands/zcash.png' },
-  { name: 'zcash.nix', description: 'Nix packages and NixOS modules for Zcash nodes, indexers and wallets.', href: 'https://github.com/cypherpunktech/zcash.nix', logo: '/brands/cypherpunktech.jpg' },
-];
-const development: Resource[] = [
-  { name: 'librustzcash', description: 'Rust libraries for transactions, keys and wallets.', href: 'https://github.com/zcash/librustzcash', logo: '/brands/zcash.png' },
-  { name: 'Zingolib', description: 'Zingolabs light-wallet library.', href: 'https://github.com/zingolabs/zingolib', logo: '/brands/zingolabs.png' },
-  { name: 'Protocol & ZIPs', description: 'The protocol and Zcash Improvement Proposals.', href: 'https://zips.z.cash/', logo: '/brands/zcash.png' },
-];
-const community: Resource[] = [
-  { name: 'Zcash learning hub', description: 'Guides to Zcash, its technology and the wider ecosystem.', href: 'https://z.cash/learn/' },
-  { name: 'Zechub', description: 'Community-maintained explainers, tutorials and educational resources.', href: 'https://zechub.wiki/' },
-  { name: 'Community forum', description: 'Join protocol, governance and ecosystem discussions.', href: 'https://forum.zcashcommunity.com/' },
-  { name: 'Zcash Foundation', description: 'Open-source infrastructure, research and community support.', href: 'https://zfnd.org/' },
-  { name: 'Shielded Labs', description: 'Independent development and research for Zcash.', href: 'https://shieldedlabs.net/' },
-  { name: 'Zcash Community Grants', description: 'Funding for projects that advance the Zcash ecosystem.', href: 'https://zcashcommunitygrants.org/' },
-];
-
-function Arrow({ external = false }: { external?: boolean }) {
-  return <span aria-hidden="true">{external ? '↗' : '→'}</span>;
-}
-function Destination({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
-  return href.startsWith('/')
-    ? <Link href={href} className={className}>{children}</Link>
-    : <a href={href} className={className} target="_blank" rel="noopener noreferrer">{children}<span className="sr-only"> (opens in a new tab)</span></a>;
-}
-function ResourceList({ items }: { items: Resource[] }) {
-  return <ul className={styles.resourceList}>{items.map(item => <li key={item.href}>
-    <Destination href={item.href} className={styles.resource}>
-      <span className={styles.resourceName}>
-        {item.logo && <Image src={item.logo} alt="" width={28} height={28} className={styles.resourceLogo} />}
-        <span><strong>{item.name}</strong><span className={styles.description}>{item.description}</span></span>
-      </span>
-      <Arrow external={!item.href.startsWith('/')} />
-    </Destination>
-  </li>)}</ul>;
-}
-function SectionTitle({ number, title, description }: { number: string; title: string; description: string }) {
-  return <div className={styles.sectionTitle}><span className={styles.number}>{number}</span><div><h2>{title}</h2><p>{description}</p></div></div>;
-}
-function SectionTransition({ href, label }: { href: string; label: string }) {
-  return <div className={styles.sectionTransition}>
-    <svg viewBox="0 0 800 44" preserveAspectRatio="none" aria-hidden="true"><path d="M2 2v8q0 12 20 12h280q20 0 32 10t32 10h432" /><circle cx="2" cy="2" r="2" /><circle cx="798" cy="42" r="2" /></svg>
-    <a href={href}><span className={styles.meta}>Continue</span> {label} <Arrow /></a>
-  </div>;
-}
 function Shield() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width="24" height="24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z" /><path d="m8 12 3 3 5-6" /></svg>;
 }
@@ -90,17 +41,15 @@ export default function LearnPage() {
           <div className={styles.heroActions}>
             <Destination href="https://forum.zcashcommunity.com/" className={`${styles.button} ${styles.primaryButton}`}>Join the forum <Arrow external /></Destination>
             <Destination href="https://discord.gg/zcash" className={styles.button}>Discord <Arrow external /></Destination>
-            <Destination href="https://pool.tazminer.com/" className={styles.button}>Mine testnet ZEC <Arrow external /></Destination>
+            <Destination href="/learn/build" className={styles.button}>Build on Zcash <Arrow /></Destination>
           </div>
-          <p className={styles.heroNote}>Browser mining uses testnet Zcash (TAZ), for learning and testing. Testnet coins have no monetary value.</p>
-          <a href="#build" className={styles.textLink}>Want to build on Zcash? Start here <Arrow /></a>
         </div>
         <PrivacyTerminal />
       </div>
       <PageSectionNav sections={sections} ariaLabel="Learn Zcash sections" className={styles.heroNav} />
       <ol className={styles.steps} aria-label="Get started with Zcash">
         <li><a href="#wallets"><span className={styles.stepIndex}>01</span><span><strong>Choose a wallet</strong><span>Keep your keys. Receive shielded ZEC.</span></span><Arrow /></a></li>
-        <li><a href="#get-zec"><span className={styles.stepIndex}>02</span><span><strong>Get some ZEC</strong><span>Swap crypto or receive a payment.</span></span><Arrow /></a></li>
+        <li><a href="#get-zec"><span className={styles.stepIndex}>02</span><span><strong>Get some ZEC</strong><span>Receive a payment or swap crypto.</span></span><Arrow /></a></li>
         <li><a href="#privacy"><span className={styles.stepIndex}>03</span><span><strong>Make a private payment</strong><span>Use a shielded balance and recipient.</span></span><Arrow /></a></li>
       </ol>
     </section>
@@ -121,7 +70,8 @@ export default function LearnPage() {
           <Destination href="https://vizor.cash/" className={styles.button}>Get Vizor <Arrow external /></Destination>
         </article>
       </div>
-      <div className={styles.sectionNote}><p>Back up your recovery phrase offline. It controls your funds; ZecBlock never needs it.</p><Destination href="https://github.com/zingolabs" className={styles.textLink}>Also explore Zingo <Arrow external /></Destination></div>
+      <div className={styles.moreWallets}><h3>More wallets with shielded ZEC</h3><ResourceList items={moreWallets} /></div>
+      <div className={styles.sectionNote}><p>Back up your recovery phrase offline. It controls your funds; ZecBlock never needs it.</p></div>
       <SectionTransition href="#get-zec" label="Get ZEC" />
     </section>
 
@@ -129,17 +79,18 @@ export default function LearnPage() {
       <SectionTitle number="02" title="Get ZEC into your wallet" description="Start with your wallet’s receive address, then choose how to fund it." />
       <div className={styles.funding}>
         <div className={styles.fundingMain}>
-          <span className={styles.eyebrow}>Swap into Zcash</span>
-          <h3>Get ZEC with CipherSwap</h3>
-          <p>Swap crypto from another chain into ZEC, powered by NEAR Intents. Choose your asset, review the quote and provide a compatible Zcash receive address.</p>
-          <Destination href="https://cipherswap.app/" className={`${styles.button} ${styles.primaryButton}`}>Open CipherSwap <Arrow external /></Destination>
-          <p className={styles.small}>The source-chain payment can remain public. Receiving ZEC does not make the entire cross-chain swap private.</p>
+          <span className={styles.eyebrow}>Receive or withdraw</span>
+          <h3>Send ZEC to your wallet</h3>
+          <p>Receive a payment, or withdraw from an exchange or service that supports Zcash.</p>
+          <ol><li>Copy the receive address from your wallet.</li><li>Check the service supports its address type and the correct network.</li><li>If it arrives as transparent ZEC, shield it in your wallet before making a private payment.</li></ol>
+          <p className={styles.small}>Review fees and the final receive amount before confirming.</p>
         </div>
         <div className={styles.fundingAside}>
-          <h3>Already have a way to get ZEC?</h3>
-          <p>Receive a payment, use your wallet’s swap feature, or withdraw from a service that supports Zcash.</p>
-          <ol><li>Copy the receive address from your wallet.</li><li>Check the service supports its address type and the correct network.</li><li>If it arrives as transparent ZEC, shield it in your wallet before making a private payment.</li></ol>
-          <p className={styles.small}>Review fees, the final receive amount and any provider requirements before confirming.</p>
+          <span className={styles.eyebrow}>Swap from another chain</span>
+          <h3>CipherSwap</h3>
+          <p>Swap crypto from another chain into ZEC, powered by NEAR Intents. Zodl and Vizor also have swaps built in.</p>
+          <Destination href="https://cipherswap.app/" className={`${styles.button} ${styles.primaryButton}`}>Open CipherSwap <Arrow external /></Destination>
+          <p className={styles.small}>CipherSwap is made by Atmosphere Labs, the team behind ZecBlock. The source-chain payment can remain public: receiving ZEC does not make the whole swap private.</p>
         </div>
       </div>
       <SectionTransition href="#privacy" label="Privacy basics" />
@@ -166,7 +117,7 @@ export default function LearnPage() {
           <Link href="/pools" className={styles.textLink}>Explore shielded pools <Arrow /></Link>
 
         </div></details>
-          <details><summary>Which address should I use?</summary><div><p>Use the receive address your wallet recommends. A Unified Address can bundle multiple receiver types; the sender’s wallet chooses a compatible receiver. The prefix alone does not guarantee a fully shielded payment.</p><dl className={styles.addressTypes}><div><dt>Unified</dt><dd><code>u1</code> mainnet · <code>utest1</code> testnet</dd></div><div><dt>Sapling</dt><dd><code>zs</code> mainnet · <code>ztestsapling</code> testnet</dd></div><div><dt>Transparent</dt><dd><code>t1 / t3</code> mainnet · <code>tm / t2</code> testnet</dd></div><div><dt>Post-quantum transparent</dt><dd><code>tu1</code> mainnet · <code>tutest1</code> testnet</dd></div></dl><p>These are prefixes, not payment addresses. Confirm shielded delivery in your wallet before sending.</p></div></details>
+          <details><summary>Which address should I use?</summary><div><p>Use the receive address your wallet recommends. A Unified Address can bundle multiple receiver types; the sender’s wallet chooses a compatible receiver. The prefix alone does not guarantee a fully shielded payment.</p><dl className={styles.addressTypes}><div><dt>Unified</dt><dd><code>u1</code> mainnet · <code>utest1</code> testnet</dd></div><div><dt>Sapling</dt><dd><code>zs</code> mainnet · <code>ztestsapling</code> testnet</dd></div><div><dt>Transparent</dt><dd><code>t1 / t3</code> mainnet · <code>tm / t2</code> testnet</dd></div><div><dt>Exchange-only transparent (TEX)</dt><dd><code>tex1</code> mainnet · <code>textest1</code> testnet</dd></div><div><dt>Post-quantum transparent</dt><dd><code>tu1</code> mainnet · <code>tutest1</code> testnet</dd></div></dl><p>These are prefixes, not payment addresses. Confirm shielded delivery in your wallet before sending.</p><Link href="/quantum" className={styles.textLink}>Post-quantum addresses on Zcash <Arrow /></Link></div></details>
           <details><summary>Offline signing and multisig: are they private?</summary><div><p>Not on their own. Offline signing describes where the key is used. Multisig describes how many approvals a spend needs. Both are security features, not privacy features.</p><p>A transparent ZEC payment still exposes its addresses and amount, however it was signed or approved. Privacy comes from sending between shielded addresses.</p></div></details>
           <details><summary>What are the different shielded pools?</summary><div><p>Sprout, Sapling, Orchard and Ironwood are generations of Zcash’s shielded value pools. They hold the same currency, ZEC, with different protocol capabilities and wallet support. Ironwood is the newest and the only one open to new deposits. ZEC can still leave Sapling and Orchard; Sprout is frozen.</p><p>Balances and movements at pool boundaries are public aggregates. They do not expose individual shielded balances.</p><Link href="/ironwood" className={styles.textLink}>Explore Ironwood <Arrow /></Link></div></details>
           <details><summary>What can an explorer actually see?</summary><div><p>Transparent addresses have public balances and activity. Shielded addresses do not have a publicly queryable balance or transaction history.</p><p>Similar amounts and timing around pool boundaries can suggest a possible link, but cannot prove a transfer or common ownership.</p><Link href="/privacy-risks" className={styles.textLink}>Understand public privacy signals <Arrow /></Link></div></details>
@@ -174,47 +125,22 @@ export default function LearnPage() {
           <details><summary>Does shielding hide my internet connection?</summary><div><p>On-chain privacy and network privacy are separate. Wallet servers and other network services may see connection metadata such as an IP address.</p><p>Tools such as Tor or Nym can address parts of that exposure, depending on how your wallet connects.</p><div className={styles.inlineLinks}><Destination href="https://www.torproject.org/" className={styles.textLink}>Tor <Arrow external /></Destination><Destination href="https://nym.com/" className={styles.textLink}>Nym <Arrow external /></Destination></div></div></details>
         </div>
       </div>
-      <SectionTransition href="#build" label="Build & run a node" />
+      <SectionTransition href="#build" label="Build on Zcash" />
     </section>
 
     <section id="build" className={styles.section}>
-      <SectionTitle number="04" title="Build on Zcash. Verify it yourself." description="From your first local experiment to your first contribution." />
-      <ol className={styles.buildSteps} aria-label="Start building on Zcash">
-        <li>
-          <span className={styles.meta}>01 · Run locally</span>
-          <h3 className={styles.buildIdentity}><Image src="/brands/zakura.svg" alt="" width={32} height={32} className={styles.projectLogo} /><span>Thus Spoke Zakura</span></h3>
-          <p>A local Regtest chain with wallets, funding and block controls.</p>
-          <Destination href="https://github.com/zcashlabs/thus-spoke-zakura" className={styles.textLink}>Start locally <Arrow external /></Destination>
-        </li>
-        <li>
-          <span className={styles.meta}>02 · Build an application</span>
-          <h3 className={styles.buildIdentity}><Image src="/brands/zcash-labs.png" alt="" width={32} height={32} className={styles.projectLogo} /><span>zcash.js</span></h3>
-          <p>An experimental TypeScript SDK for Zcash queries and local wallets.</p>
-          <Destination href="https://github.com/zcashlabs/zcashjs" className={styles.textLink}>Explore the SDK <Arrow external /></Destination>
-        </li>
-        <li>
-          <span className={styles.meta}>03 · Test and inspect</span>
-          <h3 className={styles.buildIdentity}><Image src="/brands/zcash.png" alt="" width={32} height={32} className={styles.projectLogo} /><span>Get testnet ZEC</span></h3>
-          <p>Mine TAZ in your browser, then test your app and inspect transactions.</p>
-          <div className={styles.buildActions}>
-            <Destination href="https://pool.tazminer.com/" className={styles.button}>Mine in your browser <Arrow external /></Destination>
-            <div className={styles.buildLinks}>
-              <Destination href="https://testnet.zecblock.com/" className={styles.textLink}>Open testnet <Arrow external /></Destination>
-              <Destination href="/docs" className={styles.textLink}>API docs <Arrow /></Destination>
-            </div>
-          </div>
-        </li>
-        <li>
-          <span className={styles.meta}>04 · Find people & contribute</span>
-          <h3 className={styles.buildIdentity}><Image src="/brands/zypherpunk.jpg" alt="" width={32} height={32} className={styles.projectLogo} /><span>Zypherpunk</span></h3>
-          <p>Build, learn and contribute with the Zcash Labs developer community.</p>
-          <Destination href="https://x.com/zypherpunks/status/2110032705119232296" className={styles.textLink}>Explore Zypherpunk <Arrow external /></Destination>
-        </li>
-      </ol>
-      <p className={styles.testnetNote}>TAZ is testnet ZEC. Use your wallet’s testnet receive address. Testnet coins have no monetary value; local Regtest uses a separate chain.</p>
-      <div className={styles.twoColumns}>
-        <div className={styles.directory}><h3>Nodes & indexing</h3><ResourceList items={nodes} /></div>
-        <div className={styles.directory}><h3>Libraries & protocol references</h3><ResourceList items={development} /></div>
+      <SectionTitle number="04" title="Build on Zcash" description="Tools for developers and people who run their own servers." />
+      <div className={styles.buildTeaser}>
+        <ul>
+          <li><strong>Start locally</strong><span>A private test chain, an SDK and free testnet ZEC.</span></li>
+          <li><strong>Run infrastructure</strong><span>Full nodes, indexers and wallet servers.</span></li>
+          <li><strong>Build wallets and apps</strong><span>Libraries, tools and the protocol specification.</span></li>
+          <li><strong>Follow the research</strong><span>Finality, scaling, network privacy and post-quantum work.</span></li>
+        </ul>
+        <div className={styles.inlineLinks}>
+          <Destination href="/learn/build" className={`${styles.button} ${styles.primaryButton}`}>Open the builder guide <Arrow /></Destination>
+          <Destination href="/docs" className={styles.button}>API docs <Arrow /></Destination>
+        </div>
       </div>
       <SectionTransition href="#reading" label="Further reading" />
     </section>
@@ -240,14 +166,9 @@ export default function LearnPage() {
 
     <section id="resources" className={styles.section}>
       <SectionTitle number="06" title="People and projects moving Zcash forward" description="People, projects and references to help you go further." />
-      <div className={styles.twoColumns}>
-        <div className={styles.directory}><h3>Learn & discuss</h3><ResourceList items={community.slice(0, 3)} /></div>
-        <div className={styles.directory}><h3>Contribute & support</h3><ResourceList items={community.slice(3)} /></div>
-      </div>
-      <article className={styles.cypherpunk}>
-        <div><span className={styles.eyebrow}>Company spotlight · Nasdaq: CYPH</span><h3><span className={styles.companyLogo}><Image src="/brands/cypherpunk.svg" alt="Cypherpunk Technologies" width={170} height={25} /></span></h3><p>A public company focused on Zcash through its ZEC treasury, mining and investment in privacy technology.</p></div>
-        <div><p><strong>What is $CYPH?</strong> The company’s stock ticker. Shares represent an interest in the company; ZEC is the currency used on the Zcash network.</p><div className={styles.inlineLinks}><Destination href="https://www.cypherpunk.com/" className={styles.textLink}>Explore Cypherpunk <Arrow external /></Destination><Destination href="https://www.cypherpunk.com/investors/financials" className={styles.textLink}>Investor resources <Arrow external /></Destination></div></div>
-      </article>
+      <div className={styles.teamGrid}><h3>Teams building Zcash</h3><ResourceList items={teams} /></div>
+      <div className={styles.communityGrid}><h3>Learn &amp; discuss</h3><ResourceList items={community} /></div>
+      <p className={styles.companyLine}><Destination href="https://www.cypherpunk.com/" className={styles.textLink}>Cypherpunk Technologies</Destination> (Nasdaq: CYPH) is a public company that holds ZEC, mines Zcash and invests in privacy technology. Its shares are not ZEC.</p>
       <div className={styles.related}>
         <ResourceList items={[
           { name: 'Zcash Names', description: 'Human-readable names for shielded addresses.', href: 'https://www.zcashnames.com/' },

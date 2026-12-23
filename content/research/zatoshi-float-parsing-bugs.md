@@ -2,7 +2,7 @@
 title: "Why are my ZEC amounts off by one zatoshi?"
 summary: "Because a ZEC amount passed through a floating-point number. 0.29 ZEC becomes 28,999,999 zatoshis when multiplied and rounded down. Parse the decimal string, or use zatoshi fields."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-16"
+releaseAt: "2027-01-15"
 category: "developers"
 sources:
   - label: "ZecBlock API documentation"

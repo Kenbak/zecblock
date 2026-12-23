@@ -2,7 +2,7 @@
 title: "What node software do Zcash miners run?"
 summary: "Between November 23 and December 22, 2026, 78.02% of Zcash blocks carried a Zakura tag and 16.86% a Zebra tag. The tags are self-reported, and nearly all the untagged blocks come from two names."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-23"
+releaseAt: "2027-01-22"
 category: "mining"
 sources:
   - label: "ZecBlock mining concentration and software"

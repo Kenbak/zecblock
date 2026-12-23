@@ -2,7 +2,7 @@
 title: "Is ZEC flowing into or out of exchanges?"
 summary: "Between November 23 and December 22, 2026, ten labeled exchanges and custodians took in 12,796 ZEC more than they paid out. Add one bridge and the sign flips. How to read and calculate Zcash netflows."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-04"
+releaseAt: "2027-01-03"
 category: "exchanges-and-swaps"
 sources:
   - label: "ZecBlock exchanges"

@@ -2,7 +2,7 @@
 title: "Did faster blocks cause more Zcash reorgs?"
 summary: "There are more per day, about 6.4 against 3.7 before NU7, because there are three times as many blocks. Per 1,000 blocks, the data does not show that faster blocks changed the risk."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-26"
+releaseAt: "2027-01-25"
 category: "mining"
 sources:
   - label: "ZecBlock reorgs"

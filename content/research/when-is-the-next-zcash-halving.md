@@ -2,7 +2,7 @@
 title: "When is the next Zcash halving?"
 summary: "At block 6,132,390, expected around November 24, 2028. New ZEC per block will drop from 0.52083333 to 0.26041666, but on the current schedule the miner's part falls by less than half."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-02"
+releaseAt: "2027-01-01"
 category: "network"
 sources:
   - label: "ZecBlock network page: halving countdown"

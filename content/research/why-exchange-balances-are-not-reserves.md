@@ -2,7 +2,7 @@
 title: "How much ZEC do exchanges hold?"
 summary: "Ten labeled exchanges and custodians held 4,278,380.81 ZEC on December 23, 2026, about a quarter of all ZEC. The real total could be quite different, and Grayscale's own filing shows why."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "exchanges-and-swaps"
 featured: true
 sources:

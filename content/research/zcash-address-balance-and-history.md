@@ -2,7 +2,7 @@
 title: "How do I check a Zcash address balance and transaction history?"
 summary: "Paste a transparent Zcash address (t1 or t3) into ZecBlock to see its balance and every transaction. Shielded balances are private and can't be looked up by anyone."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 sources:
   - label: "Example address on ZecBlock"

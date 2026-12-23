@@ -2,7 +2,7 @@
 title: "How do I list confirmed UTXOs for a Zcash address?"
 summary: "Call /v1/addresses/:address/utxos for every confirmed unspent output of a transparent Zcash address. Outputs being spent in the mempool stay listed until a block confirms it."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-29"
+releaseAt: "2026-12-28"
 category: "developers"
 sources:
   - label: "Example address on ZecBlock"

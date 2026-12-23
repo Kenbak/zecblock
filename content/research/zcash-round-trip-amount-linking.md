@@ -2,7 +2,7 @@
 title: "Can shielding and unshielding the same ZEC amount be linked?"
 summary: "Often, yes. In the week to December 23, 2026, ZecBlock matched about one in nine withdrawals from shielded pools to an earlier deposit, using public amounts and times."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-01"
+releaseAt: "2026-12-31"
 category: "privacy"
 sources:
   - label: "ZecBlock privacy risks page"

@@ -2,7 +2,7 @@
 title: "Why don't Zcash pool flows match pool balances?"
 summary: "Ironwood's public flows were negative by 17,532 ZEC over 30 days while its balance grew by 231,062 ZEC. Public flows leave out moves between pools and mining rewards."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-14"
+releaseAt: "2027-01-13"
 category: "privacy"
 sources:
   - label: "ZecBlock shielded pools page: flows and supply"

@@ -2,7 +2,7 @@
 title: "How concentrated is Zcash mining?"
 summary: "Two operators, ViaBTC and Foundry USA, found 54.72% of Zcash blocks in the 30 days to December 23, 2026. Count by pool name and it takes three, because ViaBTC mines under two names."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-28"
+releaseAt: "2026-12-27"
 category: "mining"
 sources:
   - label: "ZecBlock mining concentration"

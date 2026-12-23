@@ -2,7 +2,7 @@
 title: "Why does a shielded Zcash transaction show 0 ZEC?"
 summary: "It shows zero because the field counts transparent inputs and outputs, and there are none. The shielded amount is encrypted, so the right value to store is null."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 featured: true
 sources:

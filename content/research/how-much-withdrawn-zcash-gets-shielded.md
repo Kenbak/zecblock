@@ -2,7 +2,7 @@
 title: "How much ZEC withdrawn from exchanges gets shielded?"
 summary: "About 1.5% of the ZEC withdrawn from ten labeled exchanges and custodians between November 23 and December 22, 2026 went into a shielded pool in its next transaction within seven days."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-21"
+releaseAt: "2027-01-20"
 category: "exchanges-and-swaps"
 sources:
   - label: "ZecBlock exchanges: what happened next"

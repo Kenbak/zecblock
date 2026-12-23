@@ -2,7 +2,7 @@
 title: "How do I decrypt a Zcash memo without sharing my viewing key?"
 summary: "Open ZecBlock's decrypt page, enter the transaction ID and your unified full viewing key, and the memo is decrypted in your browser. It reads Orchard and Ironwood memos."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 sources:
   - label: "ZecBlock memo decryption page"

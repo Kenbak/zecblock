@@ -2,7 +2,7 @@
 title: "Is there a free Zcash gRPC server with no API key?"
 summary: "Yes. Connect to rpc.zecblock.com:443 over TLS. It speaks the lightwalletd protocol that Zcash light wallets use to sync, and needs no account or key."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-03"
+releaseAt: "2027-01-02"
 category: "developers"
 sources:
   - label: "ZecBlock light client server"

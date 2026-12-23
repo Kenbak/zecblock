@@ -2,7 +2,7 @@
 title: "What is Zcash's circulating supply?"
 summary: "17,111,745.47 ZEC on December 23, 2026, out of a 21 million cap. That includes 85,658.02 ZEC in lockboxes nobody can spend yet, and leaves out 421.72 ZEC set aside for future block rewards."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-11"
+releaseAt: "2027-01-10"
 category: "network"
 sources:
   - label: "ZecBlock network page: supply and accounting"

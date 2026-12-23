@@ -2,7 +2,7 @@
 title: "How do I decode a raw Zcash transaction without sending it?"
 summary: "Paste the hex into ZecBlock's decoder, which runs in your browser and never broadcasts it. If you only have a transaction ID, fetch the hex from the API first."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-08"
+releaseAt: "2027-01-07"
 category: "developers"
 sources:
   - label: "Decode a raw Zcash transaction"

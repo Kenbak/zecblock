@@ -2,7 +2,7 @@
 title: "Does paying a higher Zcash fee make a transaction confirm faster?"
 summary: "Not measurably right now. In just over five days in December 2026, transactions paying under 5,000 zatoshis per action waited a median 31 seconds, and those paying more waited 32."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-28"
+releaseAt: "2027-01-27"
 category: "network"
 sources:
   - label: "ZecBlock API: GET /v1/mempool/waits"

@@ -2,7 +2,7 @@
 title: "How much ZEC is dormant, and how is coin age measured?"
 summary: "1,568,837 transparent ZEC, or 12.95%, had not moved for two years as of December 22, 2026, down from 26.89% two years earlier. The age of shielded ZEC cannot be measured."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-19"
+releaseAt: "2027-01-18"
 category: "network"
 sources:
   - label: "ZecBlock valuation and coin age"

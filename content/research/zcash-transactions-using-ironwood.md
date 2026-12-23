@@ -2,7 +2,7 @@
 title: "What percentage of Zcash transactions are shielded?"
 summary: "44.6% of Zcash transactions used a shielded pool between November 23 and December 22, 2026. Ironwood, the newest pool, was in 41.5% of all transactions."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 featured: true
 sources:

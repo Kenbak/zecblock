@@ -2,7 +2,7 @@
 title: "Where does ZEC go after it leaves a shielded pool?"
 summary: "Mostly on to other transparent addresses. Of 518,899 ZEC deshielded between November 23 and December 23, 2026, 74% was transferred, 13% had not moved and 8% was shielded again."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-18"
+releaseAt: "2027-01-17"
 category: "privacy"
 sources:
   - label: "ZecBlock turnstile tracker"

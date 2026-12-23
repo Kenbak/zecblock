@@ -2,7 +2,7 @@
 title: "Can a Zcash transaction reveal which wallet made it?"
 summary: "It can hint at it. Expiry height, lock time, fee and action count are public even when a payment is shielded. They show software patterns, never a person's identity."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-27"
+releaseAt: "2027-01-26"
 category: "privacy"
 sources:
   - label: "ZecBlock wallet patterns page"

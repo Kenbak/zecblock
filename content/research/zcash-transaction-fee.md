@@ -2,7 +2,7 @@
 title: "What fee does a Zcash transaction need?"
 summary: "The standard Zcash fee is 1,000 zatoshis per logical action, with a minimum of two actions. A simple shielded payment costs 2,000 zatoshis, or 0.00002 ZEC."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-26"
+releaseAt: "2026-12-25"
 category: "network"
 sources:
   - label: "ZIP 317: Proportional Transfer Fee Mechanism"

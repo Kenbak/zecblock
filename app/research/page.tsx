@@ -11,6 +11,8 @@ import {
   researchTopicPath,
   type ResearchArticle,
 } from '@/lib/research';
+
+const MOBILE_PREVIEW_LIMIT = 3;
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { ResearchSearch, type SearchableResearchItem } from './ResearchSearch';
 
@@ -253,15 +255,26 @@ export default function ResearchPage() {
                 </div>
 
                 <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {shown.map(article => (
-                    <li key={article.slug} className="min-w-0">
+                  {shown.map((article, index) => (
+                    // Phones show three per topic; the full list is one tap away.
+                    <li key={article.slug} className={index >= MOBILE_PREVIEW_LIMIT ? 'min-w-0 hidden sm:block' : 'min-w-0'}>
                       <CompactArticleCard article={article} headingTag="h4" />
                     </li>
                   ))}
                 </ul>
 
+                {group.length > MOBILE_PREVIEW_LIMIT && (
+                  <div className="mt-4 sm:hidden">
+                    <Link
+                      href={topicHref}
+                      className="inline-flex min-h-10 items-center gap-1.5 text-xs font-mono text-secondary hover:text-cipher-gold transition-colors"
+                    >
+                      +{group.length - MOBILE_PREVIEW_LIMIT} more in {category.label} <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                )}
                 {remaining > 0 && (
-                  <div className="mt-4">
+                  <div className="mt-4 hidden sm:block">
                     <Link
                       href={topicHref}
                       className="inline-flex min-h-10 items-center gap-1.5 text-xs font-mono text-secondary hover:text-cipher-gold transition-colors"

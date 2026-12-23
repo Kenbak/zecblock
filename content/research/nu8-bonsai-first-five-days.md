@@ -16,6 +16,7 @@ sources:
     url: "https://zecblock.com/quantum"
   - label: "Zcash Weekly, December 20, 2026 (NU8 activation coverage)"
     url: "https://zecblock.com/newsletter/weekly-2026-12-20"
+category: "quantum"
 ---
 
 NU8 activated at [block 3,685,000](https://zecblock.com/block/3685000) on December 17, 2026 at 03:33:10 UTC. It introduced Bonsai, a transparent coin type secured by a hash-based signature scheme designed to resist quantum attacks. Moving ZEC into Bonsai is optional, so the first days show who acts early.

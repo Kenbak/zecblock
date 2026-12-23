@@ -839,7 +839,8 @@ const zebraGrpc = new ZebraGrpcClient(
             const data = {
               txid: change.txid,
               size: tx.size || 0,
-              fee: tx.fee || 0,
+              // The node does not always report a fee; unknown is not zero.
+              fee: Number.isFinite(tx.fee) ? tx.fee : null,
               hasOrchard: orchardActions > 0,
               hasSapling: (tx.vShieldedSpend?.length || 0) > 0 || (tx.vShieldedOutput?.length || 0) > 0,
               hasIronwood: ironwoodActions > 0,

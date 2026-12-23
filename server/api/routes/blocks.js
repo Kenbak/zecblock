@@ -756,9 +756,9 @@ async function findArchivedObserverOrphan(hash) {
   try {
     result = await pool.query(
       `SELECT a.height, a.hash, a."timestamp", a.transaction_count, a.size, a.difficulty,
-              a.miner_address, a.previous_block_hash, a.source, a.detected_at,
+              a.miner_address, a.previous_block_hash, a.source, (a.detected_at AT TIME ZONE 'UTC') AS detected_at,
               a.coinbase_hex, a.final_sapling_root, a.final_orchard_root, a.final_ironwood_root,
-              a.first_indexed_at, a.block_metadata, a.unresolved_inputs,
+              (a.first_indexed_at AT TIME ZONE 'UTC') AS first_indexed_at, a.block_metadata, a.unresolved_inputs,
               (c.raw_block IS NOT NULL) AS raw_block_available,
               c.first_seen_at,
               ${observerCountSql('a.hash')} AS observer_count
@@ -831,9 +831,9 @@ router.get('/api/block/:heightOrHash', async (req, res) => {
     if (blockResult.rows.length === 0 && isHash) {
       const orphanResult = await pool.query(
         `SELECT height, hash, timestamp, transaction_count, size, difficulty,
-                miner_address, previous_block_hash, source, detected_at,
+                miner_address, previous_block_hash, source, (detected_at AT TIME ZONE 'UTC') AS detected_at,
                 coinbase_hex, final_sapling_root, final_orchard_root, final_ironwood_root,
-                first_indexed_at, block_metadata, (raw_hex IS NOT NULL) as raw_block_available,
+                (first_indexed_at AT TIME ZONE 'UTC') AS first_indexed_at, block_metadata, (raw_hex IS NOT NULL) as raw_block_available,
                 ${firstSeenSql('orphaned_blocks.hash')} as first_seen_at
          FROM orphaned_blocks WHERE hash = $1 AND source IS DISTINCT FROM 'external'`,
         [identifier.value]
@@ -1067,13 +1067,13 @@ router.get('/api/search/anchor/:root', async (req, res) => {
 
     // Search orphaned blocks
     const orphanResult = await pool.query(
-      `(SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, detected_at
+      `(SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, (detected_at AT TIME ZONE 'UTC') AS detected_at
         FROM orphaned_blocks WHERE final_sapling_root = $1 LIMIT 10)
        UNION ALL
-       (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, detected_at
+       (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, (detected_at AT TIME ZONE 'UTC') AS detected_at
         FROM orphaned_blocks WHERE final_orchard_root = $1 LIMIT 10)
        UNION ALL
-       (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, detected_at
+       (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, (detected_at AT TIME ZONE 'UTC') AS detected_at
         FROM orphaned_blocks WHERE final_ironwood_root = $1 LIMIT 10)
        ORDER BY height DESC LIMIT 10`,
       [rootLower]

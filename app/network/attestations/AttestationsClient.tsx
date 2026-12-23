@@ -164,7 +164,7 @@ export default function AttestationsClient({ initialData, initialNow, network, a
   const releaseVerified = endpoints.filter((endpoint) => attestationStatus(endpoint.latest, now) === 'verified' && ['published_match', 'reproduced_match'].includes(endpoint.latest?.release ?? '')).length;
   return <>
     <dl className="grid sm:grid-cols-3 border border-cipher-border rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-cipher-border mb-4">
-      {[{ value: endpoints.length, label: 'Registered endpoints', note: 'Curated registry' }, { value: verified, label: 'Evidence + TLS verified', note: 'Fresh within 15 minutes' }, { value: releaseVerified, label: 'Software releases matched', note: 'Independent build baseline' }].map((item) => <div key={item.label} className="grid grid-cols-[1fr_auto] items-center gap-x-3 sm:block p-5 sm:p-6">
+      {[{ value: endpoints.length, label: 'Registered endpoints', note: 'Curated registry' }, { value: verified, label: 'Evidence + TLS verified', note: 'Fresh within 15 minutes' }, { value: releaseVerified, label: 'Software releases matched', note: 'Published or reproduced baseline' }].map((item) => <div key={item.label} className="grid grid-cols-[1fr_auto] items-center gap-x-3 sm:block p-5 sm:p-6">
         <dt className="type-label text-muted sm:mb-3">{item.label}</dt><dd className="type-metric font-mono text-primary tabular-nums">{data?.available ? item.value : '—'}</dd><p className="col-span-2 text-caption text-muted mt-2">{item.note}</p>
       </div>)}
     </dl>

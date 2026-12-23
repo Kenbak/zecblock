@@ -1,14 +1,27 @@
 # Zero Indexer attestation monitor
 
 Scope: a public observer only. This does not deploy a shim/hub, change wallet
-routing, or submit transactions. The active registry has three mainnet endpoints
-(Zec.rocks and fastz.cash shims, Caution hub) and one Zec.rocks testnet shim. Shielded Labs
+routing, or submit transactions. The active registry has four mainnet endpoints
+(Zec.rocks, fastz.cash and Noir Wallet shims, Caution hub) and one Zec.rocks testnet shim. Shielded Labs
 requested removal of its retired test hub/shim on 2026-09-10; their registry
 records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-All four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
+The Noir Wallet baseline has `authority: published`. `tee.zknoir.com` runs tag `v1.1.0` →
+`3d28e338b9babb861057f4e47e40efff0acf4e99`
+(`https://github.com/NoirWallet/zero-indexer-shim-nitro`), which is zero-indexer v0.3.0
+(`zero-indexer@15206e1`) with a patch that serves `/attestation` from the Nitro Security Module.
+Its PCRs come from the `release.json` of that release, whose GitHub artifact attestation was
+verified on 2026-12-23. The operator runs its own Nitro host without Caution, so the response
+has no `manifest`, and the **Reproduce attestation build** workflow, which uses the Caution
+CLI, cannot rebuild the image. The release's `REPRODUCE.md` documents a separate rebuild, which
+ZecBlock has not run. The shim is broadcast-only (`ZIS_BROADCAST_ONLY=true`): it serves `SendTransaction` and
+`GetTransaction`, and answers other gRPC methods with `UNIMPLEMENTED`. Its source configures the
+hub `100.22.84.100:443` as `hub.zcash.caution.co`. No `hubConfiguration` is recorded, because the
+API labels that field as reproduced.
+
+The other four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
 `87ecfb8d7fa97bee81d5856f5425a325134cb6c7` (`https://github.com/zcashlabs/fastz-zero-indexer-shim`,
 enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. On 2026-12-18 it
 was redeployed at `d9bead5ccd0cfe9c79065a280f420ef60a1472bd` (enclave from `zero@15206e1`,

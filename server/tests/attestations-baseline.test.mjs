@@ -86,8 +86,12 @@ test('reviewed hub configuration comes from the same preserved build as the acti
   assert.equal(store.registry.find(item => item.id === entry.hubId).hostname, entry.baseline.hubConfiguration.hostname);
   assert.equal(entry.baseline.hubConfiguration.referenceUrl, entry.baseline.referenceUrl);
   for (const endpoint of store.registry.filter(item => item.baseline?.tag)) {
-    assert.match(endpoint.baseline.tag, /^deploy-[a-z0-9-]+$/);
+    assert.match(endpoint.baseline.tag, /^(?:deploy-[a-z0-9-]+|v\d+\.\d+\.\d+)$/);
     assert.match(endpoint.baseline.tagReviewedAt, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(endpoint.baseline.tagReferenceUrl, `${endpoint.sourceUrl}/tree/${endpoint.baseline.commit}`);
+  }
+  // The API labels every hubConfiguration as reproduced.
+  for (const endpoint of store.registry.filter(item => item.baseline?.hubConfiguration)) {
+    assert.equal(endpoint.baseline.authority, 'reproduced');
   }
 });

@@ -59,7 +59,7 @@ router.get('/api/uncles', async (req, res) => {
         `SELECT ob.id, ob.height, ob.hash, ob.canonical_hash, ob.timestamp,
                 ob.transaction_count, ob.size, ob.difficulty, ob.miner_address,
                 ob.previous_block_hash, ob.source, ob.reported_by,
-                ob.consensus_valid, ob.detected_at, ob.fork_event_id,
+                ob.consensus_valid, (ob.detected_at AT TIME ZONE 'UTC') AS detected_at, ob.fork_event_id,
                 oo.first_seen_at, oo.source as observation_source, oo.poll_interval_ms,
                 co.first_seen_at as canonical_first_seen_at,
                 co.source as canonical_observation_source,
@@ -167,6 +167,9 @@ router.get('/api/uncles/forks', async (req, res) => {
     const [result, countResult] = await Promise.all([
       pool.query(
         `SELECT fe.*,
+                -- Written in UTC by the indexer into timestamp without time zone;
+                -- these override fe.* so node-postgres does not read them as local time.
+                (fe.detected_at AT TIME ZONE 'UTC') AS detected_at, (fe.resolved_at AT TIME ZONE 'UTC') AS resolved_at,
                 (SELECT COUNT(*) FROM orphaned_blocks ob WHERE ob.fork_event_id = fe.id) as block_count
          FROM fork_events fe
          ORDER BY fe.detected_at DESC
@@ -184,7 +187,7 @@ router.get('/api/uncles/forks', async (req, res) => {
       const comparisonsResult = await pool.query(
         `SELECT ob.id, ob.height, ob.hash, ob.canonical_hash, ob.timestamp,
                 ob.transaction_count, ob.size, ob.miner_address, ob.source,
-                ob.detected_at, ob.fork_event_id,
+                (ob.detected_at AT TIME ZONE 'UTC') AS detected_at, ob.fork_event_id,
                 oo.first_seen_at, oo.source as observation_source, oo.poll_interval_ms,
                 co.first_seen_at as canonical_first_seen_at,
                 co.source as canonical_observation_source,

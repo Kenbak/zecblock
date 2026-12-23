@@ -331,8 +331,8 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
     const limit = Number(req.query.limit || 25);
 
     // Unified addresses can contain transparent and/or shielded receivers.
-    // Their receiver composition and activity cannot be inferred from the
-    // prefix, so do not claim they are fully shielded.
+    // The receiver types are encoded in the address and can be decoded, but
+    // shielded balances and history are private, so do not claim either.
     if (address.startsWith('u')) {
       if (!isValidUnifiedAddress(address)) {
         return res.status(404).json({ error: 'Invalid unified address' });
@@ -342,7 +342,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
         type: 'unified',
         balance: null,
         transactions: [],
-        note: 'Unified address - receiver composition, balance, and transaction history are not publicly inferable from the address alone'
+        note: 'Unified address: its receiver types can be decoded from the address, but shielded balances and history are private. Any transparent receiver has its own public history; look it up by its t-address.'
       });
     }
 

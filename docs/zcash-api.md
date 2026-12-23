@@ -59,7 +59,7 @@ Connect to `wss://api.zecblock.com`. Use a native client. Browser pages on other
 
 - `chain_tip` — On connection, when available, the tip includes height, hash and timestamp.
 - `new_block` — A block can arrive with just height and hash. A full record also includes timestamp, transaction_count and size. Height and timestamp can be strings.
-- `mempool_tx` — May contain only txid. Details can include size, fee, time (Unix seconds), inputCount, outputCount, totalOutput, hasSapling, hasOrchard, hasIronwood and hasBonsai.
+- `mempool_tx` — May contain only txid. Details can include size, fee (null when the node does not report it), time (Unix seconds), inputCount, outputCount, totalOutput, hasSapling, hasOrchard, hasIronwood and hasBonsai.
 - `mempool_removed` — Includes txid and reason (mined or invalidated).
 
 ## Light client server (gRPC)

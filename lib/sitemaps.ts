@@ -302,7 +302,7 @@ export function getStaticSitemapEntries(
       url: absoluteUrl(baseUrl, path),
       ...(path === '/learn' || path === '/learn/build' ? { lastModified: '2026-12-23' } : {}),
       ...(path === '/about' ? { lastModified: '2026-12-23' } : {}),
-      ...(path === '/zipherd' ? { lastModified: '2026-12-16' } : {}),
+      ...(path === '/zipherd' ? { lastModified: '2026-12-23' } : {}),
       ...(path === '/newsletter' && latestNewsletterDate
         ? { lastModified: latestNewsletterDate }
         : {}),

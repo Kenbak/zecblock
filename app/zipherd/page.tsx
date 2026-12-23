@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 
 // Product page for zipherd, Atmosphere Labs' wallet server. Static content:
-// zipherd figures come from the v0.4.0 release benchmark of 2026-12-16 (wiki
-// architecture/zipherd.md, Status); the standard wallet server's from its
+// sync and query figures come from the v0.4.0 release benchmark of 2026-12-16,
+// disk writes and queries under new blocks from the v0.6.5 one of 2026-12-23
+// (wiki architecture/zipherd.md); the standard wallet server's from its
 // latest release on the same staging server, Testnet Zakura node and wallets,
 // both through the full NU8 chain. The page deliberately does not name the
 // other server. Update the figures when a release changes them.
-const RELEASE = '0.4.0';
+const RELEASE = '0.6.5';
 const REPO = 'https://github.com/atmospherelabs-dev/zipher-server';
 const TITLE = 'zipherd: the Shielded Zcash Wallet Server | ZecBlock';
-const DESCRIPTION = 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Benchmarks, post-quantum support and install.';
+const DESCRIPTION = 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Coinholder voting, benchmarks and install.';
 
 export const metadata = buildPageMetadata({
   title: TITLE, description: DESCRIPTION, path: '/zipherd', index: true, networks: ['mainnet'],
@@ -48,6 +50,13 @@ const RESULTS: [string, string, string, string][] = [
   ['Final balance', 'Typical wallet, 100,000 blocks, median of 3', '192 s', '42.5 s'],
 ];
 
+// v0.6.5, two runs each: the mean of both.
+const RESULTS_LIVE: [string, string, string, string][] = [
+  ['getbalances while blocks arrive', 'Big wallet, median', '667 ms', '21.5 ms'],
+  ['Written to disk, 12 new blocks', 'Big wallet, each block adds notes', '19.1 MB', '1.8 MB'],
+  ['Written to disk, no new blocks', 'Big wallet at rest', '21.2 MB', '0 MB'],
+];
+
 const FEATURES = [
   { title: 'Bitcoin Core JSON-RPC', body: 'getnewaddress, getbalances, sendtoaddress, sendmany, listunspent, listsinceblock. Code written for bitcoind needs few changes.' },
   { title: 'Deposits and webhooks', body: 'One deposit address per customer, shielded or transparent, and a webhook when funds arrive and confirm.' },
@@ -55,6 +64,8 @@ const FEATURES = [
   { title: 'Batch payouts', body: 'zipherd_payout pays hundreds of recipients, splits them into transactions that fit and resumes after a crash.' },
   { title: 'Watch-only and offline signing', body: 'Run a viewing-key wallet on the server and sign with PCZT on a separate machine.' },
   { title: 'Works with your light server', body: 'Point compact_blocks at a lightwalletd, Zaino, ztreamer or Zinder next to your node: a 200,000-block first sync drops from ~27 s to ~10 s. Every range is checked against your node.' },
+  { title: 'Familiar to zcashd users', body: 'z_sendmany, z_listunspent, z_shieldcoinbase, z_mergetoaddress and the other wallet calls pools and exchanges already use.' },
+  { title: 'Sapling to Ironwood', body: 'zipherd_sweepsapling moves old Sapling notes into the Ironwood pool.' },
   { title: 'Many wallets, one server', body: 'Several wallets side by side, with ZIP 317 fees and NU8 support throughout.' },
 ];
 
@@ -167,7 +178,7 @@ export default function ZipherdPage() {
           </dl>
         </div>
       </section>
-      <p className="mt-3 text-caption text-muted">zipherd v0.4.0 against the standard Zcash wallet server on the same server and Testnet node. Method below.</p>
+      <p className="mt-3 text-caption text-muted">Sync and query figures: zipherd v0.4.0 against the standard Zcash wallet server on the same server and Testnet node. Method below.</p>
 
       <Section id="speed" eyebrow="BENCHMARKS" title="Built for one wallet with tens of thousands of notes"
         intro="We tested with a big wallet: a watch-only copy of a real Testnet wallet with about 37,000 notes. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
@@ -214,8 +225,35 @@ zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
         </div>
       </Section>
 
+      <Section id="voting" eyebrow="COINHOLDER_VOTING" title="Vote in coinholder polls from your terminal"
+        intro="Pick your answers, check the ballot and confirm. Your coins never move, and your votes stay private: only the poll's totals are published.">
+        <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-start">
+          <div className="min-w-0">
+            <pre className="overflow-x-auto rounded-xl border border-cipher-border bg-cipher-card p-4 text-sm font-mono text-primary"><code>{`# list the open polls
+zipherd vote
+# read the first one
+zipherd vote 1
+# see your ballot, confirm, vote
+zipherd vote 1 1,17=accept`}</code></pre>
+            <p className="mt-4 text-sm text-secondary leading-relaxed max-w-xl">A proposal you do not name is skipped, and the ballot says so before you confirm. Add <code className="font-mono text-[0.9em]">others=reject</code> to answer the rest at once. A vote is final.</p>
+            <p className="mt-3 text-sm text-secondary leading-relaxed max-w-xl">Scripts and agents can vote too: <code className="font-mono text-[0.9em]">--yes</code> casts without asking and needs an answer, or a skip, for every proposal.</p>
+          </div>
+          <ul className="grid gap-3 min-w-0 text-sm text-secondary leading-relaxed">
+            {[
+              ['Already voted elsewhere?', 'zipherd shows polls these coins voted in from another app or device, and refuses a second vote.'],
+              ['Which coins count', 'Ironwood notes the wallet held at the poll\'s snapshot block.'],
+              ['Over Tor', 'With a proxy set, every voting connection goes through it, so the voting service never sees your server\'s IP address.'],
+            ].map(([title, body]) => <li key={title} className="rounded-xl border border-cipher-border bg-cipher-card p-5">
+              <h3 className="font-sans font-medium text-primary">{title}</h3>
+              <p className="mt-2">{body}</p>
+            </li>)}
+          </ul>
+        </div>
+        <p className="mt-4 text-sm text-secondary">See past and open polls on the <Link href="/governance" className="text-cipher-gold hover:underline">governance page</Link>.</p>
+      </Section>
+
       <Section id="results" eyebrow="ALL_RESULTS" title="Every number"
-        intro={<>The zipherd v0.4.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node and wallets (2026-12-16). Both synced the full chain through NU8.</>}>
+        intro={<>The zipherd v0.4.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node and wallets (2026-12-16). Both synced the full chain through NU8. The last three rows are v0.6.5 on the same setup (2026-12-23).</>}>
         <div className="overflow-x-auto rounded-xl border border-cipher-border">
           <table className="w-full min-w-[36rem] text-sm">
             <thead><tr className="border-b border-cipher-border text-left text-caption font-mono uppercase tracking-widest text-muted">
@@ -224,7 +262,7 @@ zipherd_pqsend "bonsai" "shield" max   # optional`}</code></pre>
               <th scope="col" className="px-4 py-3 font-normal text-right">zipherd</th>
             </tr></thead>
             <tbody>
-              {RESULTS.map(([measure, detail, theirs, ours]) => (
+              {[...RESULTS, ...RESULTS_LIVE].map(([measure, detail, theirs, ours]) => (
                 <tr key={`${measure}-${detail}`} className="border-b border-cipher-border-subtle last:border-0 align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal font-sans">
                     <span className="text-primary">{measure}</span>

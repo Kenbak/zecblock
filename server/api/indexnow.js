@@ -14,7 +14,8 @@
  *   never built, so they can never be submitted.
  * - Only state changes: a new canonical block, a transaction first entering
  *   the mempool, (re)confirmation, a drop of a transaction this notifier
- *   announced as pending, a reorg, and newsletter publication/update. Never
+ *   announced as pending, a reorg, and newsletter or research article
+ *   publication/update. Never
  *   polls, self-corrections or repeated broadcasts of the same state.
  * - Batched, deduplicated and capped per hour. Submission happens off the
  *   event path and every failure is swallowed into `onError`, so a slow or
@@ -44,6 +45,8 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_HEIGHT = 100_000_000; // Mirrors proxy.ts block-height validation.
 // Mirrors lib/newsletter NEWSLETTER_SLUG; one path segment, never a path.
 const NEWSLETTER_SLUG = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/;
+// Mirrors lib/research parseResearchArticle; /research/rss is the feed, not an article.
+const RESEARCH_SLUG = /^(?!rss$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // The complete set of path shapes this notifier may ever submit.
 const ELIGIBLE_PATHS = [
@@ -51,6 +54,7 @@ const ELIGIBLE_PATHS = [
   /^\/block\/[0-9a-f]{64}$/, // Persistent orphan pages only (self-canonical).
   /^\/tx\/[0-9a-f]{64}$/,
   /^\/newsletter\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/,
+  /^\/research\/(?!rss$)[a-z0-9]+(?:-[a-z0-9]+)*$/,
 ];
 
 function normalizeHash(value) {
@@ -94,6 +98,10 @@ function pathForEvent(event) {
     case 'newsletter': {
       const slug = typeof event.slug === 'string' ? event.slug : '';
       return NEWSLETTER_SLUG.test(slug) ? `/newsletter/${slug}` : null;
+    }
+    case 'research': {
+      const slug = typeof event.slug === 'string' ? event.slug : '';
+      return RESEARCH_SLUG.test(slug) ? `/research/${slug}` : null;
     }
     default:
       return null;
@@ -375,6 +383,10 @@ function createIndexNowNotifier({
     enqueue({ type: 'newsletter', slug });
   }
 
+  function researchPublished(slug) {
+    enqueue({ type: 'research', slug });
+  }
+
   async function stop() {
     stopped = true;
     if (timer) {
@@ -391,6 +403,7 @@ function createIndexNowNotifier({
     transactionMined,
     mempoolDropped,
     newsletterPublished,
+    researchPublished,
     enqueue,
     flush,
     stop,

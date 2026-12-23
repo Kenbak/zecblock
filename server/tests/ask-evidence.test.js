@@ -289,7 +289,12 @@ test('transaction cards link exact IDs, distinguish pending and preserve fee pre
 });
 
 test('every mainnet navigation destination has a reviewed, page-specific Ask guide', () => {
+  // Research joins the menu with its first article, so check it as published.
+  const hadResearch = process.env.NEXT_PUBLIC_HAS_RESEARCH;
+  process.env.NEXT_PUBLIC_HAS_RESEARCH = 'true';
   const { getNavigation } = load('lib/navigation.ts');
+  if (hadResearch === undefined) delete process.env.NEXT_PUBLIC_HAS_RESEARCH;
+  else process.env.NEXT_PUBLIC_HAS_RESEARCH = hadResearch;
   const { describePage, pageById, pageIds } = require('../../lib/ask/pages');
   const { getKnowledge, knowledgeIds } = require('../api/v1/lib/ask-knowledge');
   const { guidedReply } = require('../api/v1/lib/ask-chat');
@@ -334,7 +339,7 @@ test('page mapping separates metrics, handles known child routes and never seria
 
 
 test('individual chart guides track the catalogue and reject unknown chart routes', () => {
-  const { CHART_CATALOG } = load('lib/chart-catalog.ts', { './network-overview': load('lib/network-overview.ts'), './mining-metrics': load('lib/mining-metrics.ts') });
+  const { CHART_CATALOG } = load('lib/chart-catalog.ts', { './network-overview': load('lib/network-overview.ts'), './mining-metrics': load('lib/mining-metrics.ts'), './pool-registry.json': require('../../lib/pool-registry.json') });
   const snapshot = require('../../lib/ask/chart-pages.json');
   assert.deepEqual(snapshot, CHART_CATALOG.map(({ id, title, description, unit, window, href }) => ({ id, title, description, unit, window, source: href })), 'Regenerate with write-ask-chart-guides.js when chart metadata changes');
   const { describePage } = require('../../lib/ask/pages');

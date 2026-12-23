@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 function load(file) {
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const m = { exports: {} };
-  new Function('module', 'exports', 'require', code)(m, m.exports, name => load(path.resolve(path.dirname(file), name + '.ts')));
+  new Function('module', 'exports', 'require', code)(m, m.exports, name => name.endsWith('.json') ? require(path.resolve(path.dirname(file), name)) : load(path.resolve(path.dirname(file), name + '.ts')));
   return m.exports;
 }
 const { poolAmount, formatPoolAmount, formatSupplySegmentAmount, poolDateAxis } = load('lib/pool-display.ts');

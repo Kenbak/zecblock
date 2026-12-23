@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../../components/pools/supply-treemap-layout.ts'), 'utf8');
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
 const loaded = { exports: {} };
-new Function('module', 'exports', compiled)(loaded, loaded.exports);
+new Function('module', 'exports', 'require', compiled)(loaded, loaded.exports, require);
 const { buildTopLevelSegments, layoutSupplyMap, MAX_SUPPLY_ZAT } = loaded.exports;
 const colors = { transparent: '#888', shielded: '#fa0', unmined: '#aaa' };
 const snapshot = {

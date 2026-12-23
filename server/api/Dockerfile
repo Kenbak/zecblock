@@ -32,6 +32,7 @@ COPY lib/attestation-status.js /app/lib/attestation-status.js
 COPY lib/canary-status.js /app/lib/canary-status.js
 COPY lib/crosslink-network.json /app/lib/crosslink-network.json
 COPY lib/mining-software.js /app/lib/mining-software.js
+COPY lib/pool-registry.json /app/lib/pool-registry.json
 COPY lib/pulse-copy.js /app/lib/pulse-copy.js
 COPY server/canary/config.js /app/server/canary/config.js
 RUN mkdir -p /var/cache/cipherscan/compact-blocks \

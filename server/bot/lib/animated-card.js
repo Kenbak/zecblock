@@ -121,12 +121,7 @@ const base = (network, section, dates, options) => ({
 
 // ─── Models ──────────────────────────────────────────────────────────────────
 
-const POOLS = [
-  { key: 'sprout', label: 'Sprout' },
-  { key: 'sapling', label: 'Sapling' },
-  { key: 'orchard', label: 'Orchard' },
-  { key: 'ironwood', label: 'Ironwood' },
-];
+const POOLS = require('../../lib/pools').POOLS.map(({ id, label }) => ({ key: id, label }));
 
 /**
  * `/v1/shielded-pools/history?period=all`: daily closing pool balances in

@@ -29,8 +29,8 @@
  */
 
 const { bonsaiTxidsSql, hasBonsaiSql } = require('./bonsai-sql');
+const { FLOW_POOL_IDS: POOLS } = require('../../lib/pools');
 
-const POOLS = ['sapling', 'orchard', 'ironwood'];
 const KINDS = ['fromShielded', 'fromLegacy', 'fromMining', 'toShielded', 'toLegacy', 'toFee'];
 
 // Per-transaction columns the classifier reads (alias t = transactions).

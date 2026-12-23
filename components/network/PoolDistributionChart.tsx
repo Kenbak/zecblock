@@ -17,6 +17,7 @@ import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { poolDateAxis } from '@/lib/pool-display';
+import { SHIELDED_POOLS } from '@/lib/shielded-pools';
 import { PoolCurrencyToggle, PoolCurrencyNote, usePoolCurrency } from '@/components/pools/PoolCurrency';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { ShareableCard } from '@/components/ShareableCard';
@@ -395,7 +396,7 @@ export function PoolDistributionChart({ initialData, initialFetchedAt }: { initi
       {controls}
       {chartBody}
       {!loading && chartData.length > 0 && view !== 'rate' && (currency === 'zec' || price != null) && <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-caption" aria-label="Supply chart legend">
-        {(view === 'pools' ? ['ironwood', 'orchard', 'sapling', 'sprout', 'transparent'] as const : ['shielded', 'transparent'] as const).map(key => {
+        {(view === 'pools' ? [...SHIELDED_POOLS.map(pool => pool.key), 'transparent' as const] : ['shielded', 'transparent'] as const).map(key => {
           const hidden = hiddenSeries.has(key);
           const label = key.charAt(0).toUpperCase() + key.slice(1);
           const content = <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors[key] }} /><span>{label}</span></>;

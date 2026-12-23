@@ -153,7 +153,7 @@ test('unknown node readiness is never displayed as healthy or synced', () => {
 
 test('privacy identities agree across chart, flow, CSS and pool registries', () => {
   const { getFlowColors } = load('lib/flow-colors.ts', { './privacy-palette': privacyPalette });
-  const { SHIELDED_POOLS } = load('lib/shielded-pools.ts');
+  const { SHIELDED_POOLS } = load('lib/shielded-pools.ts', { './pool-registry.json': require('../../lib/pool-registry.json') });
   const { Badge, StatusBadge } = load('components/ui/Badge.tsx');
   assert.ok(renderToStaticMarkup(React.createElement(StatusBadge, { status: 'shielded' })).includes('badge-shielded'));
   for (const [key, color] of [['ironwood', 'ironwood'], ['orchard', 'purple'], ['sapling', 'green'], ['sprout', 'muted']]) {

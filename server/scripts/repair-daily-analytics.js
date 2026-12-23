@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { calculatePrivacyScore, computeScoreInputsFromCounts } = require('../lib/privacy-score');
 const { CURRENT_UNSPENT_SQL, RECENT_SPENDS_SQL } = require('../lib/utxo-age');
+const { POOL_IDS } = require('../lib/pools');
 const DAY = 86400000;
 const dateKey = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 const addDays = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
@@ -23,11 +24,11 @@ function validateRange(from, to) {
 function parsePools(block) {
   const result = {};
   for (const item of block.valuePools || []) {
-    if (!['sprout', 'sapling', 'orchard', 'ironwood', 'transparent', 'lockbox'].includes(item.id)) throw new Error('Unknown value pool');
+    if (![...POOL_IDS, 'transparent', 'lockbox'].includes(item.id)) throw new Error('Unknown value pool');
     if (!Number.isSafeInteger(item.chainValueZat) || item.chainValueZat < 0) throw new Error('Invalid pool amount');
     result[item.id] = item.chainValueZat;
   }
-  for (const key of ['sprout', 'sapling', 'orchard', 'ironwood', 'transparent']) if (!(key in result)) throw new Error(`Missing ${key} pool`);
+  for (const key of [...POOL_IDS, 'transparent']) if (!(key in result)) throw new Error(`Missing ${key} pool`);
   if (!Number.isSafeInteger(block.chainSupply?.chainValueZat) || block.chainSupply.chainValueZat <= 0) throw new Error('Invalid chain supply');
   result.shielded = result.sprout + result.sapling + result.orchard + result.ironwood;
   result.supply = block.chainSupply.chainValueZat;

@@ -99,7 +99,7 @@ const CHAINS = {
 const VENUES = { near: 'NEAR Intents', maya: 'Maya', thorchain: 'THORChain' };
 const chainName = code => CHAINS[code.toLowerCase()] || code.toUpperCase();
 
-const POOLS = { sapling: 'Sapling', orchard: 'Orchard', ironwood: 'Ironwood' };
+const POOLS = Object.fromEntries(require('../../lib/pools').POOLS.filter(pool => pool.publicFlows).map(pool => [pool.id, pool.label]));
 const ORDINALS = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const shortTxid = txid => `${txid.slice(0, 8)}…${txid.slice(-4)}`;

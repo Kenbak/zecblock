@@ -14,12 +14,13 @@ function load(file, dependencies = {}, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     fileName: filename,
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, {
     exports, URL, URLSearchParams, Request, Response, Error, DOMException, TextDecoder, setTimeout, clearTimeout, Date,
     require: name => {
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name === 'server-only') return {};
+      if (name.endsWith('.json')) return require(path.resolve(path.dirname(filename), name));
       if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), name + '.ts'), dependencies, globals);
       return require(name);
     },

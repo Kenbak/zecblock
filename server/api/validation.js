@@ -7,6 +7,7 @@
 
 const { z } = require('zod');
 const { logSafeError } = require('./lib/safe-log');
+const { FLOW_POOL_IDS } = require('../lib/pools');
 
 // ============================================================================
 // Common schemas
@@ -39,7 +40,7 @@ const schemas = {
     query: z.object({
       limit: z.coerce.number().int().min(1).max(100).default(50),
       offset: z.coerce.number().int().min(0).default(0),
-      pool: z.enum(['sapling', 'orchard', 'ironwood']).optional(),
+      pool: z.enum(FLOW_POOL_IDS).optional(),
       type: z.enum(['fully-shielded', 'partial']).optional(),
       min_actions: z.coerce.number().int().min(0).default(0),
       skip_count: z.enum(['true', 'false']).optional(),

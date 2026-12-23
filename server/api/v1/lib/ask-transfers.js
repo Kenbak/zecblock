@@ -1,7 +1,8 @@
 'use strict';
 const { z } = require('zod');
 const { createHash } = require('node:crypto');
-const querySchema = z.object({ direction: z.enum(['shield', 'deshield']), pool: z.enum(['all', 'sapling', 'orchard', 'ironwood', 'mixed']), sort: z.enum(['latest', 'largest', 'both']), hours: z.enum(['24']), limit: z.number().int().min(1).max(10) }).strict();
+const { POOL_IDS, FLOW_POOL_IDS } = require('../../../lib/pools');
+const querySchema = z.object({ direction: z.enum(['shield', 'deshield']), pool: z.enum(['all', ...FLOW_POOL_IDS, 'mixed']), sort: z.enum(['latest', 'largest', 'both']), hours: z.enum(['24']), limit: z.number().int().min(1).max(10) }).strict();
 async function loadTransfers(query, client, signal, now = Date.now()) {
   query = querySchema.parse(query);
   const end = Math.floor(now / 1000), start = end - Number(query.hours) * 3600;
@@ -14,7 +15,7 @@ async function loadTransfers(query, client, signal, now = Date.now()) {
       if (!result.ok || result.body?.success !== true || !Array.isArray(result.body.flows) || result.body.flows.length > 100) throw new Error('Flow source unavailable');
       const body = result.body;
       for (const row of body.flows) {
-        if (!Number.isSafeInteger(row.id) || !Number.isSafeInteger(row.blockTime) || !Number.isSafeInteger(row.blockHeight) || !/^[a-f0-9]{64}$/.test(row.txid) || row.flowType !== query.direction || !['sprout', 'sapling', 'orchard', 'ironwood', 'mixed'].includes(row.pool) || query.pool !== 'all' && row.pool !== query.pool) throw new Error('Invalid flow record');
+        if (!Number.isSafeInteger(row.id) || !Number.isSafeInteger(row.blockTime) || !Number.isSafeInteger(row.blockHeight) || !/^[a-f0-9]{64}$/.test(row.txid) || row.flowType !== query.direction || ![...POOL_IDS, 'mixed'].includes(row.pool) || query.pool !== 'all' && row.pool !== query.pool) throw new Error('Invalid flow record');
         // The canonical schema enforces UNIQUE(txid, flow_type). Do not silently
         // sum duplicates: amount filtering/ranking relies on that authority.
         if (seen.has(row.id) || transactions.has(row.txid) || previous && (row.blockTime > previous.blockTime || row.blockTime === previous.blockTime && row.id >= previous.id)) throw new Error('Flow collection changed');

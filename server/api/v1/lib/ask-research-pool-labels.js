@@ -4,7 +4,7 @@
 // computed from that pool: one of its columns/flags, a filter naming it, or a
 // CTE column that itself satisfies this rule. Observed on staging: an Orchard
 // question returned activity_daily.shielded_transactions AS orchard_transactions.
-const POOLS = ['orchard', 'ironwood', 'sapling', 'sprout'];
+const { POOL_IDS: POOLS } = require('../../../lib/pools');
 const poolsIn = name => POOLS.filter(pool => String(name || '').toLowerCase().includes(pool));
 
 // Column names and string literals anywhere inside a node.

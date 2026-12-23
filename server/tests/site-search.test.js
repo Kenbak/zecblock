@@ -7,7 +7,7 @@ const ts = require('typescript');
 
 function load(file, imports = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
   const module = { exports: {} };
   new Function('module', 'exports', 'require', code)(module, module.exports, name => {
@@ -22,6 +22,7 @@ const navigation = load('lib/navigation.ts');
 const catalog = load('lib/chart-catalog.ts', {
   './network-overview': { blockIntervals: () => [] },
   './mining-metrics': { MINING_METRICS_POINTS: 500, MINING_METRICS_WINDOW: 100 },
+  './pool-registry.json': require('../../lib/pool-registry.json'),
 });
 const { searchSite, bestSiteMatch, SITE_SECTIONS } = load('lib/site-search.ts', {
   './navigation': navigation,

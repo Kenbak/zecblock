@@ -10,6 +10,7 @@ const { supplyZat } = require('../api/lib/network-issuance');
 const { log, loadEnv } = require('../lib/job-utils');
 const { getPool, getReadPool } = require('../lib/db-pool');
 const { callZebraRPC } = require('../lib/zebra-rpc');
+const { POOL_IDS } = require('../lib/pools');
 
 loadEnv(__dirname);
 
@@ -64,7 +65,7 @@ async function main() {
 
   const chainSupply = supplyZat(info.chainSupply?.chainValueZat);
   if (chainSupply === null || chainSupply === 0) throw new Error('Authoritative chain supply unavailable');
-  for (const id of ['sprout', 'sapling', 'orchard', 'ironwood', 'transparent']) {
+  for (const id of [...POOL_IDS, 'transparent']) {
     if (pools[id] == null) throw new Error('Required pool balance unavailable');
   }
   const blockHeight = parseInt(info.blocks, 10) || 0;

@@ -1,5 +1,5 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
-function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>load(path.resolve(path.dirname(file),name+'.ts')));return m.exports;}
+function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>name.endsWith('.json')?require(path.resolve(path.dirname(file),name)):load(path.resolve(path.dirname(file),name+'.ts')));return m.exports;}
 const {CHART_CATALOG,catalogRows,latestCatalogObservation,formatCatalogValue}=load('lib/chart-catalog.ts');const chart=id=>CHART_CATALOG.find(c=>c.id===id);
 test('pool balances require verified balance history; flow responses cannot become pool balances',()=>{
  assert.deepEqual(catalogRows(chart('pool-balances'),{points:[{date:'2026-01-01',shield:50}]}),[]);

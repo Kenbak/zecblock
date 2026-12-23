@@ -16,6 +16,7 @@ server/api/.env.*
 !lib/attestation-status.js
 !lib/canary-status.js
 !lib/mining-software.js
+!lib/pool-registry.json
 !lib/pulse-copy.js
 !server/canary/
 !server/canary/config.js

@@ -84,7 +84,7 @@ const SKIPPED_ROUTES = [
 /** @type {Record<string, Array<{ reason: string, sql?: string[], params: string[] }>>} */
 const SKIPPED_PARAMS = {
   blocks: [{ reason: 'sql_query filters and sorts blocks.', sql: ['blocks', 'software_daily'], params: [
-    'from', 'to', 'order', 'pool', 'software', 'min_height', 'max_height', 'min_txs', 'max_txs', 'min_fees', 'max_fees',
+    'order', 'software', 'min_height', 'max_height', 'min_txs', 'max_txs', 'min_fees', 'max_fees',
     'min_size', 'max_size', 'min_interval', 'max_interval',
   ] }],
   block: [{ reason: 'The tool always returns the full block.', params: ['summary'] }],

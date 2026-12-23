@@ -20,6 +20,8 @@ export const moreWallets: Resource[] = [
   { name: 'Zkool', description: 'Mobile and desktop. Shielded payments and FROST multisig.', href: 'https://hhanh00.github.io/zkool2/', logo: '/brands/wallets/zkool.png' },
   { name: 'Cake Wallet', description: 'Mobile and desktop, multi-coin. Shielded ZEC by default.', href: 'https://cakewallet.com/', logo: '/brands/wallets/cake.png' },
   { name: 'Edge', description: 'Mobile, multi-coin. Shielded ZEC.', href: 'https://edge.app/', logo: '/brands/wallets/edge.png' },
+  { name: 'Noir Wallet', description: 'Chrome extension, multi-coin. Shielded ZEC.', href: 'https://zknoir.com/', logo: '/brands/orgs/noir-wallet.png' },
+  { name: 'Zillions', description: 'Desktop browser. Shielded ZEC with a Keychain extension.', href: 'https://zillions.money/', logo: '/brands/orgs/zillions.svg' },
   { name: 'Keystone', description: 'Air-gapped hardware signer. Shielded ZEC through a companion wallet.', href: 'https://keyst.one/zcash', logo: '/brands/orgs/keystone.png' },
   { name: 'Ledger', description: 'Hardware signer. Shielded ZEC in Ledger Wallet on desktop.', href: 'https://www.ledger.com/coin/wallet/zcash', logo: '/brands/orgs/ledger.png' },
 ];

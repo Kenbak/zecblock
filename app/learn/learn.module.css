@@ -207,4 +207,4 @@
 }
 
 .pageNav { margin-bottom: 36px; }
-.resourceLogo[src*='ledger'] { background: #fff; padding: 4px; }
+.resourceLogo[src*='ledger'], .resourceLogo[src*='zillions'] { background: #fff; padding: 4px; }

@@ -196,6 +196,11 @@ const pageGuides = [
     questions: { 'What is the difference between a wallet and a full node?': 'A wallet manages keys and payment workflows. A full node independently validates the blockchain and network rules. Indexing services organize data for applications. One product may combine roles, but the roles are not interchangeable.' },
   },
   {
+    id: 'learn_build', reviewed: '2026-12-23', title: 'Using Build on Zcash', url: '/learn/build',
+    text: 'Build on Zcash lists projects for developers and operators in four sections: Start locally, Run infrastructure, Build wallets & apps, and Research. Start with a private test chain or free testnet ZEC (TAZ), which has no monetary value. Labels such as Beta, Early release and Prototype describe a project\u2019s stage when the list was checked on December 23, 2026.\n\nA listing is not an endorsement or a security review. zipherd is made by Atmosphere Labs, the team behind ZecBlock. Follow each project\u2019s own documentation for setup, current compatibility and license. Ask does not check a project\u2019s current release.',
+    questions: { 'What is the difference between a full node, an indexer and a wallet server?': 'A full node checks the chain. An indexer organizes chain data for wallets and apps. A wallet server holds keys and makes payments for your own service. Some projects combine roles.' },
+  },
+  {
     id: 'newsletter', title: 'Using the Newsletter archive', url: '/newsletter',
     text: 'The Newsletter archive collects dated Zcash updates and analysis. Open an issue to read its charts, commentary and linked sources. Use the issue date to separate the observations reported then from the network’s current state.\n\nAsk’s archive guide does not receive an article’s text automatically. For current supported network data, ask a specific analytics question; for an article’s claim, follow its cited source and observation date.',
     questions: { 'Are newsletter figures live network readings?': 'Treat them as observations published for that issue and its stated date or window. They are not automatically current readings. Check the linked source and its dates before comparing an issue with today’s explorer data.' },

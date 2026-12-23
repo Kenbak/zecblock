@@ -59,6 +59,11 @@ generation never replaces a newer one, and unconfigured sources are pruned; see
 `REGIONAL-CENSUS-VANTAGES.md`.
 Every timestamp is the original evidence time, never database insertion time.
 
+Migration **068** keeps each source's receipts in one private `receipts` JSON
+value on its snapshot row, so replacing a snapshot writes one compressed row
+instead of about a thousand. Ingestion uses it as soon as the column exists;
+readers accept both layouts and apply the same read-time gates to each.
+
 Mainnet crawl topology bypasses Redis and sends `Cache-Control: no-store`.
 SQL rechecks the proof marker/hash, clock order, source qualification and all
 expiry bounds using the database clock. Active census IPs remain vertices even

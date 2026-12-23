@@ -116,6 +116,25 @@ test('running tag and hub confirmation require a fresh reproduced match, while h
   }
 });
 
+test('a published match is shown as current without claiming a reproduced build', () => {
+  const now = Date.now();
+  const render = (change = {}, age = 0) => {
+    const data = store.publicSnapshot(null, 'mainnet'); data.available = true;
+    data.endpoints = data.endpoints.filter(e => e.id === 'noir-mainnet');
+    data.endpoints[0].latest = { checkedAt: new Date(now - age).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'published_match', ...change };
+    return renderToStaticMarkup(React.createElement(Client, { initialData: data, initialNow: now, network: 'mainnet', apiUrl: 'https://api.zecblock.com' }));
+  };
+  const fresh = render();
+  assert.match(fresh, /Published measurements match/);
+  assert.match(fresh, /Published match · not independently reproduced/);
+  assert.match(fresh, /Requires a reproduced build/);
+  assert.doesNotMatch(fresh, /match unconfirmed|Reproduced match|reproduced match/);
+  for (const html of [render({}, 16 * 60_000), render({ release: 'mismatch' }), render({ reachable: false }), render({ tlsBinding: 'mismatch' })]) {
+    assert.doesNotMatch(html, /Published match ·|Running build/);
+    assert.match(html, /Current match unconfirmed/);
+  }
+});
+
 test('Canary has its own expiry and ordinary-host trust wording in server HTML', () => {
   const data = store.publicSnapshot(null, 'mainnet');
   const now = Date.now();

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Submits published or updated newsletter issues to IndexNow after a
-// successful mainnet production deployment. Usage:
+// Submits published or updated newsletter issues and research articles to
+// IndexNow after a successful mainnet production deployment. Usage:
 //
-//   node scripts/indexnow-newsletter.mjs --commit <sha>   # issues added/modified by that commit
-//   node scripts/indexnow-newsletter.mjs <slug> [<slug>…] # explicit issues (manual re-run)
+//   node scripts/indexnow-newsletter.mjs --commit <sha>    # pages added/modified by that commit
+//   node scripts/indexnow-newsletter.mjs <slug> [<slug>…]  # explicit newsletter issues (manual re-run)
+//   node scripts/indexnow-newsletter.mjs research/<slug>   # explicit research article (manual re-run)
 //
 // Requires INDEXNOW_KEY and INDEXNOW_HOST (and NETWORK=mainnet) in the
 // environment; the eligibility rules, URL shapes and request format are the
-// same module the API uses (server/api/indexnow.js). Deleted issues are never
+// same module the API uses (server/api/indexnow.js). Deleted pages are never
 // submitted: their URLs are missing pages, not a state change worth a hint.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -20,12 +21,22 @@ const { createIndexNowNotifier, resolveIndexNowConfig } = require('../server/api
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEWSLETTER_FILE = /^content\/newsletter\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,119})\.md$/;
+const RESEARCH_FILE = /^content\/research\/([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
 
-export function changedNewsletterSlugs(commit, git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })) {
+function changedFiles(commit, git, dir) {
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('--commit must be a full 40-character SHA');
   // First parent only: a merge into main is compared with the previous main.
-  const output = git(['diff', '--name-only', '--diff-filter=AMR', `${commit}^1`, commit, '--', 'content/newsletter']);
-  return output.split('\n').map((file) => file.match(NEWSLETTER_FILE)?.[1]).filter(Boolean);
+  return git(['diff', '--name-only', '--diff-filter=AMR', `${commit}^1`, commit, '--', dir]).split('\n');
+}
+
+const defaultGit = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+
+export function changedNewsletterSlugs(commit, git = defaultGit) {
+  return changedFiles(commit, git, 'content/newsletter').map((file) => file.match(NEWSLETTER_FILE)?.[1]).filter(Boolean);
+}
+
+export function changedResearchSlugs(commit, git = defaultGit) {
+  return changedFiles(commit, git, 'content/research').map((file) => file.match(RESEARCH_FILE)?.[1]).filter(Boolean);
 }
 
 async function main(argv) {
@@ -36,10 +47,25 @@ async function main(argv) {
   }
 
   const commitIndex = argv.indexOf('--commit');
-  const slugs = commitIndex >= 0 ? changedNewsletterSlugs(argv[commitIndex + 1] || '') : argv;
-  const published = [...new Set(slugs)].filter((slug) => existsSync(path.join(root, 'content', 'newsletter', `${slug}.md`)));
+  let pages;
+  if (commitIndex >= 0) {
+    const commit = argv[commitIndex + 1] || '';
+    pages = [
+      ...changedNewsletterSlugs(commit).map((slug) => ['newsletter', slug]),
+      ...changedResearchSlugs(commit).map((slug) => ['research', slug]),
+    ];
+  } else {
+    pages = argv.map((arg) => (arg.startsWith('research/') ? ['research', arg.slice('research/'.length)] : ['newsletter', arg]));
+  }
+  const seen = new Set();
+  const published = pages.filter(([kind, slug]) => {
+    const key = `${kind}/${slug}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return existsSync(path.join(root, 'content', kind, `${slug}.md`));
+  });
   if (!published.length) {
-    console.log('IndexNow: no published newsletter issues changed.');
+    console.log('IndexNow: no published newsletter issues or research articles changed.');
     return 0;
   }
 
@@ -52,8 +78,11 @@ async function main(argv) {
     },
     onSubmit: ({ status, count }) => console.log(`IndexNow accepted ${count} URL(s) with HTTP ${status}.`),
   });
-  for (const slug of published) notifier.newsletterPublished(slug);
-  console.log(`IndexNow: submitting ${published.map((slug) => `/newsletter/${slug}`).join(', ')}`);
+  for (const [kind, slug] of published) {
+    if (kind === 'research') notifier.researchPublished(slug);
+    else notifier.newsletterPublished(slug);
+  }
+  console.log(`IndexNow: submitting ${published.map(([kind, slug]) => `/${kind}/${slug}`).join(', ')}`);
   await notifier.flush();
   const { rejectedIneligible } = notifier.stats();
   if (rejectedIneligible) console.error(`IndexNow rejected ${rejectedIneligible} ineligible slug(s).`);

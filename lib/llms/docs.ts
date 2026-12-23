@@ -73,7 +73,8 @@ interface PageEntry {
 // round pages build theirs from live proposal counts; their entries omit counts.
 const PAGES: PageEntry[] = [
   { path: '/', section: 'Explorer', title: 'Zcash Explorer & Privacy Analytics | ZecBlock', description: 'ZecBlock is an open-source Zcash explorer. Search blocks, transactions and addresses, and explore shielded pools, network activity and privacy analytics.', tools: ['chain_info', 'blocks', 'transactions'] },
-  { path: '/blocks', section: 'Explorer', title: 'Latest Zcash Blocks - Block Explorer | ZecBlock', description: 'Browse the latest Zcash blocks with transaction counts, sizes, mining rewards, and timestamps. Real-time block explorer data.', tools: ['blocks', 'block'] },
+  { path: '/blocks', section: 'Explorer', title: 'Latest Zcash Blocks - Block Explorer | ZecBlock', description: 'Browse the latest Zcash blocks with transaction counts, sizes, mining rewards, and timestamps. Real-time block explorer data.', tools: ['blocks', 'block'],
+    body: 'Filter blocks by mining pool with https://zecblock.com/blocks?pool=F2Pool (exact pool name, or `unattributed`), and by node software, UTC date, height, size, fees, transaction count or parent interval. The same filters work on the API: https://api.zecblock.com/v1/blocks?pool=F2Pool&limit=5.' },
   { path: '/txs', section: 'Explorer', title: 'Latest Zcash Transactions | ZecBlock', description: 'Browse the latest Zcash transactions including shielded, transparent, and coinbase transactions. Real-time transaction explorer.', tools: ['transactions', 'transaction'],
     body: 'The shielded view, [/txs?type=shielded](https://zecblock.com/txs?type=shielded), lists shielded Zcash transactions and tracks shielding and deshielding flows across the Ironwood, Orchard and Sapling pools.' },
   { path: '/mempool', section: 'Explorer', title: 'Zcash Mempool: Pending Transactions | ZecBlock', description: 'Watch pending and unconfirmed Zcash transactions in real time, including transaction size, fee rate, and confirmation status.', tools: ['mempool', 'mempool_waits'] },
@@ -236,6 +237,7 @@ export const API_QUICKSTART: Array<{ label: string; path: string }> = [
   { label: 'A transparent address: balance and history', path: '/v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg' },
   { label: 'Mempool', path: '/v1/mempool' },
   { label: 'Shielded pool balances and transparent supply', path: '/v1/shielded-pools/overview' },
+  { label: 'Blocks mined by one mining pool', path: '/v1/blocks?pool=F2Pool&limit=5' },
 ];
 
 /**
@@ -404,6 +406,8 @@ export function renderLlmsTxt(): string {
     '> ZecBlock is an open-source Zcash blockchain explorer and analytics site, formerly CipherScan, with a free public Zcash REST API (no key needed). It shows public Zcash mainnet data: blocks, transactions, addresses, shielded pools, mining, network health, privacy analytics, cross-chain swaps and governance votes.',
     '',
     `Zcash API: ${PUBLIC_API_URL}/v1 (testnet: https://api.testnet.zecblock.com/v1). Public reads need no API key and no account. Start with ${API_QUICKSTART.slice(0, 3).map(({ path }) => `${PUBLIC_API_URL}${path}`).join(', ')}. Endpoint reference with examples: ${SITE_URL}/docs.md. OpenAPI 3.1: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL}.`,
+    '',
+    `Blocks by mining pool: ${PUBLIC_API_URL}/v1/blocks?pool=F2Pool&limit=5 (each block includes miner_pool), or on the site ${SITE_URL}/blocks?pool=F2Pool. Use the exact pool name, such as Foundry USA, ViaBTC or Luxor; pool shares and per-pool pages are at ${SITE_URL}/mining.`,
     '',
     `zecblock.com is the site. The source code is at https://github.com/Kenbak/zecblock and the project posts on X as https://x.com/zecblock.`,
     '',

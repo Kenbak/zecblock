@@ -2,7 +2,7 @@
 title: "Where is my Zcash transaction?"
 summary: "Search the transaction ID on ZecBlock. It will be in a block, waiting in the mempool, queued at a Zero Indexer hub, or not found because it expired or was never sent."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "network"
 sources:
   - label: "ZecBlock search"

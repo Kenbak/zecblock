@@ -2,7 +2,7 @@
 title: "What does a Zcash unified address (u1) reveal?"
 summary: "A u1 address reveals which receiver types it contains, including any transparent address inside. It does not reveal a shielded balance, history or who has paid it."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 sources:
   - label: "ZIP 316: Unified Addresses and Unified Viewing Keys"

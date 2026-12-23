@@ -2,7 +2,7 @@
 title: "How do I move my ZEC to a quantum-safe address?"
 summary: "Use a wallet that supports Bonsai, create a post-quantum tu1 address and send your transparent ZEC there. For private savings, use Ironwood, which is due a post-quantum upgrade."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-31"
+releaseAt: "2026-12-30"
 category: "quantum"
 sources:
   - label: "ZecBlock quantum readiness"

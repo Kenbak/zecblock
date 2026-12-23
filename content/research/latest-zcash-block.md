@@ -2,7 +2,7 @@
 title: "What is the current Zcash block height?"
 summary: "Open zecblock.com/blocks and read the top row, or call /v1/blocks?limit=1. A new block arrives about every 25 seconds, so save the hash along with the height."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 featured: true
 sources:

@@ -2,7 +2,7 @@
 title: "How much ZEC is shielded right now?"
 summary: "At the close of December 22, 2026 UTC, 4,912,105.94 ZEC was in shielded pools, 28.71% of all ZEC in existence. Ironwood held 90% of it. Here is how to get today's figure."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 sources:
   - label: "ZecBlock shielded pools page"

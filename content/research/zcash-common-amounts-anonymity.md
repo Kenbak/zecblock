@@ -2,7 +2,7 @@
 title: "Does using a common ZEC amount make you anonymous?"
 summary: "No. A common amount can still be linked by timing. In one December 2026 week, the most repeated ZEC amount was mostly pairs of deposits and withdrawals minutes apart."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-06"
+releaseAt: "2027-01-05"
 category: "privacy"
 sources:
   - label: "ZecBlock blend check"

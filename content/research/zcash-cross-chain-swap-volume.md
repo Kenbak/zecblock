@@ -2,7 +2,7 @@
 title: "How much ZEC is swapped cross-chain on NEAR, THORChain and Maya?"
 summary: "In the 30 days to December 23, 2026, ZecBlock indexed 195,941 ZEC of swaps through NEAR 1Click, 11,816 on THORChain and 1,852 on Maya. The three can overlap, so don't add them."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-13"
+releaseAt: "2027-01-12"
 category: "exchanges-and-swaps"
 sources:
   - label: "ZecBlock cross-chain swaps"

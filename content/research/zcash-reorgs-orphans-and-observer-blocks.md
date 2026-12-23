@@ -2,7 +2,7 @@
 title: "How often does Zcash have orphaned blocks and reorgs?"
 summary: "About one block in 175 loses out to a competitor: 599 orphaned blocks in the 30 days to December 23, 2026, or 0.57%. The deepest reorg we have recorded replaced two blocks."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-17"
+releaseAt: "2027-01-16"
 category: "mining"
 sources:
   - label: "ZecBlock forks and reorgs"

@@ -2,7 +2,7 @@
 title: "How many Zcash confirmations do I need, and how long do they take?"
 summary: "Zcash has no fixed number. Wallets are advised to wait for 10 confirmations on money from someone else, about 4 minutes at 25-second blocks, and each exchange sets its own rule."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-27"
+releaseAt: "2026-12-26"
 category: "network"
 sources:
   - label: "ZIP 315: Best Practices for Wallet Implementations"

@@ -2,7 +2,7 @@
 title: "Zcash broadcast returned 502 or 504: should I resend?"
 summary: "Don't sign a new payment yet. A 502 or 504 means the result is unknown, and the first transaction may still confirm. Look up its ID, then resend the same signed bytes if needed."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 sources:
   - label: "Broadcast a signed Zcash transaction"

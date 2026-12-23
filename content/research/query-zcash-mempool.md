@@ -2,7 +2,7 @@
 title: "How do I query the Zcash mempool?"
 summary: "Call /v1/mempool for the Zcash transactions waiting for a block, or /v1/mempool/:txid for one of them. The list shows details for up to 50 transactions at a time."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 featured: true
 sources:

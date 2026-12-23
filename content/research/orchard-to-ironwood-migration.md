@@ -2,7 +2,7 @@
 title: "How far along is the Orchard to Ironwood migration?"
 summary: "By December 22, 2026, Orchard's balance was down 93.6% since Ironwood opened. 3.39 million ZEC had moved to Ironwood and 234,227 ZEC was still in Orchard."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-10"
+releaseAt: "2027-01-09"
 category: "privacy"
 sources:
   - label: "ZecBlock Ironwood migration tracker"

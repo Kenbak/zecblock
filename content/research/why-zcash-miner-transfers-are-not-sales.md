@@ -2,7 +2,7 @@
 title: "Are Zcash miners selling their ZEC?"
 summary: "The blockchain can't tell you. Zcash makes miners shield transparent block rewards before spending them, so the trail stops at the first step. What the 90% \"spent\" figure really measures."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-09"
+releaseAt: "2027-01-08"
 category: "mining"
 sources:
   - label: "ZIP 213: Shielded Coinbase (rules for spending block rewards)"

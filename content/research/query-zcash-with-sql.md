@@ -2,7 +2,7 @@
 title: "How do I query the Zcash blockchain with SQL?"
 summary: "Open Zift, switch to SQL and run a read-only PostgreSQL query over 25 Zcash datasets, free and without a key. AI assistants can run the same SQL through ZecBlock's MCP server."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 sources:
   - label: "Zift SQL workspace"

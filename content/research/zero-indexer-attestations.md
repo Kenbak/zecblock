@@ -2,7 +2,7 @@
 title: "How do you verify a Zero Indexer attestation for Zcash?"
 summary: "Check four things separately: the signed evidence, the TLS certificate, the software measurements and the time. ZecBlock runs all four on three mainnet endpoints every five minutes."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-22"
+releaseAt: "2027-01-21"
 category: "privacy"
 sources:
   - label: "ZecBlock Zero Indexer attestation monitor"

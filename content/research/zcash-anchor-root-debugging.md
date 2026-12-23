@@ -2,7 +2,7 @@
 title: "Zcash unknown anchor error: why was my transaction rejected?"
 summary: "Look up the anchor root. If it is only on an orphaned block, the wallet followed a dead fork and must rewind. If it is canonical, check whether the node that rejected it is synced."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-20"
+releaseAt: "2027-01-19"
 category: "developers"
 sources:
   - label: "ZecBlock anchor search"

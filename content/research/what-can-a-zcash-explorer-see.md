@@ -2,7 +2,7 @@
 title: "What can a Zcash block explorer see in a shielded transaction?"
 summary: "For a payment inside one shielded pool, an explorer sees its time, size, fee and action count. It cannot see the addresses, the memo or the amount."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "privacy"
 featured: true
 sources:

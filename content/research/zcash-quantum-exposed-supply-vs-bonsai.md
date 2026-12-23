@@ -2,7 +2,7 @@
 title: "How much ZEC is exposed to quantum computers?"
 summary: "On December 23, 2026, 6.72 million ZEC sat in transparent coins whose public key is already on the blockchain, about 39% of all ZEC. Post-quantum Bonsai coins held 5,078.70 ZEC."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-05"
+releaseAt: "2027-01-04"
 category: "quantum"
 sources:
   - label: "ZecBlock quantum readiness"

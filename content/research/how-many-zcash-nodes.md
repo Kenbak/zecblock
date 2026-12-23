@@ -2,7 +2,7 @@
 title: "How many Zcash nodes are there, and are they all upgraded?"
 summary: "ZecBlock counted 406 active Zcash nodes on December 23, 2026, all advertising NU8. The count had dropped by a fifth around the upgrade and only partly recovered."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-15"
+releaseAt: "2027-01-14"
 category: "network"
 sources:
   - label: "ZecBlock node census"

@@ -2,7 +2,7 @@
 title: "Is my Zcash wallet server synced? How to check it"
 summary: "Compare the server's block height and hash with an independent copy of the chain. If both match, the server is synced and a stuck wallet has another problem."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-24"
+releaseAt: "2027-01-23"
 category: "developers"
 sources:
   - label: "ZecBlock wallet server checks"

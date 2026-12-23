@@ -2,7 +2,7 @@
 title: "Is Zcash quantum-safe?"
 summary: "Not fully. ZEC can be held in post-quantum Bonsai coins, but older transparent addresses and all shielded pools still rely on elliptic curves. An Ironwood upgrade is targeted for January 2027."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-25"
+releaseAt: "2026-12-24"
 category: "quantum"
 sources:
   - label: "ZecBlock quantum readiness"

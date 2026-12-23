@@ -2,7 +2,7 @@
 title: "How do I connect Claude or ChatGPT to live Zcash data?"
 summary: "Add https://api.zecblock.com/v1/mcp as a remote MCP server with no sign-in. Your assistant can then look up Zcash blocks, transactions, pools and fees, or run SQL."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-24"
+releaseAt: "2026-12-23"
 category: "developers"
 sources:
   - label: "ZecBlock MCP server: setup, tools and limits"

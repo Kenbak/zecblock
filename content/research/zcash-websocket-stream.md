@@ -2,7 +2,7 @@
 title: "How do I stream new Zcash blocks and pending transactions?"
 summary: "Connect a WebSocket client to wss://api.zecblock.com. You get new_block, mempool_tx and mempool_removed events with no key. After a disconnect, fill the gap from the REST API."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-12"
+releaseAt: "2027-01-11"
 category: "developers"
 sources:
   - label: "WebSocket events and limits"

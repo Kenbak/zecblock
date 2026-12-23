@@ -2,7 +2,7 @@
 title: "What is Zcash's block time?"
 summary: "Zcash aims for a block every 25 seconds, down from 75 before the NU7 upgrade in November 2026. In the week to December 23, 2026 the average was 25.0 seconds and half of all blocks came within 17."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-07"
+releaseAt: "2027-01-06"
 category: "network"
 sources:
   - label: "ZecBlock block speed"

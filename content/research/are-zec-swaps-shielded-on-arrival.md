@@ -2,7 +2,7 @@
 title: "How much swapped ZEC is shielded when it arrives?"
 summary: "About 74% of ZEC delivered by NEAR 1Click swaps in the 30 days to December 23, 2026 was shielded: 57% landed directly in a shielded pool and 17% was shielded on its next spend."
 reviewed: "2026-12-23"
-releaseAt: "2026-12-30"
+releaseAt: "2026-12-29"
 category: "exchanges-and-swaps"
 sources:
   - label: "ZecBlock cross-chain swaps"

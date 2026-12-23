@@ -2,7 +2,7 @@
 title: "Who owns the most ZEC, and what does the rich list hide?"
 summary: "Nobody can say. The top 100 addresses hold 59.6% of transparent ZEC, but 47 of them are exchange wallets holding other people's coins, and 28.7% of all ZEC is shielded and on no list."
 reviewed: "2026-12-23"
-releaseAt: "2027-01-25"
+releaseAt: "2027-01-24"
 category: "exchanges-and-swaps"
 sources:
   - label: "ZecBlock rich list"

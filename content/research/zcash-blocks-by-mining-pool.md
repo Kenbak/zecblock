@@ -1,6 +1,6 @@
 ---
-title: "Zcash mining pools: who found last month's blocks, and how to look up any pool's blocks"
-summary: "Two operators, ViaBTC and Foundry USA, found more than half of Zcash's blocks between November 22 and December 21, 2026. Here is the full breakdown, and how to pull up every block a pool mined on ZecBlock or through its free API."
+title: "Zcash mining pools: which pools found the most blocks, and how to look up any pool's blocks"
+summary: "Blocks credited to two operators, ViaBTC and Foundry USA, made up more than half of Zcash's blocks between November 22 and December 21, 2026. Here is the full breakdown, how ZecBlock attributes each block, and how to list a pool's blocks on ZecBlock or through its free API."
 published: "2026-12-23"
 tags: ["mining", "mining pools", "blocks", "API"]
 sources:
@@ -12,6 +12,8 @@ sources:
     url: "https://zecblock.com/mining"
   - label: "ZecBlock SQL dataset mining_daily (Zift)"
     url: "https://zecblock.com/zift"
+  - label: "ViaBTC pool: public ZEC block list"
+    url: "https://www.viabtc.com/res/pool/ZEC/block?cursor=3700000&limit=50"
   - label: "Block 3,701,792 (Foundry USA, payout address)"
     url: "https://zecblock.com/block/3701792"
   - label: "Block 3,701,771 (Sluicey Pool, coinbase tag)"
@@ -20,19 +22,19 @@ sources:
     url: "https://zecblock.com/block/3701486"
 ---
 
-Zcash found 103,656 blocks in the 30 days from November 22 to December 21, 2026. Seventeen pool names show up in that stretch, but most of the work was done by very few of them. Foundry USA found a quarter of all blocks on its own. ViaBTC found even more, once you notice that it mines under two names.
+Zcash added 103,656 blocks to its chain in the 30 days from November 22 to December 21, 2026. ZecBlock credits them to seventeen pool names, but most of the blocks went to very few of them. Foundry USA was credited with a quarter of all blocks on its own. ViaBTC was credited with even more, once you notice that its blocks pay out under two names.
 
 ## The short version
 
-ViaBTC runs a regular pool and a solo service, and they pay out to different addresses, so they appear as two entries: ViaBTC with 18,154 blocks and ViaBTC-Solo with 12,196. Put together that is 30,350 blocks, or 29.28%, which makes ViaBTC the largest operator on Zcash over the month. Foundry USA comes next with 26,185 blocks (25.26%).
+ViaBTC's blocks pay two different addresses, which ZecBlock lists as ViaBTC (18,154 blocks) and ViaBTC-Solo (12,196 blocks). ViaBTC's own public block list includes both. We checked six stretches of 50 blocks from that list across the period: all 300 blocks were at one of the two addresses, with matching block hashes, and no other blocks were at those addresses in those stretches. Put together that is 30,350 blocks, or 29.28%, which makes ViaBTC the largest operator on Zcash over the period. Foundry USA comes next with 26,185 blocks (25.26%).
 
-Between them, those two operators found 54.54% of the blocks. Add F2Pool and the top three reach 68.16%.
+Between them, those two operators were credited with 54.54% of the blocks. Add F2Pool and the top three reach 68.16%.
 
-One caveat before reading too much into it: this counts blocks found, not hashrate. Over a month the two track each other closely, but luck and miners moving between pools shift the numbers from week to week.
+Two caveats before reading too much into it. First, this counts blocks, not hashrate: a pool's share of blocks estimates its share of the hashrate, but luck and miners moving between pools shift it from week to week. Second, a block does not record who mined it, so every pool name here is ZecBlock's attribution, explained further down.
 
 ## The full table
 
-Every pool that found at least one block between November 22 and December 21, 2026 (UTC), which covers blocks 3,598,146 to 3,701,801. Click a pool to see its blocks for that period.
+Every pool credited with at least one block between November 22 and December 21, 2026 (UTC), which covers blocks 3,598,146 to 3,701,801. Click a pool to see its blocks for that period.
 
 | Pool | Blocks | Share |
 |---|---|---|
@@ -56,13 +58,15 @@ Every pool that found at least one block between November 22 and December 21, 20
 | [No known pool](https://zecblock.com/blocks?pool=unattributed&from=2026-11-22&to=2026-12-21) | 867 | 0.84% |
 | **Total** | **103,656** | **100%** |
 
-The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period.
+The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period. About 8% of all blocks are named only by the note the miner wrote: every Sluicey Pool and ZEC Mining Pool block, and 1,937 of Luxor's.
+
+NiceHash is a hashrate marketplace rather than a pool, so its row is hashrate rented out by its customers. Another 128 blocks with no known pool carry a /NiceHash/ note but are not paid to NiceHash's known address, so ZecBlock leaves them unattributed.
 
 ## Looking up a pool's blocks yourself
 
 On the site, open the [blocks list](https://zecblock.com/blocks), open the filters and pick a pool. The choice ends up in the address bar, so [zecblock.com/blocks?pool=F2Pool](https://zecblock.com/blocks?pool=F2Pool) is a link you can share. You can narrow it by date, height, size, fees or transaction count in the same panel.
 
-Pool names have to match the ones in the table above. A name with a space, like Foundry USA, becomes `Foundry%20USA` in a link. Blocks with no known pool are under `pool=unattributed`.
+Pool names have to match ZecBlock's pool names exactly, as in the table above. A name with a space, like Foundry USA, becomes `Foundry%20USA` (or `Foundry+USA`) in a link. Blocks with no known pool are under `pool=unattributed`.
 
 The bigger pools also have their own pages with share, orphan rate and a quality score, such as [Foundry USA](https://zecblock.com/mining/pool/foundry) and [ViaBTC](https://zecblock.com/mining/pool/viabtc). The [mining page](https://zecblock.com/mining) ranks all of them.
 
@@ -72,9 +76,9 @@ If you'd rather script it, the same filter works on the API, with no key or sign
 curl 'https://api.zecblock.com/v1/blocks?pool=F2Pool&from=2026-11-22&to=2026-12-21&limit=2'
 ```
 
-Each block comes back with its pool name in `miner_pool`, plus the payout address and the raw coinbase. The response also says how many blocks matched in total, which is how the table above was built: one request per pool.
+Each block comes back with its pool name in `miner_pool` (empty when no pool is known), the transparent payout address in `miner_address` (empty when the reward went to a shielded address) and the miner's note in raw form in `coinbase_hex`. The response also says how many blocks matched in total, which is how the table above was built: one request per pool.
 
-There is also a ready-made share breakdown at `/v1/mining/pool-distribution?period=30d`. Its 30 days end at the moment you ask, so its numbers will be close to this article's but not identical.
+There is also a ready-made share breakdown at `/v1/mining/pool-distribution?period=30d`. Its 30 days end roughly when you ask (responses are cached for a few minutes), so its numbers will not match this article's fixed dates.
 
 ## How ZecBlock knows which pool found a block
 
@@ -82,9 +86,9 @@ A Zcash block doesn't carry a field saying who mined it. ZecBlock works it out f
 
 The first is where the block reward goes. Most large pools collect rewards at transparent addresses that ZecBlock has matched to them, so a block paying one of those is easy to place. [Block 3,701,792](https://zecblock.com/block/3701792), for example, pays Foundry USA.
 
-The second is the note the miner writes into the block. Some pools pay rewards into shielded addresses, and solo services pay each miner directly, so the address tells you nothing. Many of them sign their blocks instead. [Block 3,701,771](https://zecblock.com/block/3701771) has a shielded payout and the note "Get Sluicey Yall sluicey.xyz", so it goes to Sluicey Pool. Anyone can write anything in that note, so a block named this way is taking the miner's word for it. ZecBlock marks those blocks "(coinbase tag)" on the block page.
+The second is the note the miner writes into the block. Some pools pay rewards into shielded addresses, and some solo services pay each miner directly, so the address tells you nothing. Many of them sign their blocks instead. [Block 3,701,771](https://zecblock.com/block/3701771) has a shielded payout and the note "Get Sluicey Yall sluicey.xyz", so it goes to Sluicey Pool. Anyone can write anything in that note, so a block named this way is taking the miner's word for it. ZecBlock marks those blocks "(coinbase tag)" on the block page.
 
-When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address nobody has publicly claimed and carries no note. Those 867 blocks are not one mystery miner. They could be several solo miners, or pools ZecBlock hasn't identified yet. When a new address or note is identified, the older blocks are relabelled.
+When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address ZecBlock has not matched to any pool and carries no note. Of the 867 such blocks, 441 pay that same address, 279 have no transparent payout address, and others carry notes ZecBlock does not map to a pool, such as /NiceHash/ (128 blocks), /ZEC-UAE/ (34) and /solo/ (29). How many miners are behind them is unknown. When a new address or note is identified, the older blocks are relabelled on the site and in the API.
 
 ## Checking the numbers with SQL
 

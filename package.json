@@ -138,6 +138,7 @@
     "@tailwindcss/node": "4.3.5",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "jiti": "2.7.0",
     "playwright": "1.66.1",
     "braces": "file:vendor/braces"
   }

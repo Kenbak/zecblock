@@ -305,7 +305,7 @@ export async function GET(
       const entries = staticEntries.filter(entry => !redirected.has(entry.url));
       return xmlResponse(serializeUrlSet(entries), 300);
     }
-    return xmlResponse(serializeUrlSet(staticEntries), 86_400);
+    return xmlResponse(serializeUrlSet(staticEntries), slug === 'content' ? 600 : 86_400);
   }
 
   try {

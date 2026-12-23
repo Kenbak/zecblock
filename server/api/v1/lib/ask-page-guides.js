@@ -207,7 +207,7 @@ const pageGuides = [
   },
   {
     id: 'research', title: 'Using Research', url: '/research',
-    text: 'Research collects longer dated analyses of Zcash data. Each article shows its publication date, and an RSS feed announces new ones. Open an article to read its figures, method and linked sources.\n\nThis guide does not receive an article’s text automatically. For current supported network data, ask a specific analytics question; for an article’s claim, check the article’s date, method and cited source.',
+    text: 'Research includes dated findings about Zcash data and how-to articles and explainers with a last review date. The RSS feed announces new articles. Open an article to read its figures, method and linked sources.\n\nThis guide does not receive an article’s text automatically. For current supported network data, ask a specific analytics question; for an article’s claim, check the article’s date, method and cited source.',
     questions: { 'Do research articles update with the network?': 'Treat an article’s figures as observations for its stated dates or block range, not as live readings. Compare them with the relevant explorer page or a new query when you need the current state.' },
   },
   {

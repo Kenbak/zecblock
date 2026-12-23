@@ -5,6 +5,8 @@ name: IndexNow newsletter
 # points at a page that is not live yet. Testnet/Crosslink deployments and
 # previews never match the environment filter below.
 on:
+  schedule:
+    - cron: '20 0 * * *'
   deployment_status:
   workflow_dispatch:
     inputs:
@@ -14,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  deployments: read
 
 concurrency:
   group: indexnow-newsletter
@@ -24,30 +27,61 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: >-
+      github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
        github.event.deployment.environment == 'Production – zecblock')
     env:
-      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
       INDEXNOW_HOST: zecblock.com
       NETWORK: mainnet
     steps:
+      # A scheduled run may coincide with a pending or failed main deployment.
+      # Use the latest successful production revision, never an unshipped HEAD.
+      - name: Find deployed mainnet revision
+        if: github.event_name == 'schedule'
+        id: production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          deployments=$(gh api --method GET "repos/$GITHUB_REPOSITORY/deployments" \
+            -f 'environment=Production – zecblock' -f per_page=20 --jq '.[].id')
+          for id in $deployments; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq '.[0].state')
+            if [[ "$state" == success ]]; then
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id" --jq '.sha')
+              [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No successful mainnet deployment found" >&2
+          exit 1
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.deployment.sha || github.sha }}
-          fetch-depth: 2
+          ref: ${{ steps.production.outputs.sha || github.event.deployment.sha || github.sha }}
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '2' }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Submit changed newsletter issues and research articles
+      - name: Install front matter parser
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Announce released or reviewed research
+        if: github.event_name == 'schedule'
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: node scripts/indexnow-newsletter.mjs --daily
+      - name: Submit changed newsletter issues and dated findings
         if: github.event_name == 'deployment_status'
         env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
           DEPLOYMENT_SHA: ${{ github.event.deployment.sha }}
         run: node scripts/indexnow-newsletter.mjs --commit "$DEPLOYMENT_SHA"
       - name: Re-announce newsletter issues or research articles
         if: github.event_name == 'workflow_dispatch'
         env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
           SLUGS: ${{ inputs.slugs }}
         run: |
           read -r -a slugs <<< "$SLUGS"

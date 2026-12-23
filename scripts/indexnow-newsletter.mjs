@@ -2,6 +2,7 @@
 // Submits published or updated newsletter issues and research articles to
 // IndexNow after a successful mainnet production deployment. Usage:
 //
+//   node scripts/indexnow-newsletter.mjs --daily           # today's releases and changed reviews
 //   node scripts/indexnow-newsletter.mjs --commit <sha>    # pages added/modified by that commit
 //   node scripts/indexnow-newsletter.mjs <slug> [<slug>…]  # explicit newsletter issues (manual re-run)
 //   node scripts/indexnow-newsletter.mjs research/<slug>   # explicit research article (manual re-run)
@@ -12,12 +13,17 @@
 // submitted: their URLs are missing pages, not a state change worth a hint.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createJiti } from 'jiti';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Use the site's exact schema and release gate, including YAML semantics.
+const jiti = createJiti(import.meta.url, { fsCache: false });
+const { getAllResearch } = jiti('../lib/research.ts');
+const { parseEditorialSource } = jiti('../lib/newsletter/frontmatter.ts');
 const require = createRequire(import.meta.url);
-const { createIndexNowNotifier, resolveIndexNowConfig } = require('../server/api/indexnow.js');
+const { createIndexNowNotifier, pathForEvent, resolveIndexNowConfig } = require('../server/api/indexnow.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEWSLETTER_FILE = /^content\/newsletter\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,119})\.md$/;
@@ -39,6 +45,50 @@ export function changedResearchSlugs(commit, git = defaultGit) {
   return changedFiles(commit, git, 'content/research').map((file) => file.match(RESEARCH_FILE)?.[1]).filter(Boolean);
 }
 
+// Compare front matter at the beginning and end of the window. A recent
+// review date alone does not mean the field changed (or vice versa).
+function previousReviews(now, git) {
+  const cutoff = new Date(now.getTime() - 86_400_000).toISOString();
+  const before = git(['rev-list', '--first-parent', '-1', `--before=${cutoff}`, 'HEAD']).trim();
+  const reviews = new Map();
+  if (!before) return reviews;
+  const files = git(['diff', '--name-only', '--diff-filter=M', before, 'HEAD', '--', 'content/research']);
+  for (const file of files.split('\n')) {
+    const slug = file.match(RESEARCH_FILE)?.[1];
+    if (slug) reviews.set(slug, parseEditorialSource(git(['show', `${before}:${file}`])).data.reviewed);
+  }
+  return reviews;
+}
+
+export function selectPages(argv, { now = new Date(), git = defaultGit } = {}) {
+  const articles = new Map(getAllResearch(now).map(article => [article.slug, article]));
+  let pages;
+  if (argv[0] === '--daily') {
+    const today = now.toISOString().slice(0, 10);
+    const previous = previousReviews(now, git);
+    pages = [...articles.values()]
+      .filter(({ slug, releaseAt, reviewed }) => releaseAt === today ||
+        (reviewed && previous.has(slug) && previous.get(slug) !== reviewed))
+      .map(article => ['research', article.slug]);
+  } else if (argv[0] === '--commit') {
+    const sha = argv[1] ?? '';
+    pages = [
+      ...changedNewsletterSlugs(sha, git).map(slug => ['newsletter', slug]),
+      ...changedResearchSlugs(sha, git).filter(slug => articles.get(slug)?.published).map(slug => ['research', slug]),
+    ];
+  } else {
+    pages = argv.map(arg => arg.startsWith('research/') ? ['research', arg.slice('research/'.length)] : ['newsletter', arg]);
+  }
+
+  const seen = new Set();
+  return pages.filter(([kind, slug]) => {
+    const url = pathForEvent({ type: kind, slug });
+    if (!url || seen.has(url)) return false;
+    seen.add(url);
+    return kind === 'research' ? articles.has(slug) : existsSync(path.join(root, 'content', kind, `${slug}.md`));
+  });
+}
+
 async function main(argv) {
   const config = resolveIndexNowConfig(process.env);
   if (!config.enabled) {
@@ -46,24 +96,7 @@ async function main(argv) {
     return 0;
   }
 
-  const commitIndex = argv.indexOf('--commit');
-  let pages;
-  if (commitIndex >= 0) {
-    const commit = argv[commitIndex + 1] || '';
-    pages = [
-      ...changedNewsletterSlugs(commit).map((slug) => ['newsletter', slug]),
-      ...changedResearchSlugs(commit).map((slug) => ['research', slug]),
-    ];
-  } else {
-    pages = argv.map((arg) => (arg.startsWith('research/') ? ['research', arg.slice('research/'.length)] : ['newsletter', arg]));
-  }
-  const seen = new Set();
-  const published = pages.filter(([kind, slug]) => {
-    const key = `${kind}/${slug}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return existsSync(path.join(root, 'content', kind, `${slug}.md`));
-  });
+  const published = selectPages(argv);
   if (!published.length) {
     console.log('IndexNow: no published newsletter issues or research articles changed.');
     return 0;

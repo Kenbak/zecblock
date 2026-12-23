@@ -4,24 +4,26 @@ interface ArticleProps {
   path: string;
   title: string;
   description: string;
-  published: string;
+  published?: string;
+  reviewed?: string;
   updated?: string;
   section: 'Research' | 'Newsletter';
 }
 
-export function ArticleSchema({ path, title, description, published, updated, section }: ArticleProps) {
+export function ArticleSchema({ path, title, description, published, updated, reviewed, section }: ArticleProps) {
   const base = getBaseUrl();
   const url = base + path;
   const organization = { '@id': 'https://zecblock.com/#organization' };
+  const modified = reviewed ?? updated;
   const schema = {
     '@context': 'https://schema.org',
-    '@type': 'Article',
+    '@type': reviewed ? 'TechArticle' : 'Article',
     '@id': `${url}#article`,
     url,
     headline: title,
     description,
-    datePublished: new Date(published).toISOString(),
-    ...(updated && { dateModified: new Date(updated).toISOString() }),
+    ...(published && { datePublished: new Date(published).toISOString() }),
+    ...(modified && { dateModified: new Date(modified).toISOString() }),
     inLanguage: 'en-US',
     image: `${base}/opengraph-image`,
     mainEntityOfPage: {

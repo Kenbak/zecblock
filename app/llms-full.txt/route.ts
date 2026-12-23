@@ -1,8 +1,9 @@
 import { getNetwork } from '@/lib/seo';
 import { renderLlmsFull } from '@/lib/llms/docs';
 
-// Built once per deploy and served from the CDN; mainnet only.
+// Regenerate to pick up scheduled research releases; mainnet only.
 export const dynamic = 'force-static';
+export const revalidate = 600;
 
 export function GET() {
   if (getNetwork() !== 'mainnet') return new Response('Not found', { status: 404 });

@@ -67,8 +67,11 @@ test('every llms.txt link is a built Markdown document served as text/markdown',
   }
 });
 
-const research = fs.readdirSync(path.join(root, 'content/research'))
-  .filter(file => file.endsWith('.md')).map(file => `/research/${file.slice(0, -3)}`);
+const { getAllResearch } = require('jiti').createJiti(__filename, { fsCache: false })('../../lib/research.ts');
+const research = getAllResearch().map(article => `/research/${article.slug}`);
+const scheduled = fs.readdirSync(path.join(root, 'content/research'))
+  .filter(file => file.endsWith('.md')).map(file => `/research/${file.slice(0, -3)}`)
+  .filter(page => !research.includes(page));
 const researchPages = research.length ? ['/research', ...research] : [];
 
 test('research Markdown mirrors follow published content', () => {
@@ -78,6 +81,13 @@ test('research Markdown mirrors follow published content', () => {
     const html = body(`${page.slice(1)}.html`);
     assert.ok(html.includes(`type="text/markdown" href="https://zecblock.com${page}.md"`));
     if (page !== '/research') assert.match(body(docFile(page + '.md')), /^## Sources$/m);
+  }
+  for (const page of scheduled) {
+    for (const file of ['research.html', 'research/rss.body', 'llms.txt.body', 'llms-full.txt.body']) {
+      assert.doesNotMatch(body(file), new RegExp(`${page}(?![a-z0-9-])`), `${page} leaked in ${file}`);
+    }
+    assert.ok(!fs.existsSync(path.join(app, docFile(page + '.md'))));
+    assert.ok(!fs.existsSync(path.join(app, page.slice(1) + '.html')));
   }
   const robots = research.length ? 'index, follow' : 'noindex, follow';
   assert.ok(body('research.html').includes(`name="robots" content="${robots}"`));

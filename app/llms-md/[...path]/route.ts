@@ -3,10 +3,11 @@ import { SITE_URL, findLlmsDoc, getLlmsDocs } from '@/lib/llms/docs';
 import { markdownRouteSegments } from '@/lib/llms/paths';
 
 // Markdown version of each page, reached at the page URL plus `.md` through a
-// rewrite in next.config.ts. Every document is built once per deploy and
-// served from the CDN; unknown paths 404. Mainnet only.
+// rewrite in next.config.ts. Allow scheduled articles to appear after
+// the build. Unknown paths still return 404. Mainnet only.
 export const dynamic = 'force-static';
-export const dynamicParams = false;
+export const revalidate = 600;
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   if (getNetwork() !== 'mainnet') return [];

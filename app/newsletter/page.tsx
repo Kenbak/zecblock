@@ -3,6 +3,8 @@ import { getAllResearch } from '@/lib/research';
 import Link from 'next/link';
 import { buildPageMetadata } from '@/lib/seo';
 
+export const revalidate = 600;
+
 export const metadata = buildPageMetadata({
   title: 'Zcash Weekly Newsletter | ZecBlock',
   description: 'Weekly Zcash intelligence — protocol updates, network stats, and privacy insights. RSS-first, with no email-open tracking.',

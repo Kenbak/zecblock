@@ -12,7 +12,7 @@ interface FeedItem {
   slug: string;
   title: string;
   summary: string;
-  published: string;
+  published?: string;
 }
 
 export function articleFeed(url: string, title: string, description: string, items: FeedItem[]) {
@@ -35,7 +35,7 @@ export function articleFeed(url: string, title: string, description: string, ite
       <description>${escapeXml(n.summary)}</description>
       <link>${escapeXml(`${url}/${encodeURIComponent(n.slug)}`)}</link>
       <guid isPermaLink="true">${escapeXml(`${url}/${encodeURIComponent(n.slug)}`)}</guid>
-      <pubDate>${new Date(n.published).toUTCString()}</pubDate>
+      ${n.published ? `<pubDate>${new Date(n.published).toUTCString()}</pubDate>` : ''}
     </item>`
       )
       .join('')}

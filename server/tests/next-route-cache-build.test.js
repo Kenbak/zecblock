@@ -83,3 +83,14 @@ test('governance announcements compute clock boundaries at request time before e
 test('governance hub retains its minute ISR interval when catalog reads are coalesced', () => {
   assert.equal(manifest.routes?.['/governance']?.initialRevalidateSeconds, 60);
 });
+
+test('research releases can enter the HTML and Markdown caches after deployment', () => {
+  for (const route of ['/research/[slug]', '/llms-md/[...path]']) {
+    assert.equal(manifest.dynamicRoutes[route]?.fallback, null, route);
+  }
+  const routes = Object.keys(manifest.routes).filter(route => /^\/(?:llms-md\/)?research(?:\/|$)/.test(route));
+  for (const route of ['/research', '/research/rss', '/llms.txt', '/llms-full.txt', ...routes]) {
+    const ttl = manifest.routes[route]?.initialRevalidateSeconds;
+    assert.ok(ttl > 0 && ttl <= 3600, route);
+  }
+});

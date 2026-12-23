@@ -8,7 +8,7 @@ import { grantPhase, grantRoundBySlug } from '@/lib/grant-rounds';
 import { GrantRoundStepper, GrantRoundStats, GetReadyToVote } from '../GrantRoundOverview';
 import { GrantProposalCatalog } from '../GrantProposalCatalog';
 import { GrantRoundParts } from '../GrantRoundParts';
-import { grantParts } from '@/lib/grant-parts';
+import { grantParts, partSnapshots } from '@/lib/grant-parts';
 import { NU7_ROUND_ID } from '@/lib/nu7-vote-results';
 import { roundSubmissions } from '@/lib/vote-submissions';
 import { getLiveRegistrations } from '@/lib/vote-registrations-data';
@@ -64,7 +64,7 @@ export default async function VotePage({ params }: Props) {
       <GrantRoundStepper round={grants} now={now} registered={registered} ballots={parts.length} catalogHref={grants.proposals.length ? '#proposal-catalog' : undefined} />
       <GrantRoundParts parts={parts} now={now} />
       {grants.proposals.length > 0 && <GrantRoundStats round={grants} ballots={parts.length} />}
-      {phase !== 'closed' && !stale && (!registered || parts.some(part => part.state === 'upcoming')) && <GetReadyToVote round={grants} snapshotHeight={catalog.votes.find(v => v.state === 'upcoming' && isGrantsRound(v.round, grants))?.round.snapshot_height} />}
+      {phase !== 'closed' && !stale && (!registered || parts.some(part => part.state === 'upcoming')) && <GetReadyToVote round={grants} snapshots={partSnapshots(parts)} />}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-cipher-border p-4 sm:p-5"><h2 className="text-sm font-semibold text-primary">How coinholders decide</h2>
           <ul className="mt-3 space-y-1.5 text-sm text-secondary">{grants.ballotOptions.map(option => <li key={option}>{option}</li>)}</ul>
@@ -134,7 +134,7 @@ export default async function VotePage({ params }: Props) {
     <GrantRoundParts parts={parts} now={now} currentId={vote.id} />
     {curated && !published && <div className="mt-6"><GrantRoundStepper round={curated} now={now} registered ballots={parts.length} catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} /></div>}
     {curated && curated.proposals.length > 0 && <GrantRoundStats round={curated} ballots={parts.length} />}
-    {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
+    {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshots={[{ label: 'This ballot', height: vote.round.snapshot_height }]} />}
     {nu71 && published
       ? <div className="mt-6"><Nu71Results vote={vote} miners={miners} /></div>
       : <ProposalList proposals={liveShares?.proposals ?? vote.proposals} published={published} live={Boolean(liveShares)} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} curated={curated?.proposals} otherParts={parts.filter(part => part.id !== vote.id).map(({ label, href, proposals }) => ({ label, href, proposals }))} />}

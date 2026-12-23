@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { GRANT_CATEGORIES, PARTICIPATION_MINIMUM_ZEC, formatUsd, formatUsdCompact, grantPhase, grantTotals, type GrantRound } from '@/lib/grant-rounds';
+import type { SnapshotNotice } from '@/lib/grant-parts';
 
 const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
@@ -90,15 +92,19 @@ export function GrantRoundStats({ round, ballots = 0 }: { round: GrantRound; bal
   </div>;
 }
 
-/** Eligibility preparation. Snapshot timing is never invented: it comes from the registered round. */
-export function GetReadyToVote({ round, snapshotHeight }: { round: GrantRound; snapshotHeight?: number }) {
+const SnapshotLink = ({ height }: { height: number }) => <Link href={`/block/${height}`} prefetch={false} className="text-brand-gold hover:underline">block {height.toLocaleString('en-US')}</Link>;
+
+/** Eligibility preparation. Snapshot timing is never invented: it comes from the registered ballots. */
+export function GetReadyToVote({ round, snapshots }: { round: GrantRound; snapshots: SnapshotNotice[] }) {
   return <section aria-labelledby="get-ready" className="mt-4 rounded-xl border border-brand-gold/25 bg-cipher-card p-4 sm:p-5">
     <h2 id="get-ready" className="text-base font-semibold text-primary">Get ready to vote: shield your ZEC</h2>
     <div className="mt-3 grid gap-4 text-sm leading-relaxed text-secondary md:grid-cols-3">
       <p><span className="font-medium text-primary">Only shielded ZEC votes.</span> Voting weight comes from ZEC held in the Ironwood shielded pool at a snapshot block. Transparent ZEC does not count.</p>
-      <p><span className="font-medium text-primary">Shield before the snapshot.</span> {snapshotHeight
-        ? <>This round’s snapshot is <Link href={`/block/${snapshotHeight}`} prefetch={false} className="text-brand-gold hover:underline">block {snapshotHeight.toLocaleString('en-US')}</Link>.</>
-        : <>The {round.quarter} snapshot has not been announced. In Q3 2026 it was <Link href="/block/3485940" prefetch={false} className="text-brand-gold hover:underline">block 3,485,940</Link>, mined about four hours after review closed.</>}{' '}Funds must stay shielded and spendable at that block.</p>
+      <p><span className="font-medium text-primary">Shield before the snapshot.</span> {snapshots.length > 1
+        ? <>Each ballot has its own: {snapshots.map(({ label, height }, i) => <Fragment key={label}>{i > 0 && '; '}{label}, <SnapshotLink height={height} /></Fragment>)}.</>
+        : snapshots.length === 1
+        ? <>{snapshots[0].label}’s snapshot is <SnapshotLink height={snapshots[0].height} />.</>
+        : <>The {round.quarter} snapshot has not been announced. In Q3 2026 it was <Link href="/block/3485940" prefetch={false} className="text-brand-gold hover:underline">block 3,485,940</Link>, mined about four hours after review closed.</>}{' '}Funds must stay shielded and spendable at {snapshots.length > 1 ? 'the block of each ballot you vote on' : 'that block'}.</p>
       <p><span className="font-medium text-primary">Use a supported wallet.</span> Update and sync it, then use its voting section when the poll opens. You never send ZEC to anyone to vote, and no one needs your recovery phrase.</p>
     </div>
     <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs">

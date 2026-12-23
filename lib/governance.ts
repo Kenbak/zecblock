@@ -178,6 +178,7 @@ export type Announcement = {
 const DAY = 86_400_000;
 const fmtDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
 export const SHIELD_HINT = 'Only ZEC shielded in Ironwood at this block can vote.';
+export const SPLIT_SHIELD_HINT = 'Only ZEC shielded in Ironwood at a ballot’s snapshot block can vote on it.';
 
 /** Curated date-only notice: the seven days before the official voting date, as in Q3. */
 export function grantAnnouncementWindow(grants: GrantRound = CURRENT_GRANT_ROUND) {
@@ -199,6 +200,10 @@ export function selectAnnouncement(catalog: Catalog, now: number): Announcement 
   if (active) return { key: `${active.id}:active`, href: active.href, text: `${active.title}: voting is open` };
   // A registered grants round publishes its snapshot block: the one moment to count down to.
   const preparing = !catalogDirectoryIsStale(catalog, now) && catalog.votes.find(v => v.state === 'upcoming' && isGrantsRound(v.round));
+  // Split ballots may use different blocks: then no single block or countdown speaks for the round.
+  if (preparing && catalog.votes.some(v => v.state === 'upcoming' && isGrantsRound(v.round) && v.round.snapshot_height !== preparing.round.snapshot_height)) {
+    return { key: `${CURRENT_GRANT_ROUND.slug}:snapshot`, href: `/governance/${CURRENT_GRANT_ROUND.slug}`, text: `${CURRENT_GRANT_ROUND.quarter} grants vote · Each ballot has its own snapshot block`, hint: SPLIT_SHIELD_HINT };
+  }
   if (preparing) return { key: `${preparing.id}:snapshot`, href: splitRound(preparing) ? `/governance/${CURRENT_GRANT_ROUND.slug}` : preparing.href, text: `${CURRENT_GRANT_ROUND.quarter} grants vote snapshot · Block ${preparing.round.snapshot_height.toLocaleString('en-US')}`, snapshotHeight: preparing.round.snapshot_height, hint: SHIELD_HINT };
   // Date-only announcement: never invent an exact opening time or transition to active by the clock.
   const window = grantAnnouncementWindow();

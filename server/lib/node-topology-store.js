@@ -7,13 +7,28 @@ const { PRIMARY_SOURCES, isCollectorSource, isPrimarySource } = require('./censu
 
 const UNAVAILABLE_REASON = 'Awaiting fresh chain-qualified gossip provenance';
 
-async function hasTopologySchema(queryable) {
-  const result = await queryable.query(`
+// null without migration 039; `receipts` tells whether 068 is installed.
+async function topologySchema(queryable) {
+  const row = (await queryable.query(`
     SELECT to_regclass('topology_gossip_snapshots') AS snapshots,
-      to_regclass('topology_gossip_edges') AS edges
-  `);
-  return Boolean(result.rows[0]?.snapshots && result.rows[0]?.edges);
+      to_regclass('topology_gossip_edges') AS edges,
+      EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('topology_gossip_snapshots')
+        AND attname = 'receipts' AND NOT attisdropped) AS receipts
+  `)).rows[0];
+  return row?.snapshots && row.edges ? { receipts: row.receipts === true } : null;
 }
+
+// Receipts of either layout, so a snapshot written before 068 stays readable.
+const ALL_RECEIPTS_SQL = `(
+      SELECT collector_source, source_generated_at, advertiser_ip, advertised_ip, observed_at,
+        advertiser_handshake_at, advertiser_chain_verified_at, chain_block_hash, chain_proof
+      FROM topology_gossip_edges
+      UNION ALL
+      SELECT held.collector_source, held.generated_at, r.*
+      FROM topology_gossip_snapshots held CROSS JOIN LATERAL jsonb_to_recordset(held.receipts)
+        AS r(advertiser_ip text, advertised_ip text, observed_at timestamptz, advertiser_handshake_at timestamptz,
+          advertiser_chain_verified_at timestamptz, chain_block_hash text, chain_proof text)
+    )`;
 
 /**
  * Called by the ingester inside its existing transaction, after validation.
@@ -24,7 +39,8 @@ async function hasTopologySchema(queryable) {
  * replace a newer one, so a delayed or replayed poll cannot rebind receipts.
  */
 async function persistTopologySnapshot(client, validated, { configuredSources = PRIMARY_SOURCES } = {}) {
-  if (!await hasTopologySchema(client)) return false;
+  const schema = await topologySchema(client);
+  if (!schema) return false;
 
   // A replay or duplicate input cannot bind old receipts to a newer generation.
   // Before migration 043 the 039 CHECK admits only direct/tor; writing a
@@ -63,17 +79,23 @@ async function persistTopologySnapshot(client, validated, { configuredSources = 
     const previous = edges.get(key);
     if (!previous || edge.observedAtMs > previous.observedAtMs) edges.set(key, edge);
   }
-  const edgeCounts = new Map();
-  for (const edge of edges.values()) edgeCounts.set(edge.collectorSource, (edgeCounts.get(edge.collectorSource) || 0) + 1);
+  const edgesBySource = new Map();
+  for (const edge of edges.values()) edgesBySource.set(edge.collectorSource, [...(edgesBySource.get(edge.collectorSource) || []), edge]);
   for (const snapshot of snapshots.values()) {
-    const edgeCount = edgeCounts.get(snapshot.source) || 0;
+    const own = edgesBySource.get(snapshot.source) || [];
+    const values = [snapshot.source, new Date(snapshot.generatedAtMs), GOSSIP_PROVENANCE, own.length, snapshot.truncated === true];
+    if (schema.receipts) values.push(JSON.stringify(own.map(edge => ({
+      advertiser_ip: edge.advertiserIp, advertised_ip: edge.advertisedIp, observed_at: new Date(edge.observedAtMs),
+      advertiser_handshake_at: new Date(edge.lastVerifiedAtMs), advertiser_chain_verified_at: new Date(edge.chainVerifiedAtMs),
+      chain_block_hash: edge.chainBlockHash, chain_proof: edge.chainProof,
+    }))));
     await client.query(`
-      INSERT INTO topology_gossip_snapshots (collector_source, generated_at, provenance, edge_count, truncated)
-      VALUES ($1, $2, $3, $4, $5)
-    `, [snapshot.source, new Date(snapshot.generatedAtMs), GOSSIP_PROVENANCE, edgeCount, snapshot.truncated === true]);
+      INSERT INTO topology_gossip_snapshots (collector_source, generated_at, provenance, edge_count, truncated${schema.receipts ? ', receipts' : ''})
+      VALUES ($1, $2, $3, $4, $5${schema.receipts ? ', $6' : ''})
+    `, values);
   }
 
-  if (edges.size) {
+  if (edges.size && !schema.receipts) {
     const rows = [...edges.values()];
     await client.query(`
       INSERT INTO topology_gossip_edges (
@@ -133,7 +155,8 @@ async function readTopologySnapshot(pool, activeRows, now = Date.now()) {
     counts: { total: nodes.length, reachable: reachableCount,
       off: nodes.length - reachableCount, edges: edges.length },
   });
-  if (!await hasTopologySchema(pool)) return response(false);
+  const schema = await topologySchema(pool);
+  if (!schema) return response(false);
 
   const metadata = await pool.query(`
     SELECT collector_source, generated_at, provenance, edge_count, truncated
@@ -156,7 +179,7 @@ async function readTopologySnapshot(pool, activeRows, now = Date.now()) {
 
   const result = await pool.query(`
     SELECT e.advertiser_ip, e.advertised_ip, MAX(e.observed_at) AS observed_at
-    FROM topology_gossip_edges e
+    FROM ${schema.receipts ? ALL_RECEIPTS_SQL : 'topology_gossip_edges'} e
     JOIN topology_gossip_snapshots s ON s.collector_source = e.collector_source
       AND s.generated_at = e.source_generated_at
     WHERE s.provenance = $1 AND s.generated_at <= NOW()

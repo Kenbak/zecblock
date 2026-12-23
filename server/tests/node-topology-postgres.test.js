@@ -14,6 +14,8 @@ const migrationName = '039_qualified_gossip_topology.sql';
 const migration = fs.readFileSync(path.join(__dirname, '../deploy/sql', migrationName), 'utf8');
 // Keep all DDL and test data inside the fixture transaction's final rollback.
 const transactionalMigration = migration.replace(/^BEGIN;\s*$/m, '').replace(/^COMMIT;\s*$/m, '');
+const receiptsMigration = fs.readFileSync(path.join(__dirname, '../deploy/migrations/068_topology_receipts.sql'), 'utf8')
+  .replace(/^BEGIN;\s*$/m, '').replace(/^COMMIT;\s*$/m, '');
 const mirror = [process.env.TEST_NODE_TOPOLOGY_RUST_MIRROR,
   path.resolve(__dirname, '../../../cipherscan-rust/schema/migrations', migrationName),
   path.join(os.homedir(), 'code/cipherscan-rust/schema/migrations', migrationName),
@@ -254,5 +256,43 @@ test('the crawl API route serves qualified fresh receipts without touching legac
     assertPrivate(body);
     assert.equal(Number((await db.query('SELECT count(*) AS count FROM nodes')).rows[0].count), 2,
       'reading advertisements cannot promote targets into the active census');
+  });
+});
+
+test('migration 068 keeps receipts in the snapshot row and serves the same graph', { skip: !enabled }, async () => {
+  await withFixture(async (db, now) => {
+    const node_info = [proof(now), proof(now, '8.8.8.8:8233')];
+    const both = generated => validateTopologySnapshots([
+      { source: 'direct', metrics: metrics(now, { node_info, generated_at_ms: generated }) },
+      { source: 'tor', metrics: metrics(now, { node_info, gossip_edges: [receipt(now), receipt(now, '8.8.8.8:8233', '1.1.1.1:8233')] }) },
+    ], now);
+    const rows = [active('1.1.1.1'), active('8.8.8.8'), active('9.9.9.9', false)];
+    const edgeRows = async () => Number((await db.query('SELECT count(*) AS count FROM topology_gossip_edges')).rows[0].count);
+    await persistTopologySnapshot(db, both(now - 1000));
+    const before = await readTopologySnapshot(db, rows, now);
+    assert.equal(await edgeRows(), 3);
+
+    await db.query(receiptsMigration); await db.query(receiptsMigration);
+    assert.deepEqual(await readTopologySnapshot(db, rows, now), before, 'a snapshot written before 068 stays readable');
+    // Only direct reports again: the two layouts are then read together.
+    await persistTopologySnapshot(db, validateTopologySnapshots([{ source: 'direct', metrics: metrics(now, { node_info, generated_at_ms: now - 500 }) }], now));
+    assert.equal(await edgeRows(), 2);
+    const mixed = await readTopologySnapshot(db, rows, now);
+    assert.deepEqual([mixed.counts, new Set(mixed.edges.map(JSON.stringify))], [before.counts, new Set(before.edges.map(JSON.stringify))]);
+
+    await db.query('DELETE FROM topology_gossip_snapshots');
+    await persistTopologySnapshot(db, both(now - 500));
+    assert.equal(await edgeRows(), 0);
+    const compact = await readTopologySnapshot(db, rows, now);
+    assert.deepEqual([compact.counts, compact.edges], [mixed.counts, mixed.edges]);
+    assertPrivate(compact);
+    // The read-time gates apply to stored receipts too.
+    for (const [key, value] of [['chain_block_hash', '"wrong"'], ['chain_proof', '"wrong"'], ['observed_at', '"2020-01-01T00:00:00Z"'],
+      ['observed_at', '"2999-01-01T00:00:00Z"'], ['advertiser_handshake_at', '"2020-01-01T00:00:00Z"'], ['advertiser_chain_verified_at', '"2999-01-01T00:00:00Z"']]) {
+      await db.query('SAVEPOINT damaged');
+      await db.query(`UPDATE topology_gossip_snapshots SET receipts=(SELECT jsonb_agg(jsonb_set(r, ARRAY[$1], $2::jsonb)) FROM jsonb_array_elements(receipts) r)`, [key, value]);
+      assert.equal((await readTopologySnapshot(db, rows, now)).edges.length, 0, `${key} ${value}`);
+      await db.query('ROLLBACK TO SAVEPOINT damaged');
+    }
   });
 });

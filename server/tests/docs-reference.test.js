@@ -39,3 +39,20 @@ test('parameter and JSON examples preserve types and leave credentials and ident
   assert.match(endpoints.find(e => e.path === '/v1/transactions/:txid').example, /\/v1\/transactions\/[0-9a-f]{64}'$/);
   assert.match(endpoints.find(e => e.path === '/v1/addresses/:address').example, /\/v1\/addresses\/t1[1-9A-HJ-NP-Za-km-z]{33}'$/);
 });
+
+test('chain data comes first and the reference distinguishes network and browser requirements', () => {
+  const categories = docs.getEndpointsByCategory('https://example.com');
+  const keys = categories.map(c => c.key);
+  assert.deepEqual(keys.slice(0, 6), ['blocks', 'transactions', 'address', 'mempool', 'network', 'shielded-pools']);
+  assert.deepEqual(keys.slice(-2), ['ask', 'crosslink']);
+  const all = categories.flatMap(c => c.endpoints);
+  const endpoint = (path, method = 'GET') => all.find(e => e.path === path && e.method === method);
+  assert.equal(endpoint('/v1/ask').availability, 'Mainnet only');
+  assert.match(endpoint('/v1/ask/chat', 'POST').availability, /Browser verification/);
+  assert.equal(endpoint('/v1/crosslink').availability, 'Crosslink network');
+  assert.equal(endpoint('/v1/crosschain/swaps').availability, 'Mainnet only');
+  assert.equal(endpoint('/v1/crosschain/wrapped-zec/supply').availability, null);
+  assert.equal(endpoint('/v1/privacy/common-amounts').availability, null);
+  assert.match(endpoint('/v1/transactions/shielded').note, /amountZec is in ZEC/);
+  assert.match(endpoint('/v1/transactions/broadcast', 'POST').note, /409.*already sent.*400.*refused.*502 or 504.*broadcast-unconfirmed.*mempool\/:txid.*transactions\/:txid/s);
+});

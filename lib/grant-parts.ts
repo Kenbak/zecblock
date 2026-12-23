@@ -9,6 +9,7 @@ export type GrantPart = {
   label: string;
   state: VoteState;
   endsAt: number;
+  snapshotHeight: number;
   categories: string[];
   requestedUsd: number | null;
   largest: { title: string; requestedUsd: number } | null;
@@ -38,6 +39,7 @@ export function grantParts(votes: readonly Vote[], round: GrantRound): GrantPart
         label: n ? `Part ${n}` : vote.title,
         state: vote.state,
         endsAt: vote.round.vote_end_time * 1000,
+        snapshotHeight: vote.round.snapshot_height,
         categories: [...new Set(items.flatMap(i => i.category ? [GRANT_CATEGORIES[i.category].short] : []))],
         // Partial data would understate the ballot, so show neither unless every amount is known.
         requestedUsd: priced.length === items.length ? priced.reduce((sum, i) => sum + i.requestedUsd, 0) : null,
@@ -45,4 +47,18 @@ export function grantParts(votes: readonly Vote[], round: GrantRound): GrantPart
         proposals: items.map(({ title, applicant, github }) => ({ title, applicant, github })),
       };
     });
+}
+
+export type SnapshotNotice = { label: string; height: number };
+
+/**
+ * Snapshot blocks to show before voting opens. One block stands for the round
+ * only when several ballots are registered and all agree on it; otherwise each
+ * ballot still preparing to open is listed with its own block.
+ */
+export function partSnapshots(parts: readonly GrantPart[]): SnapshotNotice[] {
+  if (parts.length > 1 && parts.every(part => part.snapshotHeight === parts[0].snapshotHeight)) {
+    return [{ label: 'This round', height: parts[0].snapshotHeight }];
+  }
+  return parts.filter(part => part.state === 'upcoming').map(({ label, snapshotHeight }) => ({ label, height: snapshotHeight }));
 }

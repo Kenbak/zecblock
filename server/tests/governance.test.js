@@ -442,3 +442,42 @@ test('a grants round split into two ballots links its parts and searches across 
   assert.doesNotMatch(search(''), /Part 1/);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
 });
+
+test('a split round shows one snapshot block only when its ballots agree', () => {
+  const parts = load('lib/grant-parts.ts', { './grant-ballot': grantBallot, './governance': model, './grant-rounds': grantRounds });
+  const { GetReadyToVote } = load('app/governance/GrantRoundOverview.tsx', { '@/lib/grant-rounds': grantRounds });
+  const { round } = fixture();
+  const q4 = grantRounds.GRANT_ROUNDS[0];
+  const ballot = (part, snapshot_height, state = 'upcoming') => {
+    const registered = { ...round, title: `Q4 2026 CDRGP, Part ${part} of 2`, discussion_url: q4.source, snapshot_height };
+    return { id: `part-${part}`, href: `/governance/part-${part}`, title: registered.title, description: '', state, round: registered, proposals: [], zecPerUnit: null };
+  };
+  const now = Date.now();
+  const announce = votes => selectAnnouncement({ votes, checkedAt: now, unavailable: false }, now);
+  const notices = votes => parts.partSnapshots(parts.grantParts(votes, q4));
+  const plain = votes => Array.from(notices(votes), n => ({ ...n }));
+  const page = votes => renderToStaticMarkup(React.createElement(GetReadyToVote, { round: q4, snapshots: notices(votes) }));
+
+  const same = [ballot(2, 3_685_010), ballot(1, 3_685_010)];
+  assert.deepEqual(plain(same), [{ label: 'This round', height: 3_685_010 }]);
+  assert.match(page(same), /This round’s snapshot is <a[^>]*>block 3,685,010/);
+  assert.equal(announce(same).snapshotHeight, 3_685_010);
+
+  const split = [ballot(2, 3_684_990), ballot(1, 3_685_010)];
+  assert.deepEqual(plain(split), [{ label: 'Part 1', height: 3_685_010 }, { label: 'Part 2', height: 3_684_990 }]);
+  assert.match(page(split), /Part 1, <a[^>]*>block 3,685,010<\/a>; Part 2, <a[^>]*>block 3,684,990/);
+  assert.doesNotMatch(page(split), /This round’s snapshot/);
+  // The banner has no single block to count down to, whichever ballot comes first.
+  for (const votes of [split, [...split].reverse()]) {
+    const notice = announce(votes);
+    assert.equal(notice.snapshotHeight, undefined);
+    assert.equal(notice.key, `${q4.slug}:snapshot`);
+    assert.equal(notice.href, `/governance/${q4.slug}`);
+    assert.doesNotMatch(notice.text, /\d,\d{3}/);
+    assert.equal(notice.hint, model.SPLIT_SHIELD_HINT);
+  }
+  // One part known, or only one still to open: name that ballot, not the round.
+  assert.deepEqual(plain([ballot(2, 3_684_990)]), [{ label: 'Part 2', height: 3_684_990 }]);
+  assert.deepEqual(plain([ballot(1, 3_685_010, 'tallying'), ballot(2, 3_684_990)]), [{ label: 'Part 2', height: 3_684_990 }]);
+  assert.match(page([]), /has not been announced/);
+});

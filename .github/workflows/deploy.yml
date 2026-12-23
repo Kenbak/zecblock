@@ -71,7 +71,7 @@ jobs:
           test -s ~/.ssh/known_hosts || { echo "::error::DEPLOY_KNOWN_HOSTS is empty"; exit 1; }
           bash server/deploy/release/write-ssh-config.sh
 
-      - name: Detect roles and current deployed commit
+      - name: Detect roles and the commit live on each host
         id: roles
         run: |
           # targets.json names the writable mainnet database host. If the
@@ -86,39 +86,57 @@ jobs:
             exit 1
           fi
 
-          # This is also the backup/rollback reference: whatever commit is
-          # currently live on the primary box before we touch anything.
           prev_sha="$(sed -n 's/^head=//p' <<< "$status")"
           if [[ ! "$prev_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Could not read a valid current commit from primary (got: $prev_sha)"
             exit 1
           fi
-          echo "Primary currently deployed at $prev_sha"
-          echo "prev_sha=$prev_sha" >> "$GITHUB_OUTPUT"
+          heads="mainnet-primary=$prev_sha"
+
+          # Every other enabled host is read too: after a partial failure they
+          # can be behind the primary. An unreadable host keeps an empty commit
+          # and is attempted, so it cannot block the primary or be skipped.
+          while read -r target; do
+            name=$(jq -r .name <<< "$target")
+            env_line="NETWORK=$(jq -r .network <<< "$target") ROLE=$(jq -r .role <<< "$target") SERVICE=$(jq -r .service <<< "$target")"
+            status="$(ssh -o ConnectTimeout=15 "$(jq -r .ssh <<< "$target")" "$env_line bash -s -- status" < server/deploy/release/host.sh)" || status=""
+            head="$(sed -n 's/^head=//p' <<< "$status")"
+            if [[ ! "$head" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::warning::Could not read the live commit on $name"
+              head=""
+            fi
+            heads+=" $name=$head"
+          done < <(jq -c '.targets[] | select(.deploy and .name != "mainnet-primary")' server/deploy/release/targets.json)
+          echo "Live commits: $heads"
+          echo "heads=$heads" >> "$GITHUB_OUTPUT"
 
       - name: Check whether API-relevant files changed
         id: changes
         env:
           NEW_SHA: ${{ github.event.workflow_run.head_sha }}
-          PREV_SHA: ${{ steps.roles.outputs.prev_sha }}
-        # Forward-only: skips commits the live one already contains, and a
-        # failed comparison fails the job instead of reading as "no changes".
+          HEADS: ${{ steps.roles.outputs.heads }}
+        # Decided per host. Forward-only: skips commits the live one already
+        # contains, and a failed comparison fails the job instead of reading
+        # as "no changes".
         # The working tree is now the release commit, which may predate this
         # rule, so the decision runs the verifier as it is on main.
-        run: git show origin/main:scripts/verify-deployment.py | python3 - decide "$NEW_SHA" "$PREV_SHA"
+        run: |
+          read -ra heads <<< "$HEADS"
+          git show origin/main:scripts/verify-deployment.py | python3 - decide "$NEW_SHA" "${heads[@]}"
 
-      # Every enabled host in targets.json receives the same commit through
-      # the same script, streamed from this verified checkout. Order matters:
+      # Every enabled host that needs it receives the same commit through the
+      # same script, streamed from this verified checkout. Order matters:
       # the mainnet primary goes first, and any failure stops the rollout so
       # no host moves past a release that failed elsewhere.
-      - name: Deploy to every enabled target
+      - name: Deploy to every enabled target that needs it
         if: steps.changes.outputs.deploy == 'true'
         env:
           NEW_SHA: ${{ github.event.workflow_run.head_sha }}
           ENFORCE_MIGRATIONS: ${{ vars.ENFORCE_MIGRATIONS == 'true' && '1' || '0' }}
+          SELECTED: ${{ steps.changes.outputs.targets }}
         run: |
           [[ "$NEW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad NEW_SHA"; exit 1; }
-          jq -c '.targets[] | select(.deploy)' server/deploy/release/targets.json | while read -r target; do
+          jq -c --argjson selected "$SELECTED" '.targets[] | select(.deploy and (.name | IN($selected[])))' server/deploy/release/targets.json | while read -r target; do
             name=$(jq -r .name <<< "$target")
             alias=$(jq -r .ssh <<< "$target")
             grep -q "^Host $alias$" ~/.ssh/config \

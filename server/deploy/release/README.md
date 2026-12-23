@@ -14,7 +14,9 @@ source on the host.
 | `write-ssh-config.sh` | CI only: writes the `targets.json` aliases from host secrets. |
 
 `.github/workflows/deploy.yml` deploys each `"deploy": true` target in order
-after CI passes on `main`, then runs the drift report for those hosts.
+after CI passes on `main`, skipping hosts whose own live commit already has the
+API changes. Rerunning a run that stopped halfway therefore reaches the hosts
+that were left behind. It then runs the drift report for those hosts.
 `.github/workflows/drift.yml` runs the full report daily.
 
 ## Local use

@@ -49,9 +49,11 @@ function CheckValue({ label, value, tone }: { label: string; value: string; tone
 function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: AttestationEndpoint; endpoints: AttestationEndpoint[]; now: number; apiUrl: string }) {
   const check = endpoint.latest;
   const canary = canaryStatus(endpoint.canary, now);
-  const canaryLabels: Record<string, string> = { verified: 'Signed checks verified', warning: 'Recent check passed · connection warning', failed: 'Signed check failed', unreachable: 'Endpoint unreachable', stale: 'Observation expired', unavailable: 'Verification unavailable', not_configured: 'Awaiting trusted build measurements' };
+  const canaryLabels: Record<string, string> = { verified: 'Signed checks verified', warning: 'Recent check passed · connection warning', failed: 'Signed check failed', unreachable: 'Endpoint unreachable', stale: 'Observation expired', unavailable: 'Verification unavailable', not_configured: endpoint.baseline?.authority === 'published' ? 'Requires a reproduced build' : 'Awaiting trusted build measurements' };
   const buildMatches = matchesReproducedBuild(endpoint, now);
   const status = attestationStatus(check, now);
+  // The operator's own measurements match; nobody has rebuilt this image independently.
+  const publishedMatches = status === 'verified' && check?.release === 'published_match';
   const state = STATES[status] ?? STATES.unavailable;
   const current = !['stale', 'unavailable', 'not_checked'].includes(status);
   const hub = endpoints.find((item) => item.id === endpoint.hubId);
@@ -87,14 +89,14 @@ function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: Attestat
       <div className="px-5 sm:px-6 pb-5 text-caption space-y-4">
       <dl className="grid gap-5 @min-[36rem]:grid-cols-2 border-b border-cipher-border pb-5 pt-2">
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-muted mb-2">{!endpoint.baseline ? 'Build version' : buildMatches ? 'Running build' : 'Reviewed build'}</dt>
+          <dt className="text-xs font-medium text-muted mb-2">{!endpoint.baseline ? 'Build version' : buildMatches || publishedMatches ? 'Running build' : 'Reviewed build'}</dt>
           <dd className="text-sm text-secondary">
             {endpoint.baseline ? <>
               {endpoint.baseline.tag && endpoint.baseline.tagReferenceUrl
                 ? <a href={endpoint.baseline.tagReferenceUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-cipher-gold hover:underline break-all">{endpoint.baseline.tag}<span aria-hidden="true" className="ml-1">↗</span></a>
                 : <span>No tagged release identified</span>}
               <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <span className={buildMatches ? 'text-cipher-green' : 'text-cipher-yellow'}>{buildMatches ? 'Reproduced match' : 'Current match unconfirmed'}</span>
+                <span className={buildMatches || publishedMatches ? 'text-cipher-green' : 'text-cipher-yellow'}>{buildMatches ? 'Reproduced match' : publishedMatches ? 'Published match · not independently reproduced' : 'Current match unconfirmed'}</span>
                 <span className="text-muted">Commit <code title={endpoint.baseline.commit} className="text-secondary">{endpoint.baseline.commit.slice(0, 12)}</code></span>
               </span>
             </> : <span className="text-muted">Source/build version not confirmed</span>}
@@ -117,7 +119,7 @@ function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: Attestat
 
         <p className="text-muted">Measurements below describe the last attempt. Unsigned source claims are separate from the reviewed build and configuration evidence above.</p>
         {endpoint.baseline ? <div className="space-y-2">
-          <p className="text-muted">Deployment source tag; pinned to the reviewed commit. {buildMatches ? 'Running build · reproduced match' : 'Reviewed build · current match unconfirmed'}.</p>
+          <p className="text-muted">Deployment source tag; pinned to the reviewed commit. {buildMatches ? 'Running build · reproduced match' : publishedMatches ? 'Running build · matches the operator’s published measurements, not independently reproduced' : 'Reviewed build · current match unconfirmed'}.</p>
           <dl><dt className="text-muted mb-1">Reviewed source commit</dt><dd className="font-mono text-secondary break-all">{endpoint.baseline.commit}</dd></dl>
         </div> : null}
         {endpoint.hubConfiguration ? <p className="text-muted">{buildMatches ? 'Confirmed by matching reproduced build' : 'Reviewed configuration · current match unconfirmed'}. <a href={endpoint.hubConfiguration.referenceUrl} target="_blank" rel="noopener noreferrer" className="text-cipher-gold hover:underline">Configuration evidence ↗</a></p> : null}

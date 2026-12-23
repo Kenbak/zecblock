@@ -50,15 +50,17 @@ function isErrorBody(status, body) {
   return false;
 }
 
-function relayLegacyError(res, req, status, body, dispatchResult) {
+function relayLegacyError(res, req, status, body, dispatchResult, errorCodes = []) {
   applyRelayedHeaders(res, dispatchResult?.headers);
   addServerTiming(res, dispatchResult?.timingMs);
   const detail = (body && typeof body === 'object' && typeof body.error === 'string')
     ? body.error
     : 'The upstream endpoint reported an error.';
   status = status >= 400 ? status : 502;
-  const typeSlug = status === 402 ? 'payment-required' : status === 401 ? 'authentication-required' : status === 403 ? 'access-denied' : status === 404 ? 'not-found' : status === 429 ? 'rate-limited' : status >= 400 && status < 500 ? 'validation-error' : 'upstream-error';
-  sendProblem(res, typeSlug, { status, detail, instance: req.originalUrl, extra: status === 402 ? { paymentRequired: body } : body?.status === 'building' ? { code: 'building' } : undefined });
+  // Only codes the manifest declares are part of the v1 contract.
+  const code = body?.status === 'building' ? 'building' : errorCodes.includes(body?.code) ? body.code : null;
+  const typeSlug = code && status === 409 ? 'conflict' : status === 402 ? 'payment-required' : status === 401 ? 'authentication-required' : status === 403 ? 'access-denied' : status === 404 ? 'not-found' : status === 429 ? 'rate-limited' : status >= 400 && status < 500 ? 'validation-error' : 'upstream-error';
+  sendProblem(res, typeSlug, { status, detail, instance: req.originalUrl, extra: status === 402 ? { paymentRequired: body } : code ? { code } : undefined });
 }
 
 function handleDispatchError(res, req, err) {
@@ -197,7 +199,7 @@ function buildAdapterHandler(entry, internalClient, config) {
     addServerTiming(res, dispatchResult.timingMs);
 
     if (isErrorBody(status, body)) {
-      relayLegacyError(res, req, status, body, dispatchResult);
+      relayLegacyError(res, req, status, body, dispatchResult, entry.v1.errorCodes);
       return;
     }
 

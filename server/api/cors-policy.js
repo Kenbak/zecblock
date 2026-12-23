@@ -7,7 +7,8 @@
 // get `Access-Control-Allow-Origin: *` without credentials. Our own domains,
 // listed partner pages, CORS_ORIGINS and browser extensions keep the reflected
 // origin with credentials, and are the only browser origins that may make
-// other requests (POST and friends); any other origin gets a 403.
+// other requests (POST and friends), except to the paths in `openPostPaths`;
+// any other origin gets a 403.
 //
 // CORS is not abuse protection: non-browser clients send no Origin header at
 // all. The rate limiter bounds usage.
@@ -21,9 +22,9 @@ function corsRequestMethod(req) {
 }
 
 // `openPostPaths` lists exact paths that any origin may POST to, without
-// credentials: the post-quantum try-it widget (packages/bonsai) runs on other
-// websites and needs the Testnet faucet and transaction broadcast. Both take
-// only public data (an address, a signed transaction) and are rate limited.
+// credentials: transaction broadcast, for web wallets, and the Testnet faucet,
+// for the post-quantum try-it widget (packages/bonsai) on other websites. Both
+// take only public data (a signed transaction, an address) and are rate limited.
 function createCorsOptionsDelegate({ allowedOrigins, exposedHeaders = [], onBlocked = () => {}, openPostPaths = [] }) {
   const openPost = new Set(openPostPaths);
   const trusted = new Set(allowedOrigins);

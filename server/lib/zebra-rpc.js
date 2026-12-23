@@ -120,6 +120,7 @@ function sendRpcRequest({ url, requestBody, auth, timeout }) {
             if (response.error) {
               const rpcError = new Error(response.error.message || 'RPC error');
               rpcError.nodeResponded = true; // the node answered: not a timeout or a lost connection
+              rpcError.rpcCode = response.error.code;
               reject(rpcError);
             } else {
               resolve(response.result);

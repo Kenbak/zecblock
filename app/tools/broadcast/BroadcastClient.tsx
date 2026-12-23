@@ -34,8 +34,9 @@ const Icons = {
 };
 
 const OUTCOME_COPY = {
+  'already-sent': { title: 'Already broadcast', badge: 'ALREADY SENT', detail: 'The network already has this transaction, so there is nothing more to send.' },
   'not-sent': { title: 'Not broadcast', badge: 'NOT SENT', detail: 'The transaction did not reach the node.' },
-  rejected: { title: 'Broadcast rejected', badge: 'REJECTED', detail: 'The node did not accept this transaction. Common causes: it has expired, an input is already spent, a signature is invalid, or it is already in the mempool or a block.' },
+  rejected: { title: 'Broadcast rejected', badge: 'REJECTED', detail: 'The node did not accept this transaction. Common causes: it has expired, an input is already spent, or a signature is invalid.' },
   unknown: { title: 'Broadcast not confirmed', badge: 'UNKNOWN', detail: 'The transaction may still have reached the network. Look up its transaction ID in the mempool before sending it or building a new one.' },
 } as const;
 
@@ -280,7 +281,7 @@ export default function BroadcastClient() {
           ) : (
             <>
               {/* Error banner */}
-              <div className="alert alert-error">
+              <div className={`alert ${result.outcome === 'already-sent' ? 'alert-success' : 'alert-error'}`}>
                 <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -293,7 +294,7 @@ export default function BroadcastClient() {
                   <InfoRow
                     icon={Icons.Bolt}
                     label="Status"
-                    value={<Badge color="orange">{OUTCOME_COPY[result.outcome].badge}</Badge>}
+                    value={<Badge color={result.outcome === 'already-sent' ? 'green' : 'orange'}>{OUTCOME_COPY[result.outcome].badge}</Badge>}
                     tooltip={OUTCOME_COPY[result.outcome].detail}
                   />
 
@@ -304,10 +305,10 @@ export default function BroadcastClient() {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                       </span>
-                      <span className="text-xs sm:text-sm">Error</span>
+                      <span className="text-xs sm:text-sm">{result.outcome === 'already-sent' ? 'Answer' : 'Error'}</span>
                     </div>
                     <div className="block-hash-bg px-3 py-2 rounded border border-cipher-border">
-                      <code className="text-xs text-danger break-all block">{result.error}</code>
+                      <code className={`text-xs break-all block ${result.outcome === 'already-sent' ? 'text-secondary' : 'text-danger'}`}>{result.error}</code>
                     </div>
                     <p className="text-xs text-secondary mt-2 leading-relaxed">{OUTCOME_COPY[result.outcome].detail}</p>
                   </div>

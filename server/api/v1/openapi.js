@@ -23,6 +23,7 @@ const PROBLEM_SCHEMA = {
     status: { type: 'integer' },
     detail: { type: 'string' },
     instance: { type: 'string' },
+    code: { type: 'string', description: 'Machine-readable reason, on endpoints that document one.' },
     errors: {
       type: 'array',
       items: {
@@ -232,6 +233,9 @@ function buildOperation(entry) {
   const finalResponses = entry.v1.rateLimitKey && !isStub
     ? { ...responses, '429': ERROR_RESPONSES['429'] }
     : responses;
+  if (entry.v1.errorCodes && !isStub) {
+    finalResponses['409'] = { description: `The request was already carried out. Error responses of this endpoint carry a code: ${entry.v1.errorCodes.join(', ')}.`, content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };
+  }
   if (entry.v1.nativeKey === 'ask') {
     finalResponses['503'] = { description: 'AI not configured, shared limiter unavailable, or provider failure. Guided analyses remain available.', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };
     finalResponses['429'] = { description: 'Per-IP, shared daily or concurrent request limit reached.', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };

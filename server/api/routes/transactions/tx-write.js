@@ -7,6 +7,7 @@ const router = express.Router();
 const { validate } = require('../../validation');
 const { deps } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
+const { classifyBroadcastError } = require('../../lib/broadcast-errors');
 
 /**
  * POST /api/tx/broadcast
@@ -33,6 +34,7 @@ router.post('/api/tx/broadcast', validate('txBroadcast'), async (req, res) => {
       return res.status(400).json({
         success: false,
         error: 'rawTx must be a valid hex string.',
+        code: 'malformed',
       });
     }
 
@@ -48,10 +50,8 @@ router.post('/api/tx/broadcast', validate('txBroadcast'), async (req, res) => {
     });
   } catch (error) {
     logSafeError('❌ [BROADCAST] Error:', error);
-    // Only the node's own answer is a rejection. After a timeout or a lost
-    // connection the transaction may already be on the network.
-    if (error?.nodeResponded) return res.status(400).json({ success: false, error: 'Failed to broadcast transaction' });
-    res.status(502).json({ success: false, error: 'Broadcast could not be confirmed' });
+    const { status, code, error: message } = classifyBroadcastError(error);
+    res.status(status).json({ success: false, error: message, code });
   }
 });
 

@@ -19,6 +19,7 @@ const PROBLEM_TYPES = {
   'not-migrated': { title: 'Endpoint Not Yet Available in v1', status: 501 },
   'feature-disabled': { title: 'API Version Not Enabled', status: 404 },
   'preview-auth-required': { title: 'Preview Access Required', status: 401 },
+  'conflict': { title: 'Conflict', status: 409 },
   'rate-limited': { title: 'Too Many Requests', status: 429 },
   'service-busy': { title: 'Service Busy', status: 503 },
   'upstream-error': { title: 'Upstream Service Error', status: 502 },

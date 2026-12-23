@@ -301,7 +301,7 @@ export function getStaticSitemapEntries(
     const staticEntries = CONTENT_PATHS.map((path) => ({
       url: absoluteUrl(baseUrl, path),
       ...(path === '/learn' || path === '/learn/build' ? { lastModified: '2026-12-23' } : {}),
-      ...(path === '/about' ? { lastModified: '2026-09-17' } : {}),
+      ...(path === '/about' ? { lastModified: '2026-12-23' } : {}),
       ...(path === '/zipherd' ? { lastModified: '2026-12-23' } : {}),
       ...(path === '/newsletter' && latestNewsletterDate
         ? { lastModified: latestNewsletterDate }

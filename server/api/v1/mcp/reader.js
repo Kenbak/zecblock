@@ -18,11 +18,16 @@ function responseSink(req) {
   };
 }
 
+/** Whether a manifest entry may back an MCP tool. */
+function isEligible(entry) {
+  return Boolean(entry) && entry.method === 'GET' && entry.classification === 'public' && entry.auth === 'none' && entry.v1.status === 'adapter'
+    && !entry.v1.forwardNodeToken && !entry.v1.forwardPaymentAuth && !entry.v1.rateLimitKey;
+}
+
 function createReader({ internalClient, config }) {
   return async function read(tool, input, parentRequest, signal) {
     const entry = MANIFEST.find(e => e.method === 'GET' && e.v1.path === tool.path);
-    if (!entry || entry.classification !== 'public' || entry.auth !== 'none' || entry.v1.status !== 'adapter'
-      || entry.v1.forwardNodeToken || entry.v1.forwardPaymentAuth || entry.v1.rateLimitKey) {
+    if (!isEligible(entry)) {
       throw new Error('MCP tool is not an eligible public read.');
     }
     const params = {};
@@ -61,4 +66,4 @@ function createReader({ internalClient, config }) {
   };
 }
 
-module.exports = { createReader };
+module.exports = { createReader, isEligible };

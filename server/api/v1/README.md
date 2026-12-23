@@ -46,6 +46,15 @@ node server/api/v1/tools/write-reference.js
 node server/api/v1/tools/write-openapi.js
 ```
 
+Each public GET route is an MCP tool in `mcp/catalog.js` or has a reason in
+`inventory/mcp-policy.js`, and so does each query parameter of a tool. Tests fail
+on a missing decision. To list the public routes a branch affects, including
+through helpers:
+
+```sh
+node server/api/v1/tools/changed-routes.js
+```
+
 `server/api/openapi/v1.yaml` and `lib/generated/api-reference.json` are checked
 artifacts. Core envelope, errors, queries and units are specified; domain payloads
 retain their established fields. Generic domain schemas are not evidence that

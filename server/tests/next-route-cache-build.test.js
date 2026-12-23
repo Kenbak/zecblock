@@ -85,7 +85,7 @@ test('governance hub retains its minute ISR interval when catalog reads are coal
 });
 
 test('research releases can enter the HTML and Markdown caches after deployment', () => {
-  for (const route of ['/research/[slug]', '/llms-md/[...path]']) {
+  for (const route of ['/research/[slug]', '/research/topic/[category]', '/llms-md/[...path]']) {
     assert.equal(manifest.dynamicRoutes[route]?.fallback, null, route);
   }
   const routes = Object.keys(manifest.routes).filter(route => /^\/(?:llms-md\/)?research(?:\/|$)/.test(route));

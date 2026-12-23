@@ -311,6 +311,21 @@ export function getStaticSitemapEntries(
       url: `${baseUrl}/research/${article.slug}`,
       lastModified: new Date(article.published === undefined ? article.reviewed : article.updated ?? article.published),
     }));
+    const topicTimestamps = new Map<string, number>();
+    for (const article of research) {
+      if (!article.category) continue;
+      const modified = Math.max(
+        Date.parse(article.published === undefined ? article.reviewed : article.updated ?? article.published),
+        article.releaseAt ? Date.parse(article.releaseAt) : 0,
+      );
+      topicTimestamps.set(article.category, Math.max(topicTimestamps.get(article.category) ?? 0, modified));
+    }
+    const topics = [...topicTimestamps.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, 'en'))
+      .map(([category, timestamp]) => ({
+        url: `${baseUrl}/research/topic/${category}`,
+        lastModified: new Date(timestamp),
+      }));
     if (articles.length) {
       articles.unshift({
         url: `${baseUrl}/research`,
@@ -318,7 +333,7 @@ export function getStaticSitemapEntries(
           ...articles.map(entry => entry.lastModified.getTime()),
           ...research.map(article => article.releaseAt ? Date.parse(article.releaseAt) : 0),
         )),
-      });
+      }, ...topics);
     }
     return [...staticEntries, ...issueEntries, ...articles];
   }

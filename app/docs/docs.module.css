@@ -104,3 +104,11 @@
 .copyButton { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--color-border); border-radius: 6px; }
 .copyButton:hover { background: var(--color-hover); }
 .copyError { font-size: var(--text-caption); color: var(--color-text-secondary); }
+.guideTable { width: 100%; margin: 12px 0; font-size: var(--text-data); line-height: 1.5; text-align: left; color: var(--color-text-secondary); }
+.guideTable th, .guideTable td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--color-border); vertical-align: top; overflow-wrap: anywhere; }
+.guideTable th { font-weight: 500; color: var(--color-text-primary); }
+.guideTable th:first-child { width: 40%; }
+.schema pre { max-height: 28rem; }
+.schema .hint { overflow-wrap: anywhere; }
+.endpointBody .note { overflow-wrap: anywhere; white-space: pre-line; }
+.guide dl + h3 { margin-top: 28px; }

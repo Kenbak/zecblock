@@ -86,6 +86,8 @@ function startMockLegacyServer() {
       req.on('data', chunk => { body += chunk; });
       req.on('end', () => {
         const { rawTx } = JSON.parse(body);
+        if (rawTx === 'cc') return res.destroy();
+        if (rawTx === 'dd') return; // Hold open until the adapter aborts.
         if (rawTx === 'aa') return send(409, { success: false, error: 'This transaction is already in the mempool.', code: 'already-in-mempool' });
         if (rawTx === 'bb') return send(400, { success: false, error: 'Refused.', code: 'internal-only' });
         return send(200, { success: true, txid: 'deadbeef' });
@@ -332,6 +334,7 @@ test('adapter converts an internal-dispatch timeout into a 504 upstream-timeout 
     assert.equal(res.status, 504);
     const body = await res.json();
     assert.equal(body.title, 'Upstream Service Timeout');
+    assert.equal('code' in body, false);
   });
 });
 
@@ -443,6 +446,7 @@ test('response cap: a body larger than a configured (small, test-only) cap is re
     assert.equal(res.status, 502);
     const body = await res.json();
     assert.equal(body.title, 'Upstream Service Error');
+    assert.equal('code' in body, false);
   });
 });
 
@@ -520,6 +524,11 @@ test('broadcast failures relay the documented code and no other', async () => {
       });
       return { status: res.status, body: await res.json() };
     };
+    for (const [rawTx, status] of [['cc', 502], ['dd', 504]]) {
+      const result = await post(rawTx);
+      assert.equal(result.status, status);
+      assert.equal(result.body.code, 'broadcast-unconfirmed');
+    }
     const known = await post('aa');
     assert.equal(known.status, 409);
     assert.equal(known.body.code, 'already-in-mempool');

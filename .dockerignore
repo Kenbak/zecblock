@@ -16,6 +16,7 @@ wasm/pkg
 server
 # /docs/mcp renders the public MCP tool catalog at build time.
 !server/api/v1/mcp/catalog.js
+!server/api/v1/openapi-examples.json
 # Local env / secrets
 .env
 .env.*

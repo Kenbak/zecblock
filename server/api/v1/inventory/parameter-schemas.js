@@ -1,4 +1,5 @@
 /** Query constraints shared with the middleware that actually validates each source route. */
+const queryDescriptions = require('./query-descriptions');
 const { z } = require('zod');
 const { schemas } = require('../../validation');
 const routeSchemas = {
@@ -35,6 +36,21 @@ const softwareFilters = {
   bucket: {type:'string',enum:['auto','day','week'],default:'auto',description:'Auto selects weekly for ranges longer than 121 days. Weekly buckets start Monday; boundary weeks contain only requested days.'},
 };
 function getQueryConstraint(route, name) {
+  if (name === 'amount' && route.startsWith('/v1/privacy/blend-check')) {
+    return { required: true, schema: { type: 'number', exclusiveMinimum: 0, maximum: 21000000 }, description: 'Amount in ZEC, greater than zero and at most 21 million.' };
+  }
+  if (name === 'date' && route === '/v1/network/price/at') {
+    return { required: true, schema: { type: 'string', format: 'date' }, description: 'UTC calendar date (YYYY-MM-DD). The response indicates when an earlier available price is used.' };
+  }
+  if (name === 'since' && ['/v1/stats/shielded-count', '/v1/stats/shielded-daily'].includes(route)) {
+    return { required: true, schema: { type: 'string', format: 'date' }, description: 'Inclusive start date at midnight UTC (YYYY-MM-DD).' };
+  }
+  if (name === 'format' && route === '/v1/network/circulating-supply') {
+    return { required: false, schema: { type: 'string' }, description: 'Compatibility parameter. v1 always returns JSON.' };
+  }
+  if (route === '/v1/sitemaps/blocks' && ['start', 'end'].includes(name)) {
+    return { required: true, schema: { type: 'integer', minimum: 0 }, description: 'Inclusive ' + name + ' height of a range of up to 50,000 blocks.' };
+  }
   if (['/v1/crosschain/venues/analytics','/v1/crosschain/venues/swaps'].includes(route)) {
     if (name === 'venue') return { required: true, schema: { type: 'string', enum: ['maya','thorchain'] }, description: 'Independent indexed venue dataset.' };
     return getQueryConstraint(route.replace('/venues',''), name);
@@ -42,7 +58,7 @@ function getQueryConstraint(route, name) {
   if (route === '/v1/crosschain/venues') {
     const fields = {
       venue: { type: 'string', enum: ['maya', 'thorchain'], description: 'One native-ZEC venue. Required; providers have independent observation and availability states.' },
-      limit: { type: 'integer', minimum: 1, maximum: 25, default: 10 },
+      limit: { type: 'integer', minimum: 1, maximum: 25, default: 10, description: 'Venue actions per page.' },
       cursor: { type: 'string', maxLength: 2048, pattern: '^[A-Za-z0-9_-]+$', description: 'Opaque data.nextCursor from this venue; do not construct or edit.' },
     };
     return fields[name] ? { required: name === 'venue', schema: fields[name], description: fields[name].description } : null;
@@ -61,8 +77,8 @@ function getQueryConstraint(route, name) {
       period: {type:'string',enum:['24h','7d','30d','90d','1y','all'],default:'30d',description:'Trailing UTC window; all starts at the earliest indexed record. Coverage can be incomplete.'},
       granularity: {type:'string',enum:['hour','day'],description:'Defaults to hour for 24h/7d, day otherwise. Hour is only accepted for 24h/7d.'},
       direction: {type:'string',enum:['inflow','outflow','internal'],description:'Native ZEC asset acquired, exchanged or ZEC-to-ZEC. Asset direction does not prove an on-chain transfer.'},
-      status: {type:'string',enum:['SUCCESS','FAILED','REFUNDED','PROCESSING','PENDING_DEPOSIT','INCOMPLETE_DEPOSIT']},
-      chain: {type:'string',pattern:'^[a-z0-9_-]{1,32}$'}, token: {type:'string',maxLength:64},
+      status: {type:'string',description:'Match the reported swap status.',enum:['SUCCESS','FAILED','REFUNDED','PROCESSING','PENDING_DEPOSIT','INCOMPLETE_DEPOSIT']},
+      chain: {type:'string',description:'Match either chain identifier.',pattern:'^[a-z0-9_-]{1,32}$'}, token: {type:'string',maxLength:64,description:'Match the source or destination token symbol.'},
       sourceAsset: {type:'string',maxLength:256,description:'Exact upstream originAsset identifier.'},
       destAsset: {type:'string',maxLength:256,description:'Exact upstream destinationAsset identifier.'},
       referral: {type:'string',maxLength:256,description:'Exact upstream referral value.'},
@@ -72,7 +88,7 @@ function getQueryConstraint(route, name) {
       from: {type:'string',format:'date-time',description:'Inclusive UTC ISO timestamp, overrides the period start.'},
       to: {type:'string',format:'date-time',description:'Exclusive UTC ISO timestamp, fixes the end of the window.'},
       cursor: {type:'string',maxLength:8192,description:'Opaque data.nextCursor. Bound to filters and the original time window; do not construct or edit.'},
-      limit: {type:'integer',minimum:1,maximum:100,default:25},
+      limit: {type:'integer',minimum:1,maximum:100,default:25,description:'Swaps per page.'},
     };
     return schemas[name] ? {required:false,schema:schemas[name],description:schemas[name].description} : null;
   }
@@ -81,8 +97,8 @@ function getQueryConstraint(route, name) {
 
   if (route === '/v1/network/accounting/history') {
     if (name === 'period') return { required: false, schema: { type: 'string', enum: ['1d', '7d', '30d', 'all'] }, description: 'NU7-only UTC block-header periods; all means since activation. Cannot combine with limit/before. Returns aggregated buckets and exact period/since-activation totals; missing data is null.' };
-    if (name === 'limit') return { required: false, schema: { type: 'integer', minimum: 1, maximum: 1000, default: 120 } };
-    if (name === 'before') return { required: false, schema: { type: 'integer', minimum: 0, maximum: 499999999, description: 'Exclusive canonical block-height cursor.' } };
+    if (name === 'limit') return { required: false, schema: { type: 'integer', minimum: 1, maximum: 1000, default: 120 }, description: 'Most recent blocks per page. Omit with period.' };
+    if (name === 'before') return { required: false, schema: { type: 'integer', minimum: 0, maximum: 499999999 }, description: 'Exclusive canonical block-height cursor. Omit with period.' };
   }
   if (route === '/v1/network/block-time' && name === 'period') {
     const schema = { type: 'string', enum: ['blocks', '6h', '24h', '7d'], default: '24h', description: 'Trailing block-header observation window; `blocks` returns the latest 250 canonical blocks without downsampling.' };
@@ -134,9 +150,11 @@ function getQueryConstraint(route, name) {
   }
   if(['/v1/blocks','/v1/mining/software'].includes(route) && softwareFilters[name]) return {required:false,schema:softwareFilters[name],description:softwareFilters[name].description};
   const field = schemas[routeSchemas[route]]?.query?.shape?.[name];
-  if (!field) return null;
-  const schema = z.toJSONSchema(field, { io: 'output', unrepresentable: 'any' });
+  const metadata = queryDescriptions[route]?.[name];
+  if (!field && !metadata) return null;
+  const { description, ...constraints } = metadata || {};
+  const schema = field ? z.toJSONSchema(field, { io: 'output', unrepresentable: 'any' }) : {};
   delete schema.$schema;
-  return { required: !field.isOptional(), schema };
+  return { required: field ? !field.isOptional() : false, schema: { ...schema, ...constraints }, description };
 }
 module.exports = { getQueryConstraint };

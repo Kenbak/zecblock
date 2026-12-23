@@ -40,7 +40,7 @@ for await (const b of zb.paginate('/blocks', { limit: 100 })) {
 | `get(path, query)` | any other `GET /v1` endpoint |
 | `paginate(path, query)` | every item of a cursor-paginated list |
 
-Every call resolves to the API's `{ data, meta }` envelope. Amounts are zatoshis (1 ZEC = 100,000,000); `zatToZec` converts exactly, without floating point. Errors throw `ZecBlockError` with `status`, the problem document and `retryAfter` on HTTP 429.
+Every call resolves to the API's `{ data, meta }` envelope. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). Other fields use their own units, including `amountZec` in ZEC on `/v1/transactions/shielded`. The helper `zatToZec` converts exactly, without floating point. Errors throw `ZecBlockError` with `status`, the problem document and `retryAfter` on HTTP 429.
 
 Shielded amounts, recipients and memos are encrypted on chain and are not returned.
 

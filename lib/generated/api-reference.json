@@ -11,7 +11,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "All Zat amounts are exact decimal strings or null. Bounded to 120 blocks by default, at most 1000; before is an exclusive height cursor. Fee removal is floor(aggregate block fees * 3 / 5) per active block, never rounded after aggregation. Reserves, supply and pools use retained hash-matched node observations; missed/pre-collection tips remain null. Actual miner receipts use indexed coinbase creation minus authoritative founders/funding allocations, preferring the independent hash/height/network-matched block_subsidy_allocations cache (migration 036), with validated retained subsidy observations as fallback. Historical allocation retrieval never fabricates NSM, pool or supply samples. receiptBlocks counts known actual receipts in each period point, totals, selected totals and legacy coverage; one missing receipt keeps its bucket sum null. NSM net change requires consecutive observations and is neither gross removals nor reissuance. Orphan observations are retained but excluded by a canonical height/hash join. Reissuance remains unavailable. Requires database migration 027 and the accounting observer. Optional period=1d|7d|30d|all selects NU7-only UTC block-header aggregation instead of block pagination; all means since activation. Returns at most approximately 241 time buckets, exact selected-period and since-activation fee totals (per-block rounding first), cumulative minimum removal, and net reserve growth from the preactivation hash-matched sample. Cannot combine period with limit/before. Missing fee/indexed ranges make affected totals and cumulative values null. Period nsmBalanceZat is the last recorded non-null canonical observation within its selected UTC bucket, not a bucket-end balance. nsmSampleHeight, nsmSampleHash and nsmSampleTimestamp identify that exact recorded block; the timestamp is epoch seconds from its block header, not collection time. All sample fields and balance remain null when the bucket has missing canonical blocks or no recorded NSM sample; no earlier out-of-period sample is carried forward. The latest-block reserve and preactivation-baseline reserve-growth requirements remain strict. Reserve growth is not cumulative fees. Responses are cached internally for at most 60 seconds and canonical anchors revalidated on every read.",
+    "note": "Zat fields are exact zatoshi strings. Each block removes at least floor(3 × fees / 5). Missing blocks or receipts leave affected sums null. The NSM balance is the last canonical observation within the bucket, identified by nsmSampleHeight, hash and header time. Gaps or absent samples leave it null. Reserve growth differs from total removals. Reissuance is unavailable.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -22,10 +22,9 @@
         "schema": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 499999999,
-          "description": "Exclusive canonical block-height cursor."
+          "maximum": 499999999
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Exclusive canonical block-height cursor. Omit with period."
       },
       {
         "name": "limit",
@@ -37,7 +36,7 @@
           "maximum": 1000,
           "default": 120
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most recent blocks per page. Omit with period."
       },
       {
         "name": "period",
@@ -60,7 +59,7 @@
   {
     "method": "POST",
     "path": "/v1/ask/chat",
-    "description": "Contextual mainnet questions with reviewed public sources, supported languages and bounded history. Optional restricted replica analytics return dated count/pool rankings by day, week or month. Paid answers require bot verification and shared spend limits; analytics additionally require private-worker query quotas. Arbitrary SQL is never accepted. Replies carry a server-written turnScope that the client may send back, schema-checked, for follow-ups. With Accept: application/x-ndjson an agent reply may stream stage-only progress lines before one result or problem line holding the usual body.",
+    "description": "Ask about a page or public data. Send turnScope back for follow-ups. When streaming, progress messages precede the final result or problem.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -753,7 +752,7 @@
   {
     "method": "POST",
     "path": "/v1/ask/explain",
-    "description": "Explain a mainnet analysis using server-fetched public evidence. Requires configured AI and an exact fingerprint match with the chart observations. Private, no-store.",
+    "description": "Explain an analysis using public observations that match its evidence fingerprint.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -865,7 +864,7 @@
   {
     "method": "POST",
     "path": "/v1/ask/research/plan",
-    "description": "Feature-gated mainnet research: draft reviewed read-only PostgreSQL over three public datasets. Requires AI, challenge and shared spend admission. Returns validated SQL; execute=true runs it through the same isolated read-only worker in one admitted request.",
+    "description": "Draft a read-only query over public datasets. Set execute=true to run the validated query when research is available.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -902,7 +901,7 @@
   {
     "method": "POST",
     "path": "/v1/ask/research/query",
-    "description": "Feature-gated mainnet research: validated SELECT with joins, nonrecursive CTEs and windows over blocks, transactions and public flows. Challenge/IP and worker quotas apply; manual execution does not call AI. Exact decimal strings, 200 rows and 256 KiB maximum. No writes, private tables or arbitrary functions.",
+    "description": "Run a validated read-only query over public datasets when research is available. Results are limited to 200 rows and 256 KiB.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -946,7 +945,7 @@
   {
     "method": "GET",
     "path": "/v1/ask",
-    "description": "Mainnet Ask capability: guided starter analyses or configured AI interpretation. Private, no-store.",
+    "description": "Check whether guided answers, AI and research are available.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -960,7 +959,7 @@
   {
     "method": "POST",
     "path": "/v1/ask",
-    "description": "Select a validated mainnet pool, swap, transaction-activity or Pulse analysis from a question and current context. Returns a specification, never invented observations. Free-form AI requires configured provider and shared usage limits.",
+    "description": "Select a pool, swap, transaction activity or Pulse analysis from a question and its context.",
     "category": "ask",
     "query": [],
     "listKey": null,
@@ -1122,7 +1121,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Observations come from one ZecBlock server, refresh at most once a minute and carry checkedAt; treat one older than staleAfterSeconds as not current. tipDelta is blocks relative to reference.height and null when the index was unavailable. chain is canonical, different or unknown for the reported tip hash. responseMs is one request on an open connection from that server, not a sync benchmark.",
+    "note": "One ZecBlock server measures each endpoint. Check checkedAt against staleAfterSeconds. tipDelta is the difference in blocks from reference.height, or null without a reference. responseMs measures one request on an open connection.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -1161,6 +1160,7 @@
         "name": "limit",
         "in": "query",
         "required": false,
+        "description": "Items per cursor page.",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -1268,7 +1268,7 @@
     "zatoshiFields": [
       "total_fees"
     ],
-    "note": "total_fees is a raw zatoshi BIGINT column, not pre-divided by the legacy handler.",
+    "note": "total_fees is the sum of fees for the block, in zatoshis.",
     "ownershipToken": false,
     "pagination": "cursor",
     "parameters": [
@@ -1499,6 +1499,7 @@
         "name": "limit",
         "in": "query",
         "required": false,
+        "description": "Items per cursor page.",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -1548,9 +1549,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "1"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Return a canonical block summary without transactions. Omit for full detail."
       }
     ],
     "requestBody": null
@@ -1588,7 +1592,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "q is a hex prefix of 8–63 characters, or a displayed shortened id (prefix of at least 6 and suffix of at least 4 hex characters joined by ... or …). Returns at most 5 indexed transactions and 5 canonical blocks ordered by identifier; truncated is true when more matches exist. Mempool transactions and orphaned blocks are not searched. Empty results are cached for at most 5 seconds.",
+    "note": "Returns up to five indexed transactions and five canonical blocks in identifier order. Check truncated for more matches. The search excludes mempool transactions and orphan blocks.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -1675,7 +1679,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Height-bounded 30-day history; incomplete boundary days remain complete:false. The latest seven-day summary is null when scan coverage is insufficient; after activation it intentionally covers only the active era. Values use consecutive canonical block-header intervals and serving-node targets. Each summary carries distribution: interval counts in buckets of <0.25, 0.25-1, 1-2, 2-4 and >=4 times its target spacing (null without a target).",
+    "note": "Intervals use consecutive canonical block headers and the target spacing at each height. Boundary days may have complete=false. The seven-day summary is null with insufficient coverage and covers only the active era after activation.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -1698,7 +1702,7 @@
       "block.minerReceiptsZat",
       "block.reissuanceZat"
     ],
-    "note": "Reserve is a signed decimal-string zatoshi counter from getblockchaininfo, separate from circulating supply. Block fees and coinbase receipts come from complete indexed transactions after matching the node canonical hash. feesToNsmZat is the consensus minimum, floor(60% of aggregate block fees), not total observed removals. minerFeeAllocationZat is the maximum fee allocation before optional underclaim. Receipts subtract compulsory founders and funding payouts from transparent plus net shielded coinbase creation. Missing fields are null. Reissuance stays null because this RPC release exposes no separate authoritative amount. Node reserve and indexed block have separate heights.",
+    "note": "The reserve is a signed zatoshi string separate from circulating supply. Check the node and indexed heights separately. feesToNsmZat is the minimum removal and minerFeeAllocationZat is the maximum before underclaims. Receipts exclude compulsory payouts. Unknown values and reissuance are null.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -1796,7 +1800,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "The node getblockchaininfo result. consensus.nextblock is the consensus branch ID (hex) for the next block, which a wallet needs to sign a transaction; consensus.chaintip is the one at the current tip. upgrades lists every network upgrade by branch ID with its activation height.",
+    "note": "Wallets signing for the next block need the hexadecimal branch ID in consensus.nextblock. consensus.chaintip identifies the current branch. upgrades lists activation heights.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -1823,7 +1827,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "Compatibility parameter; v1 always returns JSON."
+        "description": "Compatibility parameter. v1 always returns JSON."
       }
     ],
     "requestBody": null
@@ -1850,7 +1854,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "In census v3, torNodes is an integer only when torClassificationAvailable is true; otherwise it is null. Classification requires a valid nonempty Tor exit list and a matching committed census snapshot no older than 600 seconds. torClassificationCheckedAt is an ISO timestamp or null. Missing, failed, stale or mismatched classification is unavailable, never a measured zero. This count covers known exit IPs and hidden-service destinations, not all Tor users. Crawl-mode responses use Cache-Control: no-store; other census aggregates retain their internal cache.",
+    "note": "torNodes counts known Tor exits and hidden services. It is null without a matching classification checked within 600 seconds. Check torClassificationAvailable before using the count.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -1866,7 +1870,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "In census v3, each sample exposes nullable torNodes and torClassificationAvailable. A Tor count is returned only for the exact snapshot with a fresh matching classification status; older samples have no persisted availability evidence and return null rather than an invented historical zero. Crawl-mode responses use Cache-Control: no-store.",
+    "note": "Each sample has its own torClassificationAvailable flag. torNodes is null for samples without a fresh matching classification, including older observations.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -1875,9 +1879,16 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "7d",
+            "30d",
+            "90d"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing node observation window."
       }
     ],
     "requestBody": null
@@ -1973,36 +1984,56 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "default": "desc"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Sort direction."
       },
       {
         "name": "limit",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Nodes per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "sort",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "last_seen",
+            "client_impl",
+            "country_code",
+            "protocol_version",
+            "ping_ms",
+            "degree"
+          ],
+          "default": "last_seen"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Node field to order by."
       }
     ],
     "requestBody": null
@@ -2043,7 +2074,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "readinessPct is the share of active census nodes advertising latestProtocol or newer. referenceUpgrade names the upgrade that protocol follows: NU8 uses peer protocol 170210 on mainnet and 170200 on testnet (Zakura v1.10.0); NU7 used 170190 and 170180; Crosslink keeps NU6.3 (170160). Protocol versions are self-reported and do not prove a node carries the activation height.",
+    "note": "readinessPct is the share of active nodes advertising latestProtocol or newer. A self-reported version does not prove that the node knows the activation height.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -2071,7 +2102,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Halving boundaries use the public-network consensus subsidy clock, integrating 150/75/25-second target-spacing eras from the serving node activation schedule. Unscheduled future upgrades can change the forecast. estimatedSeconds equals targetSecondsRemaining and estimatedDate is response time plus that target time; dateBasis is consensus-target-spacing. Observed block cadence is not extrapolated. eraProgress is the share of the era’s target time elapsed, not of its blocks. Unknown schedules and missing observations are unavailable. Future state-dependent rewards may be null even when the halving boundary is known. Complete estimates may be cached for 300 seconds. lockbox is the node lockboxtotal; deferredLockbox (ZIP 1015) and fdldfLockbox (ZIP 1018 Future Dev and Legal Defense Fund, mainnet from NU8) split it by getblocksubsidy lockbox stream and are null when the node does not prove the split. allocationsZat gives every allocation as exact integer zatoshis.",
+    "note": "estimatedDate and eraProgress use scheduled target spacing. Future upgrades can change the forecast. Rewards may be unknown even with a known boundary. allocationsZat uses zatoshis. The deferredLockbox and fdldfLockbox split is null when unavailable.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -2088,7 +2119,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Returns up to limit displayed points after loading window additional predecessor blocks for complete trailing windows. Window is clamped to 5–100 and limit to 20–500. Solrate uses summed difficulty × 8192 divided by the full window elapsed header time, identified by solrateMethod=difficulty-work-over-elapsed-v1; it is distinct from the target-work 24h network estimate. Equal or backwards individual timestamps do not invalidate a positive complete window. Missing heights or timestamps, invalid difficulty, incomplete history, and nonpositive total elapsed time leave solrate null. Block time is the signed mean consecutive header interval. Other metrics retain trailing averages and null for unavailable or incomplete windows, including an empty chain. Fees are ZEC (TAZ on testnet) and transaction counts include coinbase.",
+    "note": "Solrate uses summed difficulty × 8192 divided by elapsed header seconds. Incomplete windows or nonpositive elapsed time give null. Block time averages signed intervals. Fees are in ZEC on mainnet and TAZ on testnet. Counts include coinbase.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2097,18 +2128,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 500,
+          "default": 120
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Recent block points to display."
       },
       {
         "name": "window",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100,
+          "default": 20
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Blocks in each trailing estimate."
       }
     ],
     "requestBody": null
@@ -2121,7 +2158,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Observed unique non-canonical blocks from indexer reorg archives and node-validated competing-block capture / (current canonical blocks + observed losses), using shared half-open UTC block-header timestamp windows and one database snapshot. External reports, explicitly invalid archives, and hashes currently canonical are excluded. Hashes are deduplicated across both sources; capture at heights not yet indexed is excluded. Method observed-block-capture-v2 adds capture startedAt, heartbeatAt, observers, healthyObservers, status, locations (public city, operator: null for ZecBlock-run observers, otherwise the partner that runs the node such as zecminingpool.com; and collecting flag per known observer; own first, then by operator and city) and unlistedObservers; these report observer availability, never network-wide completeness. Observer names, endpoints and IPs are never served. Pool labels group public payout/tag attribution; Unknown remains included. Coverage is unverified, collectionStart is null, and uptimeVerified is false: this is not a complete network-wide or true per-pool orphan rate. Rates are fractions or null when canonical history is incomplete or there are no canonical blocks; observed zero stays zero. Includes asOf and indexed tip height/hash/header timestamp. Additive race/late split (raceWindowSeconds 2): each window and pool also has raceOrphanedBlocks, lateOrphanedBlocks and raceRate = raceOrphanedBlocks / (canonicalBlocks + raceOrphanedBlocks). A captured loser is a race orphan when at least one observer received it no more than 2 seconds after that same observer received the canonical block at its height, or never received the canonical block; times are never compared across observers. Indexer reorg archives (blocks the main node adopted as its tip) are always race orphans. Other losers are late blocks: wasted mining that never competed for the tip. orphanedBlocks and rate keep their existing all-loser meaning. Additive nu7 is null until the serving node reports an NU7 height and its activation block is indexed; then it has activationHeight, activationTimestamp and before/since windows in the same shape as periods. before covers up to 30 days before the activation header time and starts no earlier than competing-block capture; if capture began after activation its rate is null with unavailableReason capture-began-after-activation. HTTP cache lifetime is 30 seconds; read failures return 503/no-store.",
+    "note": "Rates divide observed losses by canonical blocks plus observed losses. Coverage depends on observers. Incomplete canonical history or no canonical blocks gives null. raceRate counts only reorg losses and competitors received within two seconds of the winner or by an observer that missed it. Other losses are late.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -2138,7 +2175,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Same orphan definition and snapshot rules as /v1/mining/orphan-rates, bucketed by UTC day of the block-header timestamp. Optional days is an integer from 7 to 90 (default 60); other values return 400. Each day has date, canonicalBlocks, orphanedBlocks, raceOrphanedBlocks, lateOrphanedBlocks, rate (fraction, or null when indexed history does not cover the day or it has no canonical blocks; observed zero stays zero), raceRate (same null rule, race orphans only, see /v1/mining/orphan-rates) and partial (true for the current day); top-level raceWindowSeconds is 2. Optional byPool (true or false, default false; other values return 400) adds pools: [{ pool, days }] from the same SQL snapshot, where pool is the public label used by /v1/mining/orphan-rates (payout address, then coinbase tag, else Unknown, which is included) and days has the same fields and null rules per pool for exactly the dates of the top-level days; pools are sorted by canonical blocks in the range, descending. Without byPool the response has no pools field. events lists capture (competing-block capture began), observers (dated public changes in observer coverage) and nu7 (activation header time, only once the serving node reports an NU7 height and that block is indexed), limited to the charted range. Coverage changes mean rates before and after an observers event are not directly comparable. HTTP cache lifetime is 60 seconds; read failures return 503/no-store.",
+    "note": "Daily rates use UTC header time and the same observed losses as /v1/mining/orphan-rates. Today is partial. A missing denominator gives null. Check events for changes in observer coverage before comparing days.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2179,7 +2216,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Lag is the earliest ZecBlock receipt from its local node (block stream or 1s best-tip poll) minus the miner-provided header timestamp, in seconds. Windows use header timestamps; blocks without an observation stay in blocks but not observed. Median and p90 are null below minSample observed blocks. Negative lag means the header time is later than first observation. This is not peer-arrival or network propagation time.",
+    "note": "Lag in seconds is first local receipt minus the miner’s header timestamp and can be negative. It includes clock differences. Median and p90 are null below minSample observations.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -2244,7 +2281,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Percent deviations use canonical block difficulty and header timestamps. Blocks need 12 full hours of the same era on each side, so the latest 12 hours are not evaluated. The before window is the 14 days preceding activation; the since window is at most the latest 14 days and excludes the first 6 hours after activation while difficulty settles. available is false with a reason on non-mainnet networks, before activation, or with too little history; missingBlocks counts absent or non-positive difficulty rows in each era.",
+    "note": "Mainnet data only. Each block needs 12 hours on either side in the same era. Compare up to 14 days on each side of activation, excluding the first six hours after it. Check reason when available is false.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -2270,18 +2307,31 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "zec",
+            "zatoshi"
+          ],
+          "default": "zec"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Amount unit. Use zatoshi for exact decimal strings."
       },
       {
         "name": "period",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "1y"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Daily balance history to include."
       }
     ],
     "requestBody": null
@@ -2296,7 +2346,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Supply history defaults to all available history, preserving decreases and remaining gaps. Permanent chain_supply_daily records reconstruct completed UTC header-day boundaries from canonical node getblock chain supply; the shared serving-node ancestry checkpoint is checked by height/hash on each read. The database supplies calendar/height hints; node-canonical blocks override stale indexed fork hints. Idle days retain the actual unchanged chain state. Recent chain_snapshots provide newer observations. Legacy privacy trends are a fallback when snapshots are sparse and the permanent archive is absent. circulatingZat and emissionZat are integer zatoshis; ZEC values are display conversions. Invalid or missing supply (including legacy zero sentinels) is null. supplyHistoryTable and supplyObservedAt identify the selected stored source and its latest timestamp; stored history is not live supply. The legacy dailyEmission array is signed net chain-supply change, not gross issuance; missing or nonconsecutive days have null changes. dailyEmissionEstimate is the current node block subsidy times target blocks per day (86,400 / targetSpacingSeconds), fees excluded; dailyEmissionBasis is current-subsidy-at-target-spacing, and the value is null when the subsidy or node schedule is unavailable. cadence is an informational observed average over the latest 3,456 indexed block intervals (one target day at 25 seconds) and is not used for estimates; complete windows may end up to 12 indexed blocks behind the node, cadence.lagBlocks and endHeight disclose this lag, and larger backlogs or gaps make cadence null. Optional projection starts at a height-tagged supply snapshot and adds exact scheduled subsidies using the node activation schedule; future removals and NSM reissuance are excluded. Projection dates count consensus target-spacing seconds from the node height at response time (anchorHeight); dateBasis is consensus-target-spacing. Already-mined heights between the snapshot and the anchor are dated no earlier than the snapshot. The same clock dates /v1/network/halving, so its estimatedDate matches the projection’s halving point for the same tip. Missing baseline or schedule yields null projection.",
+    "note": "dailyEmission is signed net supply change. Missing or nonconsecutive days give null. circulatingZat and emissionZat use zatoshis. Check supplyObservedAt for freshness. dailyEmissionEstimate uses subsidy and target spacing, excluding fees. Projections exclude future removals and reissuance and are null without a baseline or schedule.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2305,9 +2355,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "all"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Supply history to include."
       }
     ],
     "requestBody": null
@@ -2331,9 +2389,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "90d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing chain size observations."
       }
     ],
     "requestBody": null
@@ -2357,9 +2423,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 15
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most recent blocks to summarize."
       }
     ],
     "requestBody": null
@@ -2376,7 +2445,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires venue=maya|thorchain and explicit reader activation. Independent additive venue tables and resumable backfill; no writes to NEAR history. Exact decimal-string amounts; USD derives from amount times provider-reported first-stream-interval asset price, with missing values counted. Retained-provider traversal is not proof of all protocol history. Venue totals are separate observations and must not be summed as a unique global total. Partial refunds are separate outcomes with no duplicate successful volume. Returns 503 when unavailable; never a successful fabricated zero.",
+    "note": "Venue histories can be incomplete or overlap. Do not sum them as unique volume. Amounts are exact decimal strings. USD uses the provider’s first stream interval price. Missing valuations are counted separately. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2454,7 +2523,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires venue=maya|thorchain. data.nextCursor is bound to venue, filters and its time snapshot. Native token atomic units carry explicit decimals; ZEC amounts remain exact. Full providerRecord inputs/outputs retain affiliate and refund legs. No viewing keys, private data or unknown-as-zero conversion.",
+    "note": "Keep the venue and filters unchanged with data.nextCursor. Read atomic amounts with their decimals. providerRecord includes affiliate and refund legs.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2464,9 +2533,10 @@
         "required": false,
         "schema": {
           "type": "string",
+          "description": "Match either chain identifier.",
           "pattern": "^[a-z0-9_-]{1,32}$"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match either chain identifier."
       },
       {
         "name": "cursor",
@@ -2524,9 +2594,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "default": 25
+          "default": 25,
+          "description": "Swaps per page."
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Swaps per page."
       },
       {
         "name": "maxUsd",
@@ -2610,6 +2681,7 @@
         "required": false,
         "schema": {
           "type": "string",
+          "description": "Match the reported swap status.",
           "enum": [
             "SUCCESS",
             "FAILED",
@@ -2619,7 +2691,7 @@
             "INCOMPLETE_DEPOSIT"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the reported swap status."
       },
       {
         "name": "to",
@@ -2638,9 +2710,10 @@
         "required": false,
         "schema": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 64,
+          "description": "Match the source or destination token symbol."
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the source or destination token symbol."
       },
       {
         "name": "venue",
@@ -2670,7 +2743,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires venue=maya|thorchain. Read-only Midgard observations, cached for 60 seconds with an explicitly stale fallback up to five minutes; unavailable sources return 503. data.nextCursor is opaque and venue-bound. Amounts are exact decimal strings. Each coin exposes amountBaseUnits and decimals: external Midgard assets use 8 decimals; native Maya CACAO uses 10 and native MAYA uses 4. Refund actions carry refundKind=partial|full and summarize returned source assets; all associated payout legs remain visible, without recounting successful volume. Successful streaming actions can contain partial refunds; preserve observedStatus, zecAmountBasis and every leg. This recent feed is not complete historical coverage, not a combined venue total, and is never added to indexed NEAR analytics.",
+    "note": "Recent observations can be up to five minutes old when stale. Unavailable data returns 503. Read amountBaseUnits with decimals. A successful streamed swap can include a partial refund. Check refundKind and all payout legs.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -2694,9 +2767,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 25,
-          "default": 10
+          "default": 10,
+          "description": "Venue actions per page."
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Venue actions per page."
       },
       {
         "name": "venue",
@@ -2800,9 +2874,10 @@
         "required": false,
         "schema": {
           "type": "string",
+          "description": "Match either chain identifier.",
           "pattern": "^[a-z0-9_-]{1,32}$"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match either chain identifier."
       },
       {
         "name": "cursor",
@@ -2860,9 +2935,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "default": 25
+          "default": 25,
+          "description": "Swaps per page."
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Swaps per page."
       },
       {
         "name": "maxUsd",
@@ -2946,6 +3022,7 @@
         "required": false,
         "schema": {
           "type": "string",
+          "description": "Match the reported swap status.",
           "enum": [
             "SUCCESS",
             "FAILED",
@@ -2955,7 +3032,7 @@
             "INCOMPLETE_DEPOSIT"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the reported swap status."
       },
       {
         "name": "to",
@@ -2974,9 +3051,10 @@
         "required": false,
         "schema": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 64,
+          "description": "Match the source or destination token symbol."
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the source or destination token symbol."
       }
     ],
     "requestBody": null
@@ -3048,18 +3126,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Swaps per page."
       },
       {
         "name": "page",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50001,
+          "default": 1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Page number. (page − 1) × limit cannot exceed 50,000."
       }
     ],
     "requestBody": null
@@ -3084,18 +3168,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Swaps per page."
       },
       {
         "name": "page",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50001,
+          "default": 1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Page number. (page − 1) × limit cannot exceed 50,000."
       }
     ],
     "requestBody": null
@@ -3155,7 +3245,7 @@
             "weekly"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Group swaps by day or by week starting Monday."
       },
       {
         "name": "period",
@@ -3172,7 +3262,7 @@
             "all"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Calendar lookback for swap counts and USD volume."
       }
     ],
     "requestBody": null
@@ -3202,7 +3292,7 @@
           "type": "string",
           "minLength": 1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the source or destination chain identifier."
       },
       {
         "name": "direction",
@@ -3215,7 +3305,7 @@
             "outflow"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Successful swaps into ZEC or out of ZEC."
       },
       {
         "name": "limit",
@@ -3227,7 +3317,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Successful swaps per page."
       },
       {
         "name": "page",
@@ -3237,9 +3327,9 @@
           "default": 1,
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 50001
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Page number. (page − 1) × limit cannot exceed 50,000."
       }
     ],
     "requestBody": null
@@ -3270,7 +3360,7 @@
             "30d"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing window by successful swap creation time."
       }
     ],
     "requestBody": null
@@ -3399,9 +3489,14 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "true",
+            "false"
+          ],
+          "default": "false"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Include Sapling and Orchard counts and a fully versus partially shielded breakdown."
       },
       {
         "name": "since",
@@ -3411,7 +3506,7 @@
           "type": "string",
           "format": "date"
         },
-        "description": "Start date (YYYY-MM-DD)."
+        "description": "Inclusive start date at midnight UTC (YYYY-MM-DD)."
       }
     ],
     "requestBody": null
@@ -3439,16 +3534,17 @@
           "type": "string",
           "format": "date"
         },
-        "description": "Start date (YYYY-MM-DD)."
+        "description": "Inclusive start date at midnight UTC (YYYY-MM-DD)."
       },
       {
         "name": "until",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "format": "date"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Exclusive end date at midnight UTC. Defaults to now."
       }
     ],
     "requestBody": null
@@ -3482,7 +3578,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Pairs per page."
       },
       {
         "name": "minScore",
@@ -3494,7 +3590,7 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Inclusive minimum confidence score."
       },
       {
         "name": "offset",
@@ -3504,9 +3600,9 @@
           "default": 0,
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 50000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "period",
@@ -3522,7 +3618,7 @@
             "90d"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Look back from now by destination block time."
       },
       {
         "name": "riskLevel",
@@ -3537,7 +3633,7 @@
             "MEDIUM"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Warning level of the pair."
       },
       {
         "name": "sort",
@@ -3551,7 +3647,7 @@
             "recent"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Highest confidence or newest destination first."
       }
     ],
     "requestBody": null
@@ -3586,7 +3682,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Pairs per page."
       },
       {
         "name": "minScore",
@@ -3598,7 +3694,7 @@
           "minimum": 0,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Inclusive minimum confidence score."
       },
       {
         "name": "offset",
@@ -3608,9 +3704,9 @@
           "default": 0,
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 50000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "period",
@@ -3626,7 +3722,7 @@
             "90d"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Look back from now by destination block time."
       },
       {
         "name": "riskLevel",
@@ -3641,7 +3737,7 @@
             "MEDIUM"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Warning level of the pair."
       },
       {
         "name": "sort",
@@ -3655,7 +3751,7 @@
             "recent"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Highest confidence or newest destination first."
       },
       {
         "name": "txid",
@@ -3668,9 +3764,11 @@
               "pattern": "^[a-fA-F0-9]{64}$"
             },
             {}
-          ]
+          ],
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Transaction ID on either side of the pair."
       }
     ],
     "requestBody": null
@@ -3702,7 +3800,7 @@
         "schema": {
           "type": "number"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "For score order only, pass nextCursor.amount in ZEC to break score ties."
       },
       {
         "name": "afterScore",
@@ -3711,7 +3809,7 @@
         "schema": {
           "type": "number"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "For score order, pass nextCursor.score with afterAmount. For recent order, pass nextCursor.time in Unix seconds."
       },
       {
         "name": "limit",
@@ -3723,7 +3821,7 @@
           "minimum": 1,
           "maximum": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Withdrawal bursts per page."
       },
       {
         "name": "minScore",
@@ -3735,7 +3833,7 @@
           "minimum": 0,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Inclusive minimum confidence score."
       },
       {
         "name": "period",
@@ -3750,7 +3848,7 @@
             "90d"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Look back from now by first withdrawal time."
       },
       {
         "name": "riskLevel",
@@ -3765,7 +3863,7 @@
             "MEDIUM"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Warning level of the burst."
       },
       {
         "name": "sort",
@@ -3779,7 +3877,7 @@
             "recent"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Highest confidence or newest burst first."
       }
     ],
     "requestBody": null
@@ -3811,7 +3909,7 @@
         "schema": {
           "type": "number"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "For score order only, pass nextCursor.amount in ZEC to break score ties."
       },
       {
         "name": "afterScore",
@@ -3820,7 +3918,7 @@
         "schema": {
           "type": "number"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "For score order, pass nextCursor.score with afterAmount. For recent order, pass nextCursor.time in Unix seconds."
       },
       {
         "name": "limit",
@@ -3832,7 +3930,7 @@
           "minimum": 1,
           "maximum": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Withdrawal bursts per page."
       },
       {
         "name": "minScore",
@@ -3844,7 +3942,7 @@
           "minimum": 0,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Inclusive minimum confidence score."
       },
       {
         "name": "period",
@@ -3859,7 +3957,7 @@
             "90d"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Look back from now by first withdrawal time."
       },
       {
         "name": "riskLevel",
@@ -3874,7 +3972,7 @@
             "MEDIUM"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Warning level of the burst."
       },
       {
         "name": "sort",
@@ -3888,7 +3986,7 @@
             "recent"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Highest confidence or newest burst first."
       }
     ],
     "requestBody": null
@@ -3961,36 +4059,52 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Patterns per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "riskLevel",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "ALL",
+            "HIGH",
+            "MEDIUM"
+          ],
+          "default": "ALL"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Match the warning level. Current withdrawal bursts are MEDIUM."
       },
       {
         "name": "type",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "BATCH_DESHIELD",
+            "BATCH_DESHIELD_ML"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Withdrawal burst type. BATCH_DESHIELD_ML is a compatibility alias."
       }
     ],
     "requestBody": null
@@ -4018,25 +4132,35 @@
         "schema": {
           "type": "string"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Source chain identifier for a mainnet swap comparison, such as btc. Omit for shielding amounts alone."
       },
       {
         "name": "limit",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most common shielding amounts to return."
       },
       {
         "name": "period",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "7d",
+            "30d",
+            "90d"
+          ],
+          "default": "7d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing shielding window."
       }
     ],
     "requestBody": null
@@ -4064,7 +4188,7 @@
           "type": "string",
           "minLength": 1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Source chain identifier, matched in lowercase."
       },
       {
         "name": "token",
@@ -4074,7 +4198,7 @@
           "type": "string",
           "minLength": 1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Source token symbol, matched in uppercase."
       }
     ],
     "requestBody": null
@@ -4098,9 +4222,16 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing time window. One year is 365 days."
       }
     ],
     "requestBody": null
@@ -4124,9 +4255,16 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing time window. One year is 365 days."
       }
     ],
     "requestBody": null
@@ -4150,9 +4288,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Lookback for shielding and deshielding flows."
       }
     ],
     "requestBody": null
@@ -4176,9 +4322,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Lookback for shielding and deshielding amounts."
       }
     ],
     "requestBody": null
@@ -4193,7 +4347,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Positive-fee non-coinbase transactions; percentile amounts are zatoshis. All-time history uses canonical completed-day summaries. When summaries are missing or empty, returns a bounded 30-day range with requestedPeriod all, period 30d and historyStatus unavailable.",
+    "note": "Percentiles use positive fees in zatoshis and exclude coinbase. If all-time history is unavailable, the response has requestedPeriod=all, period=30d and historyStatus=unavailable.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4202,9 +4356,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Lookback for daily fee percentiles."
       }
     ],
     "requestBody": null
@@ -4217,7 +4379,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Covers the latest 90 completed UTC days by block-header timestamp; the current partial day is excluded. Transaction counts include coinbase. totalFeesZat is an exact decimal-string zatoshi sum; feesPerBlockZec and txPerBlock are arithmetic means across every block of that day. A day containing a block with an unknown fee or transaction count returns null for that measure. Mainnet block spacing changed from 75 to 25 seconds at NU7, so per-block means before and after activation are not directly comparable.",
+    "note": "The latest 90 completed UTC header days include coinbase. totalFeesZat is an exact zatoshi string. Daily means include every block and are null for incomplete measures. Mainnet target spacing changed from 75 to 25 seconds at NU7.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -4235,7 +4397,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires migration 046 and a completed refresh-exchange-flows --rebuild; until then the response is 503 with reason not-built or rebuild-in-progress, never zeros. entity is all (default) or a named entity id: binance, kraken, coinbase, coinbase_prime, gemini, grayscale, kucoin, okx, bitget, gate, hyperunit. from/to are UTC YYYY-MM-DD, default the last 90 days, at most 4000 days. All Zat amounts are decimal strings; netZat = depositsZat - withdrawalsZat and may be negative. Each day carries coverage complete, partial (the day holding coverage.throughTime, values as of that block) or none (outside coverage: every amount and count is null). A covered day with no classified event is zero. totals is null when any requested day has coverage none. status is ok or stale; staleReason is labels-changed (address_labels moved since the rows were classified; labels apply retroactively), classifier-changed, rebuild-in-progress or behind-tip (more than 24 blocks behind the index tip). labelVersion identifies the label map and classifier of the stored rows; currentLabelVersion the live one. A deposit has no input from the entity; a withdrawal has every input from it. Moves between an entity's own wallets, change, transactions between two labelled entities, inputs mixing an entity with unlabelled addresses, Sprout and unresolved transactions are excluded, never guessed. Attribution covers labelled transparent wallets only: shielded activity that never touches a labelled address, and wallets without labels, are invisible. Counts are not exchange totals or reserves.",
+    "note": "Labelled transparent wallets only. Own-wallet moves, change and transfers between labelled entities are excluded. netZat is deposits minus withdrawals in exact zatoshi strings. Partial days run through coverage.throughTime. Uncovered days and affected totals are null. Check staleReason if stale. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4303,7 +4465,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "The events behind /v1/exchange-flows/daily, from the same classifier, labels and job: one event per txid, entity and direction. Requires migration 046 and a completed rebuild; until then 503 with reason not-built or rebuild-in-progress, never an empty list. entity is all (default), exchanges (every named entity except Hyperunit, whose wallets are bridge custody; filtered before sort and limit) or a named entity id; direction is all (default), deposit or withdrawal. from/to are UTC YYYY-MM-DD by block time, default the last 30 days, at most 4000 days. minZat is an integer zatoshi floor (default 1). sort=time (default) is newest block first; sort=amount is largest first, ties newest first. limit 1-100, default 25. nextCursor is opaque, bound to the filters and null on the last page; a cursor reused with other filters is 400. amountZat is a decimal string; events never carry a sign: deposits add to the entity and withdrawals leave it. counterparty is transparent, shielded or mixed: the pool type of the other side of the transaction. coverage.range is complete (every requested day is classified, so an empty list means no events), partial (the range starts before coverage or includes the day holding coverage.throughTime) or none (outside coverage: unknown, not zero). status and staleReason as for the daily route. Excludes the same transactions as the daily route: own-wallet moves, change, transactions between two labelled entities, inputs mixing an entity with unlabelled addresses, Sprout and unresolved transactions. Labelled transparent wallets only; an event is not proof of who the customer is.",
+    "note": "One event per transaction, entity and direction. amountZat is an unsigned zatoshi string. Check status and coverage.range before interpreting an empty page. Only complete coverage establishes zero events. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4429,7 +4591,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Sums of the same classified events as /v1/exchange-flows/events, grouped by direction and counterparty. counterparty is the pool type of the other side of the transaction: transparent (only transparent addresses), shielded (only shielded value) or mixed (both). Transactions between two labelled entities and own-wallet moves are excluded, so another exchange is never a counterparty here. entity is all (default), exchanges (every named entity except Hyperunit bridge custody) or a named entity id. from/to are UTC YYYY-MM-DD by block time, default the last 30 days, at most 4000 days. totals and byEntity give deposits and withdrawals, each with transparent, shielded and mixed {zat, count}; zat is a decimal string. They are null when any requested day is outside coverage (unknown, not zero); the day holding coverage.throughTime counts so far. coverage.range is complete, partial or none with the same meaning as on the events route. Requires migration 046 and a completed rebuild; until then 503 with reason not-built or rebuild-in-progress. status and staleReason as for the daily route. Cached 60 s.",
+    "note": "The opposite side can be transparent, shielded or mixed. Transfers between labelled entities are excluded. Amounts are zatoshi strings. Partial days include events so far. Uncovered days make totals and byEntity null. Check staleReason if stale. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4493,7 +4655,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Withdrawals are followed forward for 7 days (windowDays) from the withdrawal block. Each output paid to an address outside the entity is shielded in the share its spending transaction moved into a shielded pool (apportioned by that transaction transparent inputs), moved for the rest of an output spent within the window, or held when not spent within it; value the withdrawal itself sent into a pool is shielded. Deposits are split over the deposit amount by source in the deposit transaction: shielded (value leaving a pool), mining (transparent inputs spending a coinbase output, i.e. block rewards deposited directly) and transparent (other inputs). Each event categories sum exactly to its amount. An event is traced once final for tracing (withdrawals older than 7 days, deposits past the 100-block re-read overlap); until then it is counted under pending, never as zero. entity is all (default), exchanges (every named entity except Hyperunit) or a named id; from/to are UTC YYYY-MM-DD, default the last 30 days, at most 4000 days. totals and byEntity give withdrawals {shielded, moved, held, pending} and deposits {shielded, mining, transparent, pending}, each {zat, count}; zat is a decimal string. Null when any requested day is outside coverage. Requires migrations 046 and 050; until 050 is applied the response is 503 with reason not-built. A one-step view: later hops (for example a second transaction before shielding) are not followed. Cached 60 s.",
+    "note": "Trace withdrawals one step for seven days and deposits back to their inputs. Unfinished traces are pending. Amounts are zatoshi strings. Uncovered days make totals and byEntity null. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4557,7 +4719,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "The transparent balance of every address labelled for a named entity, from canonical transactions: received outputs minus spent inputs, summed to the end of each UTC day. Own-wallet moves and change net to zero; a transfer between two labelled entities moves balance from one to the other. At the latest covered block it equals the live balance of those addresses. Labelled wallets only, not an entity total holdings: a newly labelled wallet adds its whole past, so history changes with the labels (labelVersion). entity is all (default), exchanges (every named entity except Hyperunit bridge custody) or a named id; from/to are UTC YYYY-MM-DD, default the last 30 days, at most 4000 days. days[] has date, coverage (complete, partial for the day holding coverage.throughTime, none after it) and balanceZat (decimal string, null when coverage is none). byEntity gives each entity balanceZat at the end of the last covered requested day. Requires migration 051; until it is built the response is 503 with reason not-built. status is ok or stale; staleReason is labels-changed or behind-tip (more than 24 blocks behind the index tip). Cached 60 s.",
+    "note": "balanceZat is a zatoshi string for labelled transparent wallets only. Changing labels can revise past balances. Partial days stop at coverage.throughTime. Uncovered balances are null. Check staleReason if stale. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4628,9 +4790,17 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "1y"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Activity window. Six months is 183 days."
       }
     ],
     "requestBody": null
@@ -4699,7 +4869,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "network.cost.spendCohorts compares like-for-like spends: exactly 1 input and 1 or 2 outputs, transparent only, in canonical blocks since NU8 (mainnet 3685000, testnet 4726000) and within the last 30 completed UTC days plus today. postQuantum spends a Bonsai coin; legacy is every other such spend. Each side gives transactions, unknownFee (left out of fee figures, never counted as zero), sizeBytes and feeZat as nearest-rank p10/median/p90 (fees as integer zatoshi strings) and feePerByteZat (median fee divided by size, 2 decimals); figures are null below minSample (20). network.cost.bonsai and legacyTransparent are older 7-day averages over every transparent-only transaction that touches Bonsai or not, including plain transfers into Bonsai addresses.",
+    "note": "spendCohorts compares transparent spends with one input and one or two outputs since NU8, within the last 30 completed UTC days plus today. Unknown fees are excluded. Percentiles are null below 20 samples. feeZat uses integer zatoshi strings.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -4724,9 +4894,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 20
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Recent Bonsai moves to return."
       }
     ],
     "requestBody": null
@@ -4767,7 +4940,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "current.lockbox (ZIP 1015 deferred development fund) and current.fdldf (ZIP 1018 Future Dev and Legal Defense Fund, from NU8) are separate node value pools in zatoshis, outside transparent; null when unknown.",
+    "note": "current.lockbox and current.fdldf are separate node balances in zatoshis outside the transparent pool. Each is null when unknown.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -4786,7 +4959,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "period is today, 7d, 30d (default), 90d, 1y or all. Windows follow UTC days: the N most recent completed UTC days plus today so far, starting at 00:00 UTC; today is since 00:00 UTC. granularity is daily (default) or hourly (UTC hours).",
+    "note": "Windows include today so far. The current UTC day or hour is incomplete.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4795,36 +4968,56 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "zec",
+            "zatoshi"
+          ],
+          "default": "zec"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Amount unit. In zatoshi mode an empty side of a bucket can be numeric zero."
       },
       {
         "name": "granularity",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "daily",
+            "hourly"
+          ],
+          "default": "daily"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "UTC bucket size."
       },
       {
         "name": "period",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "today",
+            "7d",
+            "30d",
+            "90d",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Completed UTC days plus today so far. Today begins at midnight UTC."
       },
       {
         "name": "pool",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "default": "all"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Exact flow pool name, such as sapling, orchard, ironwood or mixed. Use all to combine pools."
       }
     ],
     "requestBody": null
@@ -4843,7 +5036,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires migration 048 and a completed refresh-pool-sources --rebuild; until then the response is 503 with reason not-built or rebuild-in-progress, never zeros. pool is required: sprout, sapling, orchard or ironwood. period (today, 7d, 30d default, 90d, 1y, all) selects the most recent N completed UTC days plus today so far (today: since 00:00 UTC only) (partial), never past the latest covered day; all runs from coverage start. Alternatively from and to (UTC YYYY-MM-DD, inclusive, at most 4000 days) may include today. granularity is day, week (Monday start) or month; default day up to 120 days, week up to 800, else month. All Zat amounts are decimal strings. Every zatoshi of the pool value balance is in exactly one category, so per bucket inZat - outZat is the pool exact net change from canonical transactions. Source categories: migration (from another pool; detail is that pool), coinbase (shielded block reward), mining (transparent input spending a block reward paid to that block miner address; detail is the address, label the attributed pool when known), funding (block reward to a registered funding-stream address), other_coinbase (any other block-reward output, e.g. the historical Founders Reward), exchange (input from a labelled exchange; detail is the entity id or other), transparent, unknown (unresolved input values). Destinations: migration, fee, exchange, transparent, unknown. Mixed transactions are split by transparent leg value with exact integer apportionment. Attribution follows only the transaction itself, so mining is a lower bound: rewards moved to another address before shielding read as transparent. Each series bucket has coverage complete, partial (holds coverage.throughTime or is partly outside coverage) or none (all amounts null). totals, sources, destinations and the top-25 sourceDetails/destinationDetails are null when any requested day is outside coverage. completeTotals (days, inZat, outZat, netZat) covers completed days only, for per-day averages. partialDay (date, throughTime, inZat, outZat, netZat) is the day holding the latest covered block when it is in the window, else null. The dataset refreshes every few minutes. status is ok or stale; staleReason is labels-changed, classifier-changed, rebuild-in-progress or behind-tip (more than 24 blocks behind the index tip).",
+    "note": "inZat minus outZat gives the exact net change in zatoshis. Attribution follows one transaction, so direct mining rewards are a lower bound. Partial buckets stop at coverage boundaries. Uncovered amounts and affected totals are null. Use completeTotals for daily averages. Check staleReason if stale. Unavailable data returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4927,7 +5120,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Trailing complete UTC days, excluding today. Counts each transaction once in every pool it touches, so pool counts overlap. The percentage denominator is all canonical confirmed non-coinbase transactions, including ordinary mining-payout and ZCG activity. Missing blocks or incomplete transaction indexing produce null day counts and null period totals; zero activity is preserved. Results are cached for up to 300 seconds. No monetary values or unique-user counts.",
+    "note": "A transaction can count in several pools. Percentages use all confirmed non-coinbase transactions. Missing blocks or incomplete indexing leave day counts and period totals null. A measured zero stays zero.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4969,9 +5162,11 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "format": "date",
+          "default": "2020-01-01"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "First deshielding cohort date, inclusive."
       }
     ],
     "requestBody": null
@@ -4989,7 +5184,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Requires completed marker backfill. Unknown and missing observations remain in the denominator; markers do not authenticate software identity.",
+    "note": "Coinbase markers are self-reported. Unknown and missing observations count toward the denominator.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5074,9 +5269,20 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "7d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing window by block timestamp. Six months is 180 days."
       }
     ],
     "requestBody": null
@@ -5100,9 +5306,20 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "7d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing window by block timestamp. Six months is 180 days."
       }
     ],
     "requestBody": null
@@ -5117,7 +5334,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Each series point is one UTC day of block-header time: date, totalBlocks, pools (share of that day's canonical blocks per attributed pool) and partial (true for the current UTC day, counted since 00:00 UTC). period (default 30d) selects the most recent N completed UTC days plus today so far: 24h and today mean today only; 3d, 7d, 30d, 90d, 6m (180) and 1y (365) days; all reads the daily history rollups. Unrecognised periods fall back to 7d. Responses are cached for up to 10 minutes.",
+    "note": "Shares use each pool’s fraction of canonical blocks by UTC header day. Today is partial. Unrecognized periods fall back to seven days.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5164,9 +5381,20 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "7d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing window by block timestamp. Six months is 180 days."
       }
     ],
     "requestBody": null
@@ -5181,7 +5409,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Completed UTC reward dates; spendingBasis=current_indexed_canonical_spends describes indexed canonical spending at snapshot refresh, not historical day-close holdings or proof of sales. Unattributed payouts are excluded. Available responses include decimal-string zatoshi totals and coverage (first/last date, tracked blocks/outputs, oldest refreshedAt, 48-hour freshness threshold). Missing/empty snapshots return status=unavailable, reason=snapshots_not_configured/no_snapshots_in_period, series=[], summary=null and no-store; backend failures return 503. Legacy sellRatio fields describe moved-output ratios.",
+    "note": "Completed UTC reward days reflect spending at refresh time. sellRatio measures outputs moved and cannot establish sales. Unattributed payouts are excluded. Check coverage and its 48-hour freshness threshold. Unavailable snapshots give summary=null.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5190,9 +5418,20 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "30d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Completed UTC reward days. Six months is 180 days."
       }
     ],
     "requestBody": null
@@ -5216,9 +5455,20 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "24h",
+            "3d",
+            "7d",
+            "30d",
+            "90d",
+            "6m",
+            "1y",
+            "all"
+          ],
+          "default": "90d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Reward date lookback. Six months is 180 days."
       }
     ],
     "requestBody": null
@@ -5231,7 +5481,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Counts follow the draft Miner Sentiment Polling ZIP: one vote per canonical block in heights 3591200-3629650, percentages relative to all 38451 blocks. Only coinbase script ballots are parsed; memoUncheckedBlocks counts blocks with shielded coinbase outputs and no script ballot, whose memo ballots are not decrypted. state is upcoming, open, confirming (end height mined, under 100 confirmations) or final. Counts can change with reorgs until final.",
+    "note": "One vote per canonical block at heights 3591200–3629650. Percentages use all 38,451 blocks. Only coinbase script ballots are read. memoUncheckedBlocks identifies possible uncounted memo ballots. Reorgs can change counts until final.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -5291,7 +5541,7 @@
     "zatoshiFields": [
       "buckets.*.volumeZat"
     ],
-    "note": "volumeZat per bucket is an exact SQL SUM() of the raw zatoshi BIGINT column, never divided into ZEC — per the route's own docblock.",
+    "note": "volumeZat is the exact sum in zatoshis for each bucket.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5300,9 +5550,14 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "hour",
+            "day"
+          ],
+          "default": "day"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Hourly buckets cover 14 days and daily buckets cover 180 days."
       }
     ],
     "requestBody": null
@@ -5319,7 +5574,7 @@
       "volumeZat24h",
       "volumeZat7d"
     ],
-    "note": "Exact zatoshi integers throughout per the route's own docblock — never divided into a ZEC float.",
+    "note": "Amounts are exact integer zatoshis.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -5362,45 +5617,58 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Block hash at afterHeight to detect a changed chain."
       },
       {
         "name": "afterHeight",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Return points strictly above this height. Overrides range."
       },
       {
         "name": "chunkStart",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "multipleOf": 10000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "First height of a finalized 10,000-block chunk."
       },
       {
         "name": "manifest",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "1"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Return chunk metadata instead of points."
       },
       {
         "name": "range",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "7d",
+            "30d",
+            "all"
+          ],
+          "default": "7d"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Trailing window when no chunk or height is supplied."
       }
     ],
     "requestBody": null
@@ -5575,18 +5843,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 30
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Days back to the earliest included date."
       },
       {
         "name": "limit",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Events per page."
       },
       {
         "name": "metric",
@@ -5595,25 +5869,33 @@
         "schema": {
           "type": "string"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Exact metric name from an event. Omit for all metrics."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "severity",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "extreme",
+            "strong",
+            "mild"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Event severity. Omit for all levels."
       }
     ],
     "requestBody": null
@@ -5658,7 +5940,7 @@
           "type": "string",
           "pattern": "^t[a-zA-Z0-9]+$"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Last address on the previous page. With sort=address, starts strictly after it and ignores offset."
       },
       {
         "name": "limit",
@@ -5670,7 +5952,7 @@
           "minimum": 1,
           "maximum": 1000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Exposed addresses per page."
       },
       {
         "name": "min_balance",
@@ -5682,7 +5964,7 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Return balances strictly above this many zatoshis."
       },
       {
         "name": "offset",
@@ -5692,9 +5974,9 @@
           "default": 0,
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 100000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "sort",
@@ -5708,7 +5990,7 @@
             "address"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Descending balance unless both address order and a cursor are supplied, then ascending address."
       }
     ],
     "requestBody": null
@@ -5784,7 +6066,7 @@
       "concentration.totalAddressedZat",
       "concentration.directAddresslessZat"
     ],
-    "note": "Fields ending in Zat are exact decimal strings sourced from PostgreSQL BIGINT values. The older ZEC number fields remain for legacy compatibility and are display-only.",
+    "note": "Use fields ending in Zat for exact decimal-string zatoshis. ZEC numbers are for display.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5793,18 +6075,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Addresses per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       }
     ],
     "requestBody": null
@@ -5825,7 +6113,7 @@
       "totalReceived",
       "totalSent"
     ],
-    "note": "balance/totalReceived/totalSent are exact zatoshi decimal strings, using the source *Zat fields when available. Older upstream safe integers remain compatible; unsafe numeric values fail closed. Null and zero are distinct.",
+    "note": "balance, totalReceived and totalSent are exact zatoshi strings. Null means unavailable.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5846,7 +6134,7 @@
           "type": "string",
           "maxLength": 4096
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "History cursor for the requested page. Keep the same address and limit."
       },
       {
         "name": "limit",
@@ -5858,7 +6146,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Transactions per history page."
       },
       {
         "name": "page",
@@ -5870,7 +6158,7 @@
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "History page number, newest first. Use a cursor beyond 100,000 rows from either end."
       }
     ],
     "requestBody": null
@@ -5889,7 +6177,7 @@
       "totalValueZat",
       "utxos.*.valueZat"
     ],
-    "note": "basis is confirmed: outputs come from the canonical indexed chain only. Outputs created by, or spent by, mempool transactions are not reflected, so an output already spent by a pending transaction can still be listed; there is no includeUnconfirmed option. Accepts t1/t3 (mainnet) and tm/t2 (testnet) addresses of the serving network, and TEX addresses (listed by the P2PKH address they encode, returned as transparentAddress). Unified, shielded and post-quantum addresses, addresses of the other network and malformed or checksum-invalid addresses return 400. Each item has txid, vout, valueZat (decimal-string zatoshis), height, confirmations (tip height - height + 1), coinbase, scriptPubKey (lowercase hex) and scriptPubKeySource: stored when the index holds the script; derived when it does not and the output is P2PKH or P2SH, built exactly from the address (P2PKH 76a914{hash160}88ac, P2SH a914{hash160}87; TEX addresses use the P2PKH script of the key hash they encode); null with a null scriptPubKey for any other output type. totalCount and totalValueZat cover the whole unspent set, not the page; totalValueZat equals the address confirmed balance from /v1/addresses/:address, and the response is 503 UTXO_INCONSISTENT rather than a set that disagrees with it. snapshotHeight/snapshotHash are the chain tip the page was read at. limit is 1-1000 (default 100). Outputs are ordered by txid (lowercase hex) ascending, then vout ascending; this is not chain order. Follow pagination.nextCursor (null on the last page); cursors are bound to the address, and cursors issued before this order was introduced return 400 UTXO_CURSOR_INVALID (start again without a cursor). Each page is read separately: a walk lists every output that stays unspent throughout exactly once and never repeats one, while an output spent before the walk reaches it is not listed and a new output appears only if its position is after the cursor, so compare snapshotHeight across pages and restart when it changed if you need one consistent set. Requests that cannot be read within the 6-second statement limit return 503 UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are no-store.",
+    "note": "Confirmed transparent and TEX outputs only. Pending spends can still appear. totalValueZat covers the whole set in exact zatoshis. Pages follow txid then vout. Compare snapshotHeight and snapshotHash between pages and restart on change for a consistent set. A balance mismatch returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5899,7 +6187,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg"
       },
       {
         "name": "cursor",
@@ -5969,9 +6258,14 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "true",
+            "false"
+          ],
+          "default": "true"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Set false to include inactive finalizers."
       }
     ],
     "requestBody": null
@@ -6003,9 +6297,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "default": 1000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most recent blocks with BFT signer data."
       }
     ],
     "requestBody": null
@@ -6029,9 +6326,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "default": 500
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Most recent blocks with BFT signer data."
       }
     ],
     "requestBody": null
@@ -6055,9 +6355,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 30
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Recent BFT blocks to return."
       }
     ],
     "requestBody": null
@@ -6146,9 +6449,12 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Recent divergence records to return."
       }
     ],
     "requestBody": null
@@ -6356,18 +6662,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Orphan blocks per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       }
     ],
     "requestBody": null
@@ -6383,7 +6695,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Node-validated captured blocks at an indexed height whose canonical block differs, excluding hashes that are canonical now and hashes already in /v1/uncles (reorg archives), so the two lists never overlap. Together with indexer reorg archives these make up the orphans counted by /v1/mining/orphan-rates, which uses 24h/7d/30d header-time windows. Each item has height, hash, header timestamp, firstSeenAt (earliest capture receipt), observerCount (observer nodes that received it), minerAddress, minerPool, minerPoolUrl and canonicalBlock (hash, header timestamp, miner, firstSeenAt). Observer names and endpoints are never served. Ordered by height descending; limit 1–200 (default 50) and offset up to 50,000. Coverage depends on observer availability and is not network-complete. HTTP cache lifetime is 30 seconds; read failures return 503/no-store.",
+    "note": "Node-validated competitors exclude current canonical blocks and the reorg archive in /v1/uncles. Results are newest height first. firstSeenAt is earliest capture. Coverage depends on observer availability.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -6392,18 +6704,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Orphan blocks per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       }
     ],
     "requestBody": null
@@ -6428,18 +6746,24 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Forks per page."
       },
       {
         "name": "offset",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       }
     ],
     "requestBody": null
@@ -6475,7 +6799,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "totalOrphanedBlocks counts every row in /v1/uncles since indexing began (reorgs on the main node, including hashes later restored). Additive observerOnlyOrphanedBlocks counts /v1/uncles/observed and observerCaptureStartedAt is when competing-block capture began; both are null when capture data is unavailable. These are all-time counts, unlike the windowed /v1/mining/orphan-rates.",
+    "note": "All-time totalOrphanedBlocks includes reorgs later reversed. observerOnlyOrphanedBlocks counts additional captured competitors and is null along with observerCaptureStartedAt when capture data is unavailable.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -6516,7 +6840,7 @@
       "value_balance_orchard",
       "value_balance_ironwood"
     ],
-    "note": "These are raw BIGINT columns selected directly (t.fee, t.total_input, ...), never divided by the legacy handler.",
+    "note": "fee, total_input and total_output use zatoshis.",
     "ownershipToken": false,
     "pagination": "cursor",
     "parameters": [
@@ -6525,23 +6849,38 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "into",
+            "out",
+            "within",
+            "shielded"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Only with type=bonsai. Filter by Bonsai direction or a nonzero shielded pool balance change."
       },
       {
         "name": "type",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "all",
+            "shielded",
+            "transparent",
+            "coinbase",
+            "bonsai"
+          ],
+          "default": "all"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Transaction class. Transparent excludes coinbase and Bonsai."
       },
       {
         "name": "limit",
         "in": "query",
         "required": false,
+        "description": "Items per cursor page.",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -6576,7 +6915,7 @@
     ],
     "listKey": "flows",
     "zatoshiFields": [],
-    "note": null,
+    "note": "amountZec is in ZEC for shielding and deshielding. It is null for fully shielded transactions.",
     "ownershipToken": false,
     "pagination": "cursor",
     "parameters": [
@@ -6585,41 +6924,62 @@
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "all",
+            "shield",
+            "deshield",
+            "fully_shielded"
+          ],
+          "default": "all"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Choose a public pool flow or fully shielded transactions."
       },
       {
         "name": "min_zec",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "number",
+          "minimum": 0,
+          "default": 0
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Inclusive minimum in ZEC, rounded to zatoshis. Filters the fee for flow_type=fully_shielded and the amount for shielding or deshielding. A positive minimum in the all view excludes fully shielded rows."
       },
       {
         "name": "pool",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "all",
+            "sapling",
+            "orchard",
+            "ironwood",
+            "mixed"
+          ],
+          "default": "all"
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Filter by pool. Mixed applies to public flows only. A specific pool in the all view excludes fully shielded rows."
       },
       {
         "name": "pq",
         "in": "query",
         "required": false,
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "1"
+          ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Require a Bonsai input or output. Fully shielded transactions cannot match."
       },
       {
         "name": "limit",
         "in": "query",
         "required": false,
+        "description": "Items per cursor page.",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -6668,7 +7028,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Transactions per page."
       },
       {
         "name": "min_actions",
@@ -6680,7 +7040,7 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Minimum for any one of Orchard actions, Sapling spends or Sapling outputs. Ironwood actions do not count."
       },
       {
         "name": "offset",
@@ -6690,9 +7050,9 @@
           "default": 0,
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 100000
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Matching rows to skip."
       },
       {
         "name": "pool",
@@ -6706,7 +7066,7 @@
             "ironwood"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Require activity in this pool. Omit for any listed pool."
       },
       {
         "name": "skip_count",
@@ -6719,7 +7079,7 @@
             "false"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Skip the total count. Also skipped automatically on the first page with limit up to 10."
       },
       {
         "name": "type",
@@ -6732,7 +7092,7 @@
             "partial"
           ]
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Fully shielded has no transparent inputs or outputs. Partial has at least one."
       }
     ],
     "requestBody": null
@@ -6770,7 +7130,7 @@
           "minimum": 1,
           "maximum": 20
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Maximum linked transactions."
       },
       {
         "name": "tolerance",
@@ -6782,7 +7142,7 @@
           "minimum": 0.0001,
           "maximum": 0.1
         },
-        "description": "Endpoint-specific filter or range; accepted values follow this endpoint’s data source."
+        "description": "Accepted in ZEC. Currently has no effect on matches."
       }
     ],
     "requestBody": null
@@ -6795,7 +7155,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Any website may call it from a browser, without credentials. A failure carries a code. HTTP 409: the network already has the transaction (already-in-mempool, already-mined), so treat it as sent. HTTP 400: the node refused it (malformed, expired, wrong-consensus-branch-id, inputs-spent, inputs-not-found, fee-too-low, rejected). HTTP 502 or 504: the outcome is unknown (broadcast-unconfirmed); look the transaction ID up before sending it again or building a new one.",
+    "note": "Browsers can submit signed transactions without credentials.\nHTTP 409 (already-in-mempool, already-mined) means already sent. Do not resend.\nHTTP 400 means refused. Correct the request or transaction before retrying. Possible codes are malformed, expired, wrong-consensus-branch-id, inputs-spent, inputs-not-found, fee-too-low and rejected.\nHTTP 502 or 504 (broadcast-unconfirmed) leaves the outcome unknown. Look up the txid in /v1/mempool/:txid and /v1/transactions/:txid before resending or building a replacement.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -6837,7 +7197,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Recorded since migration 063 by ZecBlock-operated observer nodes only (no partner nodes); observer names are never served. A wait starts at the earliest live mempool receipt across our observers and ends at the earliest receipt of the canonical block by the same observers (receipt times, not network arrival times or header times). Only covered blocks count (recording live from the previous block receipt until this one; a block without a previous receipt is uncovered). Optional days is an integer from 7 to 90 (default 7); the window is that many completed UTC days of block receipt plus today (partial). Returns window, recordingSince (null before any covered block), completeDays (completed UTC days in the last 90 with at least 80% of blocks covered), ready (true from 7 such days), totals.overall and totals.byFeePerAction (under400PerAction, from400To4999PerAction, atLeast5000PerAction, unknown: fee divided by a lower bound on ZIP 317 logical actions; 400 is the Zakura node policy, 5,000 the ZIP 317 conventional fee; version 7 transactions are unknown), totals.byKind (transparent, mixed, fullyShielded), totals.byLogicalActions (2, 3to5, 6to10, 11plus, unknown) and totals.byMempoolDepth (transactions in the observer mempool at arrival: 0, 1to9, 10to49, 50plus, unknown); each with transactions (measured), waitSeconds p10/median/p90/p99 (nearest-rank whole seconds; null below 20 measured, p99 below 100), nextBlock and withinTwoBlocks as {pct, numerator, denominator}. points has one entry per UTC day with the same statistics plus partial (today), recorded (at least 80% of the blocks of that day covered), coveragePct, and flat copies p10Seconds, medianSeconds, p90Seconds and nextBlockPct (null on days that are not recorded). coverage gives canonical blocks (total, covered, uncovered.notWatching, uncovered.blockNotSeen placed by header time, uncovered.previousNotSeen), transactions (measured, unseen, censored, inconsistent, inUncoveredBlocks) and observers (recordingNow, medianArrivalSpreadMs). Fees do not predict inclusion. HTTP cache lifetime is 60 seconds; read failures return 503/no-store.",
+    "note": "Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -6995,7 +7355,7 @@
       "valueBalanceIronwoodZat",
       "stakingAction.amountZat"
     ],
-    "note": "Fields ending in Zat/Zats are exact decimal strings sourced from PostgreSQL BIGINT values. The older ZEC number fields remain for legacy compatibility and are display-only.",
+    "note": "Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -7019,7 +7379,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "v1 and the legacy endpoint share a max range (default 50,000 blocks, see V1_SCAN_ORCHARD_MAX_RANGE); v1 adds a per-IP rate limit (default 5/minute, see V1_SCAN_ORCHARD_RATE_LIMIT_MAX/_WINDOW_MS) before proxying to the legacy endpoint.",
+    "note": "The default maximum range is 50,000 blocks per request.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -7050,7 +7410,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "v1 requires an explicit `endHeight` (legacy defaults a missing one to the current chain tip, which v1 treats as an unbounded-until-resolved request shape and rejects), enforces a stricter max range (default 10,000 blocks vs. legacy's 50,000, see V1_SCAN_LIGHTWALLETD_MAX_RANGE — lightwalletd scanning is more expensive per block: gRPC + parallel streaming + optional disk cache writes), and a per-IP rate limit (default 3/minute, see V1_SCAN_LIGHTWALLETD_RATE_LIMIT_MAX/_WINDOW_MS) before proxying.",
+    "note": "Supply both startHeight and endHeight. The default maximum range is 10,000 blocks per request.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],

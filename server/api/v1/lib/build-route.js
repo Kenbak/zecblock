@@ -63,14 +63,15 @@ function relayLegacyError(res, req, status, body, dispatchResult, errorCodes = [
   sendProblem(res, typeSlug, { status, detail, instance: req.originalUrl, extra: status === 402 ? { paymentRequired: body } : code ? { code } : undefined });
 }
 
-function handleDispatchError(res, req, err) {
+function handleDispatchError(res, req, err, errorCodes = []) {
+  const extra = errorCodes.includes('broadcast-unconfirmed') ? { code: 'broadcast-unconfirmed' } : undefined;
   addServerTiming(res, err?.timingMs);
   if (err instanceof UpstreamTimeoutError) {
-    sendProblem(res, 'upstream-timeout', { detail: 'The upstream endpoint took too long to respond.', instance: req.originalUrl });
+    sendProblem(res, 'upstream-timeout', { detail: 'The upstream endpoint took too long to respond.', instance: req.originalUrl, extra });
     return;
   }
   if (err instanceof UpstreamError) {
-    sendProblem(res, 'upstream-error', { detail: 'The upstream endpoint could not be reached.', instance: req.originalUrl });
+    sendProblem(res, 'upstream-error', { detail: 'The upstream endpoint could not be reached.', instance: req.originalUrl, extra });
     return;
   }
   // Unexpected — never leak err.message (could contain internal paths/URLs).
@@ -189,7 +190,7 @@ function buildAdapterHandler(entry, internalClient, config) {
         nodeToken: entry.v1.forwardNodeToken && typeof req.headers['x-node-token'] === 'string' && req.headers['x-node-token'].length <= 200 ? req.headers['x-node-token'] : undefined,
       });
     } catch (err) {
-      handleDispatchError(res, req, err);
+      handleDispatchError(res, req, err, entry.v1.errorCodes);
       return;
     }
 

@@ -13,6 +13,8 @@ import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
 import { getAllResearch, researchIndex } from '@/lib/research';
 import { getAllNewsletters } from '@/lib/newsletter';
+import { RATE_GUIDANCE, RATE_LIMITS, WS_EVENTS, WS_GUIDANCE } from '@/app/docs/conventions';
+import { webSocketUrl } from '@/lib/websocket-url';
 import { getEndpointsByCategory } from '@/app/docs/endpoints';
 import { getTools } from '@/server/api/v1/mcp/catalog';
 import { markdownPathFor } from './paths';
@@ -234,16 +236,12 @@ export const API_QUICKSTART: Array<{ label: string; path: string }> = [
   { label: 'Shielded pool balances and transparent supply', path: '/v1/shielded-pools/overview' },
 ];
 
-// Chain data first; the Zift (Ask) endpoints need configured AI and go last.
-const LAST_CATEGORIES = new Set(['ask', 'crosslink']);
-
 /**
  * The API reference body shared by /docs.md and the repository's
  * docs/zcash-api.md (kept identical by server/tests/llms-build.test.js).
  */
 export function apiReferenceMarkdown(): string {
   const categories = getEndpointsByCategory(PUBLIC_API_URL);
-  const ordered = [...categories.filter(c => !LAST_CATEGORIES.has(c.key)), ...categories.filter(c => LAST_CATEGORIES.has(c.key))];
   return [
     '## Quickstart',
     '',
@@ -255,11 +253,24 @@ export function apiReferenceMarkdown(): string {
     '',
     '## Conventions',
     '',
-    '- Responses are JSON with `data` and `meta`. Lists page with the cursor in `meta.page`.',
-    '- Amounts are in zatoshis (1 ZEC = 100,000,000 zatoshis). Exact amount fields are decimal strings; unknown or encrypted amounts are not zero.',
+    '- Responses are JSON with `data` and `meta`. Standard cursor lists use `meta.page`. Other endpoints document their own pagination.',
+    '- Units vary by field. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). On `/v1/transactions/shielded`, `amountZec` is in ZEC. Unknown or encrypted amounts are not zero.',
     '- Shielded amounts, recipients and memos are encrypted on chain and stay private. A Unified Address does not reveal shielded history.',
-    '- Responses carry `RateLimit-*` headers. On HTTP 429, wait for `Retry-After`.',
     `- OpenAPI 3.1 description: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL} (no authentication).`,
+    '',
+    '## Default rate limits',
+    '',
+    '| Request | Default limit |',
+    '| --- | --- |',
+    ...RATE_LIMITS.map(([name, limit]) => `| ${name} | ${limit} |`),
+    '',
+    RATE_GUIDANCE,
+    '',
+    '## WebSocket',
+    '',
+    `Connect to \`${webSocketUrl(PUBLIC_API_URL)}\`. ${WS_GUIDANCE}`,
+    '',
+    ...WS_EVENTS.map(([event, fields]) => `- \`${event}\` — ${fields}`),
     '',
     '## Light client server (gRPC)',
     '',
@@ -269,10 +280,10 @@ export function apiReferenceMarkdown(): string {
     '',
     '## Endpoints',
     '',
-    ordered.map(({ name, endpoints }) => [
+    categories.map(({ name, endpoints }) => [
       `### ${name}`,
       '',
-      ...endpoints.map(endpoint => `- \`${endpoint.method} ${endpoint.path}\`: ${endpoint.description}`),
+      ...endpoints.map(endpoint => `- \`${endpoint.method} ${endpoint.path}\`: ${endpoint.description}${endpoint.availability ? ` (${endpoint.availability})` : ''}${endpoint.note ? ` ${endpoint.note.replaceAll('\n', '\n  - ')}` : ''}`),
     ].join('\n')).join('\n\n'),
   ].join('\n');
 }
@@ -396,7 +407,7 @@ export function renderLlmsTxt(): string {
     '',
     'Every page has a Markdown version at its URL with `.md` appended; the homepage is https://zecblock.com/index.md. Transaction, block, address and name pages share one Markdown description per page type. These files describe what each page shows and contain no live chain figures.',
     '',
-    `For current data, use the REST API above or the MCP server (setup: ${SITE_URL}/docs/mcp.md). Exact amount fields are zatoshi decimal strings (1 ZEC = 100,000,000 zatoshis). Shielded amounts, addresses and memos are encrypted on chain; unknown or encrypted amounts are not zero.`,
+    `For current data, use the REST API above or the MCP server (setup: ${SITE_URL}/docs/mcp.md). Exact zatoshi fields are decimal strings (1 ZEC = 100,000,000 zatoshis). Other fields use their own units, including amountZec in ZEC. Shielded amounts, addresses and memos are encrypted on chain; unknown or encrypted amounts are not zero.`,
   ];
   for (const section of SECTION_ORDER) {
     const sectionDocs = docs.filter(doc => doc.section === section);

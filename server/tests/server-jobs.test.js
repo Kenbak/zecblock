@@ -14,6 +14,9 @@ const { RULES, UNCHECKED, jobFreshness } = require('../lib/job-freshness');
 const ROOT = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+/** Runs a fixed bash script; paths reach it as environment variables, never as code. */
+const bash = (script, env, input = '') => spawnSync('bash', ['-c', script], { cwd: ROOT, env: { ...process.env, ...env }, input, encoding: 'utf8' });
+
 /** A host that matches its jobs.json entry exactly. */
 function matching(host) {
   const want = MANIFEST[host];
@@ -99,12 +102,12 @@ test('jobs_status reports a copied job, without a lib folder too', () => {
     write('copy/server/jobs/a.js', 'old'); write('copy/server/lib/b.js', 'same'); write('copy/server/lib/only-here.js', 'x');
     const host = read('server/deploy/release/host.sh');
     const body = host.slice(host.indexOf('job_hash()'), host.indexOf('# Tracked modifications'))
-      .replaceAll('/etc/systemd/system', path.join(dir, 'units')).replace('/opt/*', `${dir}/*`);
-    const script = `set -euo pipefail; CHECKOUT='${dir}/checkout'; sha256sum() { shasum -a 256; }; priv() { echo hash; }
-systemctl() { case "$*" in *WorkingDirectory*) echo '${dir}/copy' ;; is-enabled*) echo static; return 1 ;; is-active*) echo inactive; return 3 ;; *) echo ;; esac; }
+      .replaceAll('/etc/systemd/system', '"$TEST_DIR"/units').replace('/opt/*', '"$TEST_DIR"/*');
+    const script = `set -euo pipefail; CHECKOUT="$TEST_DIR/checkout"; sha256sum() { shasum -a 256; }; priv() { echo hash; }
+systemctl() { case "$*" in *WorkingDirectory*) echo "$TEST_DIR/copy" ;; is-enabled*) echo static; return 1 ;; is-active*) echo inactive; return 3 ;; *) echo ;; esac; }
 ${body}
 jobs_status`;
-    const run = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+    const run = bash(script, { TEST_DIR: dir });
     assert.equal(run.status, 0, run.stderr);
     const { jobs } = parseStatus(run.stdout);
     assert.deepEqual(jobs.copies['cipherscan-a.service'].differs, ['server/jobs/a.js']);
@@ -149,7 +152,8 @@ test('old, missing and unreadable data are stale; fresh data is not', async () =
 test('a job counts as failing only after failing for the whole grace period', () => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), 'job-failures-'));
   const assess = (now, ...units) => {
-    const run = spawnSync('bash', ['-c', 'set -euo pipefail; source "$1"; assess_job_failures "$2" "$3" 180', '_', path.join(ROOT, 'server/deploy/lib/job-failures.sh'), path.join(dir, 'state'), String(now)], { input: units.map(unit => `${unit}\n`).join(''), encoding: 'utf8' });
+    const run = bash('set -euo pipefail; source server/deploy/lib/job-failures.sh; assess_job_failures "$TEST_DIR/state" "$TEST_NOW" 180',
+      { TEST_DIR: dir, TEST_NOW: String(now) }, units.map(unit => `${unit}\n`).join(''));
     assert.equal(run.status, 0, run.stderr);
     return run.stdout.trim();
   };
@@ -167,7 +171,7 @@ test('failed timer jobs are listed, running ones marked, disabled and own ones s
   const dir = fs.mkdtempSync(path.join(tmpdir(), 'job-units-'));
   try {
     for (const name of ['cipherscan-ok', 'cipherscan-bad', 'cipherscan-running', 'cipherscan-off', 'cipherscan-ops-health', 'zecblock-t@']) fs.writeFileSync(path.join(dir, `${name}.timer`), '');
-    const script = `set -euo pipefail; source "$1"
+    const script = `set -euo pipefail; source server/deploy/lib/job-failures.sh
 systemctl() {
   if [[ "$1" == is-enabled ]]; then [[ "$2" == cipherscan-off.timer ]] && { echo disabled; return 1; }; echo enabled; return; fi
   local unit="\${*: -1}"
@@ -177,8 +181,8 @@ systemctl() {
     Result) [[ "$unit" == *ok* || "$unit" == *running* ]] && echo success || echo exit-code ;;
   esac
 }
-JOB_UNIT_DIR="$2" list_failed_jobs`;
-    const run = spawnSync('bash', ['-c', script, '_', path.join(ROOT, 'server/deploy/lib/job-failures.sh'), dir], { encoding: 'utf8' });
+JOB_UNIT_DIR="$TEST_DIR" list_failed_jobs`;
+    const run = bash(script, { TEST_DIR: dir });
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(run.stdout.trim().split('\n').sort(), ['cipherscan-bad.service', '~cipherscan-running.service']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

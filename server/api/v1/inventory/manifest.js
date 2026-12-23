@@ -80,7 +80,7 @@ const MANIFEST = [
   {
     method: 'GET', legacyPath: '/api/blocks/list', file: 'server/api/routes/blocks.js',
     classification: 'public', domain: 'blocks', auth: 'none',
-    description: 'Cursor-paginated block list (canonical listing endpoint).',
+    description: 'Cursor-paginated block list (canonical listing endpoint). Filter by mining pool (pool=F2Pool), node software, UTC date, height, size, fees, transaction count or parent interval. Each block includes miner_pool.',
     v1: {
       path: '/v1/blocks', status: 'adapter', shape: 'list',
       listKey: 'blocks', paginationKey: 'pagination',

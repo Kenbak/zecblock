@@ -63,6 +63,7 @@ test('implementation branding does not brand pattern-match rankings or erase con
   const { default: WalletsClient } = load('app/privacy/wallets/WalletsClient.tsx', name => {
     if (name === 'react/jsx-runtime' || name === 'react') return require(name);
     if (name === 'next/link') return { default: box };
+    if (name === '@/lib/config') return { isMainnet: true };
     if (name === '@/lib/utils') return { formatDateLabelUTC: String };
     if (name === '@/lib/use-url-state') return { useUrlState: (_, initial) => [initial, () => {}] };
     if (name === '@/lib/chart-theme') return { CHART_DATE_AXIS: {}, getChartColors: () => ({}) };
@@ -85,6 +86,7 @@ test('implementation branding does not brand pattern-match rankings or erase con
     throw new Error(`Unexpected import ${name}`);
   });
   const html = renderToStaticMarkup(React.createElement(WalletsClient));
+  assert.match(html, /3,590,000.*5,000 to 1,000 zat per logical action/);
   const usage = html.match(/<section id="usage"[\s\S]*?<\/section>/)[0];
   const implementations = html.match(/<section id="fingerprints"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(usage, /data-implementation-mark/);

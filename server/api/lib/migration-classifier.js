@@ -1,5 +1,7 @@
 'use strict';
 
+const { marginalFee } = require('./zip317');
+
 /**
  * Migration Wallet Fingerprint Classifier (v1)
  *
@@ -20,7 +22,7 @@ const FAMILIES = {
     shortLabel: 'ZODL / Vizor',
     expected: {
       ironwoodActions: 1,
-      fee: 15000,
+      feeActions: 3, // two Orchard + one Ironwood
       expiryDelta: { type: 'bucketed', min: 30000, max: 70000 },
       anchorOnGrid: true,
       denomSeries: 'zip318',
@@ -32,7 +34,7 @@ const FAMILIES = {
     shortLabel: 'Cake/zkool2',
     expected: {
       ironwoodActions: 2,
-      fee: 20000,
+      feeActions: 4, // two Orchard + two Ironwood
       expiryDelta: { type: 'legacy', min: 3, max: 40 },
       anchorOnGrid: false,
       denomSeries: 'power-of-10',
@@ -116,6 +118,8 @@ function matchDenom(series, expected) {
  * Classify a migration transaction into an implementation family.
  *
  * @param {object} tx
+ * @param {number} tx.blockHeight - Mined height for wallet fee policy
+ * @param {string} tx.network - Deployment network
  * @param {number} tx.ironwoodActions - Ironwood bundle action count
  * @param {number} tx.orchardActions - Orchard bundle action count
  * @param {number} tx.fee - Transaction fee in zatoshis
@@ -141,6 +145,8 @@ function classifyMigration(tx) {
 
   const denomSeries = classifyDenomSeries(amountZec);
 
+  const rate = marginalFee(tx.network, tx.blockHeight);
+
   // Score each candidate family
   const candidates = [FAMILIES.ZIP318_CURRENT_SDK, FAMILIES.CAKE_ZKOOL2];
   let bestFamily = FAMILIES.UNKNOWN;
@@ -149,6 +155,7 @@ function classifyMigration(tx) {
 
   for (const family of candidates) {
     const exp = family.expected;
+    const expectedFee = rate * exp.feeActions;
     const signals = {
       ironwoodActions: {
         value: ironwoodActions,
@@ -157,8 +164,8 @@ function classifyMigration(tx) {
       },
       fee: {
         value: fee,
-        expected: exp.fee,
-        match: matchFee(fee, exp.fee),
+        expected: expectedFee,
+        match: matchFee(fee, expectedFee),
       },
       expiryDelta: {
         value: expiryDelta,

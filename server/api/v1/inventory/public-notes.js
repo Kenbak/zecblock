@@ -46,7 +46,6 @@ module.exports = {
   '/v1/uncles/stats': 'All-time totalOrphanedBlocks includes reorgs later reversed. observerOnlyOrphanedBlocks counts additional captured competitors and is null along with observerCaptureStartedAt when capture data is unavailable.',
   '/v1/transactions': 'fee, total_input and total_output use zatoshis.',
   '/v1/transactions/shielded': 'amountZec is in ZEC for shielding and deshielding. It is null for fully shielded transactions.',
-  '/v1/mempool/waits': 'Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99.',
   '/v1/transactions/:txid': 'Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display.',
   '/v1/scan/orchard': 'The default maximum range is 50,000 blocks per request.',
   '/v1/scan/lightwalletd': 'Supply both startHeight and endHeight. The default maximum range is 10,000 blocks per request.',

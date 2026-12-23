@@ -126,3 +126,23 @@ test('manifest exposes finalized fixed chunks without transaction rows', async (
   assert.equal(body.points, undefined);
 });
 
+test('full and compact scatter both pass the mined height to the fee classifier', async () => {
+  const pool = createPool();
+  const original = pool.query;
+  pool.query = async (sql, params) => {
+    if (sql.includes('ORDER BY height DESC LIMIT 1')) return { rows: [{ height: '3700000', hash: TIP_HASH }] };
+    if (sql.includes('t.txid')) {
+      return { rows: [3589999, 3590000].map((height, i) => ({
+        txid: String(i).repeat(64), block_height: String(height), fee: '3000',
+        amount_zat: '100000000', ironwood_in_zat: '100000000', orchard_out_zat: '100003000',
+        orchard_actions: 2, ironwood_actions: 1, expiry_height: height + 60000, anchor_compliant: true,
+      })) };
+    }
+    if (sql.includes('AS ironwood_in_zat')) return { rows: [{ ironwood_in_zat: '100000000' }] };
+    return original(sql, params);
+  };
+  const full = await (await request(pool, '/api/migration/scatter')).json();
+  const compact = await (await request(pool, '/api/migration/scatter/compact')).json();
+  assert.deepEqual(full.txs.map(tx => tx.familyConfidence), ['medium', 'high']);
+  assert.deepEqual(compact.points.map(point => compact.dictionaries.confidences[point[12]]), ['medium', 'high']);
+});

@@ -291,3 +291,21 @@ test('FAMILIES constants are well-formed', () => {
     assert.ok(typeof family.shortLabel === 'string', `${key} missing shortLabel`);
   }
 });
+
+test('migration family fee signals follow the mined mainnet rate for each expected bundle', () => {
+  for (const [network, blockHeight, rate] of [
+    ['mainnet', 3589999, 5000], ['mainnet', 3590000, 1000], ['testnet', 4500000, 5000],
+  ]) {
+    for (const ironwoodActions of [1, 2]) {
+      const expected = (2 + ironwoodActions) * rate;
+      const tx = {
+        network, blockHeight, ironwoodActions, orchardActions: 2, amountZec: 1,
+        anchorOnGrid: ironwoodActions === 1, expiryDelta: ironwoodActions === 1 ? 60000 : 38,
+      };
+      const result = classifyMigration({ ...tx, fee: expected });
+      assert.equal(result.confidence, 'high');
+      assert.deepEqual(result.signals.fee, { value: expected, expected, match: true });
+      assert.equal(classifyMigration({ ...tx, fee: expected + 1 }).signals.fee.match, false);
+    }
+  }
+});

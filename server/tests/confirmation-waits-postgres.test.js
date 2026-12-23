@@ -77,7 +77,7 @@ async function seed(db) {
   await tx(5, 103); await receipt('local-node', 5, SEEN(103) - 2_000, 'stream', 103);
   // 6..30: measured in block 104, waits 1..25 s, fully shielded v5 orchard, two blocks for even n.
   for (let n = 6; n <= 30; n++) {
-    await tx(n, 104, { vin: 0, vout: 0, orchard: 2, fee: n % 3 === 0 ? 400 * 2 : 10000 });
+    await tx(n, 104, { vin: 0, vout: 0, orchard: 2, fee: n === 7 ? 2000 : n % 3 === 0 ? 400 * 2 : 10000 });
     await receipt('local-node', n, SEEN(104) - (n - 5) * 1_000, 'stream', n % 2 === 0 ? 102 : 103);
   }
   // 31: in block 100, before recording: the block is not covered.
@@ -154,8 +154,10 @@ test('job classifies, uses only recorder observers, survives reorgs and feeds th
     assert.deepEqual(data.totals.overall.nextBlock, { pct: 50, numerator: 13, denominator: 26 });
     assert.equal(data.totals.byKind.fullyShielded.transactions, 25);
     assert.equal(data.totals.byKind.transparent.waitSeconds.median, null, 'sparse groups have no percentiles');
-    assert.equal(data.totals.byFeePerAction.from400To4999PerAction.transactions, 9);
-    assert.equal(data.totals.byFeePerAction.atLeast5000PerAction.transactions, 17);
+    assert.equal(data.totals.byFeePerActionZip2009.from400To999PerAction.transactions, 9);
+    assert.equal(data.totals.byFeePerActionZip2009.atLeast1000PerAction.transactions, 17);
+    assert.equal(data.totals.byFeePerAction.from400To4999PerAction.transactions, 10);
+    assert.equal(data.totals.byFeePerAction.atLeast5000PerAction.transactions, 16);
     assert.deepEqual(data.coverage.blocks, { total: 6, covered: 3, uncovered: { notWatching: 2, blockNotSeen: 0, previousNotSeen: 1 } });
     assert.deepEqual(data.coverage.transactions, { measured: 26, unseen: 2, censored: 1, inconsistent: 1, inUncoveredBlocks: 3 });
     assert.equal(data.coverage.observers.recordingNow, 0, 'heartbeat older than a minute relative to the database clock');

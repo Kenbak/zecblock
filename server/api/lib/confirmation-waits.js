@@ -12,6 +12,8 @@
  * fewer than MIN_SAMPLE measured transactions (p99: fewer than MIN_SAMPLE_P99).
  */
 
+const { NODE_FEE, LEGACY_FEE, ZIP2009_FEE } = require('./zip317');
+
 const MIN_SAMPLE = 20;
 const MIN_SAMPLE_P99 = 100;
 const READY_DAYS = 7;
@@ -20,11 +22,13 @@ const RECORDED_DAY_COVERAGE = 0.8;
 const MAX_DAYS = 90;
 const DAY_MS = 86_400_000;
 
-const FEE_BUCKET_SQL = `CASE
+// Recording began after ZIP 2009. Keep both fixed numeric partitions for
+// all heights so callers can compare windows and sum each partition safely.
+const feeBucketSql = rate => `CASE
   WHEN fee_zat IS NULL OR conv_actions IS NULL THEN 'unknown'
-  WHEN fee_zat >= 5000 * conv_actions THEN 'atLeast5000PerAction'
-  WHEN fee_zat >= 400 * conv_actions THEN 'from400To4999PerAction'
-  ELSE 'under400PerAction' END`;
+  WHEN fee_zat >= ${rate} * conv_actions THEN 'atLeast${rate}PerAction'
+  WHEN fee_zat >= ${NODE_FEE} * conv_actions THEN 'from${NODE_FEE}To${rate - 1}PerAction'
+  ELSE 'under${NODE_FEE}PerAction' END`;
 const ACTIONS_BUCKET_SQL = `CASE
   WHEN conv_actions IS NULL THEN 'unknown'
   WHEN conv_actions <= 2 THEN '2'
@@ -39,13 +43,15 @@ const DEPTH_BUCKET_SQL = `CASE
   ELSE '50plus' END`;
 
 const BUCKETS = {
+  byFeePerActionZip2009: ['under400PerAction', 'from400To999PerAction', 'atLeast1000PerAction', 'unknown'],
   byFeePerAction: ['under400PerAction', 'from400To4999PerAction', 'atLeast5000PerAction', 'unknown'],
   byKind: ['transparent', 'mixed', 'fullyShielded'],
   byLogicalActions: ['2', '3to5', '6to10', '11plus', 'unknown'],
   byMempoolDepth: ['0', '1to9', '10to49', '50plus', 'unknown'],
 };
 const DIMENSION_SQL = {
-  byFeePerAction: FEE_BUCKET_SQL,
+  byFeePerActionZip2009: feeBucketSql(ZIP2009_FEE),
+  byFeePerAction: feeBucketSql(LEGACY_FEE),
   byKind: 'kind',
   byLogicalActions: ACTIONS_BUCKET_SQL,
   byMempoolDepth: DEPTH_BUCKET_SQL,
@@ -58,8 +64,10 @@ const METHODOLOGY = 'A wait starts when one of ZecBlock\'s own observer nodes fi
   + 'before the block: mined before it reached us, or never relayed to us), censored (it arrived while we were not '
   + 'recording) or inconsistent (recorded at or above its block height). nextBlock counts measured transactions '
   + 'mined in the first block after they arrived. Fee per action divides the fee by a lower bound on ZIP 317 '
-  + 'logical actions (transparent part approximated by max(inputs, outputs)); 400 zatoshis per action is the '
-  + 'Zakura node policy and 5,000 the ZIP 317 conventional fee. Version 7 transactions have unknown actions. '
+  + 'logical actions (at least two, transparent part approximated by max(inputs, outputs)). Zakura v1.11 uses '
+  + '400 zatoshis per action. The mainnet wallet standard fell from 5,000 to 1,000 at block 3,590,000 (ZIP 2009). '
+  + 'Recording began after that change. byFeePerActionZip2009 splits at 400 and 1,000. The legacy byFeePerAction '
+  + 'splits the same transactions at 400 and 5,000. Version 7 transactions have unknown actions. '
   + 'Percentiles are nearest-rank whole seconds, null below 20 measured transactions (p99 below 100). '
   + 'Days are UTC days of the block receipt. A day is recorded when at least 80% of its blocks were covered; '
   + 'views need seven recorded complete days.';

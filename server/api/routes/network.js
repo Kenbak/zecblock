@@ -1,3 +1,4 @@
+const { marginalFee, GRACE_ACTIONS } = require('../lib/zip317');
 const { networkSchedule, targetSpacing } = require('../lib/network-schedule');
 const { subsidyZat, supplyZat } = require('../lib/network-issuance');
 const { lockboxSplitZat, valuePoolZat, zec } = require('../lib/lockbox-streams');
@@ -383,43 +384,38 @@ router.get('/api/network/stats', async (req, res) => {
 
 /**
  * GET /api/network/fees
- * Get estimated transaction fees per ZIP-317
- * ZIP-317: marginal_fee = 5000 zatoshi/action, grace_actions = 2, p2pkh_standard_fee = 10000 zatoshi
- * Formula: max(marginal_fee * max(grace_actions, logical_actions), p2pkh_standard_fee)
+ * ZIP-317 wallet estimates for 2, 3 and 5 logical actions at the indexed tip.
  */
 router.get('/api/network/fees', async (req, res) => {
   try {
-    console.log('💰 [FEES] Fetching fee estimates...');
+    const network = networkName();
+    let height;
+    if (network === 'mainnet') {
+      const { rows } = await pool.query('SELECT height FROM blocks ORDER BY height DESC LIMIT 1');
+      height = Number(rows[0]?.height ?? NaN);
+      if (!Number.isSafeInteger(height) || height < 0) {
+        return res.status(503).set('Cache-Control', 'no-store').json({ success: false, error: 'Indexed height unavailable' });
+      }
+    }
 
-    // ZIP-317 conventional fees based on logical actions
-    // 2 actions (simple tx): max(5000*2, 10000) = 10000 zatoshi
-    // 3 actions: max(5000*3, 10000) = 15000 zatoshi
-    // 5 actions (complex): max(5000*5, 10000) = 25000 zatoshi
+    const rate = marginalFee(network, height);
+    const estimate = actions => rate * Math.max(GRACE_ACTIONS, actions) / 1e8;
     res.json({
       success: true,
-      fees: {
-        low: 0.0001,          // 10,000 zatoshi — simple tx (2 logical actions)
-        standard: 0.00015,    // 15,000 zatoshi — typical shielded tx (3 actions)
-        high: 0.00025,        // 25,000 zatoshi — complex tx (5 actions)
-      },
+      fees: { low: estimate(2), standard: estimate(3), high: estimate(5) },
       unit: 'ZEC',
       zip317: {
-        marginalFee: 5000,
-        graceActions: 2,
-        p2pkhStandardFee: 10000,
+        marginalFee: rate,
+        graceActions: GRACE_ACTIONS,
+        p2pkhStandardFee: rate * GRACE_ACTIONS,
         formula: 'max(marginal_fee * max(grace_actions, logical_actions), p2pkh_standard_fee)',
       },
-      note: 'Fees follow ZIP-317 proportional fee mechanism. Actual fee depends on the number of logical actions in the transaction.',
+      note: 'ZIP-317 wallet estimates for 2, 3 and 5 logical actions. Actual fees depend on wallet policy and logical actions.',
       timestamp: Date.now(),
     });
-
-    console.log(`✅ [FEES] Fee estimates returned`);
   } catch (error) {
     logSafeError('❌ [FEES] Error fetching fees:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch fee estimates',
-    });
+    res.status(503).set('Cache-Control', 'no-store').json({ success: false, error: 'Failed to fetch fee estimates' });
   }
 });
 

@@ -25,6 +25,7 @@ import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { PanelShareControl, objectRowsCsv } from '@/components/charts/PanelShareControl';
 import { PageSectionNav } from '@/components/PageSectionNav';
 import { WalletImplementationLogo } from '@/components/WalletImplementationLogo';
+import { isMainnet } from '@/lib/config';
 import { useUrlState } from '@/lib/use-url-state';
 
 const SECTIONS = [
@@ -140,7 +141,8 @@ export default function WalletsClient() {
       <section id="fee-lanes" className="mb-12 scroll-mt-[calc(var(--app-nav-height,4rem)+var(--app-stats-height,2.75rem)+var(--app-ironwood-height,0px)+1.5rem)]">
         <h2 className="type-section text-primary mb-3">Fee patterns</h2>
         <p className="text-sm text-secondary mb-6">
-          Compare fee patterns across observed shielded transactions. The ZIP-317 standard rate is 5,000 zat per logical action.
+          Each shielded transaction is compared with the ZIP-317 wallet rate at its mined height.
+          {isMainnet && ' At mainnet block 3,590,000, ZIP 2009 lowered that rate from 5,000 to 1,000 zat per logical action.'}
         </p>
 
         {feeLanes && (
@@ -314,8 +316,8 @@ export default function WalletsClient() {
 // ============================================================================
 
 const FEE_CATEGORIES = [
-  { key: 'standard', label: 'Standard', rate: '5,000 zat / action', color: 'bg-cipher-green' },
-  { key: 'priority', label: 'Priority · 4×', rate: '20,000 zat / action', color: 'bg-cipher-gold' },
+  { key: 'standard', label: 'Standard', rate: 'Wallet rate at inclusion', color: 'bg-cipher-green' },
+  { key: 'priority', label: 'Priority · 4×', rate: 'Four times the wallet rate', color: 'bg-cipher-gold' },
   { key: 'non_standard', label: 'Non-standard', rate: 'Other fee patterns', color: 'bg-cipher-orange' },
 ] as const;
 
@@ -470,7 +472,7 @@ function buildUsageEstimates(fingerprints: FingerprintData | null) {
     { name: 'SDK wallets (shielding/deshielding)', key: 'SDK wallets (shielding/deshielding)', signal: 'expiry', confidence: 'medium' },
     { name: 'Cake Wallet (probable)', key: 'Cake Wallet (probable)', signal: 'expiry', confidence: 'medium' },
     { name: 'Brave', key: 'Brave', signal: 'locktime', confidence: 'medium' },
-    { name: 'Nozy', key: 'Nozy', signal: 'fee', confidence: 'high' },
+    { name: 'Nozy', key: 'Nozy', signal: 'fee', confidence: 'medium' },
     { name: 'Zkool (historical)', key: 'Zkool (historical)', signal: 'expiry', confidence: 'high' },
   ];
 

@@ -1732,7 +1732,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "ZIP-317 wallet estimates in ZEC for 2, 3 and 5 logical actions at the indexed tip. At mainnet block 3,590,000 ZIP 2009 lowered zip317.marginalFee from 5,000 to 1,000 zatoshis per action. With two grace actions, p2pkhStandardFee fell from 10,000 to 2,000 zatoshis. The resulting low, standard and high estimates are 0.00002, 0.00003 and 0.00005 ZEC. Zakura v1.11 node policy uses 400 zatoshis per action. An unavailable mainnet tip returns 503.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -4215,7 +4215,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "On mainnet the ZIP-317 standard is 5,000 zatoshis per action before block 3,590,000 and 1,000 from that block (ZIP 2009). Both summary and history use mined height. Priority is 4× standard. Standard includes near multiples from the estimated action floor up to priority, excluding priority itself. Both allow 2 zatoshis of rounding.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -4248,7 +4248,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "Fee patterns use the ZIP-317 standard at inclusion. Mainnet changed from 5,000 to 1,000 zatoshis per action at block 3,590,000 (ZIP 2009). The two-action Nozy pattern uses 4× that rate. Matches do not establish wallet identity or policy adoption.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -5590,7 +5590,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "The fee signal for three- and four-action migration families uses the mainnet ZIP-317 rate at inclusion, 5,000 zatoshis per action before block 3,590,000 and 1,000 thereafter.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],
@@ -5610,7 +5610,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": null,
+    "note": "The fee signal for three- and four-action migration families uses the mainnet ZIP-317 rate at inclusion, 5,000 zatoshis per action before block 3,590,000 and 1,000 thereafter.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
@@ -7199,7 +7199,7 @@
     ],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99.",
+    "note": "Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99. totals.byFeePerActionZip2009 groups estimated zatoshis per logical action into under400PerAction, from400To999PerAction, atLeast1000PerAction and unknown. Zakura v1.11 uses 400. The mainnet wallet standard fell from 5,000 to 1,000 at block 3,590,000 before recording began. The legacy totals.byFeePerAction groups the same measurements into under400PerAction, from400To4999PerAction, atLeast5000PerAction and unknown. Use one breakdown at a time.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [

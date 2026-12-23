@@ -9,6 +9,7 @@ const express = require('express');
 const router = express.Router();
 const { isNonMainnet, mainnetOnly, networkName } = require('../lib/network-features');
 const { networkSchedule } = require('../lib/network-schedule');
+const { marginalFeeSql, PRIORITY_MULTIPLIER, GRACE_ACTIONS, LEGACY_FEE, ZIP2009_FEE } = require('../lib/zip317');
 const { SDK_EXPIRY_MATCH } = require('../lib/wallet-expiry-fingerprint');
 // These precomputed analytics have no producer on testnet. Preserve the
 // on-chain common-amount, fee-lane and wallet-fingerprint endpoints there.
@@ -602,7 +603,7 @@ router.get('/api/privacy/recommended-swap-amounts', validate('recommendedAmounts
  * logical_actions = max(vin, vout) + max(sapling_spends, sapling_outputs)
  *                   + orchard_actions + ironwood_actions.
  *
- * Buckets: standard (5000 zat/action), priority (20000), non-standard (other).
+ * Buckets: standard at the mined height, priority (4× standard), non-standard (other).
  */
 router.get('/api/privacy/fee-lanes', async (req, res) => {
   try {
@@ -612,7 +613,9 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
 
     const since = Math.floor(Date.now() / 1000) - days * 86400;
 
-    const cacheKey = `fee-lanes:time-v3:${period}`;
+    const network = networkName();
+    const rateSql = marginalFeeSql(network);
+    const cacheKey = `fee-lanes:time-v4:${network}:${period}`;
     if (redisClient) {
       try {
         const cached = await redisClient.get(cacheKey);
@@ -620,22 +623,13 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
       } catch (_) {}
     }
 
-    // conv_actions is a LOWER BOUND on the true ZIP-317 logical action count:
-    // we approximate the transparent contribution with max(vin,vout), but the
-    // spec counts by byte size (ceil(in/150), ceil(out/34)), which can only be
-    // >= the input/output count. Shielded counts are exact. Therefore a tx that
-    // follows the 5000 zat/action policy always pays fee = 5000 * true_actions
-    // where true_actions >= conv_actions, i.e. fee is (near) a multiple of 5000
-    // at or above 5000 * conv_actions.
-    //
-    // The ±2 zatoshi tolerance handles wallets that end up a few zats short of a
-    // round multiple due to "recipient pays fee" / dust-change handling (observed
-    // fees like 14999, 99998). Without it these standard-intent txs were wrongly
-    // counted as non-standard, inflating that bucket from ~3% to ~11%.
-    const NEAR_MULT = `(fee % 5000 <= 2 OR fee % 5000 >= 4998)`;
-    const STANDARD_FILTER = `${NEAR_MULT} AND fee >= 5000 * conv_actions - 2 AND fee < 20000 * conv_actions - 2`;
-    const PRIORITY_FILTER = `fee BETWEEN 20000 * conv_actions - 2 AND 20000 * conv_actions + 2`;
-    const CONV_ACTIONS = `GREATEST(2,
+    // Transparent counts approximate byte-based actions. Allow higher multiples
+    // below priority, with the existing ±2 zat tolerance for change rounding.
+    const NEAR_MULT = '(fee % rate <= 2 OR fee % rate >= rate - 2)';
+    const PRIORITY = `${PRIORITY_MULTIPLIER} * rate * conv_actions`;
+    const STANDARD_FILTER = `${NEAR_MULT} AND fee >= rate * conv_actions - 2 AND fee < ${PRIORITY} - 2`;
+    const PRIORITY_FILTER = `fee BETWEEN ${PRIORITY} - 2 AND ${PRIORITY} + 2`;
+    const CONV_ACTIONS = `GREATEST(${GRACE_ACTIONS},
       GREATEST(vin_count, vout_count) +
       GREATEST(sapling_spend_count, sapling_output_count) +
       orchard_actions +
@@ -645,7 +639,7 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
     const [summaryResult, historyResult] = await Promise.all([
       pool.query(`
         WITH fee_calc AS (
-          SELECT fee, ${CONV_ACTIONS} AS conv_actions
+          SELECT fee, ${rateSql} AS rate, ${CONV_ACTIONS} AS conv_actions
           FROM transactions
           WHERE block_time >= $1
             AND is_coinbase = false
@@ -661,7 +655,7 @@ router.get('/api/privacy/fee-lanes', async (req, res) => {
 
       pool.query(`
         WITH fee_calc AS (
-          SELECT fee, block_time, ${CONV_ACTIONS} AS conv_actions
+          SELECT fee, block_time, ${rateSql} AS rate, ${CONV_ACTIONS} AS conv_actions
           FROM transactions
           WHERE block_time >= $1
             AND is_coinbase = false
@@ -736,7 +730,9 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
 
     const since = Math.floor(Date.now() / 1000) - days * 86400;
 
-    const cacheKey = `wallet-fingerprints:time-v3:${period}`;
+    const network = networkName();
+    const rateSql = marginalFeeSql(network);
+    const cacheKey = `wallet-fingerprints:time-v4:${network}:${period}`;
     if (redisClient) {
       try {
         const cached = await redisClient.get(cacheKey);
@@ -747,7 +743,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
     // Crosslink does not schedule NU7. Elsewhere the serving node decides which
     // era each block is in; without that schedule the counts cannot be trusted.
     let nu7Height = null;
-    if (networkName() !== 'crosslink-testnet') {
+    if (network !== 'crosslink-testnet') {
       const schedule = networkSchedule(await req.app.locals.callZebraRPC('getblockchaininfo'));
       if (!schedule) return res.status(503).json({ success: false, error: 'Network upgrade schedule unavailable' });
       nu7Height = schedule.nu7Height;
@@ -812,7 +808,9 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         COUNT(*) FILTER (
           WHERE expiry_height IS NOT NULL AND expiry_height > 0
             AND (expiry_height - block_height) BETWEEN 1 AND 6
-            AND fee = 40000
+            AND fee = ${PRIORITY_MULTIPLIER} * ${rateSql} * ${GRACE_ACTIONS}
+            AND orchard_actions = ${GRACE_ACTIONS}
+            AND NOT has_sapling AND NOT COALESCE(has_ironwood, false)
             AND locktime = 0
             AND has_orchard = true
             AND vin_count = 0 AND vout_count = 0
@@ -866,6 +864,19 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
     // with it is not verified, so these signals are not rated high.
     const SDK_EXPIRY_SOURCE = 'SDK default expiry: 40 blocks before NU7, 120 in Zakura Common 4. Adoption by each named wallet is inferred from on-chain deltas.';
 
+    // These are reference patterns. The aggregate can span both fee eras,
+    // and a particular wallet release may adopt a new policy later.
+    const mainnet = network === 'mainnet';
+    const standardFee = {
+      value: mainnet ? `${ZIP2009_FEE}/action (${LEGACY_FEE} before ZIP 2009)` : `${LEGACY_FEE}/action`,
+      confidence: 'medium',
+      source: 'ZIP-317 standard at the mined height. Adoption by each wallet is inferred.',
+    };
+    const priorityFee = rate => PRIORITY_MULTIPLIER * GRACE_ACTIONS * rate;
+    const nozyFee = mainnet
+      ? `${priorityFee(ZIP2009_FEE)} zat (${priorityFee(LEGACY_FEE)} before ZIP 2009)`
+      : `${priorityFee(LEGACY_FEE)} zat`;
+
     const wallets = [
       {
         name: 'ZODL / Vizor (Ironwood sends)',
@@ -873,7 +884,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         familyMembers: ['ZODL (iOS)', 'ZODL (Android)', 'Vizor'],
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'librustzcash zip317 FeeRule' },
+          fee: standardFee,
           expiry: { value: SDK_EXPIRY_LABEL, matchCount: ironwoodOnlyCount, confidence: 'medium', source: `${SDK_EXPIRY_SOURCE} Ironwood-only pool sends.` },
           locktime: { value: '0', confidence: 'high', source: 'librustzcash never sets nLockTime' },
           actionPadding: { value: '2 actions', confidence: 'high', source: 'Standard Ironwood BundleType padding' },
@@ -885,10 +896,10 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'Automated pool migration from Orchard → Ironwood using the zcash_pool_migration crate. Canonical 1-2-5 ZEC denominations batched into high-action transactions.',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'Exact ZIP-317: fee = actions × 5000. Typical: 11-16 actions = 55,000-80,000 zat.' },
+          fee: standardFee,
           expiry: { value: '>20,000 blocks (~2+ weeks)', matchCount: migrationCount, confidence: 'high', source: 'Long expiry prevents timeout during multi-step automated migration.' },
           locktime: { value: '0', confidence: 'high', source: 'SDK default' },
-          actionPadding: { value: '11-16 actions', confidence: 'high', source: 'zcash_pool_migration crate batches canonical denominations. 99.7% have exact ZIP-317 fee.' },
+          actionPadding: { value: '11-16 actions', confidence: 'high', source: 'zcash_pool_migration crate batches canonical denominations.' },
         },
         note: 'Trivially identifiable by high action count + extreme expiry. Zkool uses a different private-splitting approach not captured here.',
       },
@@ -897,7 +908,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'Transactions touching both Orchard and Ironwood pools without transparent components — smaller manual migrations, cross-pool consolidation, or wallet-initiated pool moves with the standard SDK expiry.',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'librustzcash zip317 FeeRule' },
+          fee: standardFee,
           expiry: { value: SDK_EXPIRY_LABEL, matchCount: crossPoolCount, confidence: 'medium', source: `${SDK_EXPIRY_SOURCE} Shorter than automated ZIP-318 migration (>20k blocks).` },
           locktime: { value: '0', confidence: 'high', source: 'librustzcash default' },
           actionPadding: { value: '2+ actions', confidence: 'high', source: 'Varies with amounts being moved' },
@@ -911,7 +922,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         nym: 'partial',
         nymNote: 'Zkool (within this group) ships Nym mixnet support since PR #1195. Other SDK wallets do not.',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'librustzcash zip317 FeeRule' },
+          fee: standardFee,
           expiry: { value: SDK_EXPIRY_LABEL, confidence: 'medium', source: `${SDK_EXPIRY_SOURCE} Orchard-only fully-shielded sends.` },
           locktime: { value: '0', confidence: 'high', source: 'librustzcash never sets nLockTime' },
           actionPadding: { value: '2 actions', matchCount: orchardShieldedCount, confidence: 'high', source: 'librustzcash orchard BundleType pads to 2 actions' },
@@ -923,7 +934,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'SDK wallet transactions with transparent inputs or outputs — receiving from exchanges, auto-shielding, or transparent operations. Same expiry as other SDK wallets.',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'ZIP-317 fee includes transparent inputs in logical action count' },
+          fee: standardFee,
           expiry: { value: SDK_EXPIRY_LABEL, matchCount: mixedTransparentCount, confidence: 'medium', source: SDK_EXPIRY_SOURCE },
           locktime: { value: '0', confidence: 'high', source: 'librustzcash default' },
           actionPadding: { value: '2 actions', confidence: 'high', source: 'Standard padding' },
@@ -935,7 +946,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'Multi-coin wallet using hanh\'s zkool2 backend for Zcash. Auto-shielding by default. Distinguished by +60 block expiry (longer than SDK to accommodate transparent confirmation). Migration uses Zkool\'s private splitting approach.',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'Standard ZIP-317 fee (auto-shield txs have higher fees due to transparent inputs adding logical actions)' },
+          fee: standardFee,
           expiry: { value: '+60 blocks', matchCount: cakeCount, confidence: 'medium', source: 'Observed delta 46-60 (consistent with +60 setting). Distinct from the SDK default and Brave (+20).' },
           locktime: { value: '0', confidence: 'high', source: 'zkool2 backend sets locktime=0' },
           actionPadding: { value: '2 actions', confidence: 'high', source: 'Standard Orchard builder padding' },
@@ -947,7 +958,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'Browser wallet with its own C++ ZCash implementation (not librustzcash).',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'medium', source: 'ZIP-317 compliant (brave-core PR #32580)' },
+          fee: standardFee,
           expiry: { value: '+20 blocks', matchCount: parseInt(r.brave_expiry20), confidence: 'medium', source: 'zcashd legacy default (+20). Also matches legacy zcashd/zebra wallets.' },
           locktime: { value: 'Current height', matchCount: parseInt(r.nonzero_locktime_height), confidence: 'high', source: 'brave-core sets nLockTime = chain tip — the cleanest non-SDK signal we have' },
           actionPadding: { value: '2 actions', confidence: 'medium', source: 'standard Orchard builder padding' },
@@ -960,12 +971,12 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         nym: 'supported',
         nymNote: 'Nym VPN/mixnet integrated for broadcast IP protection during Ironwood migration and normal sends. Ticketbooks ready.',
         signals: {
-          fee: { value: '40000 zat (4× ZIP-317)', matchCount: nozyCount, confidence: 'high', source: 'fee_policy.rs: PRIORITY_MULTIPLIER = 4, always applied. Typical 2-action send = 40,000 zat.' },
+          fee: { value: nozyFee, matchCount: nozyCount, confidence: 'medium', source: 'Two Orchard actions at 4× the ZIP-317 standard for the mined height. Wallet adoption is inferred.' },
           expiry: { value: '+5 blocks', matchCount: nozyCount, confidence: 'high', source: 'fee_policy.rs: PILOT_EXPIRY_DELTA_BLOCKS = 5 (raised from 2 in PR #59). Window 1–6 on-chain.' },
           locktime: { value: '0', confidence: 'high', source: 'orchard_tx.rs: TransactionData::from_parts(..., 0, ...) — hardcoded zero locktime' },
           actionPadding: { value: '2 actions', confidence: 'high', source: 'BundleType::Transactional with orchard Builder (same as librustzcash)' },
         },
-        note: 'Highly distinguishable: combination of 4× fee + short expiry is unique on the network. First wallet with mandatory priority fee.',
+        note: 'Other wallets can also combine a 4× fee with a short expiry.',
       },
       {
         name: 'Zkool (historical)',
@@ -973,7 +984,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         nym: 'supported',
         nymNote: 'Nym mixnet added as pluggable transport and direct Nym Zcash RPC node option (PR #1195).',
         signals: {
-          fee: { value: '5000/action', confidence: 'high', source: 'librustzcash FeeRule (zip317)' },
+          fee: { value: `${LEGACY_FEE}/action (historical)`, confidence: 'high', source: 'librustzcash FeeRule (zip317)' },
           expiry: { value: '+100 (pre-Mar 2026)', matchCount: parseInt(r.zkool_expiry100), confidence: 'high', source: 'zkool2 commit 393bf2d fixed delta 100→40 on Mar 10 2026' },
           locktime: { value: '0', confidence: 'high', source: 'librustzcash Builder (locktime=0)' },
           actionPadding: { value: '2 actions', confidence: 'high', source: 'librustzcash orchard BundleType pads to 2 actions' },
@@ -985,7 +996,7 @@ router.get('/api/privacy/wallet-fingerprints', async (req, res) => {
         description: 'Deprecated mobile wallet, predecessor to Zkool. Custom Warp Sync engine.',
         nym: 'none',
         signals: {
-          fee: { value: '5000/action', confidence: 'medium', source: 'ZIP-317 compliant (own builder)' },
+          fee: { value: `${LEGACY_FEE}/action (historical)`, confidence: 'medium', source: 'ZIP-317 compliant (own builder)' },
           expiry: { value: 'Unknown', confidence: 'low', source: 'custom builder, not verified' },
           locktime: { value: 'Unknown', confidence: 'low', source: 'custom builder' },
           actionPadding: { value: 'Unknown', confidence: 'low', source: 'deprecated' },

@@ -1270,52 +1270,6 @@
       }
     }
   },
-  "GET /v1/network/fees": {
-    "params": {},
-    "url": "/v1/network/fees",
-    "response": {
-      "data": {
-        "fees": {
-          "low": 0.0001,
-          "standard": 0.00015,
-          "high": 0.00025
-        },
-        "unit": "ZEC",
-        "zip317": {
-          "marginalFee": 5000,
-          "graceActions": 2,
-          "p2pkhStandardFee": 10000,
-          "formula": "max(marginal_fee * max(grace_actions, logical_actions), p2pkh_standard_fee)"
-        },
-        "note": "Fees follow ZIP-317 proportional fee mechanism. Actual fee depends on the number of logical actions in the transaction.",
-        "timestamp": 1798008891203
-      },
-      "meta": {
-        "requestId": "2d06a8e1-c332-43ef-afef-fa6fc39b9cad",
-        "network": "mainnet",
-        "generatedAt": "2026-12-23T06:54:51.203Z",
-        "indexedHeight": 3706250,
-        "source": {
-          "indexedHeight": null,
-          "observedAt": null
-        },
-        "cache": {
-          "status": "unknown",
-          "ageSeconds": null
-        },
-        "freshness": {
-          "status": "unknown",
-          "ageSeconds": null
-        },
-        "units": {
-          "authoritativeMonetary": "zatoshi",
-          "authoritativeEncoding": "decimal-string",
-          "zatoshiPerZec": "100000000",
-          "legacyFormattedFields": "field-defined"
-        }
-      }
-    }
-  },
   "GET /v1/network/supply": {
     "params": {},
     "url": "/v1/network/supply",

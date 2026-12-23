@@ -149,9 +149,27 @@ class DeployDecisionTests(unittest.TestCase):
         os.environ["GITHUB_OUTPUT"] = str(output)
         self.addCleanup(lambda: os.environ.pop("GITHUB_OUTPUT") if old is None
                         else os.environ.__setitem__("GITHUB_OUTPUT", old))
-        MODULE.decide_main(self.b, self.c)
-        MODULE.decide_main(self.c, self.a)
-        self.assertEqual(output.read_text(), "deploy=false\ndeploy=true\n")
+        MODULE.decide_main(self.b, [f"mainnet-primary={self.c}"])
+        MODULE.decide_main(self.c, [f"mainnet-primary={self.a}", f"testnet={self.c}"])
+        self.assertEqual(output.read_text(), 'deploy=false\ntargets=[]\n'
+                         'deploy=true\ntargets=["mainnet-primary"]\n')
+
+    def test_a_rerun_reaches_the_host_a_failed_rollout_left_behind(self):
+        heads = [f"mainnet-primary={self.c}", f"mainnet-standby={self.c}", f"testnet={self.a}"]
+        self.assertEqual(MODULE.select_targets(self.c, heads), ["testnet"])
+
+    def test_each_host_moves_forward_only(self):
+        heads = [f"mainnet-primary={self.a}", f"testnet={self.c}"]
+        self.assertEqual(MODULE.select_targets(self.b, heads), ["mainnet-primary"])
+
+    def test_an_unreadable_host_is_attempted_not_skipped(self):
+        heads = [f"mainnet-primary={self.c}", "testnet="]
+        self.assertEqual(MODULE.select_targets(self.c, heads), ["testnet"])
+
+    def test_rejects_missing_or_malformed_targets(self):
+        for heads in ([], ["testnet"], [f"={self.c}"], ["testnet=main"]):
+            with self.subTest(heads=heads), self.assertRaises(ValueError):
+                MODULE.select_targets(self.c, heads)
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "host.sh targets Linux (GNU stat)")

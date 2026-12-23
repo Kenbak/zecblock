@@ -174,7 +174,7 @@ export default async function QuantumPage() {
             <ul className="mt-5 space-y-3">
               {[
                 'No activation block is set yet. ZecBlock will count down once nodes carry the height.',
-                'Post-quantum privacy is a separate step. A draft ZIP adds ML-KEM encryption to payments; its design and date are still being discussed.',
+                'Post-quantum privacy is a separate step. Draft ZIPs for Xiphos would make payments private against a quantum computer too; their design and date are still being discussed.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -254,7 +254,7 @@ export default async function QuantumPage() {
               </table>
             </div>
             <p className="mt-4 text-caption text-muted">
-              Listed only with a public release that ships Bonsai. Hardware-wallet signing (Ledger, Keystone) is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+              Listed only with a public release that ships Bonsai. Ledger signing is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
             </p>
             <p className="mt-3 text-sm">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Learn how Bonsai works at bonsai.zakura.com ↗</a>

@@ -194,6 +194,17 @@
 .buildTeaser strong { display: block; font-size: .875rem; font-weight: 500; }
 .buildTeaser li span { display: block; margin-top: 6px; font-size: .8125rem; line-height: 1.6; color: var(--color-text-secondary); }
 .buildTeaser .inlineLinks { flex-wrap: wrap; gap: 10px; }
+.quantum { margin-top: 32px; border-top: 1px solid var(--color-border); padding-top: 24px; scroll-margin-top: 140px; }
+.quantum h3 { font-size: 1rem; font-weight: 500; }
+.quantum p { margin-top: 6px; font-size: .875rem; line-height: 1.65; color: var(--color-text-secondary); }
+.quantum ul { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.quantum li { border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); padding: 20px; }
+.quantum li strong { display: block; margin-top: 14px; font-size: .9375rem; font-weight: 500; }
+.quantum li p { font-size: .8125rem; }
+.quantumHead { display: flex; align-items: center; justify-content: space-between; font-size: .75rem; color: var(--color-text-muted); }
+.status[data-live] { border-color: currentColor; color: var(--color-text-primary); }
+.quantumFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 32px; margin-top: 16px; }
+.quantumFoot p { margin: 0; font-size: .8125rem; }
 .companyLine { margin-top: 24px; font-size: .8125rem; line-height: 1.7; color: var(--color-text-secondary); }
 .companyLine .textLink { font-size: inherit; }
 .stack { display: grid; gap: 20px; align-content: start; }
@@ -204,6 +215,7 @@
 @media (max-width: 640px) {
   .moreWallets .resourceList, .teamGrid .resourceList, .communityGrid .resourceList, .buildTeaser ul { grid-template-columns: 1fr; }
   .buildTeaser { padding: 20px; }
+  .quantum ul { grid-template-columns: 1fr; }
 }
 
 .pageNav { margin-bottom: 36px; }

@@ -16,7 +16,7 @@ const exchangeEventEntity = z.enum(['all', 'exchanges', ...EXCHANGE_ENTITY_IDS])
 /** @type {Array<[string, string, string, Record<string, import('zod').ZodType>, boolean?]>} */
 const tools = [
   ['chain_info', '/v1/network/info', 'Current indexed chain height.', {}],
-  ['blocks', '/v1/blocks', 'Recent canonical blocks. Continue with meta.page cursors.', { limit, cursor }],
+  ['blocks', '/v1/blocks', 'Canonical blocks, newest first. To list the blocks a mining pool found, pass pool with the exact pool name (for example F2Pool, Foundry USA, ViaBTC, ViaBTC-Solo or Luxor) or unattributed for blocks with no known pool, optionally with inclusive UTC from/to dates. Each block includes miner_pool; meta.page.total counts all matches. Continue with meta.page cursors.', { limit, cursor, pool: z.string().min(1).max(64).optional(), from: utcDate, to: utcDate }],
   ['block', '/v1/blocks/:heightOrHash', 'One block by height or full hash, including canonical/orphan context.', { heightOrHash: z.union([z.number().int().min(0).max(999999999), hash]) }],
   ['transactions', '/v1/transactions', 'Recent public transaction records. Encrypted fields remain unavailable.', { limit, cursor }],
   ['transaction', '/v1/transactions/:txid', 'One transaction by its complete hash. Public facts do not reveal encrypted recipients or amounts.', { txid: hash }],

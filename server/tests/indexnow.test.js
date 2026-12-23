@@ -103,6 +103,18 @@ test('newsletter submissions use only added/modified issues of the deployed comm
   assert.throws(() => changedNewsletterSlugs('HEAD', () => ''), /40-character SHA/);
 });
 
+test('research submissions use only added/modified articles of the deployed commit', async () => {
+  const { changedResearchSlugs } = await import(path.join(repositoryRoot, 'scripts/indexnow-newsletter.mjs'));
+  const sha = 'd'.repeat(40);
+  let args;
+  const slugs = changedResearchSlugs(sha, (gitArgs) => {
+    args = gitArgs;
+    return 'content/research/zcash-blocks-by-mining-pool.md\ncontent/research/.gitkeep\ncontent/research/Bad_Slug.md\n';
+  });
+  assert.deepEqual(slugs, ['zcash-blocks-by-mining-pool']);
+  assert.deepEqual(args, ['diff', '--name-only', '--diff-filter=AMR', `${sha}^1`, sha, '--', 'content/research']);
+});
+
 test('the newsletter workflow runs only after the mainnet production deployment succeeds', () => {
   const workflow = source('.github/workflows/indexnow-newsletter.yml');
   assert.match(workflow, /github\.event\.deployment_status\.state == 'success'/);

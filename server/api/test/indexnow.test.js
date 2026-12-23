@@ -85,14 +85,14 @@ test('a disabled notifier never calls fetch', async () => {
 });
 
 test('URL eligibility admits only canonical content page shapes', () => {
-  for (const path of ['/block/0', '/block/3500000', `/block/${HASH_1}`, `/tx/${TX_A}`, '/newsletter/weekly-2026-10-25']) {
+  for (const path of ['/block/0', '/block/3500000', `/block/${HASH_1}`, `/tx/${TX_A}`, '/newsletter/weekly-2026-10-25', '/research/zcash-blocks-by-mining-pool']) {
     assert.equal(isEligibleIndexNowPath(path), true, path);
   }
   for (const path of [
     '/', '/blocks', '/blocks?page=2', '/block/3500000?tab=txs', '/block/0123', '/block/1000000000',
     `/block/${'AB'.repeat(32)}`, `/tx/${TX_A.toUpperCase()}`, `/tx/${TX_A}/`, `/tx/${TX_A}#x`,
     '/api/blocks', '/api/v1/tx', '/v1/blocks/1', '/address/t1abc', '/name/alice', '/mempool',
-    '/newsletter/../secrets', '/newsletter/', 'https://zecblock.com/block/1',
+    '/newsletter/../secrets', '/newsletter/', '/research/rss', '/research/', '/research/Upper-Case', 'https://zecblock.com/block/1',
   ]) {
     assert.equal(isEligibleIndexNowPath(path), false, path);
   }
@@ -106,6 +106,9 @@ test('events map to canonical paths; canonical block hashes are not representabl
   assert.equal(pathForEvent({ type: 'tx-pending', txid: 'xyz' }), null);
   assert.equal(pathForEvent({ type: 'newsletter', slug: 'weekly-2026-10-25' }), '/newsletter/weekly-2026-10-25');
   assert.equal(pathForEvent({ type: 'newsletter', slug: '../etc' }), null);
+  assert.equal(pathForEvent({ type: 'research', slug: 'zcash-blocks-by-mining-pool' }), '/research/zcash-blocks-by-mining-pool');
+  assert.equal(pathForEvent({ type: 'research', slug: 'rss' }), null);
+  assert.equal(pathForEvent({ type: 'research', slug: '../etc' }), null);
   for (const type of ['poll', 'address', 'search', 'api', 'testnet-block']) {
     assert.equal(pathForEvent({ type, height: 1, txid: TX_A }), null, type);
   }

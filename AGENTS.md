@@ -107,7 +107,7 @@ Treat SEO as part of the definition of done for every new or changed page, route
 - Never list a `noindex`, redirecting or missing URL in any sitemap.
 - Add at least one normal HTML link from a relevant hub, navigation, footer, list, related-content module, or breadcrumb. Do not rely on client-only controls or sitemap discovery alone.
 - When adding pagination, use crawlable URLs and links, not only button state or API offsets.
-- When IndexNow is configured, notify it only after durable public mainnet URL state changes: a new canonical block, a transaction first entering the mempool, confirmation/reconfirmation, a drop or reorg state change, or newsletter publication/update. Do not submit every poll, testnet/Crosslink pages under the current policy, private/API URLs, noindex pages, missing URLs, filter variants, or block-hash aliases that canonicalize to heights.
+- When IndexNow is configured, notify it only after durable public mainnet URL state changes: a new canonical block, a transaction first entering the mempool, confirmation/reconfirmation, a drop or reorg state change, or newsletter or research article publication/update. Do not submit every poll, testnet/Crosslink pages under the current policy, private/API URLs, noindex pages, missing URLs, filter variants, or block-hash aliases that canonicalize to heights.
 - Treat IndexNow as a discovery hint for supported engines, not a replacement for internal links, canonical tags, sitemaps, or Google Search Console.
 - Check that no new link points through a redirect or to a missing route.
 

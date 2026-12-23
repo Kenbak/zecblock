@@ -28,6 +28,9 @@ curl 'https://api.zecblock.com/v1/mempool'
 
 # Shielded pool balances and transparent supply
 curl 'https://api.zecblock.com/v1/shielded-pools/overview'
+
+# Blocks mined by one mining pool
+curl 'https://api.zecblock.com/v1/blocks?pool=F2Pool&limit=5'
 ```
 
 ## Conventions
@@ -70,7 +73,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 
 ### Blocks
 
-- `GET /v1/blocks`: Cursor-paginated block list (canonical listing endpoint). total_fees is the sum of fees for the block, in zatoshis.
+- `GET /v1/blocks`: Cursor-paginated block list (canonical listing endpoint). Filter by mining pool (pool=F2Pool), node software, UTC date, height, size, fees, transaction count or parent interval. Each block includes miner_pool. total_fees is the sum of fees for the block, in zatoshis.
 - `GET /v1/blocks/:heightOrHash`: Block detail by height or hash.
 - `GET /v1/blocks/:hashOrHeight/archive`: Orphaned/non-canonical block archive lookup.
 

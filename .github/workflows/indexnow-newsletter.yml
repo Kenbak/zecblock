@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       slugs:
-        description: Space-separated newsletter slugs to re-announce (for example weekly-2026-10-25)
+        description: Space-separated newsletter slugs or research/<slug> to re-announce (for example weekly-2026-10-25 research/zcash-blocks-by-mining-pool)
         required: true
 
 permissions:
@@ -40,12 +40,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Submit changed newsletter issues
+      - name: Submit changed newsletter issues and research articles
         if: github.event_name == 'deployment_status'
         env:
           DEPLOYMENT_SHA: ${{ github.event.deployment.sha }}
         run: node scripts/indexnow-newsletter.mjs --commit "$DEPLOYMENT_SHA"
-      - name: Re-announce newsletter issues
+      - name: Re-announce newsletter issues or research articles
         if: github.event_name == 'workflow_dispatch'
         env:
           SLUGS: ${{ inputs.slugs }}

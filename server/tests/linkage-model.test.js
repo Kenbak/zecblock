@@ -33,6 +33,10 @@ test('sources precede withdrawals, stay in the window and allow only fee-sized g
   assert.equal(scoreLinks([flow('shield', T, 500012345), flow('deshield', T + 60, 5e8)]).length, 0);
   const [link] = scoreLinks([flow('shield', T, 500010000), flow('deshield', T + 60, 5e8)]);
   assert.deepEqual([link.gapZat, link.lagSeconds], [10000, 60]);
+  // ZIP 2009 fees: 1,000 per logical action, so a two-action withdrawal is 2,000 short.
+  const [zip2009] = scoreLinks([flow('shield', T, 500002000), flow('deshield', T + 60, 5e8)]);
+  assert.equal(zip2009.gapZat, 2000);
+  assert.equal(scoreLinks([flow('shield', T, 500002500), flow('deshield', T + 60, 5e8)]).length, 0);
 });
 
 test('reversed time turns a later deposit into the only possible match', () => {

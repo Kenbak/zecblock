@@ -896,7 +896,7 @@ async function getGlobalScatterSummary(network) {
   });
 }
 
-async function loadCompactScatter({ sinceEpoch, fromHeight, toHeight, afterHeight }) {
+async function loadCompactScatter({ network, sinceEpoch, fromHeight, toHeight, afterHeight }) {
   const params = [];
   const conditions = [];
   if (sinceEpoch !== null) {
@@ -959,6 +959,8 @@ async function loadCompactScatter({ sinceEpoch, fromHeight, toHeight, afterHeigh
     const expiryDelta = expiryHeight > 0 ? expiryHeight - height : null;
     const anchorCompliant = row.anchor_compliant === true;
     const fingerprint = classifyMigration({
+      network,
+      blockHeight: height,
       ironwoodActions,
       orchardActions,
       fee: feeZat,
@@ -1129,6 +1131,7 @@ router.get('/api/migration/scatter/compact', async (req, res) => {
     }
 
     const cacheParams = {
+      feePolicy: 'zip2009',
       network,
       range,
       fromHeight,
@@ -1140,6 +1143,7 @@ router.get('/api/migration/scatter/compact', async (req, res) => {
     };
     const result = await cachedScatterLoad(cacheParams, async ({ measure }) => {
       const compact = await measure('database_read', () => loadCompactScatter({
+        network,
         sinceEpoch,
         fromHeight,
         toHeight,
@@ -1171,7 +1175,7 @@ router.get('/api/migration/scatter/compact', async (req, res) => {
 router.get('/api/migration/scatter', async (req, res) => {
   try {
     const network = resolveNetwork();
-    const data = await cached(`zcash:migration:scatter:${network}`, 60, async () => {
+    const data = await cached(`zcash:migration:scatter:zip2009:${network}`, 60, async () => {
       // Full classification across ALL migrations for accurate headline stats
       const allResult = await pool.query(`
         SELECT ABS(value_balance_ironwood) AS ironwood_in_zat
@@ -1241,6 +1245,8 @@ router.get('/api/migration/scatter', async (req, res) => {
         const locktimeVal = Number(r.locktime) || 0;
 
         const fingerprint = classifyMigration({
+          network,
+          blockHeight,
           ironwoodActions: iwActions,
           orchardActions: oActions,
           fee: feeVal,

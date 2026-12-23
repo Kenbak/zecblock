@@ -24,6 +24,7 @@ export interface ConfirmationWaits {
   ready: boolean;
   totals: {
     overall: WaitStats;
+    byFeePerActionZip2009?: Record<'under400PerAction' | 'from400To999PerAction' | 'atLeast1000PerAction' | 'unknown', WaitStats>;
     byFeePerAction: Record<'under400PerAction' | 'from400To4999PerAction' | 'atLeast5000PerAction' | 'unknown', WaitStats>;
     byKind: Record<'transparent' | 'mixed' | 'fullyShielded', WaitStats>;
     byLogicalActions: Record<'2' | '3to5' | '6to10' | '11plus' | 'unknown', WaitStats>;
@@ -68,12 +69,18 @@ export function waitVerdict(elapsedSeconds: number, overall: WaitStats): 'typica
   return elapsedSeconds > p90 ? 'slower' : 'typical';
 }
 
-export const FEE_BUCKET_LABELS: Record<keyof ConfirmationWaits['totals']['byFeePerAction'], string> = {
-  under400PerAction: 'Under 400 zat / action',
-  from400To4999PerAction: '400–4,999 zat / action',
-  atLeast5000PerAction: '5,000+ zat / action',
-  unknown: 'Unknown',
-};
+// Keep labels and comparison on the same partition during rolling API updates.
+export function feeRows(totals: ConfirmationWaits['totals']): [string, WaitStats][] {
+  const current = totals.byFeePerActionZip2009;
+  const legacy = totals.byFeePerAction;
+  return [
+    ['Under 400 zat / action', (current ?? legacy).under400PerAction],
+    current ? ['400–999 zat / action', current.from400To999PerAction] : ['400–4,999 zat / action', legacy.from400To4999PerAction],
+    current ? ['1,000+ zat / action', current.atLeast1000PerAction] : ['5,000+ zat / action', legacy.atLeast5000PerAction],
+    ['Unknown', (current ?? legacy).unknown],
+  ];
+}
+
 export const KIND_LABELS: Record<keyof ConfirmationWaits['totals']['byKind'], string> = {
   transparent: 'Transparent',
   mixed: 'Mixed',
@@ -88,8 +95,9 @@ export const KIND_LABELS: Record<keyof ConfirmationWaits['totals']['byKind'], st
  * median, otherwise unclear.
  */
 export function feeEffect(totals: ConfirmationWaits['totals']): 'none' | 'faster' | 'unclear' | null {
-  const low = totals.byFeePerAction.from400To4999PerAction.waitSeconds;
-  const high = totals.byFeePerAction.atLeast5000PerAction.waitSeconds;
+  const current = totals.byFeePerActionZip2009;
+  const low = (current ? current.from400To999PerAction : totals.byFeePerAction.from400To4999PerAction).waitSeconds;
+  const high = (current ? current.atLeast1000PerAction : totals.byFeePerAction.atLeast5000PerAction).waitSeconds;
   if ([low.p10, low.median, low.p90, high.p10, high.median, high.p90].some((v) => v == null)) return null;
   if (high.p90! < low.median!) return 'faster';
   const overlap = high.p10! <= low.p90! && low.p10! <= high.p90!;

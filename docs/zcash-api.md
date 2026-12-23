@@ -106,7 +106,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/mempool`: Current mempool transaction summaries.
 - `GET /v1/mempool/:txid`: Single mempool transaction detail.
 - `GET /v1/hub/queue/:txid`: Whether a zero-indexer hub holds this transaction for its next batch flush.
-- `GET /v1/mempool/waits`: Historical confirmation waits: how long mined transactions waited between first reaching our observer nodes and our nodes receiving their block, by fee per action, transaction kind, logical actions and mempool depth. Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99.
+- `GET /v1/mempool/waits`: Historical confirmation waits: how long mined transactions waited between first reaching our observer nodes and our nodes receiving their block, by fee per action, transaction kind, logical actions and mempool depth. Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99. totals.byFeePerActionZip2009 groups estimated zatoshis per logical action into under400PerAction, from400To999PerAction, atLeast1000PerAction and unknown. Zakura v1.11 uses 400. The mainnet wallet standard fell from 5,000 to 1,000 at block 3,590,000 before recording began. The legacy totals.byFeePerAction groups the same measurements into under400PerAction, from400To4999PerAction, atLeast5000PerAction and unknown. Use one breakdown at a time.
 
 ### Network
 
@@ -123,7 +123,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/network/circulating-supply`: Circulating supply, plain-number legacy format.
 - `GET /v1/network/emission`: Observed chain supply, scheduled daily subsidy at target spacing and a target-spacing supply projection. dailyEmission is signed net supply change. Missing or nonconsecutive days give null. circulatingZat and emissionZat use zatoshis. Check supplyObservedAt for freshness. dailyEmissionEstimate uses subsidy and target spacing, excluding fees. Projections exclude future removals and reissuance and are null without a baseline or schedule.
 - `GET /v1/network/fee-distribution`: Daily observed fee percentiles. Percentiles use positive fees in zatoshis and exclude coinbase. If all-time history is unavailable, the response has requestedPeriod=all, period=30d and historyStatus=unavailable.
-- `GET /v1/network/fees`: Fee estimates.
+- `GET /v1/network/fees`: Fee estimates. ZIP-317 wallet estimates in ZEC for 2, 3 and 5 logical actions at the indexed tip. At mainnet block 3,590,000 ZIP 2009 lowered zip317.marginalFee from 5,000 to 1,000 zatoshis per action. With two grace actions, p2pkhStandardFee fell from 10,000 to 2,000 zatoshis. The resulting low, standard and high estimates are 0.00002, 0.00003 and 0.00005 ZEC. Zakura v1.11 node policy uses 400 zatoshis per action. An unavailable mainnet tip returns 503.
 - `GET /v1/network/halving`: Node-observed halving schedule with dates at consensus target spacing. estimatedDate and eraProgress use scheduled target spacing. Future upgrades can change the forecast. Rewards may be unknown even with a known boundary. allocationsZat uses zatoshis. The deferredLockbox and fdldfLockbox split is null when unavailable.
 - `GET /v1/network/health`: Zebra node health snapshot.
 - `GET /v1/network/info`: Current indexed chain height.
@@ -166,7 +166,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/privacy/blend-check/split`: Blend-check split breakdown.
 - `GET /v1/privacy/clusters`: The same withdrawal bursts, without totals. (Mainnet only)
 - `GET /v1/privacy/common-amounts`: Observed public-flow amount buckets; not a measured anonymity set.
-- `GET /v1/privacy/fee-lanes`: Fee-lane privacy heuristics.
+- `GET /v1/privacy/fee-lanes`: Fee-lane privacy heuristics. On mainnet the ZIP-317 standard is 5,000 zatoshis per action before block 3,590,000 and 1,000 from that block (ZIP 2009). Both summary and history use mined height. Priority is 4× standard. Standard includes near multiples from the estimated action floor up to priority, excluding priority itself. Both allow 2 zatoshis of rounding.
 - `GET /v1/privacy/graph/:txid`: Privacy linkage graph rooted at a transaction. (Mainnet only)
 - `GET /v1/privacy/linkage-edges`: Precomputed address linkage edges. (Mainnet only)
 - `GET /v1/privacy/patterns`: The same withdrawal bursts in an older format. (Mainnet only)
@@ -175,7 +175,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/privacy/shield/:txid/batch`: Batch-shield linkage for a transaction. (Mainnet only)
 - `GET /v1/privacy/shielding-distribution`: Distribution of shielding behavior.
 - `GET /v1/privacy/stats`: Aggregate shielded-vs-transparent stats.
-- `GET /v1/privacy/wallet-fingerprints`: Wallet fingerprinting signal aggregates.
+- `GET /v1/privacy/wallet-fingerprints`: Wallet fingerprinting signal aggregates. Fee patterns use the ZIP-317 standard at inclusion. Mainnet changed from 5,000 to 1,000 zatoshis per action at block 3,590,000 (ZIP 2009). The two-action Nozy pattern uses 4× that rate. Matches do not establish wallet identity or policy adoption.
 
 ### Mining
 
@@ -243,8 +243,8 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/migration/cohorts`: Migration cohort breakdown.
 - `GET /v1/migration/denominations`: Migration by amount denomination.
 - `GET /v1/migration/overview`: Sapling→Orchard/Ironwood migration overview.
-- `GET /v1/migration/scatter`: Individual migration transactions with privacy classification (measured ~10.4MB response at current chain height).
-- `GET /v1/migration/scatter/compact`: Versioned compact migration points with bounded ranges, finalized chunks, ETags, and incremental canonical-tail cursors.
+- `GET /v1/migration/scatter`: Individual migration transactions with privacy classification (measured ~10.4MB response at current chain height). The fee signal for three- and four-action migration families uses the mainnet ZIP-317 rate at inclusion, 5,000 zatoshis per action before block 3,590,000 and 1,000 thereafter.
+- `GET /v1/migration/scatter/compact`: Versioned compact migration points with bounded ranges, finalized chunks, ETags, and incremental canonical-tail cursors. The fee signal for three- and four-action migration families uses the mainnet ZIP-317 rate at inclusion, 5,000 zatoshis per action before block 3,590,000 and 1,000 thereafter.
 - `GET /v1/migration/summary`: Small, fixed-size digest of migration activity (headline totals + 24h/7d windows). Amounts are exact integer zatoshis.
 - `GET /v1/migration/tiers`: Migration progress by holding tier.
 

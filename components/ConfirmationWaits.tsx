@@ -14,7 +14,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { CHART_DATE_AXIS, getChartColors } from '@/lib/chart-theme';
 import {
-  FEE_BUCKET_LABELS, KIND_LABELS, READY_DAYS, feeEffect, formatWait,
+  KIND_LABELS, READY_DAYS, feeEffect, feeRows, formatWait,
   type ConfirmationWaits as Waits, type WaitStats,
 } from '@/lib/confirmation-waits';
 import { useUrlState } from '@/lib/use-url-state';
@@ -150,10 +150,9 @@ export function ConfirmationWaits() {
     range: p.p10Seconds != null && p.p90Seconds != null ? [p.p10Seconds, p.p90Seconds] : null,
   }));
   const usable = points.some((p) => p.median != null);
-  const allStats = [...Object.values(data.totals.byFeePerAction), ...Object.values(data.totals.byKind)];
+  const fees = feeRows(data.totals);
+  const allStats = [...fees.map(([, stats]) => stats), ...Object.values(data.totals.byKind)];
   const max = Math.max(30, ...allStats.map((s) => s.waitSeconds.p90 ?? 0)) * 1.1;
-  const feeRows = (Object.keys(FEE_BUCKET_LABELS) as Array<keyof typeof FEE_BUCKET_LABELS>)
-    .map((k) => [FEE_BUCKET_LABELS[k], data.totals.byFeePerAction[k]] as [string, WaitStats]);
   const kindRows = (Object.keys(KIND_LABELS) as Array<keyof typeof KIND_LABELS>)
     .map((k) => [KIND_LABELS[k], data.totals.byKind[k]] as [string, WaitStats]);
   const blocks = data.coverage.blocks;
@@ -200,7 +199,7 @@ export function ConfirmationWaits() {
         <div className="mb-6"><ClearanceBar overall={overall} /></div>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <Breakdown title="By fee" rows={feeRows} max={max} />
+          <Breakdown title="By fee" rows={fees} max={max} />
           <Breakdown title="By type" rows={kindRows} max={max} />
         </div>
         <p className="text-caption text-muted mt-3">Dot: median · bar: 10th–90th percentile. Fees are per ZIP 317 logical action, estimated.</p>

@@ -250,7 +250,6 @@ const columns: DataTableColumn<any>[] = [
       if (tx.vin?.[0]?.coinbase) return <span className="text-xs text-muted">—</span>;
       const feeZat = parseInt(tx.fee || 0);
       if (feeZat === 0) return <span className="text-xs text-muted">—</span>;
-      if (feeZat === 10000) return <span className="text-caption text-muted font-mono">Standard</span>;
       const feeZec = zatToZec(feeZat);
       return (
         <span className="text-caption text-muted font-mono tabular-nums">

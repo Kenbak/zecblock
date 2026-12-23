@@ -166,7 +166,9 @@ export async function loadAllScatter(
     signal,
   ) as CompactManifest;
   const chunks = await mapWithConcurrency(manifest.chunks, 4, (chunk) => fetchCompact(
-    `${apiBase}/v1/migration/scatter/compact?chunkStart=${chunk.start}`,
+    // Old chunk URLs are immutable for a year. Give the ZIP 2009 classifier
+    // a fresh URL using the existing all-history range (chunkStart wins).
+    `${apiBase}/v1/migration/scatter/compact?range=all&chunkStart=${chunk.start}`,
     expectedNetwork,
     signal,
   ));

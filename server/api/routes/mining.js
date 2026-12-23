@@ -12,6 +12,7 @@ const router = express.Router();
 const { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolTagSql, getPoolName, getPoolOperator, summarizeOperators } = require('../mining-pools');
 const { logSafeError } = require('../lib/safe-log');
 const { orphanRates } = require('../lib/orphan-rates');
+const { TAG_SQL, allTimePoolRows } = require('../lib/mining-pool-days');
 const { observationLag } = require('../lib/observation-lag');
 const { orphanRateDaily, parseDays, parseByPool } = require('../lib/orphan-rate-daily');
 const { networkSchedule } = require('../lib/network-schedule');
@@ -158,10 +159,12 @@ router.get('/api/mining/pool-distribution', async (req, res) => {
       ? `WHERE timestamp >= EXTRACT(EPOCH FROM NOW() - INTERVAL '${interval}')`
       : '';
 
-    const result = await pool.query(`
+    // Finished days come from their stored summaries; without them, read blocks.
+    const history = period === 'all' ? await allTimePoolRows(pool) : null;
+    const result = history ? { rows: history } : await pool.query(`
       SELECT
         miner_address,
-        ${getPoolTagSql()} AS pool_tag,
+        ${TAG_SQL} AS pool_tag,
         COUNT(*) as block_count,
         SUM(total_fees) as total_fees_zat
       FROM blocks
@@ -229,11 +232,13 @@ router.get('/api/mining/pool-ranking', async (req, res) => {
       ? `WHERE timestamp >= EXTRACT(EPOCH FROM NOW() - INTERVAL '${interval}')`
       : '';
 
-    const result = await pool.query(`
+    // Finished days come from their stored summaries; without them, read blocks.
+    const history = period === 'all' ? await allTimePoolRows(pool) : null;
+    const result = history ? { rows: history } : await pool.query(`
       WITH pool_blocks AS (
         SELECT
           miner_address,
-          ${getPoolTagSql()} AS pool_tag,
+          ${TAG_SQL} AS pool_tag,
           COUNT(*) as block_count,
           SUM(total_fees) as total_fees_zat,
           MIN(timestamp) as first_block_ts,

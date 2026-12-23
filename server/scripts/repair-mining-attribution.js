@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { selectDays } = require('../lib/utxo-age');
 const { loadEnv } = require('../lib/job-utils');
-const { POOL_BY_ADDRESS, POOL_BY_TAG, getPoolName, getPoolTagSql } = require('../api/mining-pools');
+const { RANGE_SQL, summarizeDay, hasPoolDetails } = require('../api/lib/mining-pool-days');
 const behavior = require('../jobs/snapshot-mining-behavior');
 const destinations = require('../jobs/snapshot-miner-destinations');
 
@@ -48,23 +48,15 @@ async function readDay(reader, date) {
     await reader.query("SET LOCAL statement_timeout='20s'; SET LOCAL work_mem='16MB'; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL TIME ZONE 'UTC'");
     const anchor = (await reader.query('SELECT height,hash,timestamp FROM blocks ORDER BY height DESC LIMIT 1')).rows[0];
     if (!anchor || Number(anchor.timestamp) < start + 86400) throw new Error('Source day is incomplete');
-    const known = Object.keys(POOL_BY_ADDRESS).filter(address => !POOL_BY_ADDRESS[address].isFundingStream);
-    const rows = (await reader.query(`SELECT miner_address,
-      CASE WHEN miner_address=ANY($3::text[]) THEN NULL ELSE ${getPoolTagSql()} END pool_tag, COUNT(*)::int blocks
-      FROM blocks WHERE timestamp >= $1 AND timestamp < $2 GROUP BY miner_address,pool_tag`, [start, start + 86400, known])).rows;
-    const poolCounts = {};
-    let blockCount = 0;
-    for (const row of rows) {
-      const name = getPoolName(row.miner_address) || POOL_BY_TAG[row.pool_tag]?.name || 'Unknown';
-      poolCounts[name] = (poolCounts[name] || 0) + row.blocks; blockCount += row.blocks;
-    }
+    const { counts: poolCounts, details: poolDetails } = summarizeDay((await reader.query(RANGE_SQL, [start, start + 86400])).rows);
+    const blockCount = poolDetails.reduce((sum, row) => sum + row.blocks, 0);
     const earned = await behavior.readDay(reader, date);
     const flows = await destinations.readDay(reader, date);
     const expected = (await reader.query('SELECT COUNT(*)::int blocks FROM blocks WHERE timestamp >= $1 AND timestamp < $2', [start, start + 86400])).rows[0].blocks;
     if (blockCount !== expected) throw new Error('Incomplete block classification');
     const totals = checkTotals(poolCounts, expected, earned, flows);
     await reader.query('COMMIT');
-    return { date, anchor, poolCounts, earned, flows, totals };
+    return { date, anchor, poolCounts, poolDetails, earned, flows, totals };
   } catch (error) { await reader.query('ROLLBACK'); throw error; }
 }
 
@@ -90,6 +82,9 @@ async function applyDay(writer, data, record) {
     await writer.query(`UPDATE analytics_history_daily SET mining_pool_blocks=$2::jsonb,
       fees=jsonb_set(COALESCE(fees,'{}'::jsonb),'{minerDestinationRows}',to_jsonb($3::int)) WHERE date=$1`,
     [data.date, JSON.stringify(data.poolCounts), Object.keys(data.flows).length]);
+    if (data.poolDetails && await hasPoolDetails(writer)) {
+      await writer.query('UPDATE analytics_history_daily SET mining_pool_details=$2::jsonb WHERE date=$1', [data.date, JSON.stringify(data.poolDetails)]);
+    }
     // Re-read persisted integer values before committing, independent of
     // the calculation's BigInt representation and each job's inserts.
     const actual = (await writer.query(`SELECT

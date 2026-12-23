@@ -126,6 +126,13 @@ read replica: there is deliberately no primary fallback. Each day commits its
 checkpoint, HODL/CDD data, transparent cost basis, mining pool block counts and
 miner destinations together. All-history hashrate-share reads these daily block
 counts instead of running attribution regexes across the entire block table.
+Migration 067 adds `mining_pool_details`: blocks, fees and first/last block time
+per named payout address or coinbase tag for the same day. All-time pool
+distribution and ranking add these days up and read only later blocks. After
+applying it, fill earlier days once with
+`node server/scripts/backfill-mining-pool-details.js --apply` (dry run without
+the flag). After a change to the pool registry, rebuild the affected days with
+`repair-mining-attribution.js`, which updates both columns.
 Zatoshi cohorts and creation-price multiplication use integer arithmetic; USD
 prices have four decimals. SOPR is total spent ZEC valued at spending-day price
 divided by the same outputs valued at creation-day prices. It is null without a

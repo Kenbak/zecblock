@@ -29,7 +29,7 @@ export async function resolveGovernanceRequest(pathname: string, network: string
     if (Date.now() - directory.checkedAt > 10 * 60_000) return { status: grants ? 200 : 503 };
     if (grants) {
       const matches = directory.rounds.filter(round => isGrantsRound(round, grants));
-      return matches.length === 1 ? { status: 308, location: roundHref(matches[0]) } : { status: 200 };
+      return !grants.splitBallots && matches.length === 1 ? { status: 308, location: roundHref(matches[0]) } : { status: 200 };
     }
     return { status: directory.rounds.some(round => roundHex(round.vote_round_id) === slug) ? 200 : 404 };
   } catch { return { status: grants ? 200 : 503 }; }

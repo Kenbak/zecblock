@@ -245,6 +245,15 @@ test('new governance routes resolve missing resources and non-mainnet before HTM
   assert.equal((await request.resolveGovernanceRequest(`/governance/${nu7.NU7_ROUND_ID}`, 'mainnet')).status, 308);
   assert.equal((await request.resolveGovernanceRequest(`/governance/${'0'.repeat(64)}`, 'mainnet')).status, 404);
   assert.equal(calls, 3);
+  // A split round's page never redirects, even if only one of its ballots is visible; a single-ballot round does.
+  for (const [slug, status] of [['retroactive-grants-q4-2026', 200], ['retroactive-grants-q3-2026', 308]]) {
+    const registered = { ...round, vote_round_id: Buffer.alloc(32, 7).toString('base64'), discussion_url: grantRounds.grantRoundBySlug(slug).source };
+    const routed = load('lib/governance-request.ts', {
+      './refresh-cache': { createRefreshCache: () => async () => ({ rounds: [registered], checkedAt: Date.now() }) },
+      './governance': model, './nu7-vote-results': nu7, './server-fetch': {},
+    });
+    assert.equal((await routed.resolveGovernanceRequest(`/governance/${slug}`, 'mainnet')).status, status);
+  }
   const outage = load('lib/governance-request.ts', {
     './refresh-cache': { createRefreshCache: () => async () => { throw new Error('offline'); } },
     './governance': model, './nu7-vote-results': nu7, './server-fetch': {},
@@ -384,4 +393,52 @@ test('grant ballot rows join reviewed proposals by FPF issue number and parse bo
   // The registered ballot and the application state $1,620 for #76; the round totals follow.
   assert.equal(q4.find(p => p.github === 76).requestedUsd, 1620);
   assert.equal(q4.reduce((n, p) => n + p.requestedUsd, 0), grantRounds.GRANT_ROUNDS[0].statedTotals.requestedUsd);
+});
+
+test('a grants round split into two ballots links its parts and searches across them', () => {
+  const parts = load('lib/grant-parts.ts', { './grant-ballot': grantBallot, './governance': model, './grant-rounds': grantRounds });
+  const { round } = fixture();
+  const q4 = grantRounds.GRANT_ROUNDS[0];
+  const repo = grantRounds.GRANTS_REPO;
+  const ballot = (id, part, issues, discussion_url = q4.source) => {
+    const registered = { ...round, title: `Q4 2026 CDRGP, Part ${part} of 2`, discussion_url,
+      proposals: issues.map((issue, i) => ({ ...round.proposals[0], id: i + 1, title: `Item ${issue}`, description: `${repo}/issues/${issue}` })) };
+    return { id, href: `/governance/${id}`, title: registered.title, description: '', state: 'active', round: registered, proposals: registered.proposals, zecPerUnit: null };
+  };
+  const two = ballot('a', 2, [107, 118]);
+  const one = ballot('b', 1, [126, 124]);
+  assert.equal(parts.grantParts([two], { ...q4, splitBallots: false }).length, 0);
+  assert.equal(parts.grantParts([two], q4).length, 1);
+  assert.equal(parts.grantParts([two, ballot('c', 1, [126], 'https://evil.example/t/59298')], q4).length, 1);
+  const result = parts.grantParts([two, one], q4);
+  assert.deepEqual(Array.from(result, p => p.label), ['Part 1', 'Part 2']);
+  assert.equal(result[0].requestedUsd, 1_790_000);
+  assert.equal(result[0].largest.title, 'ZODL Q3 2026 Core Protocol Development');
+  const now = Date.now();
+  for (const vote of [one, two]) vote.round.vote_end_time = Math.floor(now / 1000) + 86_400;
+  const catalog = votes => ({ votes, checkedAt: now, unavailable: false });
+  assert.equal(selectAnnouncement(catalog([two, one]), now).href, `/governance/${q4.slug}`);
+  assert.equal(selectAnnouncement(catalog([two]), now).href, '/governance/a');
+  for (const state of ['upcoming', 'results']) {
+    const at = state === 'results' ? now + 2 * 86_400_000 : now;
+    const staged = { ...catalog([{ ...two, state }, { ...one, state }]), checkedAt: at };
+    assert.equal(selectAnnouncement(staged, at).href, `/governance/${q4.slug}`);
+  }
+  // One unpriced item: no partial total.
+  assert.equal(parts.grantParts([two, ballot('b', 1, [126, 999_999])], q4)[0].requestedUsd, null);
+  assert.equal(parts.grantParts([two, ballot('b', 1, [126, 999_999])], q4)[0].largest, null);
+
+  const { GrantRoundParts } = load('app/governance/GrantRoundParts.tsx', { '@/lib/governance': model, '@/lib/grant-rounds': grantRounds });
+  const html = renderToStaticMarkup(React.createElement(GrantRoundParts, { parts: parts.grantParts([two, one], q4), now, currentId: 'a' }));
+  assert.match(html, /href="\/governance\/b"/);
+  assert.match(html, /4 proposals are split.*Vote on each ballot separately/);
+  const later = renderToStaticMarkup(React.createElement(GrantRoundParts, { parts: parts.grantParts([two, one], q4), now: now + 2 * 86_400_000 }));
+  assert.doesNotMatch(later, /Voting open|Vote on each/);
+  // Searching one ballot finds the other's proposals, with or without the live tally.
+  const other = [{ label: 'Part 1', href: '/governance/b', proposals: result[0].proposals }];
+  const search = query => renderToStaticMarkup(React.createElement(grantTally.OtherPartMatches, { query, parts: other }));
+  assert.match(search('#126'), /href="\/governance\/b".*ZODL Q3 2026/);
+  assert.match(search(' Zodl '), /ZODL Q3 2026/);
+  assert.doesNotMatch(search(''), /Part 1/);
+  assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
 });

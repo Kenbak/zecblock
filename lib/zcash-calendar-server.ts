@@ -79,7 +79,13 @@ export async function loadCalendar(): Promise<CalendarPayload> {
   const registered: Record<string, RegisteredRound> = {};
   for (const round of GRANT_ROUNDS) {
     const matches = catalog.votes.filter(vote => isGrantsRound(vote.round, round));
-    if (matches.length === 1) registered[round.slug] = { snapshotHeight: matches[0].round.snapshot_height, voteEnd: matches[0].round.vote_end_time * 1000 };
+    if (!matches.length) continue;
+    // A round can be split into several ballots; use each date only when they all agree on it.
+    const { snapshot_height, vote_end_time } = matches[0].round;
+    registered[round.slug] = {
+      ...(matches.every(m => m.round.snapshot_height === snapshot_height) ? { snapshotHeight: snapshot_height } : {}),
+      ...(matches.every(m => m.round.vote_end_time === vote_end_time) ? { voteEnd: vote_end_time * 1000 } : {}),
+    };
   }
   const now = Date.now();
   const nu7Height = snapshot?.schedule.nu7Height ?? null;

@@ -300,8 +300,8 @@ export async function GET(
           known.add(url);
         }
       }
-      // Each grants alias redirects to its registered round once exactly one matches.
-      const redirected = new Set(GRANT_ROUNDS.filter(round => catalog.votes.filter(vote => isGrantsRound(vote.round, round)).length === 1).map(round => `${baseUrl}/governance/${round.slug}`));
+      // Each grants alias redirects to its registered round once exactly one matches, unless the round is split into several ballots.
+      const redirected = new Set(GRANT_ROUNDS.filter(round => !round.splitBallots && catalog.votes.filter(vote => isGrantsRound(vote.round, round)).length === 1).map(round => `${baseUrl}/governance/${round.slug}`));
       const entries = staticEntries.filter(entry => !redirected.has(entry.url));
       return xmlResponse(serializeUrlSet(entries), 300);
     }

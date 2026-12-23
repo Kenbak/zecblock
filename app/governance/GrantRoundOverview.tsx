@@ -20,7 +20,7 @@ export const PHASE_LABEL = { submissions: 'Open for submissions', between: 'Revi
  * already name the round pass header={false} to show only the schedule.
  * `catalogHref` turns the status into the action for the current phase.
  */
-export function GrantRoundStepper({ round, now, registered = false, header = true, catalogHref }: { round: GrantRound; now: number; registered?: boolean; header?: boolean; catalogHref?: string }) {
+export function GrantRoundStepper({ round, now, registered = false, ballots = 0, header = true, catalogHref }: { round: GrantRound; now: number; registered?: boolean; ballots?: number; header?: boolean; catalogHref?: string }) {
   const { phase, step } = grantPhase(round, now);
   const s = round.schedule;
   const steps = [
@@ -33,7 +33,7 @@ export function GrantRoundStepper({ round, now, registered = false, header = tru
     {header && <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
       <div>
         <p className="font-mono text-caption uppercase tracking-wider text-muted">{round.quarter} · Coinholder-Directed Retroactive Grants</p>
-        <p className="mt-1 text-sm text-secondary">{registered ? 'The ballot is registered on the voting chain.' : PHASE_COPY[phase]}</p>
+        <p className="mt-1 text-sm text-secondary">{registered ? ballots > 1 ? `${ballots} ballots are registered on the voting chain.` : 'The ballot is registered on the voting chain.' : PHASE_COPY[phase]}</p>
       </div>
       {reviewable
         ? <a href={catalogHref} className="inline-flex shrink-0 rounded-md border border-brand-gold/40 bg-brand-gold/10 px-3 py-1.5 text-xs font-medium text-brand-gold hover:bg-brand-gold/15">Review the {round.proposals.length} proposals ↓</a>
@@ -59,14 +59,15 @@ export function GrantRoundStepper({ round, now, registered = false, header = tru
   </div>;
 }
 
-export function GrantRoundStats({ round }: { round: GrantRound }) {
+/** Totals cover the whole round; `ballots` says so when it is split into several. */
+export function GrantRoundStats({ round, ballots = 0 }: { round: GrantRound; ballots?: number }) {
   const totals = grantTotals(round);
   const max = Math.max(...totals.byCategory.map(c => c.requestedUsd), 1);
   const largest = [...round.proposals].sort((a, b) => b.requestedUsd - a.requestedUsd)[0];
   return <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-cipher-border bg-cipher-border">
       {[
-        ['Proposals', String(totals.count), 'Each voted on individually'],
+        ['Proposals', String(totals.count), ballots > 1 ? `Whole round, across ${ballots} ballots` : 'Each voted on individually'],
         ['Requested', formatUsdCompact(totals.requestedUsd), `${formatUsd(totals.requestedUsd)} · paid in ZEC`],
         ['To pass', `${(PARTICIPATION_MINIMUM_ZEC / 1000).toLocaleString('en-US')}K ZEC`, 'participating · Accept > both Rejects'],
         ['Largest request', largest ? formatUsdCompact(largest.requestedUsd) : '—', largest?.title ?? ''],

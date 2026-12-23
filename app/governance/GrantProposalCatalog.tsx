@@ -17,7 +17,7 @@ export function GrantProposalCatalog({ proposals, source }: { proposals: readonl
   const [sort, setSort] = useState<Sort>('largest');
   const categories = useMemo(() => [...new Set(proposals.map(p => p.category))], [proposals]);
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim().toLowerCase().replace(/^#/, '');
     return [...proposals]
       .filter(p => category === 'all' || p.category === category)
       .filter(p => !q || `${p.title} ${p.applicant} ${p.summary} ${p.github ?? ''}`.toLowerCase().includes(q))

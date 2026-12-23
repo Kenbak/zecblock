@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { buildPageMetadata, getNetwork } from '@/lib/seo';
 import { getGovernanceCatalog } from '@/lib/governance-data';
-import { GRANTS, isGrantsRound, type Vote } from '@/lib/governance';
+import { GRANTS, grantRoundOf, isGrantsRound, type Vote } from '@/lib/governance';
 import { CURRENT_GRANT_ROUND, formatUsdCompact, grantPhase, grantTotals } from '@/lib/grant-rounds';
 import { GrantRoundStepper, PHASE_LABEL } from './GrantRoundOverview';
 import { NU7_ROUND_ID } from '@/lib/nu7-vote-results';
@@ -35,7 +35,7 @@ function VoteCard({ vote }: { vote: Vote }) {
   return <Link href={vote.href} className="group block rounded-xl border border-cipher-border bg-cipher-card p-4 transition-colors hover:border-brand-gold/40 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-base font-semibold text-primary group-hover:text-brand-gold">{vote.title}</h3><Status state={vote.state} /></div>
     <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-relaxed text-secondary">{vote.id === NU7_1_ROUND_ID ? NU7_1_SUMMARY : vote.description}</p>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted"><span>{vote.round.proposals.length} questions · {vote.state === 'active' ? 'Closes' : 'Voting deadline'} {new Date(vote.round.vote_end_time * 1000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })}</span><span className="text-brand-gold">{vote.state === 'results' ? 'Explore results & verification' : 'View vote'} →</span></div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted"><span>{vote.round.proposals.length} {grantRoundOf(vote.round) ? 'proposals' : 'questions'} · {vote.state === 'active' ? 'Closes' : 'Voting deadline'} {new Date(vote.round.vote_end_time * 1000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })}</span><span className="text-brand-gold">{vote.state === 'results' ? 'Explore results & verification' : 'View vote'} →</span></div>
   </Link>;
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import type { Proposal } from '@/lib/governance';
 import { GRANTS_REPO, GRANT_CATEGORIES, formatUsd, type GrantCategory, type GrantProposal } from '@/lib/grant-rounds';
 import { grantBallotInfo, type GrantBallotInfo } from '@/lib/grant-ballot';
@@ -24,6 +25,24 @@ export function grantBuckets(p: Proposal): Record<Bucket, number> | null {
     sum[bucket] += o.total_value;
   }
   return sum;
+}
+
+export type OtherPart = { label: string; href: string; proposals: { title: string; applicant: string | null; github: number | null }[] };
+const normalize = (query: string) => query.trim().toLowerCase().replace(/^#/, '');
+const matches = (q: string, title: string, applicant: string | null, github: number | null, id?: number) =>
+  `${title} ${applicant ?? ''} ${github ?? ''} ${id ?? ''}`.toLowerCase().includes(q);
+
+/** Search results that sit on the round's other ballots, linked so a search never looks like a gap. */
+export function OtherPartMatches({ query, parts }: { query: string; parts: readonly OtherPart[] }) {
+  const q = normalize(query);
+  const found = q ? parts.map(part => ({ ...part, proposals: part.proposals.filter(p => matches(q, p.title, p.applicant, p.github)) })).filter(part => part.proposals.length > 0) : [];
+  // Announce only the count: the full titles would be reread on every keystroke.
+  return <>
+    <p role="status" className="sr-only">{found.map(part => `${part.proposals.length} more in ${part.label}`).join(', ')}</p>
+    {found.map(part => <p key={part.href} className="mt-3 text-sm text-secondary">
+      In <Link href={part.href} className="text-brand-gold hover:underline">{part.label} <span aria-hidden="true">→</span></Link> {part.proposals.slice(0, 3).map(p => p.title).join(' · ')}{part.proposals.length > 3 && ` and ${part.proposals.length - 3} more`}
+    </p>)}
+  </>;
 }
 
 type Row = { p: Proposal; info: GrantBallotInfo; b: Record<Bucket, number>; total: number; lean: number | null };
@@ -72,8 +91,8 @@ function Expanded({ r, amount }: { r: Row; amount: (n: number) => string }) {
   </div>;
 }
 
-export function GrantTally({ proposals, curated, amount, formatCount, countLabel, live }: {
-  proposals: Proposal[]; curated: readonly GrantProposal[]; amount: (n: number) => string;
+export function GrantTally({ proposals, curated, otherParts = [], amount, formatCount, countLabel, live }: {
+  proposals: Proposal[]; curated: readonly GrantProposal[]; otherParts?: readonly OtherPart[]; amount: (n: number) => string;
   /** The participation column: share counts while live, ZEC once published. */
   formatCount: (n: number) => string;
   /** Column header for the per-proposal participation count. */
@@ -88,10 +107,10 @@ export function GrantTally({ proposals, curated, amount, formatCount, countLabel
   }), [proposals, curated]);
   const categories = useMemo(() => [...new Set(rows.map(r => r.info.category).filter((c): c is GrantCategory => c !== null))], [rows]);
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^#/, '');
+    const q = normalize(query);
     return rows
       .filter(r => category === 'all' || r.info.category === category)
-      .filter(r => !q || `${r.info.title} ${r.info.applicant ?? ''} ${r.info.github ?? ''} ${r.p.id}`.toLowerCase().includes(q))
+      .filter(r => !q || matches(q, r.info.title, r.info.applicant, r.info.github, r.p.id))
       .sort((a, b) => sort === 'count' ? b.total - a.total : sort === 'lean' ? (b.lean ?? -Infinity) - (a.lean ?? -Infinity) : sort === 'requested' ? (b.info.requestedUsd ?? 0) - (a.info.requestedUsd ?? 0) : a.p.id - b.p.id);
   }, [rows, query, category, sort]);
   const grid = 'md:grid-cols-[2.75rem_minmax(0,1.4fr)_minmax(0,1.6fr)_4rem_6.5rem_5rem]';
@@ -99,7 +118,7 @@ export function GrantTally({ proposals, curated, amount, formatCount, countLabel
   return <div>
     {live && <details className="group mb-3 text-sm text-secondary">
       <summary className={`${SUMMARY_RESET} inline-flex flex-wrap items-center gap-x-1.5`}>One vote can produce several shares. ZEC weights and outcomes stay private until the final tally. <span className="inline-flex items-center gap-1 text-brand-gold">What is a share? <Chevron /></span></summary>
-      <p className="mt-2 max-w-3xl rounded-lg border border-cipher-border-subtle bg-glass-2 px-3.5 py-2.5 text-xs leading-relaxed text-secondary">A wallet splits its voting weight into several encrypted notes, and each one is revealed as a share for the option chosen. Share counts show activity, not ZEC: a small holder can produce as many shares as a large one, so the ZEC-weighted result published after the tally can differ sharply.</p>
+      <p className="mt-2 max-w-3xl rounded-lg border border-cipher-border-subtle bg-glass-2 px-3.5 py-2.5 text-xs leading-relaxed text-secondary">Each voting registration splits its weight into up to 16 encrypted shares per proposal, and each one is revealed for the option chosen, so there are many more shares than wallets. Share counts show activity, not ZEC: a small holder can produce as many shares as a large one, so the ZEC-weighted result published after the tally can differ sharply.</p>
     </details>}
     <div className="flex flex-col gap-2 sm:flex-row">
       <label className="flex-1"><span className="sr-only">Search proposals</span>
@@ -119,6 +138,8 @@ export function GrantTally({ proposals, curated, amount, formatCount, countLabel
       </button>)}
     </div>}
 
+    <OtherPartMatches query={query} parts={otherParts} />
+
     <div className="mt-3 overflow-hidden rounded-xl border border-cipher-border bg-cipher-card">
       <div className={`hidden items-center gap-4 border-b border-cipher-border px-4 py-2.5 font-mono text-caption uppercase tracking-wider text-muted md:grid ${grid}`}>
         <span>#</span><span>Proposal</span>
@@ -127,7 +148,7 @@ export function GrantTally({ proposals, curated, amount, formatCount, countLabel
         <span className="text-right">Requested</span>
         <span className="text-right">{countLabel}</span>
       </div>
-      {visible.length === 0 ? <p className="px-4 py-6 text-sm text-muted">No proposals match your search.</p>
+      {visible.length === 0 ? <p className="px-4 py-6 text-sm text-muted">No proposals on this ballot match your search.</p>
         : <div className="divide-y divide-cipher-border-subtle">{visible.map(r => <details key={r.p.id} className="group">
           <summary className={`${SUMMARY_RESET} grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 py-3 hover:bg-glass-2 md:items-center ${grid}`}>
             <span className="pt-0.5 font-mono text-xs text-muted md:pt-0">{r.info.github ?? r.p.id}</span>

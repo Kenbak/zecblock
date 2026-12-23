@@ -253,7 +253,7 @@ zipherd vote 1 1,17=accept`}</code></pre>
       </Section>
 
       <Section id="results" eyebrow="ALL_RESULTS" title="Every number"
-        intro={<>The zipherd v0.4.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node and wallets (2026-12-16). Both synced the full chain through NU8. The last three rows are v0.6.5 on the same setup (2026-12-23), measured while blocks arrive.</>}>
+        intro={<>The zipherd v0.4.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node and wallets (2026-12-16). Both synced the full chain through NU8. The last three rows are v0.6.5 on the same setup (2026-12-23).</>}>
         <div className="overflow-x-auto rounded-xl border border-cipher-border">
           <table className="w-full min-w-[36rem] text-sm">
             <thead><tr className="border-b border-cipher-border text-left text-caption font-mono uppercase tracking-widest text-muted">

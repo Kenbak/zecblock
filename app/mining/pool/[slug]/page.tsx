@@ -205,6 +205,9 @@ export default async function PoolPage({ params }: { params: Params }) {
       </Card>
 
       <nav className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Related mining pages">
+        {names.map(registry => (
+          <Link key={registry} href={`/blocks?pool=${encodeURIComponent(registry)}`} className="text-cipher-gold hover:underline">Blocks found by {registry} →</Link>
+        ))}
         <Link href="/mining#ranking" className="text-cipher-gold hover:underline">All pools ranked →</Link>
         <Link href="/mining/orphans" className="text-cipher-gold hover:underline">Orphan rates for every pool →</Link>
         <Link href="/reorgs" className="text-cipher-gold hover:underline">Forks &amp; reorgs →</Link>

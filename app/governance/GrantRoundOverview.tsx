@@ -59,14 +59,15 @@ export function GrantRoundStepper({ round, now, registered = false, header = tru
   </div>;
 }
 
-export function GrantRoundStats({ round }: { round: GrantRound }) {
+/** Totals cover the whole round; `ballots` says so when it is split into several. */
+export function GrantRoundStats({ round, ballots = 0 }: { round: GrantRound; ballots?: number }) {
   const totals = grantTotals(round);
   const max = Math.max(...totals.byCategory.map(c => c.requestedUsd), 1);
   const largest = [...round.proposals].sort((a, b) => b.requestedUsd - a.requestedUsd)[0];
   return <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-cipher-border bg-cipher-border">
       {[
-        ['Proposals', String(totals.count), 'Each voted on individually'],
+        ['Proposals', String(totals.count), ballots > 1 ? `Whole round, across ${ballots} ballots` : 'Each voted on individually'],
         ['Requested', formatUsdCompact(totals.requestedUsd), `${formatUsd(totals.requestedUsd)} · paid in ZEC`],
         ['To pass', `${(PARTICIPATION_MINIMUM_ZEC / 1000).toLocaleString('en-US')}K ZEC`, 'participating · Accept > both Rejects'],
         ['Largest request', largest ? formatUsdCompact(largest.requestedUsd) : '—', largest?.title ?? ''],

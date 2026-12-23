@@ -7,6 +7,8 @@ import { GOVERNANCE_API, catalogDirectoryIsStale, grantRoundOf, isGrantsRound, r
 import { grantPhase, grantRoundBySlug } from '@/lib/grant-rounds';
 import { GrantRoundStepper, GrantRoundStats, GetReadyToVote } from '../GrantRoundOverview';
 import { GrantProposalCatalog } from '../GrantProposalCatalog';
+import { GrantRoundParts } from '../GrantRoundParts';
+import { grantParts } from '@/lib/grant-parts';
 import { NU7_ROUND_ID } from '@/lib/nu7-vote-results';
 import { roundSubmissions } from '@/lib/vote-submissions';
 import { getLiveRegistrations } from '@/lib/vote-registrations-data';
@@ -27,7 +29,7 @@ async function resolve(slug: string) {
   const catalog = await getGovernanceCatalog();
   const grants = grantRoundBySlug(slug);
   const matches = catalog.votes.filter(v => grants ? isGrantsRound(v.round, grants) : v.id === slug);
-  const vote = matches.length === 1 ? matches[0] : undefined;
+  const vote = matches.length === 1 && !grants?.splitBallots ? matches[0] : undefined;
   return { catalog, vote, grants };
 }
 
@@ -37,7 +39,7 @@ export async function generateMetadata({ params }: Props) {
   const { vote, catalog, grants } = await resolve(slug);
   if (!vote && !grants && !catalogDirectoryIsStale(catalog, Date.now())) notFound();
   const title = vote?.title ?? (grants ? `${grants.title}: ${grants.proposals.length ? `${grants.proposals.length} Proposals & ` : ''}Vote Schedule` : 'Vote temporarily unavailable');
-  return buildPageMetadata({ title: `${title} | ZecBlock`, description: vote ? ((vote.id === NU7_1_ROUND_ID ? NU7_1_SUMMARY : vote.description.slice(0, 220)) || `Explore ${vote.title}: ballot options, published results, and independent tally verification.`) : grants ? `${grants.description} Browse every request, filter by category and get ready to vote.` : 'Vote data is temporarily unavailable.', path: vote?.href ?? `/governance/${slug}`, index: Boolean(vote) || Boolean(grants), networks: ['mainnet'] });
+  return buildPageMetadata({ title: `${title} | ZecBlock`, description: vote ? ((vote.id === NU7_1_ROUND_ID ? NU7_1_SUMMARY : vote.description.slice(0, 220)) || `Explore ${vote.title}: ballot options, published results, and independent tally verification.`) : grants ? `${grants.description} Browse every request and filter by category.` : 'Vote data is temporarily unavailable.', path: vote?.href ?? `/governance/${slug}`, index: Boolean(vote) || Boolean(grants), networks: ['mainnet'] });
 }
 
 export default async function VotePage({ params }: Props) {
@@ -55,17 +57,22 @@ export default async function VotePage({ params }: Props) {
     const now = Date.now();
     const { phase } = grantPhase(grants, now);
     const stale = catalogDirectoryIsStale(catalog, now);
+    // Several registered ballots have no single page to redirect to: list them here.
+    const parts = grantParts(catalog.votes, grants);
+    const registered = parts.length > 0;
     return <GovernanceShell title={grants.title} description={grants.description} path={`/governance/${grants.slug}`}>
-      <GrantRoundStepper round={grants} now={now} catalogHref={grants.proposals.length ? '#proposal-catalog' : undefined} />
+      <GrantRoundStepper round={grants} now={now} registered={registered} catalogHref={grants.proposals.length ? '#proposal-catalog' : undefined} />
+      <GrantRoundParts parts={parts} now={now} />
       {grants.proposals.length > 0 && <GrantRoundStats round={grants} />}
-      {phase !== 'closed' && <GetReadyToVote round={grants} />}
+      {phase !== 'closed' && !registered && !stale && <GetReadyToVote round={grants} />}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-cipher-border p-4 sm:p-5"><h2 className="text-sm font-semibold text-primary">How coinholders decide</h2>
           <ul className="mt-3 space-y-1.5 text-sm text-secondary">{grants.ballotOptions.map(option => <li key={option}>{option}</li>)}</ul>
           <p className="mt-3 text-xs leading-relaxed text-muted">{grants.ballotNote} The Key-Holder Organizations sign payouts from the Coinholder-Controlled Fund and can veto in exceptional cases; they cannot override a coinholder rejection.</p>
         </section>
         <section className="rounded-xl border border-cipher-border p-4 sm:p-5"><h2 className="text-sm font-semibold text-primary">Follow the vote here</h2>
-          <p className="mt-3 text-sm leading-relaxed text-secondary">{stale ? 'The voting directory is temporarily unavailable, so a matching registered ballot could not be checked.' : 'No matching ballot is registered on the voting chain yet.'} When it is, this page moves to the live ballot with its snapshot block, status and published tally.</p>
+          <p className="mt-3 text-sm leading-relaxed text-secondary">{registered ? `This round is split into separate ballots. Open each one above for its snapshot block, status and any published tally.`
+            : `${stale ? 'The voting directory is temporarily unavailable, so a matching registered ballot could not be checked.' : 'No matching ballot is registered on the voting chain yet.'} When it is, this page moves to the live ballot with its snapshot block, status and published tally.`}</p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs"><a href={grants.source} target="_blank" rel="noopener noreferrer" className="text-brand-gold hover:underline">Organizer announcement ↗</a><a href={grants.callForProposals} target="_blank" rel="noopener noreferrer" className="text-secondary hover:underline">Call for proposals ↗</a><Link href="/calendar" className="text-secondary hover:underline">Zcash calendar →</Link></div>
           <p className="mt-3 text-xs leading-relaxed text-muted">Disclosure: the team behind ZecBlock has an application in this round. Every proposal uses the same presentation.</p>
         </section>
@@ -78,6 +85,7 @@ export default async function VotePage({ params }: Props) {
   if (!vote) notFound();
   const published = vote.state === 'results';
   const curated = grantRoundOf(vote.round);
+  const parts = curated ? grantParts(catalog.votes, curated) : [];
   const snapshotHash = roundHex(vote.round.snapshot_blockhash);
   const open = vote.state === 'active';
   // Finalized rounds use reviewed, pinned counts; others are read from the chain and omitted when not established.
@@ -124,11 +132,12 @@ export default async function VotePage({ params }: Props) {
       notice={open ? null : stateNote}
       metrics={metrics} />
     {curated && !published && <div className="mt-6"><GrantRoundStepper round={curated} now={now} registered catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} /></div>}
-    {curated && curated.proposals.length > 0 && <GrantRoundStats round={curated} />}
+    <GrantRoundParts parts={parts} now={now} currentId={vote.id} />
+    {curated && curated.proposals.length > 0 && <GrantRoundStats round={curated} ballots={parts.length} />}
     {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
     {nu71 && published
       ? <div className="mt-6"><Nu71Results vote={vote} miners={miners} /></div>
-      : <ProposalList proposals={liveShares?.proposals ?? vote.proposals} published={published} live={Boolean(liveShares)} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} curated={curated?.proposals} />}
+      : <ProposalList proposals={liveShares?.proposals ?? vote.proposals} published={published} live={Boolean(liveShares)} zecPerUnit={vote.zecPerUnit} variant={curated ? 'grants' : 'poll'} curated={curated?.proposals} otherParts={parts.filter(part => part.id !== vote.id).map(({ label, href, proposals }) => ({ label, href, proposals }))} />}
     {curated && <p className="mt-2 text-xs leading-relaxed text-muted">{curated.ballotNote} Disclosure: the team behind ZecBlock has applications in this round; every proposal receives the same presentation.</p>}
     {nu71 && vote.description && <details className="mt-4 text-xs text-muted"><summary className="cursor-pointer">Ballot instructions from the organizers</summary><p className="mt-2 max-w-3xl leading-relaxed text-secondary">{vote.description}</p></details>}
     {curated && curated.proposals.length > 0 && !published && !liveShares && <GrantProposalCatalog proposals={curated.proposals} source={curated.source} />}

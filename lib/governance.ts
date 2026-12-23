@@ -189,6 +189,11 @@ export function selectAnnouncement(catalog: Catalog, now: number): Announcement 
   // Current voting status comes from the directory. An unrelated historical
   // tally failing to refresh must not hide a freshly confirmed open vote.
   const active = !catalogDirectoryIsStale(catalog, now) && catalog.votes.filter(v => v.state === 'active' && v.round.vote_end_time * 1000 > now).sort((a, b) => a.round.vote_end_time - b.round.vote_end_time)[0];
+  // A grants round split into several open ballots: point to the round page, which lists them all.
+  const split = active && grantRoundOf(active.round);
+  if (split && catalog.votes.filter(v => v.state === 'active' && v.round.vote_end_time * 1000 > now && isGrantsRound(v.round, split)).length > 1) {
+    return { key: `${split.slug}:active`, href: `/governance/${split.slug}`, text: `${split.quarter} retroactive grants: voting is open` };
+  }
   if (active) return { key: `${active.id}:active`, href: active.href, text: `${active.title}: voting is open` };
   // A registered grants round publishes its snapshot block: the one moment to count down to.
   const preparing = !catalogDirectoryIsStale(catalog, now) && catalog.votes.find(v => v.state === 'upcoming' && isGrantsRound(v.round));

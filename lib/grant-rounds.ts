@@ -53,6 +53,11 @@ export type GrantRound = {
   topicIds: readonly number[];
   source: string;
   callForProposals: string;
+  /**
+   * The organizer registered this round as several ballots. Its page then stays put:
+   * a directory read that briefly shows one ballot must not redirect it permanently.
+   */
+  splitBallots?: boolean;
   schedule: GrantRoundSchedule;
   ballotOptions: readonly string[];
   ballotNote: string;
@@ -134,10 +139,11 @@ export const GRANT_ROUNDS: readonly GrantRound[] = [
     slug: 'retroactive-grants-q4-2026',
     quarter: 'Q4 2026',
     title: 'Q4 2026 Retroactive Grants',
-    description: '55 proposals for completed Zcash work are in community review. Coinholders vote December 17–29, 2026.',
+    description: '55 proposals for completed Zcash work. Coinholders vote December 17–29, 2026.',
     topicIds: [59298, 58598],
     source: 'https://forum.zcashcommunity.com/t/q4-2026-coinholder-directed-retroactive-grant-program-cdrgp-review-period/59298',
     callForProposals: 'https://forum.zcashcommunity.com/t/q4-2026-coinholder-directed-retroactive-grant-program-call-for-proposals/58598',
+    splitBallots: true,
     schedule: {
       submissionsOpen: '2026-10-30', submissionsClose: '2026-11-13T20:00:00Z',
       reviewOpen: '2026-11-16', reviewClose: '2026-12-16T20:00:00Z',

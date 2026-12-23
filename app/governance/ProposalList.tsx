@@ -4,10 +4,11 @@ import { useState } from 'react';
 import type { Proposal } from '@/lib/governance';
 import type { GrantProposal } from '@/lib/grant-rounds';
 import { Chevron, KIND_TEXT, StackedBar, SUMMARY_RESET, optionKind, pct, sliceTones } from './ResultBits';
-import { GrantTally, grantBuckets } from './GrantTally';
+import { GrantTally, OtherPartMatches, grantBuckets, type OtherPart } from './GrantTally';
 
 type Props = { proposals: Proposal[]; published: boolean; zecPerUnit: number | null; variant?: 'poll' | 'grants'; /** Values are live revealed-share counts, not ZEC. */ live?: boolean;
-  /** Reviewed proposals of the round, joined to ballot items by FPF issue number. */ curated?: readonly GrantProposal[] };
+  /** Reviewed proposals of the round, joined to ballot items by FPF issue number. */ curated?: readonly GrantProposal[];
+  /** The round's other ballots, so a search here can point to them. */ otherParts?: readonly OtherPart[] };
 
 const totalOf = (p: Proposal) => p.options.reduce((n, o) => n + o.total_value, 0);
 const slices = (p: Proposal) => p.options.map(o => ({ key: o.index, label: o.label, value: o.total_value }));
@@ -49,9 +50,9 @@ function PollRows({ proposals, published, amount }: { proposals: Proposal[]; pub
   })}</div>;
 }
 
-export function ProposalList({ proposals, published, zecPerUnit, variant = 'poll', live = false, curated = [] }: Props) {
+export function ProposalList({ proposals, published, zecPerUnit, variant = 'poll', live = false, curated = [], otherParts = [] }: Props) {
   const [query, setQuery] = useState('');
-  const visible = proposals.filter(p => `${p.title} ${p.description}`.toLowerCase().includes(query.toLowerCase()));
+  const visible = proposals.filter(p => `${p.title} ${p.description}`.toLowerCase().includes(query.trim().toLowerCase().replace(/^#/, '')));
   // Live counts are revealed vote shares, never ZEC: label them as such everywhere.
   const amount = live ? (n: number) => `${n.toLocaleString('en-US')} shares`
     : (units: number) => `${(units * (zecPerUnit ?? 1)).toLocaleString('en-US', { maximumFractionDigits: 0 })} ${zecPerUnit === null ? 'units' : 'ZEC'}`;
@@ -64,9 +65,9 @@ export function ProposalList({ proposals, published, zecPerUnit, variant = 'poll
       {live && <p className="text-xs text-muted">{grants ? 'Revealed shares · checks every minute' : 'Revealed vote shares · updates every minute'}</p>}
       {!grants && proposals.length > 8 && <label className="w-full sm:w-56"><span className="sr-only">Search proposals</span><input type="search" placeholder="Search proposals" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded-md border border-cipher-border bg-cipher-surface px-3 py-1.5 text-sm text-primary placeholder:text-muted" /></label>}
     </div>
-    {grants ? <GrantTally proposals={proposals} curated={curated} amount={amount} formatCount={live ? n => n.toLocaleString('en-US') : n => (n * (zecPerUnit ?? 1)).toLocaleString('en-US', { maximumFractionDigits: 0 })} countLabel={live ? 'Shares' : zecPerUnit === null ? 'Units' : 'ZEC'} live={live} />
-      : visible.length === 0 ? <p className="py-5 text-sm text-muted">No proposals match your search.</p>
-      : <PollRows proposals={visible} published={counted} amount={amount} />}
+    {grants ? <GrantTally proposals={proposals} curated={curated} otherParts={otherParts} amount={amount} formatCount={live ? n => n.toLocaleString('en-US') : n => (n * (zecPerUnit ?? 1)).toLocaleString('en-US', { maximumFractionDigits: 0 })} countLabel={live ? 'Shares' : zecPerUnit === null ? 'Units' : 'ZEC'} live={live} />
+      : <><OtherPartMatches query={query} parts={otherParts} />{visible.length === 0 ? <p className="py-5 text-sm text-muted">No proposals on this ballot match your search.</p>
+      : <PollRows proposals={visible} published={counted} amount={amount} />}</>}
     {live && !grants && <p className="mt-3 text-xs text-muted">Shares are not ZEC; the ZEC-weighted result is published after the tally and can differ.</p>}
     {published && !grants && <p className="mt-3 text-xs leading-relaxed text-muted">{grants ? 'No combines every rejection option. ' : ''}Shares include abstentions. Participation is per {grants ? 'proposal' : 'question'}, so totals cannot be added into unique ZEC.{grants ? ' The largest option alone does not establish grant approval.' : ''}</p>}
   </section>;

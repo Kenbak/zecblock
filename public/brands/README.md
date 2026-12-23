@@ -198,5 +198,8 @@ organization's own GitHub avatar at 160px (`https://github.com/<organization>.pn
 - `orgs/shielded-labs.png`: ShieldedLabs. `orgs/valar-group.jpg`: valargroup. `orgs/tachyon.png`: tachyon-zcash.
 - `orgs/keystone.png`: KeystoneHQ. `orgs/ledger.png`: LedgerHQ, shown on a white backing.
 - `orgs/noir-wallet.png`: NoirWallet. `orgs/zillions.svg`: the logo from https://zillions.money , unchanged, on a white backing.
+- `orgs/zechub.png`: ZecHub, converted to PNG. `orgs/discord.png`: discord.
+- `orgs/zcash-forum.png`: icon served by https://forum.zcashcommunity.com , scaled to 160px.
+- `orgs/zcash-names.png`: black primary logo from https://www.zcashnames.com brand kit, on white, scaled to 160px.
 - `orgs/zcash-foundation.png`: ZcashFoundation. `orgs/atmosphere-labs.png`: atmospherelabs-dev, for zipherd.
 - `orgs/zcash-community-grants.png`: circle logo from https://zcashcommunitygrants.org , scaled to 160px.

@@ -73,9 +73,12 @@ export const teams: Resource[] = [
   { name: 'Zcash Community Grants', description: 'Funding for projects that improve Zcash.', href: 'https://zcashcommunitygrants.org/', logo: '/brands/orgs/zcash-community-grants.png' },
 ];
 export const community: Resource[] = [
-  { name: 'Zcash learning hub', description: 'Guides to Zcash, its technology and the wider ecosystem.', href: 'https://z.cash/learn/' },
-  { name: 'ZecHub', description: 'Community-maintained explainers, tutorials and educational resources.', href: 'https://zechub.wiki/' },
-  { name: 'Community forum', description: 'Protocol, governance and ecosystem discussions.', href: 'https://forum.zcashcommunity.com/' },
+  { name: 'Zcash learning hub', description: 'Guides to Zcash and its technology.', href: 'https://z.cash/learn/', logo: '/brands/zcash.png' },
+  { name: 'ZecHub', description: 'Community explainers and tutorials.', href: 'https://zechub.wiki/', logo: '/brands/orgs/zechub.png' },
+  { name: 'Community forum', description: 'Protocol and governance discussions.', href: 'https://forum.zcashcommunity.com/', logo: '/brands/orgs/zcash-forum.png' },
+  { name: 'Discord', description: 'Chat with the Zcash community.', href: 'https://discord.gg/zcash', logo: '/brands/orgs/discord.png' },
+  { name: 'Zcash Names', description: 'Readable names for shielded addresses.', href: 'https://www.zcashnames.com/', logo: '/brands/orgs/zcash-names.png' },
+  { name: 'Cypherpunk Technologies', description: 'Public company (Nasdaq: CYPH) that holds ZEC. Its shares are not ZEC.', href: 'https://www.cypherpunk.com/', logo: '/brands/cypherpunktech.jpg' },
 ];
 
 /**
@@ -96,7 +99,7 @@ const lines = (title: string, items: Resource[]) => [
 ];
 export function learnMarkdown(): string {
   return ['**Privacy and quantum computers**', '', quantumIntro, '', ...quantumStates.map(item => `- ${item.name} (${item.status.toLowerCase()}): ${item.text}`), '', `${quantumNote} Details: https://zecblock.com/quantum`, '',
-    `Projects checked on ${LEARN_CHECKED_ON}.`, '', ...lines('More wallets with shielded ZEC', moreWallets), ...lines('Teams building Zcash', teams), ...lines('Learn and discuss', community)].join('\n').trim();
+    `Projects checked on ${LEARN_CHECKED_ON}.`, '', ...lines('More wallets with shielded ZEC', moreWallets), ...lines('Teams building Zcash', teams), ...lines('Community and ecosystem', community)].join('\n').trim();
 }
 export function learnBuildMarkdown(): string {
   return [`Projects checked on ${LEARN_CHECKED_ON}. zcashd has reached end of life; Zakura and Zebra are maintained full nodes.`, '',

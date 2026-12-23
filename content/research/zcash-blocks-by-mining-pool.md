@@ -49,18 +49,18 @@ Every pool credited with at least one block between November 22 and December 21,
 | [ZEC Mining Pool](https://zecblock.com/blocks?pool=ZEC%20Mining%20Pool&from=2026-11-22&to=2026-12-21) | 2,151 | 2.08% |
 | [KuPool](https://zecblock.com/blocks?pool=KuPool&from=2026-11-22&to=2026-12-21) | 1,186 | 1.14% |
 | [Kryptex](https://zecblock.com/blocks?pool=Kryptex&from=2026-11-22&to=2026-12-21) | 867 | 0.84% |
+| [NiceHash](https://zecblock.com/blocks?pool=NiceHash&from=2026-11-22&to=2026-12-21) | 513 | 0.49% |
 | [Print Crypto](https://zecblock.com/blocks?pool=Print%20Crypto&from=2026-11-22&to=2026-12-21) | 425 | 0.41% |
-| [NiceHash](https://zecblock.com/blocks?pool=NiceHash&from=2026-11-22&to=2026-12-21) | 385 | 0.37% |
 | [Mining Dutch](https://zecblock.com/blocks?pool=Mining%20Dutch&from=2026-11-22&to=2026-12-21) | 33 | 0.03% |
 | [Molepool](https://zecblock.com/blocks?pool=Molepool&from=2026-11-22&to=2026-12-21) | 6 | 0.01% |
 | [SupaPool](https://zecblock.com/blocks?pool=SupaPool&from=2026-11-22&to=2026-12-21) | 5 | <0.01% |
 | [PointSixPool](https://zecblock.com/blocks?pool=PointSixPool&from=2026-11-22&to=2026-12-21) | 2 | <0.01% |
-| [No known pool](https://zecblock.com/blocks?pool=unattributed&from=2026-11-22&to=2026-12-21) | 867 | 0.84% |
+| [No known pool](https://zecblock.com/blocks?pool=unattributed&from=2026-11-22&to=2026-12-21) | 739 | 0.71% |
 | **Total** | **103,656** | **100%** |
 
-The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period. About 8% of all blocks are named only by the note the miner wrote: every Sluicey Pool and ZEC Mining Pool block, and 1,937 of Luxor's.
+The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period. About 6% of all blocks (6,577) are named only by the note the miner wrote: every Sluicey Pool and ZEC Mining Pool block, 128 of NiceHash's and 3 of SupaPool's.
 
-NiceHash is a hashrate marketplace rather than a pool, so its row is hashrate rented out by its customers. Another 128 blocks with no known pool carry a /NiceHash/ note but are not paid to NiceHash's known address, so ZecBlock leaves them unattributed.
+NiceHash is a hashrate marketplace rather than a pool, so its row is hashrate rented out by its customers. 385 of its blocks pay NiceHash's known address. The other 128 pay shielded addresses and are named only by their /NiceHash/ note.
 
 ## Looking up a pool's blocks yourself
 
@@ -88,7 +88,7 @@ The first is where the block reward goes. Most large pools collect rewards at tr
 
 The second is the note the miner writes into the block. Some pools pay rewards into shielded addresses, and some solo services pay each miner directly, so the address tells you nothing. Many of them sign their blocks instead. [Block 3,701,771](https://zecblock.com/block/3701771) has a shielded payout and the note "Get Sluicey Yall sluicey.xyz", so it goes to Sluicey Pool. Anyone can write anything in that note, so a block named this way is taking the miner's word for it. ZecBlock marks those blocks "(coinbase tag)" on the block page.
 
-When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address ZecBlock has not matched to any pool and carries no note. Of the 867 such blocks, 441 pay that same address, 279 have no transparent payout address, and others carry notes ZecBlock does not map to a pool, such as /NiceHash/ (128 blocks), /ZEC-UAE/ (34) and /solo/ (29). How many miners are behind them is unknown. When a new address or note is identified, the older blocks are relabelled on the site and in the API.
+When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address ZecBlock has not matched to any pool and carries no note. Of the 739 such blocks, 441 pay that same address and 151 have no transparent payout address (34 of those carry a /ZEC-UAE/ note that ZecBlock does not map to a pool). Another 29 carry a /solo/ note and pay other addresses. How many miners are behind them is unknown. When a new address or note is identified, the older blocks are relabelled on the site and in the API.
 
 ## Checking the numbers with SQL
 
@@ -102,4 +102,4 @@ GROUP BY pool
 ORDER BY blocks DESC
 ```
 
-It calls blocks with no known pool `Unknown`. Because it records each day's labels when that day is summarised, a recent relabelling can make it differ slightly from the API. For this period the two matched on all but 5 blocks.
+It calls blocks with no known pool `Unknown`. It records each day's labels when that day is summarised, so after ZecBlock identifies a new address or note, it can differ from the API until those days are rebuilt.

@@ -81,6 +81,25 @@ const POOL_BY_ADDRESS = {
     url: 'https://luxor.tech',
     region: 'US',
   },
+  // Further payouts from block 3679862, alternating with t1TVdj… and t3QCnV…;
+  // every block tagged "/Mined by Luxor/" (audited 2026-12-23: t1WN3D… 2,167
+  // blocks 3679862–3707425, t1eBqY… 234 blocks 3691887–3707428, t3N9jX… 186
+  // blocks 3688272–3691744; 2,587 of 2,587 tagged).
+  't1WN3DCMb4C8iqCCD9QVD2M5CXSCrjz4eJp': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+  },
+  't1eBqYCsTZnMFEZ5qCKRU57T2gGkG4wGiu4': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+  },
+  't3N9jXLd6pQsPcSjG99MmfhUVqMd3WTzdQW': {
+    name: 'Luxor',
+    url: 'https://luxor.tech',
+    region: 'US',
+  },
   // Its predecessor: 102 blocks 3534178–3560324, all "/Mined by Luxor/".
   't3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui': {
     name: 'Luxor',
@@ -382,6 +401,10 @@ const POOL_BY_TAG = {
   // Solo pool: finders are paid directly, so the tag names most blocks
   // (".🦓.supapool.xyz" at 3662439-3677514, "🦓: supapool.xyz" at 3688492).
   supapool: { name: 'SupaPool', url: 'https://supapool.xyz', region: null, attribution: 'coinbase-tag' },
+  // NiceHash: every block at its transparent payout carries "/NiceHash/"
+  // (385 of 385, 2026-11-22..12-21); from block 3683353 blocks with the same
+  // tag also pay shielded (128 in that window), so only the tag names them.
+  nicehash: { name: 'NiceHash', url: 'https://www.nicehash.com', region: null, attribution: 'coinbase-tag' },
   // Public testnet pool with shielded payouts, so only the tag names it
   // (Zakura "🌸: tazminer.com", testnet blocks 4732690-4733104).
   tazminer: { name: 'TazMiner', url: 'https://pool.tazminer.com/', region: null, attribution: 'coinbase-tag' },
@@ -400,6 +423,7 @@ const TAG_PATTERNS = Object.entries({
   minersscience: '/miners.science/',
   pointsixpool: 'Mined by PointSixPool | pointsixpool.com',
   supapool: 'supapool.xyz',
+  nicehash: '/NiceHash/',
   tazminer: 'tazminer.com',
 }).map(([tag, marker]) => [tag, `^(?:[0-9a-f]{2})*${Buffer.from(marker).toString('hex')}(?:[0-9a-f]{2})*$`]);
 function getPoolTag(coinbaseHex) {

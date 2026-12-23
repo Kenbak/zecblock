@@ -34,6 +34,14 @@ const fixtures = [
   ['t1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD', '04f09fa6930c73757061706f6f6c2e78797a', 'SupaPool'],
   ['t1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD', '', 'SupaPool'],
   ['t1bZeE5bQuQfP4TjgUUCBtCxE8Gg8KV4Cwm', '04f09fa693', null],
+  // Luxor payouts from block 3679862, all tagged "/Mined by Luxor/" (audit 2026-12-23).
+  ['t1WN3DCMb4C8iqCCD9QVD2M5CXSCrjz4eJp', '', 'Luxor'],
+  ['t1eBqYCsTZnMFEZ5qCKRU57T2gGkG4wGiu4', '', 'Luxor'],
+  ['t3N9jXLd6pQsPcSjG99MmfhUVqMd3WTzdQW', '', 'Luxor'],
+  // NiceHash blocks with shielded payouts are named by the tag; a known
+  // address of another pool still wins over it.
+  [null, '2f4e696365486173682f', 'NiceHash'],
+  ['t1Y2tYgDJnH4m1uQPDXxvXQSh1Jbun3AP22', '2f4e696365486173682f', 'KuPool'],
   // A bare CTRL tag (block 3597677) is not yet an established pool identity.
   ['t1QEksYGWyTaPVL3oV2hpW8PYnVu2ZdqySA', '0af09fa6933a204354524c', null],
 ];

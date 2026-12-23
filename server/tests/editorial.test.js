@@ -387,7 +387,9 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   }
   const [html, finding, rss, xml] = released;
   assert.equal(html.match(/<h1\b/g).length, 1);
-  assert.match(html, /LATEST_FINDINGS.*HOW_TO_AND_EXPLAINERS.*Network, fees &amp; supply.*Last reviewed December 19, 2026/);
+  assert.match(html, /LATEST_FINDINGS.*HOW_TO_AND_EXPLAINERS.*Network, fees &amp; supply/);
+  // Evergreen articles show no visible date; the reviewed date stays in metadata.
+  assert.doesNotMatch(html, /Last reviewed/);
   assert.match(finding, /Related articles/);
   assert.equal(rss.match(/<pubDate>/g).length, 1);
   assert.match(xml, /research\/guide<\/loc>\s*<lastmod>2026-12-19/);
@@ -398,7 +400,8 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   assert.doesNotMatch(topicHtml, /\/research\/later/);
   const guide = render(await page.default(props('guide')));
   assert.equal(describePage('/research/guide', 'guide').id, 'research');
-  assert.match(guide, /Last reviewed December 19, 2026/);
+  assert.doesNotMatch(guide, /Last reviewed/);
+  assert.match(guide, /"dateModified":"2026-12-19/);
   assert.match(guide, /href="\/research\/topic\/network"/);
   assert.doesNotMatch(guide, /datePublished|Published |2026-12-24|\/research\/later/);
   assert.match(guide, /href="\/research\/finding"/);

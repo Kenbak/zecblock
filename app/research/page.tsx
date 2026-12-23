@@ -30,7 +30,7 @@ export function generateMetadata() {
 function articleDateLabel(article: ResearchArticle): string {
   return article.published !== undefined
     ? `Published ${researchDate(article.published)}`
-    : `Last reviewed ${researchDate(article.reviewed)}`;
+    : (article.category ? getResearchCategory(article.category)?.label ?? 'Guide' : 'Guide');
 }
 
 function CompactArticleCard({
@@ -63,9 +63,9 @@ function CompactArticleCard({
         </p>
       </div>
       <div className="mt-4 flex items-center justify-between gap-2 pt-3 border-t border-cipher-border-subtle text-caption font-mono text-muted">
-        <time dateTime={article.published ?? article.reviewed}>
-          {articleDateLabel(article)}
-        </time>
+        {article.published !== undefined
+          ? <time dateTime={article.published}>{articleDateLabel(article)}</time>
+          : <span>{articleDateLabel(article)}</span>}
         {!categoryLabel && (
           <span aria-hidden="true" className="transition-colors group-hover:text-cipher-gold">→</span>
         )}

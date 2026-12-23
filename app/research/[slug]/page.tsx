@@ -91,7 +91,6 @@ export default async function ResearchArticlePage(props: Props) {
         <p className="text-lg text-secondary leading-relaxed">{summary}</p>
         <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-mono text-muted">
           {published && <time dateTime={published}>Published {researchDate(published)}</time>}
-          {reviewed && <time dateTime={reviewed}>Last reviewed {researchDate(reviewed)}</time>}
           {updated && <time dateTime={updated}>Updated {researchDate(updated)}</time>}
         </div>
       </header>

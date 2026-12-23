@@ -92,14 +92,11 @@ export default async function ResearchTopicPage(props: Props) {
             >
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                  <time
-                    dateTime={article.published ?? article.reviewed}
-                    className="text-caption font-mono text-muted"
-                  >
-                    {article.published !== undefined
-                      ? `Published ${researchDate(article.published)}`
-                      : `Last reviewed ${researchDate(article.reviewed)}`}
-                  </time>
+                  {article.published !== undefined && (
+                    <time dateTime={article.published} className="text-caption font-mono text-muted">
+                      Published {researchDate(article.published)}
+                    </time>
+                  )}
                   {article.featured && <span className="badge badge-shielded">Start here</span>}
                   {article.published && <span className="badge badge-muted">Finding</span>}
                 </div>

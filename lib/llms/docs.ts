@@ -352,7 +352,7 @@ function researchDocs(): LlmsDoc[] {
           `- [${category.label}](${SITE_URL}${researchTopicPath(category.slug)}) (${group.length}) — ${category.description}`),
         '',
       ] : []),
-      ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? `Last reviewed ${article.reviewed}`} — ${article.summary}`),
+      ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? 'Guide'} — ${article.summary}`),
     ].join('\n'),
   };
   const topicDocs: LlmsDoc[] = activeTopics.map(({ category, articles: group }) => {
@@ -361,7 +361,7 @@ function researchDocs(): LlmsDoc[] {
       ...meta,
       section: 'Research',
       body: group.map(article =>
-        `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? `Last reviewed ${article.reviewed}`} — ${article.summary}`
+        `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? 'Guide'} — ${article.summary}`
       ).join('\n'),
     };
     return {

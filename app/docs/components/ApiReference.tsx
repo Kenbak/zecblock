@@ -10,7 +10,7 @@ export default function ApiReference({ categories, children }: { categories: Cat
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     const terms = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    return categories.map(c => ({ ...c, endpoints: c.endpoints.filter(e => terms.every(term => `${c.name} ${e.method} ${e.path} ${e.description}`.toLowerCase().includes(term))) })).filter(c => c.endpoints.length);
+    return categories.map(c => ({ ...c, endpoints: c.endpoints.filter(e => terms.every(term => `${c.name} ${e.method} ${e.path} ${e.description} ${e.availability ?? ''} ${e.note ?? ''}`.toLowerCase().includes(term))) })).filter(c => c.endpoints.length);
   }, [categories, search]);
   const count = filtered.reduce((n, c) => n + c.endpoints.length, 0);
   return <div className={styles.layout}>

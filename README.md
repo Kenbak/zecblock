@@ -225,10 +225,10 @@ r = requests.get("https://api.zecblock.com/v1/transactions/19872155009fcb5496c6d
 print(r.json()["data"]["blockHeight"])
 ```
 
-- **Responses** are JSON with `data` and `meta`. Lists page with the cursor in `meta.page`.
-- **Amounts** in zatoshis (1 ZEC = 100,000,000 zatoshis); exact amount fields are decimal strings.
+- **Responses** are JSON with `data` and `meta`. Standard cursor lists use `meta.page`. Other endpoints document their own pagination.
+- **Units** vary by field. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). On `/v1/transactions/shielded`, `amountZec` is in ZEC.
 - **Privacy:** shielded amounts, recipients and memos stay private. A Unified Address does not reveal shielded history.
-- **Rate limits:** responses carry `RateLimit-*` headers (currently 600 requests per 60 seconds). On HTTP 429, wait for `Retry-After`.
+- **Rate limits** default to 600 general requests per minute per IP. [Address, scan and WebSocket limits](docs/zcash-api.md#default-rate-limits) differ. Follow the `RateLimit-*` headers and wait for `Retry-After` on HTTP 429.
 
 | Resource | Link |
 |----------|------|

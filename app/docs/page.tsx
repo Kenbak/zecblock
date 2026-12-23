@@ -5,11 +5,14 @@ import { getBaseUrl } from '@/lib/seo';
 import ApiReference from './components/ApiReference';
 import { getEndpointsByCategory } from './endpoints';
 import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
+import { RATE_GUIDANCE, RATE_LIMITS, WS_EVENTS, WS_GUIDANCE } from './conventions';
+import { webSocketUrl } from '@/lib/websocket-url';
+import examples from '@/server/api/v1/openapi-examples.json';
 import styles from './docs.module.css';
 
 // Keep in step with PROBLEM_TYPES in server/api/v1/lib/problem.js (checked by test/v1/problem-docs.test.js).
 const PROBLEM_TYPES: [string, number, string][] = [
-  ['validation-error', 400, 'A path, query or body value is invalid; see errors[] for each field.'],
+  ['validation-error', 400, 'Invalid input or refused transaction. Check errors[] or code when present.'],
   ['authentication-required', 401, 'The endpoint needs credentials that were not sent.'],
   ['preview-auth-required', 401, 'The endpoint is in preview and needs preview access.'],
   ['payment-required', 402, 'The request needs payment before it can run.'],
@@ -18,7 +21,7 @@ const PROBLEM_TYPES: [string, number, string][] = [
   ['feature-disabled', 404, 'This API version or feature is not enabled on this deployment.'],
   ['excluded', 404, 'The route exists but is not exposed in v1.'],
   ['method-not-allowed', 405, 'The HTTP method is not supported for this path.'],
-  ['conflict', 409, 'The request was already carried out; see code.'],
+  ['conflict', 409, 'Conflicting state. A duplicate broadcast was already sent.'],
   ['rate-limited', 429, 'Too many requests; wait for Retry-After before retrying.'],
   ['internal-error', 500, 'An internal error occurred.'],
   ['not-migrated', 501, 'The endpoint is not available in v1 yet.'],
@@ -32,6 +35,18 @@ export default function DocsPage() {
   const baseUrl = getApiUrl();
   const categories = getEndpointsByCategory(baseUrl);
   const endpoints = categories.flatMap(c => c.endpoints);
+  // Only the bounded display text crosses the client boundary.
+  for (const endpoint of endpoints) {
+    const key = `${endpoint.method} ${endpoint.path}` as keyof typeof examples;
+    const example = examples[key];
+    if (!example) continue;
+    const json = JSON.stringify(example.response, null, 2);
+    endpoint.responseExample = {
+      date: example.response.meta.generatedAt.slice(0, 10),
+      url: example.url,
+      text: json.length > 6000 ? json.slice(0, 6000) + '\n…' : json,
+    };
+  }
   const count = (method: string) => endpoints.filter(e => e.method === method).length;
   const networkLabel = NETWORK === 'mainnet' ? 'Mainnet' : NETWORK === 'crosslink-testnet' ? 'Crosslink' : 'Testnet';
   const base = getBaseUrl();
@@ -79,8 +94,8 @@ if (!response.ok) {
 }
 const { data: blocks, meta } = body;
 console.log(blocks, meta.network, meta.freshness);`}</code></pre>
-        <div className={styles.guideGrid}><div><h3>Exact amounts</h3><p>Fields identified as zatoshis are decimal strings: <code>100000000</code> zatoshis = 1 ZEC. Preserve them as strings or integers such as JavaScript <code>BigInt</code>. Other monetary fields keep their field-defined units.</p></div><div><h3>Observation time</h3><p><code>meta.generatedAt</code> is response generation time. Data observation time is <code>meta.source.observedAt</code>; it can be null. Missing or unavailable values do not mean zero.</p></div></div>
-        <details><summary>Privacy and schema coverage</summary><p>Individual shielded balances and shielded address histories are not publicly queryable. Transparent receivers have public activity; a Unified Address is not itself a public account history. Pool totals are public aggregates.</p><p>The OpenAPI file defines requests and the shared envelope. Many domain payloads still use broad object schemas, so it is not a complete field-by-field data dictionary. This reference avoids fabricating response examples. <Link href="/learn#privacy">Learn about Zcash privacy →</Link></p></details>
+        <div className={styles.guideGrid}><div><h3>Exact amounts</h3><p>Fields identified as zatoshis are decimal strings: <code>100000000</code> zatoshis = 1 ZEC. Preserve them as strings or integers such as JavaScript <code>BigInt</code>. Other fields use their own units. For example, <code>amountZec</code> on <code>/v1/transactions/shielded</code> is in ZEC.</p></div><div><h3>Observation time</h3><p><code>meta.generatedAt</code> is response generation time. Data observation time is <code>meta.source.observedAt</code>; it can be null. Missing or unavailable values do not mean zero.</p></div></div>
+        <details><summary>Privacy and schema coverage</summary><p>Individual shielded balances and shielded address histories are not publicly queryable. Transparent receivers have public activity; a Unified Address is not itself a public account history. Pool totals are public aggregates.</p><p>The OpenAPI file defines requests and the shared envelope. Many domain payloads still use broad object schemas, so it is not a complete field-by-field data dictionary. Where available, dated examples show mainnet responses with shortened lists and long strings. <Link href="/learn#privacy">Learn about Zcash privacy →</Link></p></details>
       </section>
       <section id="pagination" className={styles.guide}>
         <h2>Pagination</h2>
@@ -99,12 +114,40 @@ if (meta.page?.hasNext && meta.page.nextCursor) {
       </section>
       <section id="errors" className={styles.guide}>
         <h2>Errors &amp; limits</h2>
-        <p>Failures use <code>application/problem+json</code> with <code>type</code>, <code>title</code>, <code>status</code> and, when available, <code>detail</code>. Check the HTTP status before reading <code>data</code>. Rate limits are deployment-specific; honor <code>Retry-After</code> on 429 responses.</p>
-        <dl className={styles.errorList}>{[['400','Invalid path, query or body.'],['401/403','Preview access or endpoint ownership authorization is missing or denied.'],['404','The resource or enabled route was not found.'],['413','The request body exceeds the accepted size.'],['429','Too many requests; wait before retrying.'],['500','An internal error occurred.'],['502/504','An upstream request failed or timed out.'],['503','The source is unavailable or still building.']].map(([status, description]) => <div key={status} className="contents"><dt><code>{status}</code></dt><dd>{description}</dd></div>)}</dl>
+        <p>Failures use <code>application/problem+json</code> with <code>type</code>, <code>title</code>, <code>status</code> and, when available, <code>detail</code>. Check the HTTP status before reading <code>data</code>.</p>
+        <dl className={styles.errorList}>{[
+          ['400', 'Invalid request or refused transaction.'],
+          ['401/403', 'Authentication is required or access was denied.'],
+          ['402', 'Payment is required.'],
+          ['404', 'Resource missing or unavailable on this network.'],
+          ['405', 'Method not allowed.'],
+          ['409', 'Conflict. For a duplicate broadcast, treat the transaction as sent.'],
+          ['429', 'Too many requests. Wait before retrying.'],
+          ['500', 'An internal error occurred.'],
+          ['501', 'Endpoint unavailable in v1.'],
+          ['502/504', 'An upstream request failed or timed out.'],
+          ['503', 'The source is unavailable or still building.'],
+        ].map(([status, description]) => <div key={status} className="contents"><dt><code>{status}</code></dt><dd>{description}</dd></div>)}</dl>
+        <p>Oversized request bodies can also return HTTP 413.</p>
         <h3>Problem types</h3>
         <p>The <code>type</code> URI points to the matching entry below. Match on it, not on <code>title</code> or <code>detail</code>.</p>
         <dl className={styles.problemList}>{PROBLEM_TYPES.map(([slug, status, description]) => <div key={slug} id={`error-${slug}`} className="contents"><dt><code>{slug}</code> <span>{status}</span></dt><dd>{description}</dd></div>)}</dl>
-        <p>Scan endpoints have additional range and rate limits. Avoid automatically retrying writes after a timeout: the operation may already have completed.</p>
+        <h3>Default rate limits</h3>
+        <table className={styles.guideTable}>
+          <thead><tr><th scope="col">Request</th><th scope="col">Default limit</th></tr></thead>
+          <tbody>{RATE_LIMITS.map(([name, limit]) => <tr key={name}><th scope="row">{name}</th><td>{limit}</td></tr>)}</tbody>
+        </table>
+        <p>{RATE_GUIDANCE}</p>
+        <p>After a write times out, check whether it completed before retrying.</p>
+      </section>
+      <section id="websocket" className={styles.guide}>
+        <h2>WebSocket</h2>
+        <pre className={styles.code}><code>{process.env.NEXT_PUBLIC_WS_URL || webSocketUrl(baseUrl)}</code></pre>
+        <p>{WS_GUIDANCE} See <a href="#errors">connection limits</a>.</p>
+        <table className={styles.guideTable}>
+          <thead><tr><th scope="col">Event type</th><th scope="col">Fields in data</th></tr></thead>
+          <tbody>{WS_EVENTS.map(([event, fields]) => <tr key={event}><th scope="row"><code>{event}</code></th><td>{fields}</td></tr>)}</tbody>
+        </table>
       </section>
       <section id="light-client-server" className={styles.guide}>
         <h2>Light client server (gRPC)</h2>

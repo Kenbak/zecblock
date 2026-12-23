@@ -5,37 +5,37 @@
     "response": {
       "data": [
         {
-          "height": "3698127",
-          "hash": "00000000005471916b54945043b90e49c3f54abaa055ab6b44dd7cafe41ab351",
-          "timestamp": "1797805907",
+          "height": "3706250",
+          "hash": "0000000000bf523fa5b85b21f960f967f5eef75047ed15a18b83701503878891",
+          "timestamp": "1798008850",
           "transaction_count": 1,
-          "size": 1647,
-          "difficulty": "124500378.550792",
-          "miner_address": "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP",
-          "coinbase_hex": "f09f8cb80464…",
+          "size": 1608,
+          "difficulty": "132126781.803314",
+          "miner_address": "t1SEgZvXCu3ceE42qrq5pCeSq7HbLjX8NJv",
+          "coinbase_hex": "f09fa693…",
           "total_fees": "0",
-          "miner_pool": "Foundry USA",
-          "intervalSeconds": 12
+          "miner_pool": "ViaBTC-Solo",
+          "intervalSeconds": 48
         },
         {
-          "height": "3698126",
-          "hash": "00000000000c4dc15816f20a77da5d4c93f2dc0480dd84c1d1f704c9d5b0d622",
-          "timestamp": "1797805895",
+          "height": "3706249",
+          "hash": "0000000000aa99ac70dfbb3f258984d28afa18516996a3d9607eafc0ebcd5a7e",
+          "timestamp": "1798008802",
           "transaction_count": 4,
-          "size": 20967,
-          "difficulty": "124152440.330732",
-          "miner_address": "t1PEp2GJLSdhDfCKqc2J211WKDUS1NfoQNy",
-          "coinbase_hex": "04f09f8cb814…",
-          "total_fees": "32000",
-          "miner_pool": "F2Pool",
-          "intervalSeconds": 38
+          "size": 32921,
+          "difficulty": "131490787.726915",
+          "miner_address": "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP",
+          "coinbase_hex": "f09f8cb804d8…",
+          "total_fees": "20000",
+          "miner_pool": "Foundry USA",
+          "intervalSeconds": 66
         }
       ],
       "meta": {
-        "requestId": "2686aaea-b625-4ff6-ada2-e25aa14650e2",
+        "requestId": "906a4075-314c-40cb-a598-c6433df5ea44",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.397Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:50.465Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null
@@ -58,9 +58,9 @@
           "limit": 2,
           "hasNext": true,
           "hasPrev": false,
-          "nextCursor": "eyJ2IjoxLCJyb3V0ZSI6Ii92MS9ibG9ja3MiLCJmaWx0ZXJzIjoiZTNiMGM0NDI5OGZjMWMxNCIsImRpcmVjdGlvbiI6Im5leHQiLCJjdXJzb3IiOjM2OTgxMjZ9",
+          "nextCursor": "eyJ2IjoxLCJyb3V0ZSI6Ii92MS9ibG9ja3MiLCJmaWx0ZXJzIjoiZTNiMGM0NDI5OGZjMWMxNCIsImRpcmVjdGlvbiI6Im5leHQiLCJjdXJzb3IiOjM3MDYyNDl9",
           "prevCursor": null,
-          "total": 3698127
+          "total": 3706250
         }
       }
     }
@@ -92,7 +92,7 @@
         "coinbase_hex": "00…",
         "firstSeenAt": null,
         "next_block_hash": "0000000001b1ad038009d4b0db585e12a19146697c60399fd7884d41e5df4daa",
-        "confirmations": 698128,
+        "confirmations": 706251,
         "transactions": [
           {
             "txid": "edd4a71c318cdeeed66a464a8728993b42c96885fa39d9aecf0a4948ba0d7980",
@@ -216,10 +216,10 @@
         "coinbase_text": "."
       },
       "meta": {
-        "requestId": "0170e788-83c5-4277-b947-46d53cf325bb",
+        "requestId": "a0220e16-9663-472c-92d0-d46926756210",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.471Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:50.565Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null
@@ -252,7 +252,7 @@
         "blockHeight": "3697674",
         "blockHash": "00000000008c843f5f375c63f5fcf6bcca7428db1b0dc03647dc0564179c83a2",
         "blockTime": "1797794489",
-        "confirmations": 454,
+        "confirmations": 8577,
         "isCanonical": true,
         "status": "confirmed",
         "confirmationWait": {
@@ -309,10 +309,10 @@
         "stakingAction": null
       },
       "meta": {
-        "requestId": "7c7f2e16-af64-43e3-86a1-7e7c67988962",
+        "requestId": "f2da5387-65b5-49e8-a311-9a9bee20af55",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.522Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:50.632Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null
@@ -342,15 +342,15 @@
     "response": {
       "data": {
         "address": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg",
-        "balance": "791891099",
-        "balanceZat": "791891099",
-        "totalReceived": "1237652365249",
-        "totalReceivedZat": "1237652365249",
-        "totalSent": "1236860474150",
-        "totalSentZat": "1236860474150",
-        "txCount": 15113,
+        "balance": "625137366",
+        "balanceZat": "625137366",
+        "totalReceived": "1251242555716",
+        "totalReceivedZat": "1251242555716",
+        "totalSent": "1250617418350",
+        "totalSentZat": "1250617418350",
+        "txCount": 15454,
         "firstSeen": "1784279806",
-        "lastSeen": "1797805423",
+        "lastSeen": "1798008308",
         "firstFunding": {
           "txid": "69b2ef04e5e35c79c907cf29013c8856d9b8e13d2402df9058ef7f8a773c5706",
           "blockTime": 1784279806,
@@ -361,9 +361,9 @@
         },
         "transactions": [
           {
-            "txid": "ece63b9c90fdc5c7b08e540d6dc50cacb54f03b76204e7d05c7a27ac9021d36f",
-            "blockHeight": 3698104,
-            "blockTime": "1797805423",
+            "txid": "bc74996132de3cc132d95932800b72384dc51596235d7264d87c8066fe920f77",
+            "blockHeight": 3706234,
+            "blockTime": "1798008308",
             "size": 132,
             "txIndex": 0,
             "hasSapling": false,
@@ -371,16 +371,16 @@
             "hasIronwood": false,
             "hasBonsai": false,
             "inputValue": 0,
-            "outputValue": 41671468,
-            "netChange": 41671468,
+            "outputValue": 41676348,
+            "netChange": 41676348,
             "counterparty": null,
             "senderCount": 0,
             "recipientCount": 0
           },
           {
-            "txid": "a40347e40636b48e40f032571dbae432399e7de5decdc2b29e32b5cb1bbb6892",
-            "blockHeight": 3698099,
-            "blockTime": "1797805222",
+            "txid": "0ec42063c51e01d82e59d4904ece578fec09da95454d00f1cd76391557531f65",
+            "blockHeight": 3706231,
+            "blockTime": "1798008213",
             "size": 132,
             "txIndex": 0,
             "hasSapling": false,
@@ -388,8 +388,8 @@
             "hasIronwood": false,
             "hasBonsai": false,
             "inputValue": 0,
-            "outputValue": 41690838,
-            "netChange": 41690838,
+            "outputValue": 41677868,
+            "netChange": 41677868,
             "counterparty": null,
             "senderCount": 0,
             "recipientCount": 0
@@ -398,21 +398,1449 @@
         "pagination": {
           "page": 1,
           "limit": 25,
-          "total": 15113,
-          "totalPages": 605,
+          "total": 15454,
+          "totalPages": 619,
           "hasNext": true,
           "hasPrev": false,
           "nextCursor": "eyJhIjoidDFWVGp2N1hGM2hZcXhRa3hLbUhIRXJ2dXMzYkRyYmJrR2ciLCJsIjoy…",
           "prevCursor": null,
           "lastCursor": "eyJhIjoidDFWVGp2N1hGM2hZcXhRa3hLbUhIRXJ2dXMzYkRyYmJrR2ciLCJsIjoy…",
-          "snapshotHeight": 3698127
+          "snapshotHeight": 3706250
         }
       },
       "meta": {
-        "requestId": "87670846-ebbc-4fba-a8f2-5ae4f7960429",
+        "requestId": "b87e2b00-8200-41aa-b2be-3c6f41c9f07b",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.577Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:50.719Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/transactions": {
+    "params": {},
+    "url": "/v1/transactions?limit=2",
+    "response": {
+      "data": [
+        {
+          "txid": "8e20df9b84a8ccfa445deeb1ff770828ceefe77cd85ef4ee97aecec16e4f9762",
+          "block_height": "3706250",
+          "block_hash": "0000000000bf523fa5b85b21f960f967f5eef75047ed15a18b83701503878891",
+          "block_time": "1798008850",
+          "tx_index": 0,
+          "size": 120,
+          "vin_count": 1,
+          "vout_count": 1,
+          "has_sapling": false,
+          "has_orchard": false,
+          "has_ironwood": false,
+          "has_sprout": false,
+          "is_coinbase": true,
+          "value_balance": "0",
+          "value_balance_sapling": "0",
+          "value_balance_orchard": "0",
+          "value_balance_ironwood": "0",
+          "ironwood_actions": 0,
+          "flow_type": null,
+          "fee": null,
+          "total_input": "0",
+          "total_output": "41666668",
+          "has_bonsai": false,
+          "bonsai_flow": null
+        },
+        {
+          "txid": "4fd9d867085b55570285713a6279043f6189efe098d87b0fa0451af6a40ea830",
+          "block_height": "3706249",
+          "block_hash": "0000000000aa99ac70dfbb3f258984d28afa18516996a3d9607eafc0ebcd5a7e",
+          "block_time": "1798008802",
+          "tx_index": 3,
+          "size": 9200,
+          "vin_count": 0,
+          "vout_count": 1,
+          "has_sapling": false,
+          "has_orchard": false,
+          "has_ironwood": true,
+          "has_sprout": false,
+          "is_coinbase": false,
+          "value_balance": "1290003000",
+          "value_balance_sapling": "0",
+          "value_balance_orchard": "0",
+          "value_balance_ironwood": "1290003000",
+          "ironwood_actions": 2,
+          "flow_type": null,
+          "fee": "3000",
+          "total_input": "0",
+          "total_output": "1290000000",
+          "has_bonsai": false,
+          "bonsai_flow": null
+        }
+      ],
+      "meta": {
+        "requestId": "4e0d9203-9b8f-415a-b526-5a0bdd122e3f",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:50.787Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        },
+        "page": {
+          "limit": 2,
+          "hasNext": true,
+          "hasPrev": false,
+          "nextCursor": "eyJ2IjoxLCJyb3V0ZSI6Ii92MS90cmFuc2FjdGlvbnMiLCJmaWx0ZXJzIjoiZTNiMGM0NDI5OGZjMWMxNCIsImRpcmVjdGlvbiI6Im5leHQiLCJjdXJzb3IiOjM3MDYyNDksImN1cnNvcl9pZHgiOjN9",
+          "prevCursor": null,
+          "total": 19315948
+        }
+      }
+    }
+  },
+  "GET /v1/transactions/shielded": {
+    "params": {},
+    "url": "/v1/transactions/shielded?flow_type=shield&limit=2",
+    "response": {
+      "data": [
+        {
+          "id": 2717052,
+          "txid": "a2a82f7e3747c84100dc101401d45e79ddbf3de44e298016d7be611bcf840973",
+          "blockHeight": 3706247,
+          "blockTime": 1798008717,
+          "flowType": "shield",
+          "amountZec": 0.00175,
+          "pool": "ironwood",
+          "addresses": [
+            "t1KfwsnwJeNRVjQGBDZhwKskpQbih2qx5Ua",
+            "t1KfwsnwJeNRVjQGBDZhwKskpQbih2qx5Ua"
+          ]
+        },
+        {
+          "id": 2717050,
+          "txid": "735fba720cd8ca763dfcbd884821a8655ff11038b8b6083004dbb632000d2821",
+          "blockHeight": 3706241,
+          "blockTime": 1798008546,
+          "flowType": "shield",
+          "amountZec": 0.76704675,
+          "pool": "ironwood",
+          "addresses": [
+            "t1W1DNPSiHXQEMa7Q4rQg95SuqcFPiYGwEd",
+            "t1duGt3AkJeNFUn82P35W1JGuUBzaZeuxL6"
+          ]
+        }
+      ],
+      "meta": {
+        "requestId": "17fcb7dd-f7b8-413b-bbba-fb6d80590c6d",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:50.856Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        },
+        "page": {
+          "limit": 2,
+          "hasNext": true,
+          "hasPrev": false,
+          "nextCursor": "eyJ2IjoxLCJyb3V0ZSI6Ii92MS90cmFuc2FjdGlvbnMvc2hpZWxkZWQiLCJmaWx0…",
+          "prevCursor": null,
+          "total": 1226115
+        }
+      }
+    }
+  },
+  "GET /v1/addresses/:address/utxos": {
+    "params": {
+      "address": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg"
+    },
+    "url": "/v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg/utxos?limit=2",
+    "response": {
+      "data": {
+        "address": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg",
+        "basis": "confirmed",
+        "snapshotHeight": 3706250,
+        "snapshotHash": "0000000000bf523fa5b85b21f960f967f5eef75047ed15a18b83701503878891",
+        "totalCount": 18,
+        "totalValueZat": "625137366",
+        "utxos": [
+          {
+            "txid": "0a54b7e01204d999517a66a2702e347bd3869729562db0173ad38688b7db44c8",
+            "vout": 0,
+            "valueZat": "41709468",
+            "height": 3706134,
+            "confirmations": 117,
+            "coinbase": true,
+            "scriptPubKey": "76a9147f1e2114da3144e792f51003fd580c96c0d77ce288ac",
+            "scriptPubKeySource": "stored"
+          },
+          {
+            "txid": "0b80f92bbaf55a51ca49567b88b4992ca67db4b4d02429e1d3269af865a1e3ba",
+            "vout": 0,
+            "valueZat": "41699772",
+            "height": 3706188,
+            "confirmations": 63,
+            "coinbase": true,
+            "scriptPubKey": "76a9147f1e2114da3144e792f51003fd580c96c0d77ce288ac",
+            "scriptPubKeySource": "stored"
+          }
+        ],
+        "pagination": {
+          "limit": 2,
+          "hasNext": true,
+          "nextCursor": "eyJ2IjoyLCJhIjoib0xITUlBc2pJMjd3eVMwVSIsInQiOiIwYjgwZjkyYmJhZjU1YTUxY2E0OTU2N2I4OGI0OTkyY2E2N2RiNGI0ZDAyNDI5ZTFkMzI2OWFmODY1YTFlM2JhIiwibyI6MH0"
+        }
+      },
+      "meta": {
+        "requestId": "e9ac68cb-044b-4a13-96bf-3effbc3d5df2",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:50.932Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/mempool/waits": {
+    "params": {},
+    "url": "/v1/mempool/waits?days=7",
+    "response": {
+      "data": {
+        "network": "mainnet",
+        "window": {
+          "days": 7,
+          "from": "2026-12-16",
+          "to": "2026-12-23",
+          "todayPartial": true
+        },
+        "recordingSince": "2026-12-18T13:26:20.274Z",
+        "completeDays": 5,
+        "ready": false,
+        "totals": {
+          "overall": {
+            "transactions": 25286,
+            "waitSeconds": {
+              "p10": 7,
+              "median": 31,
+              "p90": 77,
+              "p99": 137
+            },
+            "nextBlock": {
+              "pct": 65.05,
+              "numerator": 16449,
+              "denominator": 25286
+            },
+            "withinTwoBlocks": {
+              "pct": 88.57,
+              "numerator": 22395,
+              "denominator": 25286
+            }
+          },
+          "byFeePerAction": {
+            "under400PerAction": {
+              "transactions": 0,
+              "waitSeconds": {
+                "p10": null,
+                "median": null,
+                "p90": null,
+                "p99": null
+              },
+              "nextBlock": {
+                "pct": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "withinTwoBlocks": {
+                "pct": null,
+                "numerator": 0,
+                "denominator": 0
+              }
+            },
+            "from400To4999PerAction": {
+              "transactions": 9637,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 78,
+                "p99": 143
+              },
+              "nextBlock": {
+                "pct": 64.77,
+                "numerator": 6242,
+                "denominator": 9637
+              },
+              "withinTwoBlocks": {
+                "pct": 88.14,
+                "numerator": 8494,
+                "denominator": 9637
+              }
+            },
+            "atLeast5000PerAction": {
+              "transactions": 15359,
+              "waitSeconds": {
+                "p10": 8,
+                "median": 31,
+                "p90": 77,
+                "p99": 133
+              },
+              "nextBlock": {
+                "pct": 65.13,
+                "numerator": 10003,
+                "denominator": 15359
+              },
+              "withinTwoBlocks": {
+                "pct": 88.76,
+                "numerator": 13633,
+                "denominator": 15359
+              }
+            },
+            "unknown": {
+              "transactions": 290,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 29,
+                "p90": 78,
+                "p99": 143
+              },
+              "nextBlock": {
+                "pct": 70.34,
+                "numerator": 204,
+                "denominator": 290
+              },
+              "withinTwoBlocks": {
+                "pct": 92.41,
+                "numerator": 268,
+                "denominator": 290
+              }
+            }
+          },
+          "byKind": {
+            "transparent": {
+              "transactions": 13734,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 77,
+                "p99": 136
+              },
+              "nextBlock": {
+                "pct": 64.9,
+                "numerator": 8914,
+                "denominator": 13734
+              },
+              "withinTwoBlocks": {
+                "pct": 88.56,
+                "numerator": 12163,
+                "denominator": 13734
+              }
+            },
+            "mixed": {
+              "transactions": 8400,
+              "waitSeconds": {
+                "p10": 8,
+                "median": 31,
+                "p90": 77,
+                "p99": 137
+              },
+              "nextBlock": {
+                "pct": 64.93,
+                "numerator": 5454,
+                "denominator": 8400
+              },
+              "withinTwoBlocks": {
+                "pct": 88.35,
+                "numerator": 7421,
+                "denominator": 8400
+              }
+            },
+            "fullyShielded": {
+              "transactions": 3152,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 76,
+                "p99": 140
+              },
+              "nextBlock": {
+                "pct": 66.02,
+                "numerator": 2081,
+                "denominator": 3152
+              },
+              "withinTwoBlocks": {
+                "pct": 89.18,
+                "numerator": 2811,
+                "denominator": 3152
+              }
+            }
+          },
+          "byLogicalActions": {
+            "2": {
+              "transactions": 12667,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 77,
+                "p99": 137
+              },
+              "nextBlock": {
+                "pct": 65.41,
+                "numerator": 8285,
+                "denominator": 12667
+              },
+              "withinTwoBlocks": {
+                "pct": 88.54,
+                "numerator": 11215,
+                "denominator": 12667
+              }
+            },
+            "3to5": {
+              "transactions": 10084,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 77,
+                "p99": 137
+              },
+              "nextBlock": {
+                "pct": 65.02,
+                "numerator": 6557,
+                "denominator": 10084
+              },
+              "withinTwoBlocks": {
+                "pct": 88.6,
+                "numerator": 8934,
+                "denominator": 10084
+              }
+            },
+            "6to10": {
+              "transactions": 1003,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 31,
+                "p90": 74,
+                "p99": 125
+              },
+              "nextBlock": {
+                "pct": 64.01,
+                "numerator": 642,
+                "denominator": 1003
+              },
+              "withinTwoBlocks": {
+                "pct": 88.43,
+                "numerator": 887,
+                "denominator": 1003
+              }
+            },
+            "11plus": {
+              "transactions": 1242,
+              "waitSeconds": {
+                "p10": 8,
+                "median": 32,
+                "p90": 81,
+                "p99": 140
+              },
+              "nextBlock": {
+                "pct": 61.27,
+                "numerator": 761,
+                "denominator": 1242
+              },
+              "withinTwoBlocks": {
+                "pct": 87.84,
+                "numerator": 1091,
+                "denominator": 1242
+              }
+            },
+            "unknown": {
+              "transactions": 290,
+              "waitSeconds": {
+                "p10": 7,
+                "median": 29,
+                "p90": 78,
+                "p99": 143
+              },
+              "nextBlock": {
+                "pct": 70.34,
+                "numerator": 204,
+                "denominator": 290
+              },
+              "withinTwoBlocks": {
+                "pct": 92.41,
+                "numerator": 268,
+                "denominator": 290
+              }
+            }
+          },
+          "byMempoolDepth": {
+            "0": {
+              "transactions": 5539,
+              "waitSeconds": {
+                "p10": 6,
+                "median": 28,
+                "p90": 75,
+                "p99": 139
+              },
+              "nextBlock": {
+                "pct": 72.81,
+                "numerator": 4033,
+                "denominator": 5539
+              },
+              "withinTwoBlocks": {
+                "pct": 90.65,
+                "numerator": 5021,
+                "denominator": 5539
+              }
+            },
+            "1to9": {
+              "transactions": 18373,
+              "waitSeconds": {
+                "p10": 8,
+                "median": 32,
+                "p90": 78,
+                "p99": 137
+              },
+              "nextBlock": {
+                "pct": 62.8,
+                "numerator": 11539,
+                "denominator": 18373
+              },
+              "withinTwoBlocks": {
+                "pct": 87.86,
+                "numerator": 16142,
+                "denominator": 18373
+              }
+            },
+            "10to49": {
+              "transactions": 1366,
+              "waitSeconds": {
+                "p10": 9,
+                "median": 32,
+                "p90": 74,
+                "p99": 128
+              },
+              "nextBlock": {
+                "pct": 64.2,
+                "numerator": 877,
+                "denominator": 1366
+              },
+              "withinTwoBlocks": {
+                "pct": 89.6,
+                "numerator": 1224,
+                "denominator": 1366
+              }
+            },
+            "50plus": {
+              "transactions": 8,
+              "waitSeconds": {
+                "p10": null,
+                "median": null,
+                "p90": null,
+                "p99": null
+              },
+              "nextBlock": {
+                "pct": 0,
+                "numerator": 0,
+                "denominator": 8
+              },
+              "withinTwoBlocks": {
+                "pct": 100,
+                "numerator": 8,
+                "denominator": 8
+              }
+            },
+            "unknown": {
+              "transactions": 0,
+              "waitSeconds": {
+                "p10": null,
+                "median": null,
+                "p90": null,
+                "p99": null
+              },
+              "nextBlock": {
+                "pct": null,
+                "numerator": 0,
+                "denominator": 0
+              },
+              "withinTwoBlocks": {
+                "pct": null,
+                "numerator": 0,
+                "denominator": 0
+              }
+            }
+          }
+        },
+        "points": [
+          {
+            "date": "2026-12-16",
+            "partial": false,
+            "recorded": false,
+            "coveragePct": null,
+            "transactions": 0,
+            "waitSeconds": {
+              "p10": null,
+              "median": null,
+              "p90": null,
+              "p99": null
+            },
+            "nextBlock": {
+              "pct": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "withinTwoBlocks": {
+              "pct": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "p10Seconds": null,
+            "medianSeconds": null,
+            "p90Seconds": null,
+            "nextBlockPct": null
+          },
+          {
+            "date": "2026-12-17",
+            "partial": false,
+            "recorded": false,
+            "coveragePct": null,
+            "transactions": 0,
+            "waitSeconds": {
+              "p10": null,
+              "median": null,
+              "p90": null,
+              "p99": null
+            },
+            "nextBlock": {
+              "pct": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "withinTwoBlocks": {
+              "pct": null,
+              "numerator": 0,
+              "denominator": 0
+            },
+            "p10Seconds": null,
+            "medianSeconds": null,
+            "p90Seconds": null,
+            "nextBlockPct": null
+          }
+        ],
+        "coverage": {
+          "blocks": {
+            "total": 16380,
+            "covered": 16372,
+            "uncovered": {
+              "notWatching": 8,
+              "blockNotSeen": 0,
+              "previousNotSeen": 0
+            }
+          },
+          "transactions": {
+            "measured": 25286,
+            "unseen": 96,
+            "censored": 0,
+            "inconsistent": 0,
+            "inUncoveredBlocks": 25
+          },
+          "observers": {
+            "recordingNow": 4,
+            "medianArrivalSpreadMs": 337
+          }
+        },
+        "methodology": "A wait starts when one of ZecBlock's own observer nodes first re…"
+      },
+      "meta": {
+        "requestId": "5a63f480-5e0b-437b-8e3c-82c0fb240954",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.072Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/network/stats": {
+    "params": {},
+    "url": "/v1/network/stats",
+    "response": {
+      "data": {
+        "mining": {
+          "networkHashrate": "41.55 GSol/s",
+          "networkHashrateRaw": 41553964020.47938,
+          "hashrateEstimate": {
+            "asOf": "2026-12-23T06:53:48.000Z",
+            "tipHash": "00000000005dc62b5386295b19b5beb8663b129c5371ac5d9d98551d1228405b",
+            "tipHeight": 3706248,
+            "tipTimestamp": 1798008736,
+            "windows": {
+              "24h": {
+                "hashrate": 41553964020.47938,
+                "blockCount": 3451,
+                "windowSeconds": 86400,
+                "windowStart": "2026-12-22T06:53:48.000Z",
+                "windowEnd": "2026-12-23T06:53:48.000Z",
+                "expectedWork": "3590262491369418",
+                "unavailableReason": null,
+                "method": "target-work-v1"
+              },
+              "7d": {
+                "hashrate": 39457595625.39457,
+                "blockCount": 24214,
+                "windowSeconds": 604800,
+                "windowStart": "2026-12-16T06:53:48.000Z",
+                "windowEnd": "2026-12-23T06:53:48.000Z",
+                "expectedWork": "23863953834238636",
+                "unavailableReason": null,
+                "method": "target-work-v1"
+              }
+            }
+          },
+          "difficulty": 131762605.344638,
+          "schedule": {
+            "network": "main",
+            "source": "node-upgrade-schedule",
+            "nu7Height": 3543405,
+            "nu8Height": 3685000,
+            "eras": [
+              {
+                "height": 0,
+                "seconds": 150
+              },
+              {
+                "height": 653600,
+                "seconds": 75
+              }
+            ]
+          },
+          "targetBlockTime": 25,
+          "dailyRevenueMeaning": "Current subsidy extrapolated over observed 24-hour block count; excludes fees.",
+          "avgBlockTime": 25,
+          "avgBlockFee": 0.0005969004607360186,
+          "blocks24h": 3451,
+          "blockReward": 0.52083333,
+          "minerReward": 0.41666668,
+          "fundingStreams": 0,
+          "lockbox": 0.10416665,
+          "deferredLockbox": 0.06249999,
+          "fdldfLockbox": 0.04166666,
+          "subsidyZat": {
+            "total": 52083333,
+            "miner": 41666668,
+            "fundingStreams": 0,
+            "lockbox": 10416665,
+            "deferredLockbox": 6249999,
+            "fdldfLockbox": 4166666
+          },
+          "dailyRevenue": 1797.39582183,
+          "dailyMinerRevenue": 1437.91671268
+        },
+        "network": {
+          "peers": 251,
+          "height": 3706248,
+          "protocolVersion": 170210,
+          "subversion": "/Zakura:1.10.0/"
+        },
+        "blockchain": {
+          "height": 3706248,
+          "latestBlockTime": 1798008736,
+          "syncProgress": 100,
+          "sizeBytes": 291766893868,
+          "sizeGB": 271.73,
+          "tx24h": 11225,
+          "tx24hExclCoinbase": 7774
+        },
+        "supply": {
+          "chainSupply": 17110963.65411431,
+          "transparent": 12120814.25683641,
+          "sprout": 12224.21094946,
+          "sapling": 245351.95960967,
+          "orchard": 234205.7568989,
+          "ironwood": 4412865.90908997,
+          "lockbox": 84616.18587156,
+          "fdldf": 885.37485834,
+          "lockboxZat": "8461618587156",
+          "fdldfZat": "88537485834",
+          "totalShielded": 4904647.836548,
+          "shieldedPercentage": 28.663773330899943,
+          "sizeOnDisk": 291766893868,
+          "activeUpgrade": "NU8",
+          "chain": "main"
+        },
+        "timestamp": 1798008828700,
+        "apiEndpoints": null,
+        "cached": true,
+        "source": "redis"
+      },
+      "meta": {
+        "requestId": "7760d86b-f116-453c-85bf-4737a8048011",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.142Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/network/fees": {
+    "params": {},
+    "url": "/v1/network/fees",
+    "response": {
+      "data": {
+        "fees": {
+          "low": 0.0001,
+          "standard": 0.00015,
+          "high": 0.00025
+        },
+        "unit": "ZEC",
+        "zip317": {
+          "marginalFee": 5000,
+          "graceActions": 2,
+          "p2pkhStandardFee": 10000,
+          "formula": "max(marginal_fee * max(grace_actions, logical_actions), p2pkh_standard_fee)"
+        },
+        "note": "Fees follow ZIP-317 proportional fee mechanism. Actual fee depends on the number of logical actions in the transaction.",
+        "timestamp": 1798008891203
+      },
+      "meta": {
+        "requestId": "2d06a8e1-c332-43ef-afef-fa6fc39b9cad",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.203Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/network/supply": {
+    "params": {},
+    "url": "/v1/network/supply",
+    "response": {
+      "data": [
+        {
+          "id": "transparent",
+          "chainValue": 12120831.78014977,
+          "chainValueZat": 1212083178014977,
+          "monitored": true
+        },
+        {
+          "id": "sprout",
+          "chainValue": 12224.21094946,
+          "chainValueZat": 1222421094946,
+          "monitored": true
+        }
+      ],
+      "meta": {
+        "requestId": "503ab9db-822b-480f-b01c-9ea87afde9e8",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.280Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/network/halving": {
+    "params": {},
+    "url": "/v1/network/halving",
+    "response": {
+      "data": {
+        "currentSubsidy": 0.52083333,
+        "minerReward": 0.41666668,
+        "fundingStreams": 0,
+        "lockbox": 0.10416665,
+        "deferredLockbox": 0.06249999,
+        "fdldfLockbox": 0.04166666,
+        "schedule": {
+          "network": "main",
+          "source": "node-upgrade-schedule",
+          "nu7Height": 3543405,
+          "nu8Height": 3685000,
+          "eras": [
+            {
+              "height": 0,
+              "seconds": 150
+            },
+            {
+              "height": 653600,
+              "seconds": 75
+            }
+          ]
+        },
+        "scheduleAssumption": "Current node activation schedule; future unscheduled upgrades can change these estimates.",
+        "halvingStatus": "available",
+        "halvingUnavailableReason": null,
+        "halvingBlock": 6132390,
+        "blocksRemaining": 2426149,
+        "eraStartBlock": 2726400,
+        "eraProgress": 51.86212301587302,
+        "nextSubsidy": 0.26041666,
+        "nextMinerReward": 0.26041666,
+        "nextFundingStreams": 0,
+        "nextLockbox": 0,
+        "nextDeferredLockbox": 0,
+        "nextFdldfLockbox": 0,
+        "allocationsZat": {
+          "current": {
+            "total": 52083333,
+            "miner": 41666668,
+            "founders": 0,
+            "fundingStreams": 0,
+            "lockbox": 10416665,
+            "deferredLockbox": 6249999,
+            "fdldfLockbox": 4166666
+          },
+          "next": {
+            "total": 26041666,
+            "miner": 26041666,
+            "founders": 0,
+            "fundingStreams": 0,
+            "lockbox": 0,
+            "deferredLockbox": 0,
+            "fdldfLockbox": 0
+          }
+        },
+        "targetSecondsRemaining": 60653725,
+        "currentHeight": 3706241,
+        "estimatedSeconds": 60653725,
+        "estimatedDate": "2028-11-24T07:05:22.436Z",
+        "dateBasis": "consensus-target-spacing",
+        "cached": true
+      },
+      "meta": {
+        "requestId": "76d49d51-6397-4d2d-ae9b-35a7d4b96db3",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.332Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/network/block-time": {
+    "params": {},
+    "url": "/v1/network/block-time?period=6h",
+    "response": {
+      "data": {
+        "period": "6h",
+        "source": "canonical-block-header-timestamps",
+        "observedAt": "2026-12-23T06:54:51.424Z",
+        "schedule": {
+          "network": "main",
+          "source": "node-upgrade-schedule",
+          "nu7Height": 3543405,
+          "nu8Height": 3685000,
+          "eras": [
+            {
+              "height": 0,
+              "seconds": 150
+            },
+            {
+              "height": 653600,
+              "seconds": 75
+            }
+          ]
+        },
+        "rollingIntervals": 120,
+        "nodeHeight": 3706250,
+        "indexedHeight": 3706250,
+        "truncated": false,
+        "downsampleEvery": 2,
+        "points": [
+          {
+            "height": 3705379,
+            "timestamp": 1797987306,
+            "intervalSeconds": 36,
+            "averageSeconds": 23.266666666666666,
+            "targetSeconds": 25,
+            "intervals": 120
+          },
+          {
+            "height": 3705381,
+            "timestamp": 1797987392,
+            "intervalSeconds": 71,
+            "averageSeconds": 23.783333333333335,
+            "targetSeconds": 25,
+            "intervals": 120
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "d14046e2-8333-4a23-9a01-507ebde7d307",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.426Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/mining/hashrate-history": {
+    "params": {},
+    "url": "/v1/mining/hashrate-history?period=7d",
+    "response": {
+      "data": {
+        "period": "7d",
+        "points": [
+          {
+            "date": "2026-12-17T00:00:00.000Z",
+            "hashrate": 37403419429.99138,
+            "blockCount": 3437,
+            "windowSeconds": 86400,
+            "windowStart": "2026-12-16T00:00:00.000Z",
+            "windowEnd": "2026-12-17T00:00:00.000Z",
+            "expectedWork": "3231655438751255",
+            "unavailableReason": null,
+            "method": "target-work-v1"
+          },
+          {
+            "date": "2026-12-18T00:00:00.000Z",
+            "hashrate": 37508214370.372086,
+            "blockCount": 3471,
+            "windowSeconds": 86400,
+            "windowStart": "2026-12-17T00:00:00.000Z",
+            "windowEnd": "2026-12-18T00:00:00.000Z",
+            "expectedWork": "3240709721600148",
+            "unavailableReason": null,
+            "method": "target-work-v1"
+          }
+        ],
+        "window": "24h",
+        "method": "target-work-v1",
+        "sampledAt": "2026-12-23T00:00:00.000Z",
+        "cached": true
+      },
+      "meta": {
+        "requestId": "28899a75-71a4-45ca-bed3-b8a8ae71c82b",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.483Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/mining/pool-distribution": {
+    "params": {},
+    "url": "/v1/mining/pool-distribution?period=7d",
+    "response": {
+      "data": {
+        "period": "7d",
+        "totalBlocks": 24216,
+        "pools": [
+          {
+            "address": "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP",
+            "name": "Foundry USA",
+            "operator": "Foundry USA",
+            "blocks": 6612,
+            "share": 0.2730426164519326,
+            "totalFeesZat": "267210297"
+          },
+          {
+            "address": "t1MKn34KBa8Xh4g8qU8psibBXvURafphVn7",
+            "name": "ViaBTC",
+            "operator": "ViaBTC",
+            "blocks": 4107,
+            "share": 0.1695986124876115,
+            "totalFeesZat": "78283388"
+          }
+        ],
+        "operators": [
+          {
+            "name": "ViaBTC",
+            "blocks": 6707,
+            "pools": [
+              "ViaBTC",
+              "ViaBTC-Solo"
+            ],
+            "share": 0.2769656425503799
+          },
+          {
+            "name": "Foundry USA",
+            "blocks": 6612,
+            "pools": [
+              "Foundry USA"
+            ],
+            "share": 0.2730426164519326
+          }
+        ],
+        "unattributedBlocks": 313,
+        "nakamotoCoefficient": 2,
+        "generatedAt": "2026-12-23T06:53:28.538Z"
+      },
+      "meta": {
+        "requestId": "fd0e1d54-f871-432d-9a29-b1b92be941e8",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.535Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/shielded-pools/activity": {
+    "params": {},
+    "url": "/v1/shielded-pools/activity?period=7d",
+    "response": {
+      "data": {
+        "period": "7d",
+        "startDate": "2026-12-16",
+        "endDate": "2026-12-22",
+        "sourceHeight": 3706250,
+        "points": [
+          {
+            "date": "2026-12-16",
+            "totalTransactions": 5296,
+            "sprout": 0,
+            "sapling": 119,
+            "orchard": 55,
+            "ironwood": 2362,
+            "complete": true
+          },
+          {
+            "date": "2026-12-17",
+            "totalTransactions": 4684,
+            "sprout": 0,
+            "sapling": 32,
+            "orchard": 14,
+            "ironwood": 2051,
+            "complete": true
+          }
+        ],
+        "totals": {
+          "totalTransactions": 35966,
+          "sprout": 0,
+          "sapling": 252,
+          "orchard": 266,
+          "ironwood": 16207
+        },
+        "coverage": {
+          "completeDays": 7,
+          "expectedDays": 7
+        },
+        "denominator": "canonical non-coinbase transactions",
+        "overlappingPools": true
+      },
+      "meta": {
+        "requestId": "119a663c-aef2-450d-a59a-375600a0c3d1",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.910Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/shielded-pools/history": {
+    "params": {},
+    "url": "/v1/shielded-pools/history?period=7d&format=zatoshi",
+    "response": {
+      "data": {
+        "period": "7d",
+        "format": "zatoshi",
+        "points": [
+          {
+            "date": "2026-12-16",
+            "shieldedZat": "491431490093769",
+            "sproutZat": "1222421094946",
+            "saplingZat": "25234877101636",
+            "orchardZat": "23567621017485",
+            "ironwoodZat": "441406570879702",
+            "transparentZat": "1210206854484387",
+            "chainSupplyZat": "1709964025687062",
+            "shieldedSupplyPct": 28.739288237149452,
+            "hasPoolBreakdown": true
+          },
+          {
+            "date": "2026-12-17",
+            "shieldedZat": "491535800697314",
+            "sproutZat": "1222421094946",
+            "saplingZat": "24789407824306",
+            "orchardZat": "23564702949147",
+            "ironwoodZat": "441959268828915",
+            "transparentZat": "1210249144129326",
+            "chainSupplyZat": "1710144684263430",
+            "shieldedSupplyPct": 28.742351756572077,
+            "hasPoolBreakdown": true
+          }
+        ],
+        "timelineStart": "2016-10-28",
+        "coverageStart": "2026-12-16",
+        "coverageEnd": "2026-12-23",
+        "hasPoolBreakdown": true,
+        "hasVerifiedPerPoolBreakdown": true,
+        "postQuantum": [
+          {
+            "date": "2026-12-16",
+            "zat": "0",
+            "zec": 0
+          },
+          {
+            "date": "2026-12-17",
+            "zat": "1203062315",
+            "zec": 12.03062315
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "ecd44e0e-887a-47ac-b101-79777c3c66f2",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:51.987Z",
+        "indexedHeight": 3706250,
+        "source": {
+          "indexedHeight": null,
+          "observedAt": null
+        },
+        "cache": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "freshness": {
+          "status": "unknown",
+          "ageSeconds": null
+        },
+        "units": {
+          "authoritativeMonetary": "zatoshi",
+          "authoritativeEncoding": "decimal-string",
+          "zatoshiPerZec": "100000000",
+          "legacyFormattedFields": "field-defined"
+        }
+      }
+    }
+  },
+  "GET /v1/shielded-pools/flows": {
+    "params": {},
+    "url": "/v1/shielded-pools/flows?period=7d",
+    "response": {
+      "data": {
+        "period": "7d",
+        "pool": "all",
+        "granularity": "daily",
+        "format": "zec",
+        "points": [
+          {
+            "date": "2026-12-16",
+            "shield": 37079.26535478,
+            "deshield": 39664.88910231,
+            "shieldTx": 846,
+            "deshieldTx": 970,
+            "net": -2585.6237475300004
+          },
+          {
+            "date": "2026-12-17",
+            "shield": 7365.06803474,
+            "deshield": 6457.83462463,
+            "shieldTx": 756,
+            "deshieldTx": 825,
+            "net": 907.2334101100005
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "c588b29a-ffaf-4e7f-ab0b-907be00e2dc2",
+        "network": "mainnet",
+        "generatedAt": "2026-12-23T06:54:52.048Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null
@@ -439,21 +1867,64 @@
     "url": "/v1/mempool",
     "response": {
       "data": {
-        "count": 0,
-        "showing": 0,
-        "transactions": [],
+        "count": 2,
+        "showing": 2,
+        "transactions": [
+          {
+            "txid": "4645d87ff5351ca4eda5bdd61ad736ae0b041e6ae6f5e21bc310e872508e2b49",
+            "size": 206,
+            "type": "transparent",
+            "time": 1798008887,
+            "vin": 1,
+            "vout": 1,
+            "bonsaiInputs": 0,
+            "bonsaiOutputs": 0,
+            "hasBonsai": false,
+            "vShieldedSpend": 0,
+            "vShieldedOutput": 0,
+            "orchardActions": 0,
+            "ironwoodActions": 0,
+            "hasIronwood": false,
+            "totalOutput": 0.96325322,
+            "valueBalanceSapling": 0,
+            "valueBalanceOrchard": 0,
+            "valueBalanceIronwood": 0,
+            "version": 5
+          },
+          {
+            "txid": "ccc38227e0988d1470724703285e840fca2d95cd1c8115afd11e19efdaca021b",
+            "size": 537,
+            "type": "transparent",
+            "time": 1798008887,
+            "vin": 3,
+            "vout": 2,
+            "bonsaiInputs": 0,
+            "bonsaiOutputs": 0,
+            "hasBonsai": false,
+            "vShieldedSpend": 0,
+            "vShieldedOutput": 0,
+            "orchardActions": 0,
+            "ironwoodActions": 0,
+            "hasIronwood": false,
+            "totalOutput": 10.77773668,
+            "valueBalanceSapling": 0,
+            "valueBalanceOrchard": 0,
+            "valueBalanceIronwood": 0,
+            "version": 6
+          }
+        ],
         "stats": {
-          "total": 0,
+          "total": 2,
           "shielded": 0,
-          "transparent": 0,
+          "transparent": 2,
           "shieldedPercentage": 0
         }
       },
       "meta": {
-        "requestId": "2168e6c4-d5fe-413f-8892-876c62b14a78",
+        "requestId": "be492594-5758-410a-a58d-adc97d4c9505",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.625Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:52.102Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null
@@ -482,18 +1953,18 @@
       "data": {
         "current": {
           "sprout": 1222421094946,
-          "sapling": 24727976332031,
-          "orchard": 23444467074689,
-          "ironwood": 442077093356224,
-          "transparent": 1210735391492218,
-          "lockbox": 8410862345277,
-          "fdldf": 54699991248,
-          "nsmBurned": 41900823465,
-          "shielded": 491471957857890,
-          "chainSupply": 1710672734603328,
-          "updatedAt": "2026-12-20T22:27:07.894Z",
-          "bonsai": 37178832598,
-          "bonsaiHeight": 3698127
+          "sapling": 24535195960967,
+          "orchard": 23420575689890,
+          "ironwood": 441286878535428,
+          "transparent": 1212081054740074,
+          "lockbox": 8461612337157,
+          "fdldf": 88533319168,
+          "nsmBurned": 42124115821,
+          "shielded": 490465071281231,
+          "chainSupply": 1711096261260965,
+          "updatedAt": "2026-12-23T06:52:07.598Z",
+          "bonsai": 490850120758,
+          "bonsaiHeight": 3706250
         },
         "deltas": {
           "sprout": {
@@ -502,32 +1973,42 @@
             "30d": 0
           },
           "sapling": {
-            "24h": -30967299959,
-            "7d": -888878717066,
-            "30d": -17057922243407
+            "24h": -58966472165,
+            "7d": -699681140669,
+            "30d": -17231653166734
           },
           "orchard": {
-            "24h": -24076037311,
-            "7d": -938546988389,
-            "30d": -8506868327186
+            "24h": -2125071689,
+            "7d": -147045327595,
+            "30d": -8512405768729
           },
           "ironwood": {
-            "24h": 38061093198,
-            "7d": 75235302430,
-            "30d": 23563629584232
+            "24h": -685219581038,
+            "7d": -119692344274,
+            "30d": 22365427654193
           },
           "shielded": {
-            "24h": -16982244072,
-            "7d": -1752190403025,
-            "30d": -2001160986361
+            "24h": -746311124892,
+            "7d": -966418812538,
+            "30d": -3378631281270
+          },
+          "transparent": {
+            "24h": 788306261080,
+            "7d": 1874200255687,
+            "30d": 7931767175310
+          },
+          "chainSupply": {
+            "24h": 52505551173,
+            "7d": 1132235573903,
+            "30d": 5275046195201
           }
         }
       },
       "meta": {
-        "requestId": "4df470d9-e968-4055-9f09-afc5d85dddbc",
+        "requestId": "b5207943-ac53-4ce1-8358-6fe55f751ebf",
         "network": "mainnet",
-        "generatedAt": "2026-12-20T22:32:06.678Z",
-        "indexedHeight": 3698127,
+        "generatedAt": "2026-12-23T06:54:52.155Z",
+        "indexedHeight": 3706250,
         "source": {
           "indexedHeight": null,
           "observedAt": null

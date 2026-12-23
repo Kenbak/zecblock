@@ -47,3 +47,45 @@ test('existing public endpoint permalinks remain complete and unique', () => {
   assert.deepEqual(Object.keys(anchors).sort(), routes.sort());
   assert.equal(new Set(Object.values(anchors)).size, routes.length);
 });
+
+test('every public query has usage guidance and no parameter retains placeholder copy', () => {
+  for (const route of buildReference()) {
+    for (const param of route.parameters) {
+      const field = `${route.path} ${param.name}`;
+      assert.doesNotMatch(param.description || '', /Endpoint-specific filter or range/i, field);
+      if (param.in === 'query') assert.ok(param.description?.trim(), field);
+    }
+  }
+  const query = path => Object.fromEntries(buildReference().find(r => r.path === path).parameters.map(p => [p.name, p]));
+  const { min_zec } = query('/v1/transactions/shielded');
+  assert.match(min_zec.description, /ZEC.*fee.*fully_shielded.*amount/);
+  assert.equal(min_zec.schema.default, 0);
+  assert.match(query('/v1/privacy/clusters').afterScore.description, /Unix seconds/);
+  assert.match(query('/v1/transactions/:txid/linkability').tolerance.description, /no effect/);
+});
+
+test('public notes cover the manifest without exposing operational notes', () => {
+  const { MANIFEST } = require('../../v1/inventory/manifest');
+  const reference = buildReference();
+  for (const entry of MANIFEST.filter(e => e.classification === 'public' && (e.v1.notes || e.v1.description))) {
+    const { note } = reference.find(r => r.method === entry.method && r.path === entry.v1.path);
+    assert.ok(note, entry.v1.path);
+    assert.doesNotMatch(note, /migration \d|V1_|--rebuild|\bSQL\b|\bcache\b|BIGINT/i);
+    for (const code of entry.v1.errorCodes || []) assert.ok(note.includes(code), code);
+  }
+});
+
+test('capture targets are distinct public GETs with documented paths and filters', () => {
+  const { TARGETS } = require('../../v1/tools/capture-openapi-examples');
+  const reference = buildReference();
+  const keys = new Set(TARGETS.map(t => t.key));
+  assert.equal(keys.size, TARGETS.length);
+  for (const { key, url, params } of TARGETS) {
+    const route = reference.find(r => r.method === 'GET' && key === `GET ${r.path}`);
+    assert.ok(route, key);
+    const parsed = new URL(url, 'https://api.zecblock.com');
+    assert.equal(parsed.pathname, route.path.replace(/:(\w+)/g, (_, name) => params[name]));
+    for (const name of parsed.searchParams.keys()) assert.ok(route.query.includes(name), `${key} ${name}`);
+  }
+  for (const key of Object.keys(require('../../v1/openapi-examples.json'))) assert.ok(keys.has(key), key);
+});

@@ -28,7 +28,7 @@ for b in zb.paginate("/blocks", limit=100):
         break
 ```
 
-Methods: `blocks`, `block`, `transactions`, `transaction`, `address`, `mempool`, `pools`, `get(path, **query)` for any other `GET /v1` endpoint, and `paginate(path, **query)`. Each returns the API's `{"data", "meta"}` envelope. Amounts are zatoshis (1 ZEC = 100,000,000); `zat_to_zec` converts exactly with `Decimal`. HTTP errors raise `ZecBlockError` with `status`, `problem` and `retry_after`.
+Methods: `blocks`, `block`, `transactions`, `transaction`, `address`, `mempool`, `pools`, `get(path, **query)` for any other `GET /v1` endpoint, and `paginate(path, **query)`. Each returns the API's `{"data", "meta"}` envelope. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). Other fields use their own units, including `amountZec` in ZEC on `/v1/transactions/shielded`. The helper `zat_to_zec` converts exactly with `Decimal`. HTTP errors raise `ZecBlockError` with `status`, `problem` and `retry_after`.
 
 Shielded amounts, recipients and memos are encrypted on chain and are not returned.
 

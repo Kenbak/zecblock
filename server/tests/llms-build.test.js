@@ -190,3 +190,23 @@ test('/docs.md leads with a keyless quickstart and docs/zcash-api.md matches it'
   const { HEADER, referenceBody } = await import(path.join(root, 'scripts/write-api-markdown.mjs'));
   assert.equal(read('docs/zcash-api.md'), `${HEADER}\n${referenceBody(docs)}\n`, 'docs/zcash-api.md is stale: run `npm run docs:api` after a mainnet build');
 });
+
+test('API docs render the captured mainnet examples and share client guidance with Markdown', () => {
+  const html = body('docs.html');
+  const markdown = body('llms-md/docs.body');
+  assert.equal(html.match(/<h1\b/g)?.length, 1);
+  const examples = require('../api/v1/openapi-examples.json');
+  assert.equal(html.match(/<summary>Example response/g)?.length, Object.keys(examples).length);
+  for (const { response } of Object.values(examples)) {
+    assert.equal(response.meta.network, 'mainnet');
+    assert.ok(html.includes(response.meta.generatedAt.slice(0, 10)));
+    const excerpt = JSON.stringify(response, null, 2).slice(0, 100).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll("'", '&#x27;');
+    assert.ok(html.includes(excerpt), 'missing captured response');
+  }
+  for (const text of [html, markdown]) {
+    for (const value of ['wss://api.zecblock.com', 'chain_tip', 'new_block', 'mempool_tx', 'mempool_removed',
+      '600 per minute', '120 per minute', '5 per minute', '3 per minute', '10 per minute', '50 per client',
+      'broadcast-unconfirmed', 'amountZec', 'Browser verification']) assert.ok(text.includes(value), value);
+    assert.doesNotMatch(text, /Endpoint-specific filter or range|Amounts are in zatoshis|V1_SCAN_|--rebuild/);
+  }
+});

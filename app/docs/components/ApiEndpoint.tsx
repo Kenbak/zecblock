@@ -19,18 +19,17 @@ export default function ApiEndpointComponent({ endpoint, onShowGuide }: { endpoi
     return () => { window.removeEventListener('hashchange', openHash); };
   }, [endpoint.id]);
   return <details ref={ref} id={endpoint.id} className={styles.endpoint}>
-    <summary><span className={styles.method} data-method={endpoint.method}>{endpoint.method}</span><span className={styles.endpointHeading}><code>{endpoint.path}</code><span>{endpoint.description}</span></span><span className={styles.chevron} aria-hidden="true">⌄</span></summary>
+    <summary><span className={styles.method} data-method={endpoint.method}>{endpoint.method}</span><span className={styles.endpointHeading}><code>{endpoint.path}</code><span>{endpoint.availability && <strong>{endpoint.availability} · </strong>}{endpoint.description}</span></span><span className={styles.chevron} aria-hidden="true">⌄</span></summary>
     <div className={styles.endpointBody}>
       <div className={styles.endpointMeta}>
         <span>{endpoint.pagination === 'cursor' ? 'Cursor pagination' : 'JSON response'}</span>
-        {endpoint.category === 'crosslink' && <span>Crosslink network</span>}
         <a href={`#${endpoint.id}`} aria-label={`Permalink to ${endpoint.method} ${endpoint.path}`}>Permalink ↗</a>
       </div>
       {endpoint.ownershipToken && <p className={styles.note}>An ownership token is required to update or delete an existing registration. A new registration returns its token.</p>}
-      {endpoint.path === '/v1/transactions/broadcast' && <p className={styles.note}>Submit an already signed transaction. A timeout does not establish that submission failed; check the transaction ID before retrying.</p>}
+      {endpoint.note && <p className={styles.note}>{endpoint.note}</p>}
       {endpoint.parameters.length > 0 && <div className={styles.parameters}>
         <h3>Parameters</h3><p>Replace path placeholders, add query values after <code>?</code>, and send headers with <code>-H</code>. Optional values can be omitted. <a href="#parameters" onClick={onShowGuide}>How to use parameters →</a></p>
-        <dl>{endpoint.parameters.map(param => <div key={`${param.in}-${param.name}`}><dt><code>{param.name}</code><small>{param.in} · {param.schema.type || 'string'}{param.required ? ' · required' : ' · optional'}</small></dt><dd>{param.description || (param.in === 'path' ? 'Resource identifier in the URL path.' : '')} {describeSchema(param.schema)}<code className={styles.parameterUsage}>{parameterUsage(param, endpoint.path)}</code></dd></div>)}</dl>
+        <dl>{endpoint.parameters.map(param => <div key={`${param.in}-${param.name}`}><dt><code>{param.name}</code><small>{param.in} · {param.schema.type || 'string'}{param.required ? ' · required' : ' · optional'}</small></dt><dd>{param.description !== param.schema.description && param.description}{!param.description && param.in === 'path' && 'Resource identifier in the URL path.'} {describeSchema(param.schema)}<code className={styles.parameterUsage}>{parameterUsage(param, endpoint.path)}</code></dd></div>)}</dl>
       </div>}
       {endpoint.requestBody && <div className={styles.parameters}>
         <h3>JSON request body</h3><p>Save the body as <code>request.json</code> before running the request below.</p>
@@ -42,6 +41,11 @@ export default function ApiEndpointComponent({ endpoint, onShowGuide }: { endpoi
       <div className={styles.requestHeading}><h3>Request template</h3><CopyCodeButton text={endpoint.example} label={`request for ${endpoint.method} ${endpoint.path}`} /></div>
       <pre className={styles.code}><code>{endpoint.example}</code></pre>
       <p className={styles.hint}>Replace angle-bracket placeholders before use. Requests use your selected API base; preview access may require an additional header.</p>
+      {endpoint.responseExample && <details className={styles.schema}>
+        <summary>Example response · Mainnet · {endpoint.responseExample.date} (trimmed)</summary>
+        <p className={styles.hint}>GET <code>{endpoint.responseExample.url}</code></p>
+        <pre><code>{endpoint.responseExample.text}</code></pre>
+      </details>}
       {endpoint.zatoshiFields.length > 0 && <p className={styles.note}>Exact decimal-string zatoshi fields: {endpoint.zatoshiFields.map((f, i) => <span key={f}>{i > 0 && ', '}<code>{f}</code></span>)}. Other units are field-specific.</p>}
       <p className={styles.hint}>Success: <code>{'{ data, meta }'}</code>. Errors: <code>application/problem+json</code>. {endpoint.pagination === 'cursor' && <>List items are in <code>data</code>, with navigation in <code>meta.page</code>. </>}<a href="#response-contract" onClick={onShowGuide}>Response conventions →</a></p>
     </div>

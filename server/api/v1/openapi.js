@@ -197,17 +197,13 @@ function buildOperation(entry) {
   const keys = queryParameters[`${entry.method} ${entry.v1.path}`] || [];
   for (const name of keys) {
     if (isList && ['cursor', 'limit'].includes(name)) continue;
-    const requiredAmount = name === 'amount' && entry.domain === 'privacy' && entry.v1.path.includes('blend-check');
-    const requiredDate = name === 'date' && entry.v1.path === '/v1/network/price/at';
-    const requiredSince = name === 'since' && ['/v1/stats/shielded-count', '/v1/stats/shielded-daily'].includes(entry.v1.path);
     const constraint = getQueryConstraint(entry.v1.path, name);
-    parameters.push({ name, in: 'query', required: constraint?.required ?? (requiredAmount || requiredDate || requiredSince),
-      schema: constraint?.schema || (requiredAmount ? { type: 'number', exclusiveMinimum: 0, maximum: 21000000 } : requiredDate || requiredSince ? { type: 'string', format: 'date' } : { type: 'string' }),
-      description: constraint?.description || (requiredSince ? 'Start date (YYYY-MM-DD).' : requiredAmount ? 'Amount in ZEC, greater than zero and at most 21 million.' : requiredDate ? 'UTC calendar date (YYYY-MM-DD). The response indicates when an earlier available price is used.' : name === 'format' && entry.legacyPath === '/api/circulating-supply' ? 'Compatibility parameter; v1 always returns JSON.' : 'Endpoint-specific filter or range; accepted values follow this endpoint’s data source.') });
+    if (!constraint?.description) throw new Error(`Missing query description for ${entry.v1.path} ${name}`);
+    parameters.push({ name, in: 'query', ...constraint });
   }
   if (isList) {
     parameters.push(
-      { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: isNames ? 500 : 100, default: isNames ? 100 : 25 } },
+      { name: 'limit', in: 'query', required: false, description: 'Items per cursor page.', schema: { type: 'integer', minimum: 1, maximum: isNames ? 500 : 100, default: isNames ? 100 : 25 } },
       { name: 'cursor', in: 'query', required: false, description: 'Opaque cursor from a previous response\'s meta.page.nextCursor/prevCursor.', schema: { type: 'string' } },
     );
   }
@@ -234,7 +230,11 @@ function buildOperation(entry) {
     ? { ...responses, '429': ERROR_RESPONSES['429'] }
     : responses;
   if (entry.v1.errorCodes && !isStub) {
-    finalResponses['409'] = { description: `The request was already carried out. Error responses of this endpoint carry a code: ${entry.v1.errorCodes.join(', ')}.`, content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };
+    finalResponses['409'] = { description: 'Already sent (already-in-mempool or already-mined). Do not resend.', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };
+    finalResponses['400'] = { ...responses['400'], description: 'Invalid request or refused transaction. Correct the problem before retrying.' };
+    for (const status of ['502', '504']) {
+      finalResponses[status] = { ...responses[status], description: 'Unknown outcome (broadcast-unconfirmed). Look up the txid before resending.' };
+    }
   }
   if (entry.v1.nativeKey === 'ask') {
     finalResponses['503'] = { description: 'AI not configured, shared limiter unavailable, or provider failure. Guided analyses remain available.', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };

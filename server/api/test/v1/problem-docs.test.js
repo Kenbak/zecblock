@@ -23,3 +23,9 @@ test('every problem type URI resolves to a documented anchor on zecblock.com/doc
 test('problem types never point at the retired CipherScan docs host', () => {
   assert.doesNotMatch(buildProblem('not-found').type, /cipherscan/);
 });
+
+test('the short HTTP table covers exactly the registered problem statuses', () => {
+  const summary = page.slice(page.indexOf('<dl className={styles.errorList}'), page.indexOf('<h3>Problem types'));
+  const statuses = [...summary.matchAll(/\['([\d/]+)', '/g)].flatMap(([, group]) => group.split('/').map(Number));
+  assert.deepEqual(new Set(statuses), new Set(Object.values(PROBLEM_TYPES).map(problem => problem.status)));
+});

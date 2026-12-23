@@ -190,14 +190,16 @@ export function selectAnnouncement(catalog: Catalog, now: number): Announcement 
   // tally failing to refresh must not hide a freshly confirmed open vote.
   const active = !catalogDirectoryIsStale(catalog, now) && catalog.votes.filter(v => v.state === 'active' && v.round.vote_end_time * 1000 > now).sort((a, b) => a.round.vote_end_time - b.round.vote_end_time)[0];
   // A grants round split into several open ballots: point to the round page, which lists them all.
-  const split = active && grantRoundOf(active.round);
-  if (split && catalog.votes.filter(v => v.state === 'active' && v.round.vote_end_time * 1000 > now && isGrantsRound(v.round, split)).length > 1) {
-    return { key: `${split.slug}:active`, href: `/governance/${split.slug}`, text: `${split.quarter} retroactive grants: voting is open` };
-  }
+  const splitRound = (vote: Vote) => {
+    const round = grantRoundOf(vote.round);
+    return round && catalog.votes.filter(v => v.state === vote.state && isGrantsRound(v.round, round)).length > 1 ? round : undefined;
+  };
+  const split = active && splitRound(active);
+  if (split) return { key: `${split.slug}:active`, href: `/governance/${split.slug}`, text: `${split.quarter} retroactive grants: voting is open` };
   if (active) return { key: `${active.id}:active`, href: active.href, text: `${active.title}: voting is open` };
   // A registered grants round publishes its snapshot block: the one moment to count down to.
   const preparing = !catalogDirectoryIsStale(catalog, now) && catalog.votes.find(v => v.state === 'upcoming' && isGrantsRound(v.round));
-  if (preparing) return { key: `${preparing.id}:snapshot`, href: preparing.href, text: `${CURRENT_GRANT_ROUND.quarter} grants vote snapshot · Block ${preparing.round.snapshot_height.toLocaleString('en-US')}`, snapshotHeight: preparing.round.snapshot_height, hint: SHIELD_HINT };
+  if (preparing) return { key: `${preparing.id}:snapshot`, href: splitRound(preparing) ? `/governance/${CURRENT_GRANT_ROUND.slug}` : preparing.href, text: `${CURRENT_GRANT_ROUND.quarter} grants vote snapshot · Block ${preparing.round.snapshot_height.toLocaleString('en-US')}`, snapshotHeight: preparing.round.snapshot_height, hint: SHIELD_HINT };
   // Date-only announcement: never invent an exact opening time or transition to active by the clock.
   const window = grantAnnouncementWindow();
   if (!catalog.votes.some(v => isGrantsRound(v.round)) && now >= window.from && now < window.to) {
@@ -205,6 +207,8 @@ export function selectAnnouncement(catalog: Catalog, now: number): Announcement 
   }
   // Bound announcements by the on-chain closing time; refreshes cannot restart the window.
   const result = !catalogIsStale(catalog, now) && catalog.votes.filter(v => v.state === 'results' && now >= v.round.vote_end_time * 1000 && now < v.round.vote_end_time * 1000 + 5 * DAY).sort((a, b) => b.round.vote_end_time - a.round.vote_end_time)[0];
+  const finished = result && splitRound(result);
+  if (finished) return { key: `${finished.slug}:results`, href: `/governance/${finished.slug}`, text: `${finished.quarter} retroactive grants: results are live · Explore and verify the tally` };
   if (result) return { key: `${result.id}:results`, href: result.href, text: `${result.title}: results are live · Explore and verify the tally` };
   return null;
 }

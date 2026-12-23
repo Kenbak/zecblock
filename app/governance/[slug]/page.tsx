@@ -61,10 +61,10 @@ export default async function VotePage({ params }: Props) {
     const parts = grantParts(catalog.votes, grants);
     const registered = parts.length > 0;
     return <GovernanceShell title={grants.title} description={grants.description} path={`/governance/${grants.slug}`}>
-      <GrantRoundStepper round={grants} now={now} registered={registered} catalogHref={grants.proposals.length ? '#proposal-catalog' : undefined} />
+      <GrantRoundStepper round={grants} now={now} registered={registered} ballots={parts.length} catalogHref={grants.proposals.length ? '#proposal-catalog' : undefined} />
       <GrantRoundParts parts={parts} now={now} />
-      {grants.proposals.length > 0 && <GrantRoundStats round={grants} />}
-      {phase !== 'closed' && !registered && !stale && <GetReadyToVote round={grants} />}
+      {grants.proposals.length > 0 && <GrantRoundStats round={grants} ballots={parts.length} />}
+      {phase !== 'closed' && !stale && (!registered || parts.some(part => part.state === 'upcoming')) && <GetReadyToVote round={grants} snapshotHeight={catalog.votes.find(v => v.state === 'upcoming' && isGrantsRound(v.round, grants))?.round.snapshot_height} />}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-cipher-border p-4 sm:p-5"><h2 className="text-sm font-semibold text-primary">How coinholders decide</h2>
           <ul className="mt-3 space-y-1.5 text-sm text-secondary">{grants.ballotOptions.map(option => <li key={option}>{option}</li>)}</ul>
@@ -119,7 +119,7 @@ export default async function VotePage({ params }: Props) {
   const metrics: VoteMetric[] = [
     first,
     { label: 'Wallets (max)', value: registrations ? registrations.toLocaleString('en-US') : '—', note: registrations ? `Voting registrations${open ? ' so far' : ''}` : 'Not established' },
-    { label: curated ? 'Proposals' : 'Questions', value: vote.proposals.length, note: nu71 ? '7 groups compared' : curated ? 'Each voted separately' : 'ZEC-weighted ballots' },
+    { label: curated ? 'Proposals' : 'Questions', value: vote.proposals.length, note: nu71 ? '7 groups compared' : parts.length > 1 ? `Of ${parts.reduce((n, part) => n + part.proposals.length, 0)} in the whole round` : curated ? 'Each voted separately' : 'ZEC-weighted ballots' },
     { label: 'Snapshot block', value: <Link href={`/block/${vote.round.snapshot_height}`} prefetch={false} className="hover:text-brand-gold">{vote.round.snapshot_height.toLocaleString('en-US')}</Link>, note: 'Eligibility snapshot' },
   ];
   return <GovernanceShell title={vote.title} description={intro} subtitle={intro.trim() === vote.title.trim() ? null : intro} path={vote.href}>
@@ -131,8 +131,8 @@ export default async function VotePage({ params }: Props) {
         : organizerLink && <a href={organizerLink.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{organizerLink.label} ↗</a>}
       notice={open ? null : stateNote}
       metrics={metrics} />
-    {curated && !published && <div className="mt-6"><GrantRoundStepper round={curated} now={now} registered catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} /></div>}
     <GrantRoundParts parts={parts} now={now} currentId={vote.id} />
+    {curated && !published && <div className="mt-6"><GrantRoundStepper round={curated} now={now} registered ballots={parts.length} catalogHref={curated.proposals.length ? '#proposal-catalog' : undefined} /></div>}
     {curated && curated.proposals.length > 0 && <GrantRoundStats round={curated} ballots={parts.length} />}
     {curated && vote.state === 'upcoming' && <GetReadyToVote round={curated} snapshotHeight={vote.round.snapshot_height} />}
     {nu71 && published

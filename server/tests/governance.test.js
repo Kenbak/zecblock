@@ -419,6 +419,11 @@ test('a grants round split into two ballots links its parts and searches across 
   const catalog = votes => ({ votes, checkedAt: now, unavailable: false });
   assert.equal(selectAnnouncement(catalog([two, one]), now).href, `/governance/${q4.slug}`);
   assert.equal(selectAnnouncement(catalog([two]), now).href, '/governance/a');
+  for (const state of ['upcoming', 'results']) {
+    const at = state === 'results' ? now + 2 * 86_400_000 : now;
+    const staged = { ...catalog([{ ...two, state }, { ...one, state }]), checkedAt: at };
+    assert.equal(selectAnnouncement(staged, at).href, `/governance/${q4.slug}`);
+  }
   // One unpriced item: no partial total.
   assert.equal(parts.grantParts([two, ballot('b', 1, [126, 999_999])], q4)[0].requestedUsd, null);
   assert.equal(parts.grantParts([two, ballot('b', 1, [126, 999_999])], q4)[0].largest, null);
@@ -434,6 +439,6 @@ test('a grants round split into two ballots links its parts and searches across 
   const search = query => renderToStaticMarkup(React.createElement(grantTally.OtherPartMatches, { query, parts: other }));
   assert.match(search('#126'), /href="\/governance\/b".*ZODL Q3 2026/);
   assert.match(search(' Zodl '), /ZODL Q3 2026/);
-  assert.doesNotMatch(search(''), /Also in/);
+  assert.doesNotMatch(search(''), /Part 1/);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
 });

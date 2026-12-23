@@ -36,9 +36,13 @@ const matches = (q: string, title: string, applicant: string | null, github: num
 export function OtherPartMatches({ query, parts }: { query: string; parts: readonly OtherPart[] }) {
   const q = normalize(query);
   const found = q ? parts.map(part => ({ ...part, proposals: part.proposals.filter(p => matches(q, p.title, p.applicant, p.github)) })).filter(part => part.proposals.length > 0) : [];
-  return <div role="status">{found.map(part => <p key={part.href} className="mt-3 text-sm text-secondary">
-    Also in <Link href={part.href} className="text-brand-gold hover:underline">{part.label} →</Link> {part.proposals.slice(0, 3).map(p => p.title).join(' · ')}{part.proposals.length > 3 && ` and ${part.proposals.length - 3} more`}
-  </p>)}</div>;
+  // Announce only the count: the full titles would be reread on every keystroke.
+  return <>
+    <p role="status" className="sr-only">{found.map(part => `${part.proposals.length} more in ${part.label}`).join(', ')}</p>
+    {found.map(part => <p key={part.href} className="mt-3 text-sm text-secondary">
+      In <Link href={part.href} className="text-brand-gold hover:underline">{part.label} <span aria-hidden="true">→</span></Link> {part.proposals.slice(0, 3).map(p => p.title).join(' · ')}{part.proposals.length > 3 && ` and ${part.proposals.length - 3} more`}
+    </p>)}
+  </>;
 }
 
 type Row = { p: Proposal; info: GrantBallotInfo; b: Record<Bucket, number>; total: number; lean: number | null };

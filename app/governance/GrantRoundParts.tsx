@@ -14,7 +14,7 @@ export function GrantRoundParts({ parts, now, currentId }: { parts: GrantPart[];
     <ul className="mt-3 grid gap-3 sm:grid-cols-2">{parts.map(part => {
       const current = part.id === currentId;
       return <li key={part.id}><Link href={part.href} aria-current={current ? 'page' : undefined}
-        className={`group block h-full rounded-xl border bg-cipher-card p-4 transition-colors ${current ? 'border-brand-gold/40' : 'border-cipher-border hover:border-brand-gold/40'}`}>
+        className={`block h-full rounded-xl border p-4 transition-colors ${current ? 'border-brand-gold/40 bg-brand-gold/5' : 'border-cipher-border bg-cipher-card hover:border-brand-gold/40'}`}>
         <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <span className="text-sm font-semibold text-primary">{part.label} · {part.proposals.length} proposals</span>
           <span className={`text-xs ${current ? 'text-muted' : 'text-brand-gold'}`}>{current ? 'You are here' : 'View ballot →'}</span>

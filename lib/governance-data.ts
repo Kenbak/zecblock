@@ -56,7 +56,7 @@ async function assembleCatalog(): Promise<Catalog> {
       }
     })));
   }
-  return { votes: votes.sort((a, b) => b.round.vote_end_time - a.round.vote_end_time), checkedAt, directoryCheckedAt, unavailable: false };
+  return { votes: votes.sort((a, b) => b.round.vote_end_time - a.round.vote_end_time || a.title.localeCompare(b.title)), checkedAt, directoryCheckedAt, unavailable: false };
 }
 
 const unavailable = (): Catalog => ({ votes: [], checkedAt: 0, unavailable: true });

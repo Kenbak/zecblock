@@ -2788,7 +2788,10 @@ paths:
   /v1/blocks:
     get:
       operationId: get_blocks
-      summary: Cursor-paginated block list (canonical listing endpoint).
+      summary: >-
+        Cursor-paginated block list (canonical listing endpoint). Filter by mining pool
+        (pool=F2Pool), node software, UTC date, height, size, fees, transaction count or parent
+        interval. Each block includes miner_pool.
       tags:
         - blocks
       parameters:
@@ -2947,8 +2950,16 @@ paths:
               - miners.science
               - unattributed
             default: all
-            description: Mining-pool payout-address attribution, independent of software markers.
-          description: Mining-pool payout-address attribution, independent of software markers.
+            description: >-
+              Mining pool that found the block, by exact pool name (for example F2Pool, Foundry USA
+              or ViaBTC), attributed from coinbase tags and known payout addresses; unattributed
+              lists blocks with no known pool. Independent of software markers. Each block includes
+              miner_pool.
+          description: >-
+            Mining pool that found the block, by exact pool name (for example F2Pool, Foundry USA or
+            ViaBTC), attributed from coinbase tags and known payout addresses; unattributed lists
+            blocks with no known pool. Independent of software markers. Each block includes
+            miner_pool.
         - name: software
           in: query
           required: false
@@ -2998,7 +3009,10 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Cursor-paginated block list (canonical listing endpoint).
+          description: >-
+            Cursor-paginated block list (canonical listing endpoint). Filter by mining pool
+            (pool=F2Pool), node software, UTC date, height, size, fees, transaction count or parent
+            interval. Each block includes miner_pool.
           content:
             application/json:
               schema:

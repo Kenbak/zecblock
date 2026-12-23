@@ -93,8 +93,13 @@ test('cursor metadata survives and invalid inputs cannot reach arbitrary routes 
   assert.equal(list.structuredContent.data.length, 2);
   assert.equal(list.structuredContent.meta.page.hasNext, true);
   assert(list.structuredContent.meta.page.nextCursor);
+  const byPool = await client.callTool({ name: 'blocks', arguments: { limit: 1, pool: 'Foundry USA', from: '2026-11-22', to: '2026-12-21' } });
+  assert.notEqual(byPool.isError, true);
+  const poolCall = api.calls.findLast(call => call.url.startsWith('/api/blocks/list'));
+  assert.match(poolCall.url, /pool=Foundry(%20|\+)USA/);
+  assert.match(poolCall.url, /from=2026-11-22/);
   const before = api.calls.length;
-  for (const args of [{ limit: 26 }, { limit: 1, url: 'http://private.invalid' }, { cursor: 'x'.repeat(4097) }]) {
+  for (const args of [{ limit: 26 }, { pool: '' }, { from: '22-11-2026' }, { limit: 1, url: 'http://private.invalid' }, { cursor: 'x'.repeat(4097) }]) {
     const result = await client.callTool({ name: 'blocks', arguments: args });
     assert.equal(result.isError, true);
   }

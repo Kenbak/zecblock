@@ -188,3 +188,14 @@ An identity cue beside the visible operator name, not an endorsement in either d
 
 - `wallet-servers/fastz.svg`: fastz.cash mark from its status page, https://status.fastz.cash/assets/favicon.svg (889 bytes, SHA-256 `c1c5816901e0e1e5814c861339d108cf1515659eabbfea249cb68d5ec9d237f6`).
 - zec.rocks: no mark stored. Its homepage uses a text wordmark with no image or favicon, and its GitHub organization avatar is GitHub's generated default. The page shows a neutral initial instead.
+
+## Organization marks on Learn
+
+Retrieved 2026-12-23 to identify teams and products on `/learn` and `/learn/build`. An identity
+cue beside the visible name, not an endorsement in either direction. Unless noted, each file is the
+organization's own GitHub avatar at 160px (`https://github.com/<organization>.png?size=160`), unchanged.
+
+- `orgs/shielded-labs.png`: ShieldedLabs. `orgs/valar-group.jpg`: valargroup. `orgs/tachyon.png`: tachyon-zcash.
+- `orgs/keystone.png`: KeystoneHQ. `orgs/ledger.png`: LedgerHQ, shown on a white backing.
+- `orgs/zcash-foundation.png`: ZcashFoundation. `orgs/atmosphere-labs.png`: atmospherelabs-dev, for zipherd.
+- `orgs/zcash-community-grants.png`: circle logo from https://zcashcommunitygrants.org , scaled to 160px.

@@ -118,6 +118,7 @@ export const CONTENT_PATHS = [
   '/docs/zcash-apis',
   '/zipherd',
   '/learn',
+  '/learn/build',
   '/newsletter',
   '/about',
   '/press',
@@ -299,7 +300,7 @@ export function getStaticSitemapEntries(
       lastModified && (!latest || lastModified > latest) ? lastModified : latest, undefined);
     const staticEntries = CONTENT_PATHS.map((path) => ({
       url: absoluteUrl(baseUrl, path),
-      ...(path === '/learn' ? { lastModified: '2026-10-26' } : {}),
+      ...(path === '/learn' || path === '/learn/build' ? { lastModified: '2026-12-23' } : {}),
       ...(path === '/about' ? { lastModified: '2026-09-17' } : {}),
       ...(path === '/zipherd' ? { lastModified: '2026-12-16' } : {}),
       ...(path === '/newsletter' && latestNewsletterDate

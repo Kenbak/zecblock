@@ -74,6 +74,7 @@ const ALIASES: Record<string, string[]> = {
   '/tools/unit-converter': ['zatoshi', 'zat', 'convert', 'units'],
   '/tools/anchor-search': ['commitment tree'],
   '/learn': ['guide', 'beginners'],
+  '/learn/build': ['developers', 'run a node', 'indexer', 'sdk', 'faucet'],
   '/learn/crosslink': ['guide', 'how crosslink works'],
   '/newsletter': ['news', 'email'],
   '/about': ['team', 'who'],

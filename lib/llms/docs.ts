@@ -18,6 +18,7 @@ import { getTools } from '@/server/api/v1/mcp/catalog';
 import { markdownPathFor } from './paths';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
 import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
+import { learnBuildMarkdown, learnMarkdown } from '@/lib/learn-resources';
 import { PAGE_ABOUT } from '@/lib/page-about';
 import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle } from '@/lib/zcashmining';
 
@@ -132,7 +133,8 @@ const PAGES: PageEntry[] = [
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
   { path: '/about', section: 'About', title: 'About ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },
-  { path: '/learn', section: 'About', title: 'Learn Zcash: Wallets, Privacy & Resources | ZecBlock', description: 'Learn how Zcash privacy works, explore wallets and ways to get ZEC, and find resources for running a node or building on the network.' },
+  { path: '/learn', section: 'About', title: 'Learn Zcash: Wallets, Privacy & Resources | ZecBlock', description: 'Learn how Zcash privacy works, explore wallets and ways to get ZEC, and find resources for running a node or building on the network.', body: learnMarkdown() },
+  { path: '/learn/build', section: 'Developers', title: 'Build on Zcash: Nodes, Indexers, SDKs & Tools | ZecBlock', description: 'Developer guide to Zcash: run a local test chain, get testnet ZEC, choose a full node, indexer or wallet server, and find libraries, tools and research.', body: learnBuildMarkdown() },
   { path: '/press', section: 'About', title: 'Press Kit & Brand Assets | ZecBlock', description: 'Download ZecBlock logos, brand colors and media copy. Press resources for the Zcash explorer formerly known as CipherScan.' },
   { path: '/privacy-policy', section: 'About', title: 'Privacy Policy | ZecBlock', description: 'Read how ZecBlock handles analytics, logs, local browser data, and public Zcash blockchain information while protecting visitor privacy.' },
   { path: '/terms', section: 'About', title: 'Terms of Service | ZecBlock', description: 'Review the terms for using ZecBlock\'s Zcash explorer, APIs, privacy tools, and blockchain data, including availability and liability limits.' },

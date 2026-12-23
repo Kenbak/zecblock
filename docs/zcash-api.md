@@ -90,7 +90,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/network/block-activity`: Average transactions and fees per block for each completed UTC day.
 - `GET /v1/network/block-speed`: Daily block-interval history and seven-day summaries from canonical block headers, split at node-announced NU7 activation.
 - `GET /v1/network/block-time`: Observed block intervals and rolling averages with node-announced target spacing.
-- `GET /v1/network/blockchain-info`: Zebra getblockchaininfo passthrough summary.
+- `GET /v1/network/blockchain-info`: Chain state from our node: tip, consensus branch ID, network upgrades and pool balances.
 - `GET /v1/network/blocks/recent-summary`: Lightweight recent-blocks summary. coinbaseTransparentOutput is transparent coinbase outputs in ZEC, including non-miner payouts; minerReward is a deprecated alias and is not actual miner receipts. Missing amounts are null.
 - `GET /v1/network/chain-size-history`: Chain size growth over time.
 - `GET /v1/network/circulating-supply`: Circulating supply, plain-number legacy format.

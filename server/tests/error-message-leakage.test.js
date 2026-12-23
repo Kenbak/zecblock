@@ -145,7 +145,7 @@ test('/api/tx/broadcast (tx-write.js) returns a safe fallback, not the raw Zebra
 
   const app = express();
   app.use(express.json());
-  app.locals.callZebraRPC = async () => { throw Object.assign(new Error(SENSITIVE), { nodeResponded: true }); };
+  app.locals.callZebraRPC = async () => { throw Object.assign(new Error(SENSITIVE), { nodeResponded: true, rpcCode: -25 }); };
   app.use(injectDependencies);
   app.use(broadcastRouter);
 
@@ -160,7 +160,8 @@ test('/api/tx/broadcast (tx-write.js) returns a safe fallback, not the raw Zebra
 
     assert.equal(response.status, 400);
     assert.equal(body.success, false);
-    assert.equal(body.error, 'Failed to broadcast transaction');
+    assert.equal(body.error, 'The node rejected this transaction.');
+    assert.equal(body.code, 'rejected');
     assertNoLeak(body);
   } finally {
     await close();

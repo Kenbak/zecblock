@@ -18,6 +18,7 @@ const PROBLEM_TYPES: [string, number, string][] = [
   ['feature-disabled', 404, 'This API version or feature is not enabled on this deployment.'],
   ['excluded', 404, 'The route exists but is not exposed in v1.'],
   ['method-not-allowed', 405, 'The HTTP method is not supported for this path.'],
+  ['conflict', 409, 'The request was already carried out; see code.'],
   ['rate-limited', 429, 'Too many requests; wait for Retry-After before retrying.'],
   ['internal-error', 500, 'An internal error occurred.'],
   ['not-migrated', 501, 'The endpoint is not available in v1 yet.'],

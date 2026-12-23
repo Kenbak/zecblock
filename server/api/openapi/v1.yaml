@@ -75,6 +75,9 @@ components:
           type: string
         instance:
           type: string
+        code:
+          type: string
+          description: Machine-readable reason, on endpoints that document one.
         errors:
           type: array
           items:
@@ -4623,7 +4626,12 @@ paths:
   /v1/network/blockchain-info:
     get:
       operationId: get_network_Blockchain-info
-      summary: Zebra getblockchaininfo passthrough summary.
+      summary: 'Chain state from our node: tip, consensus branch ID, network upgrades and pool balances.'
+      description: >-
+        The node getblockchaininfo result. consensus.nextblock is the consensus branch ID (hex) for
+        the next block, which a wallet needs to sign a transaction; consensus.chaintip is the one at
+        the current tip. upgrades lists every network upgrade by branch ID with its activation
+        height.
       tags:
         - network
       x-cipherscan-legacy-path: /api/blockchain-info
@@ -4632,7 +4640,7 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Zebra getblockchaininfo passthrough summary.
+          description: 'Chain state from our node: tip, consensus branch ID, network upgrades and pool balances.'
           content:
             application/json:
               schema:
@@ -19955,6 +19963,13 @@ paths:
     post:
       operationId: post_transactions_Broadcast
       summary: Broadcast a fully-signed raw transaction (no keys involved).
+      description: >-
+        Any website may call it from a browser, without credentials. A failure carries a code. HTTP
+        409: the network already has the transaction (already-in-mempool, already-mined), so treat
+        it as sent. HTTP 400: the node refused it (malformed, expired, wrong-consensus-branch-id,
+        inputs-spent, inputs-not-found, fee-too-low, rejected). HTTP 502 or 504: the outcome is
+        unknown (broadcast-unconfirmed); look the transaction ID up before sending it again or
+        building a new one.
       tags:
         - transactions
       requestBody:
@@ -20020,6 +20035,15 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Resource not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: >-
+            The request was already carried out. Error responses of this endpoint carry a code:
+            broadcast-unconfirmed, malformed, already-in-mempool, already-mined, expired,
+            wrong-consensus-branch-id, inputs-spent, inputs-not-found, fee-too-low, rejected.
           content:
             application/problem+json:
               schema:

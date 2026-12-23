@@ -27,6 +27,7 @@ test('ZEC amounts keep every significant digit', () => {
 test('broadcast calls only the node\'s own answer a rejection', () => {
   const { broadcastOutcome } = load('app/tools/broadcast/outcome.ts');
   assert.equal(broadcastOutcome(400), 'rejected');
+  assert.equal(broadcastOutcome(409), 'already-sent');
   for (const status of [413, 429]) assert.equal(broadcastOutcome(status), 'not-sent');
   for (const status of [null, 200, 500, 502, 504]) assert.equal(broadcastOutcome(status), 'unknown');
 });
@@ -44,10 +45,12 @@ test('broadcast route separates a node rejection from an unconfirmed submission'
   const post = rawTx => fetch(`http://127.0.0.1:${server.address().port}/api/tx/broadcast`,
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rawTx }) }).then(res => res.status);
   try {
-    deps.callZebraRPC = async () => { throw Object.assign(new Error('expired'), { nodeResponded: true }); };
+    deps.callZebraRPC = async () => { throw Object.assign(new Error('bad signature'), { nodeResponded: true, rpcCode: -25 }); };
     assert.equal(await post('abcd'), 400);
     deps.callZebraRPC = async () => { throw new Error('RPC timeout'); };
     assert.equal(await post('abcd'), 502);
+    deps.callZebraRPC = async () => { throw Object.assign(new Error('transaction already exists in mempool'), { nodeResponded: true, rpcCode: -1 }); };
+    assert.equal(await post('abcd'), 409);
     deps.callZebraRPC = async () => assert.fail('odd-length hex must not reach the node');
     assert.equal(await post('abc'), 400);
   } finally { deps.callZebraRPC = original; console.error = log; server.close(); }

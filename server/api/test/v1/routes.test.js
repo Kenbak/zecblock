@@ -82,7 +82,15 @@ function startMockLegacyServer() {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/tx/broadcast') {
-      return send(200, { success: true, txid: 'deadbeef' });
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        const { rawTx } = JSON.parse(body);
+        if (rawTx === 'aa') return send(409, { success: false, error: 'This transaction is already in the mempool.', code: 'already-in-mempool' });
+        if (rawTx === 'bb') return send(400, { success: false, error: 'Refused.', code: 'internal-only' });
+        return send(200, { success: true, txid: 'deadbeef' });
+      });
+      return;
     }
 
     if (req.method === 'GET' && url.pathname === '/api/network/health') {
@@ -501,6 +509,25 @@ test('write adapter: POST /v1/transactions/broadcast forwards the body and relay
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.data.txid, 'deadbeef');
+  });
+});
+
+test('broadcast failures relay the documented code and no other', async () => {
+  await withServers({}, async (base) => {
+    const post = async rawTx => {
+      const res = await fetch(`${base}/v1/transactions/broadcast`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rawTx }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const known = await post('aa');
+    assert.equal(known.status, 409);
+    assert.equal(known.body.code, 'already-in-mempool');
+    assert.equal(known.body.type, 'https://zecblock.com/docs#error-conflict');
+    const refused = await post('bb');
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.detail, 'Refused.');
+    assert.equal('code' in refused.body, false);
   });
 });
 

@@ -6,7 +6,7 @@ const { loadEnv,log } = require('../lib/job-utils');
 const { DAY,METHOD,BUCKETS,dateOf,advance,usd,CREATIONS_SQL,SPENDS_SQL } = require('../lib/analytics-history');
 const { parseDay, REVIVED_BANDS, REVIVED_COLUMNS, hasRevivedColumns } = require('../lib/utxo-age');
 const destinations = require('./snapshot-miner-destinations');
-const {getPoolTagSql,getPoolName,POOL_BY_TAG}=require('../api/mining-pools');
+const {RANGE_SQL,summarizeDay,hasPoolDetails}=require('../api/lib/mining-pool-days');
 const {REBUILD_SQL} = require('../signals/compute-mvrv');
 function options(args) {
  const result={maxDays:1,pauseMs:30000,apply:false,refresh:false};
@@ -43,7 +43,7 @@ async function health(writer,reader) {
  if(Number(tip.height)-Number(replayTip?.height)>5) throw new Error('PAUSE: replica more than five indexed blocks behind');
  return {tipHeight:Number(tip.height),tipAgeSeconds:Date.now()/1000-Number(tip.timestamp),replicaLagBytes:Number(lag.bytes),loadPerCpu:os.loadavg()[0]/os.cpus().length};
 }
-async function writeResult(writer,result,anchor,fees,destinationRows,miningPools={},withRevived=false) {
+async function writeResult(writer,result,anchor,fees,destinationRows,miningPools={},withRevived=false,poolDetails=null) {
  const r=result;
  await writer.query(`INSERT INTO analytics_history_daily(date,anchor_height,anchor_hash,method,cohorts,transparent_supply_zat,transparent_realized_cap_usd,spent_value_zat,spent_creation_value_usd,sopr,fees,mining_pool_blocks)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(date) DO UPDATE SET
@@ -51,6 +51,8 @@ async function writeResult(writer,result,anchor,fees,destinationRows,miningPools
  transparent_supply_zat=excluded.transparent_supply_zat,transparent_realized_cap_usd=excluded.transparent_realized_cap_usd,
  spent_value_zat=excluded.spent_value_zat,spent_creation_value_usd=excluded.spent_creation_value_usd,sopr=excluded.sopr,fees=excluded.fees,mining_pool_blocks=excluded.mining_pool_blocks,computed_at=now()`,
  [r.date,anchor.height,anchor.hash,METHOD,JSON.stringify(r.cohorts),r.total.toString(),usd(r.cap),r.spentValue.toString(),usd(r.spentBasis),r.sopr,JSON.stringify(fees),JSON.stringify(miningPools)]);
+ // Null until migration 067 is applied.
+ if(poolDetails) await writer.query('UPDATE analytics_history_daily SET mining_pool_details=$2::jsonb WHERE date=$1',[r.date,JSON.stringify(poolDetails)]);
  // Revived-supply columns are written only once their migration exists;
  // run() probes for them once.
  const revivedCols=withRevived?','+REVIVED_COLUMNS.join(','):'';
@@ -99,9 +101,9 @@ async function readSources(reader,start,end) {
   return {creation,spends:[...left.spends,...right.spends]};
  }
 }
-async function replayDay(writer,reader,date,apply,withRevived=false) {
+async function replayDay(writer,reader,date,apply,withRevived=false,withDetails=false) {
  const started=Date.now(),start=parseDay(date)*DAY,end=start+DAY;
- let result,anchor,fees,destinationRows,previous,readTip,miningPools;
+ let result,anchor,fees,destinationRows,previous,readTip,miningPools,poolDetails;
  await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
  try {
   await reader.query("SET LOCAL statement_timeout='20s'; SET LOCAL work_mem='16MB'; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL TIME ZONE 'UTC'");
@@ -132,11 +134,9 @@ async function replayDay(writer,reader,date,apply,withRevived=false) {
  AVG(fee) "avgFee",COUNT(*)::int "txCount" FROM transactions WHERE block_time >= $1 AND block_time < $2 AND NOT is_coinbase AND fee>0`,[start,end])).rows[0];
   destinationRows=await destinations.readDay(reader,date);
   fees.minerDestinationRows=Object.keys(destinationRows).length;
-  const mined=(await reader.query(`SELECT miner_address,${getPoolTagSql()} pool_tag,COUNT(*)::int blocks
-   FROM blocks WHERE timestamp >= $1 AND timestamp < $2 GROUP BY miner_address,pool_tag`,[start,end])).rows;
+  const mined=(await reader.query(RANGE_SQL,[start,end])).rows;
   fees.blockCount=bounds.blocks;
-  miningPools={};
-  for(const row of mined){const name=getPoolName(row.miner_address)||POOL_BY_TAG[row.pool_tag]?.name||'Unknown';miningPools[name]=(miningPools[name]||0)+row.blocks;}
+  ({counts:miningPools,details:poolDetails}=summarizeDay(mined));
   if(Object.values(miningPools).reduce((sum,n)=>sum+n,0)!==bounds.blocks)throw new Error('Incomplete mining block rollup');
   await reader.query('COMMIT');
  } catch(error) { await reader.query('ROLLBACK'); throw error; }
@@ -148,7 +148,7 @@ async function replayDay(writer,reader,date,apply,withRevived=false) {
    if(!(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[readTip.height,readTip.hash])).rowCount) throw new Error('Source tip changed before apply');
    if(!(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[anchor.height,anchor.hash])).rowCount) throw new Error('Source chain changed before apply');
    if(previous && !(await writer.query('SELECT 1 FROM blocks WHERE height=$1 AND hash=$2',[previous.anchor_height,previous.anchor_hash])).rowCount) throw new Error('Previous anchor changed');
-   await writeResult(writer,result,anchor,fees,destinationRows,miningPools,withRevived);
+   await writeResult(writer,result,anchor,fees,destinationRows,miningPools,withRevived,withDetails?poolDetails:null);
    await writer.query('COMMIT');
   } catch(error) {await writer.query('ROLLBACK');throw error;}
  }
@@ -170,6 +170,7 @@ async function run(args=process.argv.slice(2)) {
   log(JSON.stringify({health:await health(writer,reader)}));
   const withRevived=await hasRevivedColumns(writer);
   if(!withRevived) log("Revived-supply columns are not present yet; writing HODL/CDD columns only.");
+  const withDetails=await hasPoolDetails(writer);
   const yesterday=dateOf(Math.floor(Date.now()/1000/DAY)-1);
   const genesis=dateOf(Math.floor(Number((await reader.query('SELECT timestamp FROM blocks ORDER BY height LIMIT 1')).rows[0].timestamp)/DAY));
   // Missing checkpoints identify resumable progress, including interior holes.
@@ -196,7 +197,7 @@ async function run(args=process.argv.slice(2)) {
   dates=ready;
   for(let i=0;i<dates.length;i++) {
    await health(writer,reader);
-   log(JSON.stringify(await replayDay(writer,reader,dates[i],opt.apply,withRevived)));
+   log(JSON.stringify(await replayDay(writer,reader,dates[i],opt.apply,withRevived,withDetails)));
    if(!opt.apply) break;
    if(i<dates.length-1) await delay(opt.pauseMs);
   }

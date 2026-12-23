@@ -336,7 +336,7 @@ that license, as its SPDX header and `server/canary/README.md` state.
 ## 🙏 Acknowledgments
 
 - [Zcash Foundation](https://zfnd.org/) — Zebra node
-- [Electric Coin Company](https://electriccoin.co/) — librustzcash
+- Electric Coin Company — [librustzcash](https://github.com/zcash/librustzcash)
 - [NEAR Protocol](https://near.org/) — Cross-chain intents
 - [Zingo Labs](https://github.com/zingolabs) — zingolib inspiration
 

@@ -1,7 +1,8 @@
 import { readApiData } from '@/lib/api-client';
 import Link from 'next/link';
 import { getApiUrl } from '@/lib/api-config';
-import { NETWORK_LABEL } from '@/lib/config';
+import { NETWORK_LABEL, isMainnet } from '@/lib/config';
+import { PRIVATE_EXPLORER_URL } from '@/lib/navigation';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import styles from './page.module.css';
 
@@ -42,7 +43,10 @@ function formatNumber(value: unknown, decimals = 0): string {
     : '—';
 }
 
-const timeline = [
+type Milestone = { date: string; month: string; title: string; description: string; href?: string };
+
+// Oldest first: add new milestones at the end.
+const timeline: Milestone[] = [
   {
     date: 'Nov 2025', month: '2025-11', title: 'Built at Zypherpunk',
     description: 'Started at the Zcash privacy hackathon, winning tracks from Project Tachyon, Gemini, Raybot and Network State.',
@@ -99,7 +103,48 @@ const timeline = [
     description: 'Ask questions about Zcash mainnet, write SQL against public chain data, and save charts and dashboards that link to their sources.',
     href: '/zift',
   },
+  {
+    date: 'Dec 2026', month: '2026-12', title: 'Private Explorer',
+    description: 'Look up a Zcash transaction, block or address without revealing which one. Private information retrieval (PIR) lets the server answer your encrypted query without reading it. It does not hide your IP address or when you search.',
+    // The Private Explorer covers mainnet only.
+    href: isMainnet ? PRIVATE_EXPLORER_URL : undefined,
+  },
 ];
+
+// The newest milestones stay open; older ones fold into one row per year.
+const RECENT_COUNT = 3;
+const newestFirst = [...timeline].reverse();
+const recent = newestFirst.slice(0, RECENT_COUNT);
+const recentYears = new Set(recent.map(item => item.month.slice(0, 4)));
+const archive = [...Map.groupBy(newestFirst.slice(RECENT_COUNT), item => item.month.slice(0, 4))]
+  .map(([year, items]) => ({ year, items, label: recentYears.has(year) ? `Earlier in ${year}` : year }));
+
+const MILESTONE_LINK = 'underline decoration-cipher-border underline-offset-4 hover:decoration-current transition-colors';
+
+function MilestoneTitle({ title, href }: Milestone) {
+  if (!href) return title;
+  if (href.startsWith('https://')) {
+    return <a href={href} target="_blank" rel="noopener noreferrer" className={MILESTONE_LINK}>{title}<span aria-hidden="true" className="text-muted ml-2">↗</span></a>;
+  }
+  return <Link href={href} className={MILESTONE_LINK}>{title}<span aria-hidden="true" className="text-muted ml-2">→</span></Link>;
+}
+
+function MilestoneList({ items, highlightFirst = false }: { items: Milestone[]; highlightFirst?: boolean }) {
+  return (
+    <ol className="border-l border-cipher-border ml-1.5">
+      {items.map((item, index) => (
+        <li key={item.month} className="relative pl-6 sm:pl-8 pb-7 last:pb-0 sm:grid sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-5">
+          <span aria-hidden="true" className={`absolute -left-1 top-1.5 w-2 h-2 ${highlightFirst && index === 0 ? 'bg-cipher-gold' : 'bg-cipher-border'}`} />
+          <time dateTime={item.month} className="block font-mono text-caption text-muted mb-2 sm:mb-0 sm:pt-0.5">{item.date}</time>
+          <div>
+            <h3 className="text-sm font-medium text-primary mb-1.5"><MilestoneTitle {...item} /></h3>
+            <p className="text-sm text-muted leading-relaxed max-w-xl">{item.description}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default async function AboutPage() {
   const stats = await getLiveStats();
@@ -171,20 +216,19 @@ export default async function AboutPage() {
 
       <section aria-labelledby="timeline-heading" className="mb-12 sm:mb-16">
         <h2 id="timeline-heading" className="type-section text-primary mb-6">Built over time</h2>
-        <ol className="border-l border-cipher-border ml-1.5">
-          {timeline.map(item => (
-            <li key={item.month} className="relative pl-6 sm:pl-8 pb-7 last:pb-0 sm:grid sm:grid-cols-[7rem_1fr] sm:gap-5">
-              <span aria-hidden="true" className="absolute -left-1 top-1.5 w-2 h-2 bg-cipher-border" />
-              <time dateTime={item.month} className="block font-mono text-caption text-muted mb-2 sm:mb-0 sm:pt-0.5">{item.date}</time>
-              <div>
-                <h3 className="text-sm font-medium text-primary mb-1.5">
-                  {item.href ? <Link href={item.href} className="underline decoration-cipher-border underline-offset-4 hover:decoration-current transition-colors">{item.title}<span aria-hidden="true" className="text-muted ml-2">↗</span></Link> : item.title}
-                </h3>
-                <p className="text-sm text-muted leading-relaxed max-w-xl">{item.description}</p>
-              </div>
-            </li>
+        <MilestoneList items={recent} highlightFirst />
+        <div className="mt-7 border-b border-cipher-border">
+          {archive.map(({ year, items, label }) => (
+            <details key={year} className="border-t border-cipher-border">
+              {/* Stays display: list-item so the native disclosure triangle shows. */}
+              <summary className="cursor-pointer py-3.5 text-sm text-primary">
+                {label}{' '}
+                <span className="font-mono text-caption text-muted ml-1">· {items.length} {items.length === 1 ? 'milestone' : 'milestones'}</span>
+              </summary>
+              <div className="pt-3 pb-7"><MilestoneList items={items} /></div>
+            </details>
           ))}
-        </ol>
+        </div>
       </section>
 
       <section aria-labelledby="contribute-heading" className="border-t border-cipher-border pt-8">

@@ -1,0 +1,131 @@
+{
+  "description": "Scheduled jobs each host in targets.json must have. Compared daily with the installed files by drift-report.js, ignoring comments. `disabled` timers stay installed but off (the standby takes over the ops check only when it becomes primary); `dropins` lists the overrides that belong on that host. `elsewhere` names the timers in this repository that no host here runs.",
+  "hosts": {
+    "mainnet-primary": {
+      "crontab": "server/deploy/crontab.production",
+      "units": [
+        "server/deploy/cipherscan-analytics-freshness.service",
+        "server/deploy/cipherscan-analytics-freshness.timer",
+        "server/deploy/cipherscan-analytics-history.service",
+        "server/deploy/cipherscan-analytics-history.timer",
+        "server/deploy/cipherscan-analytics-refresh.service",
+        "server/deploy/cipherscan-analytics-refresh.timer",
+        "server/deploy/cipherscan-attestations.service",
+        "server/deploy/cipherscan-attestations.timer",
+        "server/deploy/cipherscan-calendar-watch.service",
+        "server/deploy/cipherscan-calendar-watch.timer",
+        "server/deploy/cipherscan-canary-report.service",
+        "server/deploy/cipherscan-canary-report.timer",
+        "server/deploy/cipherscan-crawler-health.service",
+        "server/deploy/cipherscan-crawler-health.timer",
+        "server/deploy/cipherscan-crosschain-backfill.service",
+        "server/deploy/cipherscan-crosschain-backfill.timer",
+        "server/deploy/cipherscan-crosschain-maintain.service",
+        "server/deploy/cipherscan-crosschain-maintain.timer",
+        "server/deploy/cipherscan-crosschain-venues.service",
+        "server/deploy/cipherscan-crosschain-venues.timer",
+        "server/deploy/cipherscan-ops-health.service",
+        "server/deploy/cipherscan-ops-health.timer",
+        "server/deploy/cipherscan-prices.service",
+        "server/deploy/cipherscan-prices.timer",
+        "server/deploy/cipherscan-signals-v3.service",
+        "server/deploy/cipherscan-signals-v3.timer",
+        "server/deploy/cipherscan-supply-archive.service",
+        "server/deploy/cipherscan-supply-archive.timer",
+        "server/deploy/cipherscan-tachyon-watch.service",
+        "server/deploy/cipherscan-tachyon-watch.timer",
+        "server/deploy/zecblock-confirmation-waits.service",
+        "server/deploy/zecblock-confirmation-waits.timer",
+        "server/deploy/ask-analytics/zecblock-ask-availability.service",
+        "server/deploy/ask-analytics/zecblock-ask-availability.timer",
+        "server/deploy/ask-analytics/zecblock-ask-source-guard.service",
+        "server/deploy/ask-analytics/zecblock-ask-source-guard.timer",
+        "server/deploy/ask-analytics/zecblock-ask-source-heartbeat.service",
+        "server/deploy/ask-analytics/zecblock-ask-source-heartbeat.timer"
+      ],
+      "disabled": [
+        "cipherscan-crosschain-backfill.timer"
+      ],
+      "dropins": {
+        "cipherscan-attestations.service": [
+          "50-api-readable-state.conf"
+        ],
+        "cipherscan-canary-report.service": [
+          "50-api-readable-state.conf"
+        ],
+        "cipherscan-crosschain-backfill.service": [
+          "bounded-pages.conf"
+        ]
+      }
+    },
+    "mainnet-standby": {
+      "crontab": null,
+      "units": [
+        "server/deploy/cipherscan-ops-health.service",
+        "server/deploy/cipherscan-ops-health.timer"
+      ],
+      "disabled": [
+        "cipherscan-ops-health.timer"
+      ]
+    },
+    "testnet": {
+      "crontab": "server/deploy/crontab.testnet",
+      "units": [
+        "server/deploy/cipherscan-attestations.service",
+        "server/deploy/cipherscan-attestations.timer",
+        "server/deploy/cipherscan-canary-report.service",
+        "server/deploy/cipherscan-canary-report.timer",
+        "server/deploy/cipherscan-subsidy-allocations.service",
+        "server/deploy/cipherscan-subsidy-allocations.timer",
+        "server/deploy/cipherscan-subsidy-allocations-health.service",
+        "server/deploy/cipherscan-subsidy-allocations-health.timer",
+        "server/deploy/cipherscan-supply-archive.service",
+        "server/deploy/cipherscan-supply-archive.timer",
+        "server/deploy/cipherscan-testnet-mining-behavior.service",
+        "server/deploy/cipherscan-testnet-mining-behavior.timer"
+      ],
+      "dropins": {
+        "cipherscan-attestations.service": [
+          "50-api-readable-state.conf",
+          "runtime.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ],
+        "cipherscan-canary-report.service": [
+          "50-api-readable-state.conf",
+          "runtime.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ],
+        "cipherscan-subsidy-allocations.service": [
+          "50-api-readable-state.conf",
+          "nu7-release.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ],
+        "cipherscan-subsidy-allocations-health.service": [
+          "50-api-readable-state.conf",
+          "51-api-health-copy.conf",
+          "nu7-release.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ],
+        "cipherscan-supply-archive.service": [
+          "node-runtime.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ],
+        "cipherscan-testnet-mining-behavior.service": [
+          "chart-release.conf",
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-node-22.23.5-20261121.conf"
+        ]
+      }
+    }
+  },
+  "elsewhere": {
+    "zecblock-ask-admission.timer": "Analytics host, not in targets.json",
+    "zecblock-ask-analytics-alerts.timer": "Analytics host, not in targets.json",
+    "zecblock-ask-bootstrap-health.timer": "Analytics host, not in targets.json",
+    "zecblock-ask-feed-recovery.timer": "Analytics host, not in targets.json",
+    "zecblock-ask-summaries.timer": "Analytics host, not in targets.json",
+    "zecblock-open-data-export.timer": "Analytics host, not in targets.json",
+    "crosslink-snapshot.timer": "Crosslink host, excluded in targets.json",
+    "zebra-public-snapshot.timer": "Crosslink host, excluded in targets.json",
+    "zebra-snapshot.timer": "Crosslink host, excluded in targets.json"
+  }
+}

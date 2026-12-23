@@ -1,0 +1,12 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=UTC
+
+# This file is the crontab running on the testnet host. Change it here first, then install it.
+*/15 * * * * flock -n /run/cipherscan-sync-nodes.lock bash -lc "cd /root/cipherscan/server/jobs && node sync-nodes.js" >> /var/log/cipherscan/sync-nodes.log 2>&1
+0 * * * * flock -n /run/cipherscan-privacy-stats.lock bash -lc "cd /root/cipherscan/server/jobs && node update-privacy-stats.js" >> /var/log/cipherscan/privacy-stats.log 2>&1
+0 * * * * flock -n /run/cipherscan-chain-snapshots.lock bash -lc "cd /root/cipherscan/server/jobs && node update-chain-snapshots.js" >> /var/log/cipherscan/chain-snapshots.log 2>&1
+*/5 * * * * flock -n /run/cipherscan-turnstile.lock bash -lc "cd /root/cipherscan/server/jobs && node refresh-turnstile.js" >> /var/log/cipherscan/refresh-turnstile.log 2>&1
+*/2 * * * * flock -n /run/cipherscan-post-quantum-flows.lock bash -lc "cd /root/cipherscan/server/jobs && [ -f refresh-post-quantum-flows.js ] && node refresh-post-quantum-flows.js || true" >> /var/log/cipherscan/refresh-post-quantum-flows.log 2>&1
+15 3 * * * flock -n /run/cipherscan-address-clusters.lock bash -lc "cd /root/cipherscan/server/jobs && node compute-address-clusters.js" >> /var/log/cipherscan/address-clusters.log 2>&1
+17 * * * * flock -n /run/cipherscan-quantum-exposure.lock bash -lc "cd /root/cipherscan/server/jobs && [ -f snapshot-quantum-exposure.js ] && node snapshot-quantum-exposure.js || true" >> /var/log/cipherscan/snapshot-quantum-exposure.log 2>&1

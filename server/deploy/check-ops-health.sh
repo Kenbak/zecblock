@@ -5,6 +5,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/indexer-progress-health.sh"
 # shellcheck source=server/deploy/lib/near-key-health.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/near-key-health.sh"
+# shellcheck source=server/deploy/lib/job-failures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/job-failures.sh"
 
 # General ops health check: disk, backups, pgBackRest, WAL, Redis,
 # PostgreSQL pool, indexer lag, replication lag, replica connectivity,
@@ -45,6 +47,9 @@ API_GRPC_STATUS_URL="${API_GRPC_STATUS_URL:-http://127.0.0.1:3001/api/grpc-statu
 # unit already loads; the check is skipped on hosts without a key.
 NEAR_KEY_WARN_DAYS="${OPS_HEALTH_NEAR_KEY_WARN_DAYS:-21}"
 SWAP_SYNC_LOG="${OPS_HEALTH_SWAP_SYNC_LOG:-/var/log/cipherscan/sync-swaps.log}"
+
+# Minutes a scheduled job may keep failing before it counts here.
+JOB_FAILED_MINUTES="${OPS_HEALTH_JOB_FAILED_MINUTES:-180}"
 
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
 TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}"
@@ -368,6 +373,17 @@ EOF
   mark_check "NEAR key" "${near_key_ok}"
 fi
 
+# --- Scheduled jobs ---
+jobs_ok=1
+if command -v systemctl >/dev/null 2>&1; then
+  while IFS='|' read -r unit _; do
+    [[ -n "${unit}" ]] || continue
+    failures+=("Job ${unit} has kept failing")
+    jobs_ok=0
+  done <<< "$(list_failed_jobs | assess_job_failures "${STATE_DIR}/job-failures" "${now}" "${JOB_FAILED_MINUTES}")"
+fi
+mark_check "Jobs" "${jobs_ok}"
+
 total_checks="${#check_results[@]}"
 passing=0
 for k in "${!check_results[@]}"; do
@@ -393,6 +409,7 @@ check_slug() {
     "Node sync") echo "node_sync|Node sync" ;;
     "API realtime") echo "api_realtime|API real-time bridge" ;;
     "NEAR key") echo "near_key|NEAR Intents key" ;;
+    "Jobs") echo "jobs|Scheduled jobs" ;;
     *) return 1 ;;
   esac
 }
@@ -432,6 +449,7 @@ explain_check() {
     "Replica") echo "The standby database server cannot be reached. The site works, but we could not switch over if the main one failed." ;;
     "Node sync") echo "The Zcash node is unreachable or far from our database's latest block, so new blocks may be late on the site. Check the node with <code>systemctl status zakurad</code>." ;;
     "NEAR key") echo "The NEAR Intents key used for cross-chain swaps is expired or rejected, so the cross-chain page gets no new swaps. Make a new key at partners.near-intents.org, set <code>NEAR_INTENTS_API_KEY</code> in <code>/root/cipherscan/server/api/.env</code> and restart <code>zcash-api-mainnet</code>." ;;
+    "Jobs") echo "A scheduled job keeps failing, so part of the site shows old data. Read its log with <code>journalctl -u NAME -n 50</code>. If it is cipherscan-analytics-freshness, the log lists the stale jobs under <code>jobs.stale</code>." ;;
     "API realtime") echo "The live block feed to the website is disconnected, so pages may not update in real time. Restarting the API usually reconnects it." ;;
     *) echo "See the details below." ;;
   esac
@@ -439,7 +457,7 @@ explain_check() {
 
 html_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
-CHECK_NAMES=("Disk" "Backup" "WAL" "Redis" "PG pool" "Indexer" "Replication" "Replica" "Node sync" "API realtime" "NEAR key")
+CHECK_NAMES=("Disk" "Backup" "WAL" "Redis" "PG pool" "Indexer" "Replication" "Replica" "Node sync" "API realtime" "NEAR key" "Jobs")
 
 if (( ${#failures[@]} == 0 )); then
   if [[ "${previous_status}" == "unhealthy" ]]; then

@@ -44,4 +44,6 @@ jobs:
           bash server/deploy/release/write-ssh-config.sh
 
       - name: Report drift
+        # `shell: bash` sets pipefail; without it tee hides the report's exit code.
+        shell: bash
         run: node server/deploy/release/drift-report.js | tee -a "$GITHUB_STEP_SUMMARY"

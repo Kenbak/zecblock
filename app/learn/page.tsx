@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { PageSectionNav } from '@/components/PageSectionNav';
 import { getBaseUrl, getNetwork } from '@/lib/seo';
 import { community, moreWallets, teams, quantumIntro, quantumNote, quantumStates } from '@/lib/learn-resources';
+import { MarketSectionIcon, NetworkSectionIcon, NewsletterSectionIcon, ServerSectionIcon } from '@/components/icons/home-section';
 import styles from './learn.module.css';
 import { PrivacyTerminal } from './PrivacyTerminal';
 import { Arrow, Destination, ResourceList, SectionTitle, SectionTransition } from './ui';
@@ -39,9 +40,9 @@ export default function LearnPage() {
           <PageHeader eyebrow="LEARN_ZCASH" title="Learn Zcash" subtitle="Private payments. Public verification. Explore Zcash, choose a wallet and connect with the people building it." className={styles.heroHeader} />
           <p>Shielded Zcash payments keep the sender, recipient and amount private on the public blockchain. Zero-knowledge proofs let the network verify payments without publishing those details. See what stays public in the <Link href="/" className={styles.textLink}>Zcash explorer</Link>.</p>
           <div className={styles.heroActions}>
-            <Destination href="https://forum.zcashcommunity.com/" className={`${styles.button} ${styles.primaryButton}`}>Join the forum <Arrow external /></Destination>
-            <Destination href="https://discord.gg/zcash" className={styles.button}>Discord <Arrow external /></Destination>
-            <Destination href="/learn/build" className={styles.button}>Build on Zcash <Arrow /></Destination>
+            <Destination href="/learn/build" className={`${styles.button} ${styles.primaryButton}`}>Build on Zcash <Arrow /></Destination>
+            <Destination href="https://forum.zcashcommunity.com/" className={styles.button}>Join the forum <Arrow external /></Destination>
+            <Destination href="https://discord.gg/zcash" className={styles.button}>Join Discord <Arrow external /></Destination>
           </div>
         </div>
         <PrivacyTerminal />
@@ -176,15 +177,14 @@ export default function LearnPage() {
     <section id="resources" className={styles.section}>
       <SectionTitle number="06" title="People and projects moving Zcash forward" description="People, projects and references to help you go further." />
       <div className={styles.teamGrid}><h3>Teams building Zcash</h3><ResourceList items={teams} /></div>
-      <div className={styles.communityGrid}><h3>Learn &amp; discuss</h3><ResourceList items={community} /></div>
-      <p className={styles.companyLine}><Destination href="https://www.cypherpunk.com/" className={styles.textLink}>Cypherpunk Technologies</Destination> (Nasdaq: CYPH) is a public company that holds ZEC, mines Zcash and invests in privacy technology. Its shares are not ZEC.</p>
+      <div className={styles.communityGrid}><h3>Community &amp; ecosystem</h3><ResourceList items={community} /></div>
       <div className={styles.related}>
+        <h3>Explore on ZecBlock</h3>
         <ResourceList items={[
-          { name: 'Zcash Names', description: 'Human-readable names for shielded addresses.', href: 'https://www.zcashnames.com/' },
-          { name: 'Network nodes', description: 'See observed peers and the software they run.', href: '/network/nodes' },
-          ...(getNetwork() === 'mainnet' ? [{ name: 'Wallet servers', description: 'Check the public servers light wallets sync from.', href: '/network/wallet-servers' }] : []),
-          { name: 'Charts', description: 'Explore and share Zcash network data.', href: '/charts' },
-          { name: 'Weekly newsletter', description: 'Catch up on Zcash and network developments.', href: '/newsletter' },
+          { name: 'Network nodes', description: 'Peers and the software they run.', href: '/network/nodes', icon: <NetworkSectionIcon /> },
+          ...(getNetwork() === 'mainnet' ? [{ name: 'Wallet servers', description: 'Public servers that light wallets use.', href: '/network/wallet-servers', icon: <ServerSectionIcon /> }] : []),
+          { name: 'Charts', description: 'Zcash network data over time.', href: '/charts', icon: <MarketSectionIcon /> },
+          { name: 'Weekly newsletter', description: 'The week in Zcash.', href: '/newsletter', icon: <NewsletterSectionIcon /> },
         ]} />
       </div>
     </section>

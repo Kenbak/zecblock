@@ -309,12 +309,15 @@ export function getStaticSitemapEntries(
     }));
     const articles = research.map(article => ({
       url: `${baseUrl}/research/${article.slug}`,
-      lastModified: new Date(article.updated ?? article.published),
+      lastModified: new Date(article.published === undefined ? article.reviewed : article.updated ?? article.published),
     }));
     if (articles.length) {
       articles.unshift({
         url: `${baseUrl}/research`,
-        lastModified: new Date(Math.max(...articles.map(entry => entry.lastModified.getTime()))),
+        lastModified: new Date(Math.max(
+          ...articles.map(entry => entry.lastModified.getTime()),
+          ...research.map(article => article.releaseAt ? Date.parse(article.releaseAt) : 0),
+        )),
       });
     }
     return [...staticEntries, ...issueEntries, ...articles];

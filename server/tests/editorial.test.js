@@ -119,9 +119,9 @@ test('research rejects malformed metadata, invalid dates, empty bodies and reser
 test('empty research is noindex, unlisted and absent from the newsletter and navigation', () => {
   const imports = pageImports([]);
   const index = load('app/research/page.tsx', imports);
-  assert.equal(index.metadata.robots.index, false);
-  assert.equal(index.metadata.robots.follow, true);
-  assert.equal(index.metadata.alternates.types, undefined);
+  assert.equal(index.generateMetadata().robots.index, false);
+  assert.equal(index.generateMetadata().robots.follow, true);
+  assert.equal(index.generateMetadata().alternates.types, undefined);
   assert.match(render(index.default()), /No research articles/);
   assert.ok(!sitemap.getStaticSitemapEntries('content', base, []).some(item => item.url.includes('/research')));
   for (const hasArticles of [false, true]) {
@@ -144,7 +144,7 @@ test('published research has network-aware metadata, semantic markup, citations 
     const page = load('app/research/[slug]/page.tsx', imports);
     assert.deepEqual(page.generateStaticParams(), [{ slug }]);
     const metadata = await page.generateMetadata(props);
-    for (const [meta, path] of [[index.metadata, '/research'], [metadata, '/research/' + slug]]) {
+    for (const [meta, path] of [[index.generateMetadata(), '/research'], [metadata, '/research/' + slug]]) {
       assert.equal(meta.robots.index, network === 'mainnet');
       assert.equal(meta.robots.follow, true);
       assert.equal(meta.alternates.canonical, origin + path);
@@ -180,4 +180,87 @@ test('research renders fenced code escaped and with its indentation', () => {
   assert.match(html, /<pre[^>]*><code[^>]*>SELECT a\n {2}FROM &lt;b&gt;<\/code><\/pre>/);
   assert.match(html, /After/);
   assert.doesNotMatch(html, /```/);
+});
+
+const evergreen = fixture.replace(/^published:.*\nupdated:.*$/m, 'reviewed: 2026-12-19\nreleaseAt: 2026-12-24');
+
+test('research publication modes are exclusive and review/release require calendar dates', () => {
+  const guide = research.parseResearchArticle('guide', evergreen);
+  assert.equal(guide.published, undefined);
+  assert.equal(guide.reviewed, '2026-12-19');
+  for (const raw of [
+    evergreen.replace(/^reviewed:.*$/m, ''), evergreen.replace(/^releaseAt:.*$/m, ''),
+    evergreen.replace('2026-12-19', '2026-02-29'), evergreen.replace('2026-12-24', '2026-12-24T00:00:00Z'),
+    evergreen.replace('tags:', 'published: 2026-12-01\ntags:'),
+    evergreen.replace('tags:', 'updated: 2026-12-01\ntags:'),
+    fixture.replace('tags:', 'reviewed: 2026-12-01\ntags:'),
+    fixture.replace('tags:', 'releaseAt: 2026-12-01\ntags:'),
+    fixture.replace('tags:', 'related: [rss]\ntags:'),
+  ]) assert.throws(() => research.parseResearchArticle('guide', raw));
+});
+
+test('one UTC rollover releases HTML, related links, sitemap, RSS and all Markdown surfaces in a warm process', async t => {
+  const path = require('node:path');
+  const jiti = require('jiti').createJiti(__filename, { alias: { '@': process.cwd() }, fsCache: false });
+  const docs = jiti('../../lib/llms/docs.ts');
+  const { describePage } = require('../../lib/ask/pages');
+  const dir = path.join(process.cwd(), 'content/research');
+  const files = {
+    'finding.md': fixture.replace('tags:', 'related: [guide]\ntags:'),
+    'guide.md': evergreen.replace('tags:', 'related: [finding, later]\ntags:'),
+    'later.md': evergreen.replace('2026-12-24', '2026-12-25'),
+  };
+  const { readdirSync, readFileSync } = fs;
+  t.mock.method(fs, 'readdirSync', (file, ...args) => file === dir ? Object.keys(files) : readdirSync(file, ...args));
+  t.mock.method(fs, 'readFileSync', (file, ...args) =>
+    typeof file === 'string' && path.dirname(file) === dir ? files[path.basename(file)] : readFileSync(file, ...args));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T23:59:59.999Z') });
+  const imports = { ...pageImports([]), '@/lib/research': research, '@/lib/llms/docs': docs, '@/lib/llms/paths': paths };
+  const index = load('app/research/page.tsx', imports);
+  const page = load('app/research/[slug]/page.tsx', imports);
+  const feed = load('app/research/rss/route.ts', imports);
+  const md = load('app/llms-md/[...path]/route.ts', imports);
+  const props = slug => ({ params: Promise.resolve({ slug }) });
+  const mirror = () => md.GET(null, { params: Promise.resolve({ path: ['research', 'guide'] }) });
+  const outputs = async () => [
+    render(index.default()), render(await page.default(props('finding'))), await feed.GET().text(),
+    sitemap.serializeUrlSet(sitemap.getStaticSitemapEntries('content', base, [], research.getAllResearch())),
+    docs.renderLlmsTxt(), docs.renderLlmsFull(), docs.findLlmsDoc('/research.md').markdown,
+    docs.findLlmsDoc('/research/finding.md').markdown,
+  ];
+  assert.deepEqual(page.generateStaticParams(), [{ slug: 'finding' }]);
+  assert.deepEqual(research.getAllResearch()[0].related, []);
+  for (const output of await outputs()) assert.doesNotMatch(output, /\/research\/(guide|later)/);
+  assert.equal((await mirror()).status, 404);
+  assert.equal(describePage('/research/guide').id, 'explorer');
+  for (const fn of [page.default, page.generateMetadata]) {
+    await assert.rejects(fn(props('guide')), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  }
+  t.mock.timers.tick(1);
+  const released = await outputs();
+  for (const output of released) {
+    assert.match(output, /\/research\/guide/);
+    assert.doesNotMatch(output, /\/research\/later/);
+  }
+  const [html, finding, rss, xml] = released;
+  assert.equal(html.match(/<h1\b/g).length, 1);
+  assert.match(html, /Findings.*How-to and explainers.*blocks.*Last reviewed December 19, 2026/);
+  assert.match(finding, /Related articles/);
+  assert.equal(rss.match(/<pubDate>/g).length, 1);
+  assert.match(xml, /research\/guide<\/loc>\s*<lastmod>2026-12-19/);
+  const guide = render(await page.default(props('guide')));
+  assert.equal(describePage('/research/guide', 'guide').id, 'research');
+  assert.match(guide, /Last reviewed December 19, 2026/);
+  assert.doesNotMatch(guide, /datePublished|Published |2026-12-24|\/research\/later/);
+  assert.match(guide, /href="\/research\/finding"/);
+  const schema = JSON.parse(guide.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+  assert.equal(schema['@type'], 'TechArticle');
+  assert.equal(schema.dateModified, '2026-12-19T00:00:00.000Z');
+  const response = await mirror();
+  assert.equal(response.status, 200);
+  const markdown = await response.text();
+  assert.match(markdown, /Last reviewed 2026-12-19/);
+  assert.doesNotMatch(markdown, /Published |undefined|\/research\/later/);
+  delete files['later.md'];
+  assert.throws(() => research.getAllResearch(), /Unknown related article later in guide/);
 });

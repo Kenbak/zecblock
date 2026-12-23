@@ -115,11 +115,52 @@ test('research submissions use only added/modified articles of the deployed comm
   assert.deepEqual(args, ['diff', '--name-only', '--diff-filter=AMR', `${sha}^1`, sha, '--', 'content/research']);
 });
 
-test('the newsletter workflow runs only after the mainnet production deployment succeeds', () => {
+test('deployment-triggered newsletter hints require a successful mainnet production deployment', () => {
   const workflow = source('.github/workflows/indexnow-newsletter.yml');
   assert.match(workflow, /github\.event\.deployment_status\.state == 'success'/);
   assert.match(workflow, /github\.event\.deployment\.environment == 'Production – zecblock'\)/);
   assert.match(workflow, /INDEXNOW_KEY: \$\{\{ secrets\.INDEXNOW_KEY \}\}/);
   assert.match(workflow, /NETWORK: mainnet/);
   assert.match(workflow, /permissions:\n {2}contents: read/);
+});
+
+test('daily research hints compare reviewed in Git, dedupe release day and gate manual and deploy paths', async t => {
+  const { selectPages } = await import(path.join(repositoryRoot, 'scripts/indexnow-newsletter.mjs'));
+  const now = new Date('2026-12-24T00:20:00Z');
+  const before = 'a'.repeat(40);
+  const fixture = source('server/tests/fixtures/research/reading-block-times.md');
+  const guide = (release, review = '2026-12-18') =>
+    fixture.replace(/^published:.*\nupdated:.*$/m, `reviewed: ${review}\nreleaseAt: ${release}`);
+  const files = {
+    'today.md': guide('2026-12-24'),
+    'tomorrow.md': guide('2026-12-25'),
+    'review.md': guide('2026-11-30'),
+    'body-only.md': guide('2026-11-30', '2026-12-23'),
+    'finding.md': fixture,
+  };
+  const dir = path.join(repositoryRoot, 'content/research');
+  const { readdirSync, readFileSync } = fs;
+  t.mock.method(fs, 'readdirSync', (file, ...args) => file === dir ? Object.keys(files) : readdirSync(file, ...args));
+  t.mock.method(fs, 'readFileSync', (file, ...args) =>
+    typeof file === 'string' && path.dirname(file) === dir ? files[path.basename(file)] : readFileSync(file, ...args));
+  const git = args => {
+    if (args[0] === 'rev-list') {
+      assert.deepEqual(args, ['rev-list', '--first-parent', '-1', '--before=2026-12-23T00:20:00.000Z', 'HEAD']);
+      return before;
+    }
+    if (args[0] === 'show') {
+      const file = path.basename(args[1]);
+      return file === 'body-only.md' ? files[file] + '\n' : files[file].replace('2026-12-18', '2026-11-01');
+    }
+    assert.equal(args[0], 'diff');
+    return args.at(-1) === 'content/newsletter' ? '' : Object.keys(files).map(file => 'content/research/' + file).join('\n');
+  };
+  const select = (...argv) => selectPages(argv, { now, git });
+  assert.deepEqual(select('--daily'), [['research', 'today'], ['research', 'review']]);
+  assert.deepEqual(select('--commit', before), [['research', 'finding']]);
+  assert.deepEqual(select('research/today', 'research/today', 'research/tomorrow', 'research/rss', 'research/gone'),
+    [['research', 'today']]);
+  const workflow = require('yaml').parse(source('.github/workflows/indexnow-newsletter.yml'));
+  assert.equal(workflow.on.schedule[0].cron, '20 0 * * *');
+  assert.ok(workflow.jobs.submit.steps.some(step => step.run?.endsWith(' --daily')));
 });

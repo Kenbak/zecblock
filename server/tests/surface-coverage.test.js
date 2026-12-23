@@ -100,7 +100,7 @@ const SURFACES = {
   menu: { covers: route => route.includes('[') || matching(menu, route), fix: 'add it to lib/navigation.ts, which also feeds site search' },
   sitemap: { covers: route => matching(sitemap, route), fix: 'add it to lib/sitemaps.ts' },
   zift: {
-    covers: route => describePage(SAMPLES[route] || matching(sitemap, route) || route).id !== 'explorer',
+    covers: route => describePage(SAMPLES[route] || matching(sitemap, route) || route, sample.slug).id !== 'explorer',
     fix: 'add it to lib/ask/pages.js with a guide in server/api/v1/lib/ask-page-guides.js',
   },
 };

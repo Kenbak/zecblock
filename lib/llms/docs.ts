@@ -11,7 +11,7 @@
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
-import { getAllResearch, researchIndex } from '@/lib/research';
+import { getAllResearch, relatedResearch, researchIndex } from '@/lib/research';
 import { getAllNewsletters } from '@/lib/newsletter';
 import { RATE_GUIDANCE, RATE_LIMITS, WS_EVENTS, WS_GUIDANCE } from '@/app/docs/conventions';
 import { webSocketUrl } from '@/lib/websocket-url';
@@ -338,20 +338,25 @@ function researchDocs(): LlmsDoc[] {
     section: 'Research' as const,
     body: [
       `RSS feed: ${SITE_URL}/research/rss`, '',
-      ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published} — ${article.summary}`),
+      ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? `Last reviewed ${article.reviewed}`} — ${article.summary}`),
     ].join('\n'),
   };
   return [
     { ...index, markdownPath: markdownPathFor(index.path), markdown: pageMarkdown(index, SITE_URL + index.path) },
     ...articles.map(article => {
       const path = `/research/${article.slug}`;
+      const date = article.published
+        ? `Published ${article.published}${article.updated ? ` · Updated ${article.updated}` : ''}`
+        : `Last reviewed ${article.reviewed}`;
+      const related = relatedResearch(article, articles);
       const markdown = [
         `# ${article.title}`, '',
         `> ${article.summary}`, '',
-        `Published ${article.published}${article.updated ? ` · Updated ${article.updated}` : ''} · Page: ${SITE_URL}${path}`, '',
+        `${date} · Page: ${SITE_URL}${path}`, '',
         article.content, '',
         '## Sources', '',
         ...article.sources.map(({ label, url }) => `- [${label}](${url})`), '',
+        ...(related.length ? ['## Related articles', '', ...related.map(item => `- [${item.title}](${SITE_URL}/research/${item.slug})`), ''] : []),
       ].join('\n');
       return { path, markdownPath: markdownPathFor(path), section: 'Research' as const, title: `${article.title} | ZecBlock`, description: article.summary, markdown };
     }),
@@ -362,11 +367,12 @@ function chartDocs(): LlmsDoc[] {
   return CHART_CATALOG.map(chartDoc);
 }
 
-let cached: LlmsDoc[] | undefined;
+let cached: { day: string; docs: LlmsDoc[] } | undefined;
 
 /** Every Markdown document, in llms.txt order. */
 export function getLlmsDocs(): LlmsDoc[] {
-  if (cached) return cached;
+  const day = new Date().toISOString().slice(0, 10);
+  if (cached?.day === day) return cached.docs;
   const pageDocs = PAGES.map(entry => ({
     path: entry.path,
     markdownPath: markdownPathFor(entry.path),
@@ -389,8 +395,8 @@ export function getLlmsDocs(): LlmsDoc[] {
     markdown: pageMarkdown(entry, `${SITE_URL}${entry.path}${TEMPLATE_PARAMS[entry.path]}`),
   }));
   const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs()];
-  cached = SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section));
-  return cached;
+  cached = { day, docs: SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section)) };
+  return cached.docs;
 }
 
 export function findLlmsDoc(markdownPath: string): LlmsDoc | undefined {

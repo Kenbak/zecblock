@@ -19,7 +19,11 @@ import { analysisFollowUps } from '@/lib/ask/follow-ups';
 import { AskAnswerRating } from './AskAnswerRating';
 
 export default function AskPanel({ pathname, open, onClose, initialSpec }: { pathname: string; open: boolean; onClose: () => void; initialSpec?: AnalysisSpec }) {
-  const page = describePage(pathname);
+  // The client must not carry a list of scheduled slugs or infer publication from a URL.
+  const researchSlug = pathname.startsWith('/research/')
+    ? document.querySelector<HTMLElement>('article[data-research-slug]')?.dataset.researchSlug
+    : undefined;
+  const page = describePage(pathname, researchSlug);
   const [transaction, setTransaction] = useState<string | undefined>(() => pathname.match(/^\/tx\/([a-fA-F0-9]{64})$/)?.[1]);
   const [block, setBlock] = useState<string | undefined>(() => pathname.match(/^\/block\/(0|[1-9]\d{0,8}|[a-fA-F0-9]{64})$/)?.[1]);
   const [turns, setTurns] = useState<AskTurn[]>([]);

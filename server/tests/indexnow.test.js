@@ -130,7 +130,7 @@ test('daily research hints compare reviewed in Git, dedupe release day and gate 
   const before = 'a'.repeat(40);
   const fixture = source('server/tests/fixtures/research/reading-block-times.md');
   const guide = (release, review = '2026-12-18') =>
-    fixture.replace(/^published:.*\nupdated:.*$/m, `reviewed: ${review}\nreleaseAt: ${release}`);
+    fixture.replace(/^published:.*\nupdated:.*$/m, `category: network\nreviewed: ${review}\nreleaseAt: ${release}`);
   const files = {
     'today.md': guide('2026-12-24'),
     'tomorrow.md': guide('2026-12-25'),

@@ -40,5 +40,6 @@ export function hasMarkdownVersion(path: string): boolean {
   const clean = path.split(/[?#]/)[0] || '/';
   if (clean === '/research' || STATIC_PAGES.has(clean)) return true;
   if (Object.keys(MARKDOWN_TEMPLATES).some(prefix => clean.startsWith(prefix))) return true;
+  if (/^\/research\/topic\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clean)) return true;
   return /^\/(charts|newsletter|research)\/[a-z0-9][a-z0-9_-]*$/i.test(clean);
 }

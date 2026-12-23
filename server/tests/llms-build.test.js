@@ -67,12 +67,14 @@ test('every llms.txt link is a built Markdown document served as text/markdown',
   }
 });
 
-const { getAllResearch } = require('jiti').createJiti(__filename, { fsCache: false })('../../lib/research.ts');
-const research = getAllResearch().map(article => `/research/${article.slug}`);
+const { getActiveResearchCategories, getAllResearch, researchTopicPath } = require('jiti').createJiti(__filename, { fsCache: false })('../../lib/research.ts');
+const researchArticles = getAllResearch();
+const research = researchArticles.map(article => `/research/${article.slug}`);
+const researchTopics = getActiveResearchCategories(researchArticles).map(({ category }) => researchTopicPath(category.slug));
 const scheduled = fs.readdirSync(path.join(root, 'content/research'))
   .filter(file => file.endsWith('.md')).map(file => `/research/${file.slice(0, -3)}`)
   .filter(page => !research.includes(page));
-const researchPages = research.length ? ['/research', ...research] : [];
+const researchPages = research.length ? ['/research', ...researchTopics, ...research] : [];
 
 test('research Markdown mirrors follow published content', () => {
   assert.deepEqual(entries.filter(entry => /^\/research[./]/.test(entry.markdownPath))
@@ -80,7 +82,9 @@ test('research Markdown mirrors follow published content', () => {
   for (const page of researchPages) {
     const html = body(`${page.slice(1)}.html`);
     assert.ok(html.includes(`type="text/markdown" href="https://zecblock.com${page}.md"`));
-    if (page !== '/research') assert.match(body(docFile(page + '.md')), /^## Sources$/m);
+    if (page !== '/research' && !page.startsWith('/research/topic/')) {
+      assert.match(body(docFile(page + '.md')), /^## Sources$/m);
+    }
   }
   for (const page of scheduled) {
     for (const file of ['research.html', 'research/rss.body', 'llms.txt.body', 'llms-full.txt.body']) {
@@ -120,6 +124,7 @@ const NO_MARKDOWN = {
   '/charts/[slug]': 'covered per chart from the chart catalog',
   ...(research.length ? {} : { '/research': 'empty index is noindex until the first article' }),
   '/research/[slug]': 'covered per article from content/research',
+  '/research/topic/[category]': 'covered per active topic from content/research',
   '/newsletter/[slug]': 'covered per issue from content/newsletter',
   '/mining/pool/[slug]': 'covered per indexed pool from the sitemap pool paths',
 };

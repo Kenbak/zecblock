@@ -8,13 +8,19 @@ interface ArticleProps {
   reviewed?: string;
   updated?: string;
   section: 'Research' | 'Newsletter';
+  category?: { label: string; path: string };
 }
 
-export function ArticleSchema({ path, title, description, published, updated, reviewed, section }: ArticleProps) {
+export function ArticleSchema({ path, title, description, published, updated, reviewed, section, category }: ArticleProps) {
   const base = getBaseUrl();
   const url = base + path;
   const organization = { '@id': 'https://zecblock.com/#organization' };
   const modified = reviewed ?? updated;
+  const breadcrumbItems = [
+    { '@type': 'ListItem', position: 1, name: section, item: `${base}/${section.toLowerCase()}` },
+    ...(category ? [{ '@type': 'ListItem', position: 2, name: category.label, item: `${base}${category.path}` }] : []),
+    { '@type': 'ListItem', position: category ? 3 : 2, name: title, item: url },
+  ];
   const schema = {
     '@context': 'https://schema.org',
     '@type': reviewed ? 'TechArticle' : 'Article',
@@ -31,10 +37,7 @@ export function ArticleSchema({ path, title, description, published, updated, re
       '@id': url,
       breadcrumb: {
         '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: section, item: `${base}/${section.toLowerCase()}` },
-          { '@type': 'ListItem', position: 2, name: title, item: url },
-        ],
+        itemListElement: breadcrumbItems,
       },
     },
     isPartOf: { '@id': `${base}/#website` },

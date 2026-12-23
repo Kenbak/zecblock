@@ -30,6 +30,10 @@ const paths = load('lib/llms/paths.ts', { '@/lib/sitemaps': sitemap });
 const feed = load('lib/article-feed.ts');
 const inline = load('lib/newsletter/inline.ts');
 
+const sectionHeader = load('components/ui/SectionHeader.tsx');
+const researchBreadcrumb = load('app/research/ResearchBreadcrumb.tsx');
+const researchSearch = load('app/research/ResearchSearch.tsx');
+
 function pageImports(articles, network = 'mainnet') {
   const seo = load('lib/seo.ts', {
     '@/lib/network': { getConfiguredNetwork: () => network, isBonsaiTestnet: () => false },
@@ -41,7 +45,11 @@ function pageImports(articles, network = 'mainnet') {
     '@/lib/research': { ...research, getAllResearch: () => articles },
     '@/lib/newsletter/inline': inline,
     '@/components/ArticleSchema': load('components/ArticleSchema.tsx', { '@/lib/seo': seo }),
+    '@/components/ui/SectionHeader': sectionHeader,
     '@/lib/article-feed': feed,
+    './ResearchSearch': researchSearch,
+    '../ResearchBreadcrumb': researchBreadcrumb,
+    '../../ResearchBreadcrumb': researchBreadcrumb,
     '../../newsletter/newsletter.css': {},
   };
 }
@@ -104,7 +112,7 @@ test('research rejects malformed metadata, invalid dates, empty bodies and reser
     fixture.replace('tags:', 'tag:'), fixture.replace('[blocks, network]', 'network'),
     fixture.split('## Reading')[0], 'No metadata',
   ]) assert.throws(() => research.parseResearchArticle(slug, bad));
-  for (const bad of ['rss', '../example', 'two words']) assert.throws(() => research.parseResearchArticle(bad, fixture));
+  for (const bad of ['rss', 'topic', '../example', 'two words']) assert.throws(() => research.parseResearchArticle(bad, fixture));
   const sources = { 'older.md': fixture.replace('2026-12-21', '2026-12-01'), 'newer.md': fixture };
   const loader = load('lib/research.ts', {
     './newsletter/frontmatter': frontmatter,
@@ -182,13 +190,28 @@ test('research renders fenced code escaped and with its indentation', () => {
   assert.doesNotMatch(html, /```/);
 });
 
-const evergreen = fixture.replace(/^published:.*\nupdated:.*$/m, 'reviewed: 2026-12-19\nreleaseAt: 2026-12-24');
+const evergreen = fixture.replace(/^published:.*\nupdated:.*$/m, 'category: network\nreviewed: 2026-12-19\nreleaseAt: 2026-12-24');
 
-test('research publication modes are exclusive and review/release require calendar dates', () => {
+test('research taxonomy and schema require category on evergreen, keep it optional on findings, and validate featured', () => {
+  assert.ok(research.RESEARCH_CATEGORIES.length >= 5 && research.RESEARCH_CATEGORIES.length <= 7);
+  assert.equal(new Set(research.RESEARCH_CATEGORIES.map(c => c.slug)).size, research.RESEARCH_CATEGORIES.length);
+  for (const category of research.RESEARCH_CATEGORIES) {
+    assert.ok(category.label.length > 0 && category.description.length > 0);
+  }
   const guide = research.parseResearchArticle('guide', evergreen);
   assert.equal(guide.published, undefined);
   assert.equal(guide.reviewed, '2026-12-19');
+  assert.equal(guide.category, 'network');
+  // Dated findings keep working without category, and accept an optional valid category.
+  assert.equal(article.category, undefined);
+  const categorizedFinding = research.parseResearchArticle('categorized-finding', fixture.replace('tags:', 'category: mining\nfeatured: true\ntags:'));
+  assert.equal(categorizedFinding.category, 'mining');
+  assert.equal(categorizedFinding.featured, true);
   for (const raw of [
+    evergreen.replace(/^category:.*$/m, ''),
+    evergreen.replace('category: network', 'category: unknown-topic'),
+    evergreen.replace('tags:', 'featured: "yes"\ntags:'),
+    fixture.replace('tags:', 'category: invalid\ntags:'),
     evergreen.replace(/^reviewed:.*$/m, ''), evergreen.replace(/^releaseAt:.*$/m, ''),
     evergreen.replace('2026-12-19', '2026-02-29'), evergreen.replace('2026-12-24', '2026-12-24T00:00:00Z'),
     evergreen.replace('tags:', 'published: 2026-12-01\ntags:'),
@@ -196,10 +219,117 @@ test('research publication modes are exclusive and review/release require calend
     fixture.replace('tags:', 'reviewed: 2026-12-01\ntags:'),
     fixture.replace('tags:', 'releaseAt: 2026-12-01\ntags:'),
     fixture.replace('tags:', 'related: [rss]\ntags:'),
+    fixture.replace('tags:', 'related: [topic]\ntags:'),
   ]) assert.throws(() => research.parseResearchArticle('guide', raw));
 });
 
-test('one UTC rollover releases HTML, related links, sitemap, RSS and all Markdown surfaces in a warm process', async t => {
+test('research index, category pages, article navigation and sitemap use the fixture set and enforce the release gate', async t => {
+  const path = require('node:path');
+  const fixtureDir = path.join(process.cwd(), 'server/tests/fixtures/research');
+  const fixtureFiles = {
+    'reading-block-times.md': fs.readFileSync(path.join(fixtureDir, 'reading-block-times.md'), 'utf8'),
+    'privacy-overview-fixture.md': fs.readFileSync(path.join(fixtureDir, 'privacy-overview-fixture.md'), 'utf8'),
+    'privacy-memos-fixture.md': fs.readFileSync(path.join(fixtureDir, 'privacy-memos-fixture.md'), 'utf8'),
+    'developers-api-fixture.md': fs.readFileSync(path.join(fixtureDir, 'developers-api-fixture.md'), 'utf8'),
+    'future-quantum-fixture.md': fs.readFileSync(path.join(fixtureDir, 'future-quantum-fixture.md'), 'utf8'),
+  };
+  // Add 5 extra released developer articles so Developers has 7 total (> CATEGORY_PREVIEW_LIMIT = 6).
+  for (let i = 1; i <= 5; i++) {
+    fixtureFiles[`dev-extra-${i}.md`] = fixtureFiles['developers-api-fixture.md']
+      .replace(/featured: true\n/, '')
+      .replace('Placeholder: Querying the latest block via API', `Placeholder: Developer guide ${i}`)
+      .replace('2026-12-19', `2026-12-1${i}`)
+      .replace('2026-12-19', `2026-12-1${i}`);
+  }
+  const contentDir = path.join(process.cwd(), 'content/research');
+  const { readdirSync, readFileSync } = fs;
+  t.mock.method(fs, 'readdirSync', (file, ...args) => file === contentDir ? Object.keys(fixtureFiles) : readdirSync(file, ...args));
+  t.mock.method(fs, 'readFileSync', (file, ...args) =>
+    typeof file === 'string' && path.dirname(file) === contentDir ? fixtureFiles[path.basename(file)] : readFileSync(file, ...args));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T12:00:00Z') });
+
+  const released = research.getAllResearch();
+  assert.ok(!released.some(item => item.slug === 'future-quantum-fixture'));
+  assert.equal(released.filter(item => item.category === 'developers').length, 6);
+  // Add one more developer article via a 7-item array to verify cap = 6 on the index.
+  const dev7 = research.parseResearchArticle('dev-extra-6', fixtureFiles['developers-api-fixture.md']
+    .replace(/featured: true\n/, '')
+    .replace('Placeholder: Querying the latest block via API', 'Placeholder: Developer guide 6')
+    .replaceAll('2026-12-19', '2026-12-10'));
+  const allVisible = [...released, dev7];
+
+  for (const [network, origin] of [['mainnet', base], ['testnet', 'https://testnet.zecblock.com'], ['crosslink-testnet', 'https://crosslink.zecblock.com']]) {
+    const imports = pageImports(allVisible, network);
+    const topicPage = load('app/research/topic/[category]/page.tsx', imports);
+    assert.deepEqual(topicPage.generateStaticParams(), [{ category: 'privacy' }, { category: 'developers' }]);
+    const meta = await topicPage.generateMetadata({ params: Promise.resolve({ category: 'developers' }) });
+    assert.equal(meta.robots.index, network === 'mainnet');
+    assert.equal(meta.robots.follow, true);
+    assert.equal(meta.alternates.canonical, `${origin}/research/topic/developers`);
+    assert.equal(meta.alternates.types?.['text/markdown'], network === 'mainnet' ? `${origin}/research/topic/developers.md` : undefined);
+    assert.equal(meta.openGraph.url, `${origin}/research/topic/developers`);
+    assert.equal(meta.twitter.title, meta.title);
+    assert.match(meta.title, /Developers & API/);
+  }
+
+  const imports = pageImports(allVisible, 'mainnet');
+  const indexPage = load('app/research/page.tsx', imports);
+  const topicPage = load('app/research/topic/[category]/page.tsx', imports);
+  const articlePage = load('app/research/[slug]/page.tsx', imports);
+
+  const indexHtml = render(indexPage.default());
+  assert.equal(indexHtml.match(/<h1\b/g).length, 1);
+  assert.match(indexHtml, /START_HERE/);
+  assert.match(indexHtml, /LATEST_FINDINGS/);
+  assert.match(indexHtml, /HOW_TO_AND_EXPLAINERS/);
+  // Privacy comes before Developers in canonical taxonomy order.
+  assert.ok(indexHtml.indexOf('id="topic-privacy"') < indexHtml.indexOf('id="topic-developers"'));
+  // Developers section is capped at 6 cards on the index, with link to /research/topic/developers.
+  assert.match(indexHtml, /href="\/research\/topic\/developers"/);
+  assert.match(indexHtml, /\+1 more in Developers &amp; API/);
+  assert.doesNotMatch(indexHtml, /Placeholder: Developer guide 6/);
+  // Unreleased quantum fixture and empty quantum category are completely absent.
+  assert.doesNotMatch(indexHtml, /future-quantum-fixture|\/research\/topic\/quantum/);
+
+  // Category page lists ALL 7 developer articles, breadcrumb back to /research, and valid JSON-LD.
+  const devTopicHtml = render(await topicPage.default({ params: Promise.resolve({ category: 'developers' }) }));
+  assert.equal(devTopicHtml.match(/<h1\b/g).length, 1);
+  assert.match(devTopicHtml, /aria-label="Breadcrumb".*href="\/research"/);
+  assert.match(devTopicHtml, /Placeholder: Developer guide 6/);
+  assert.match(devTopicHtml, /href="\/research\/topic\/privacy"/);
+  assert.doesNotMatch(devTopicHtml, /\/research\/topic\/quantum/);
+  const topicSchema = JSON.parse(devTopicHtml.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+  assert.equal(topicSchema['@type'], 'CollectionPage');
+  assert.equal(topicSchema.breadcrumb.itemListElement.length, 2);
+  assert.equal(topicSchema.hasPart.length, 7);
+
+  // Unknown category or category with only unreleased articles returns 404.
+  for (const badCategory of ['quantum', 'not-a-category']) {
+    for (const fn of [topicPage.default, topicPage.generateMetadata]) {
+      await assert.rejects(fn({ params: Promise.resolve({ category: badCategory }) }), /NEXT_HTTP_ERROR_FALLBACK;404/);
+    }
+  }
+
+  // Article page shows category breadcrumb, 3-level JSON-LD BreadcrumbList, prev/next and More in <category>.
+  const devHtml = render(await articlePage.default({ params: Promise.resolve({ slug: 'dev-extra-5' }) }));
+  assert.match(devHtml, /aria-label="Breadcrumb".*href="\/research".*href="\/research\/topic\/developers"/);
+  assert.match(devHtml, /Previous in Developers &amp; API.*href="\/research\/developers-api-fixture"/);
+  assert.match(devHtml, /Next in Developers &amp; API.*href="\/research\/dev-extra-4"/);
+  assert.match(devHtml, /More in Developers &amp; API.*href="\/research\/topic\/developers"/);
+  const articleSchema = JSON.parse(devHtml.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+  assert.equal(articleSchema.mainEntityOfPage.breadcrumb.itemListElement.length, 3);
+  assert.equal(articleSchema.mainEntityOfPage.breadcrumb.itemListElement[1].item, `${base}/research/topic/developers`);
+
+  // Sitemap includes active category pages and excludes unreleased/empty categories.
+  const sitemapEntries = sitemap.getStaticSitemapEntries('content', base, [], allVisible);
+  const urls = sitemapEntries.map(entry => entry.url);
+  assert.ok(urls.includes(`${base}/research/topic/privacy`));
+  assert.ok(urls.includes(`${base}/research/topic/developers`));
+  assert.ok(!urls.includes(`${base}/research/topic/quantum`));
+  assert.ok(!urls.includes(`${base}/research/future-quantum-fixture`));
+});
+
+test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS and all Markdown surfaces in a warm process', async t => {
   const path = require('node:path');
   const jiti = require('jiti').createJiti(__filename, { alias: { '@': process.cwd() }, fsCache: false });
   const docs = jiti('../../lib/llms/docs.ts');
@@ -208,7 +338,7 @@ test('one UTC rollover releases HTML, related links, sitemap, RSS and all Markdo
   const files = {
     'finding.md': fixture.replace('tags:', 'related: [guide]\ntags:'),
     'guide.md': evergreen.replace('tags:', 'related: [finding, later]\ntags:'),
-    'later.md': evergreen.replace('2026-12-24', '2026-12-25'),
+    'later.md': evergreen.replace('2026-12-24', '2026-12-25').replace('category: network', 'category: quantum'),
   };
   const { readdirSync, readFileSync } = fs;
   t.mock.method(fs, 'readdirSync', (file, ...args) => file === dir ? Object.keys(files) : readdirSync(file, ...args));
@@ -217,11 +347,13 @@ test('one UTC rollover releases HTML, related links, sitemap, RSS and all Markdo
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T23:59:59.999Z') });
   const imports = { ...pageImports([]), '@/lib/research': research, '@/lib/llms/docs': docs, '@/lib/llms/paths': paths };
   const index = load('app/research/page.tsx', imports);
+  const topic = load('app/research/topic/[category]/page.tsx', imports);
   const page = load('app/research/[slug]/page.tsx', imports);
   const feed = load('app/research/rss/route.ts', imports);
   const md = load('app/llms-md/[...path]/route.ts', imports);
   const props = slug => ({ params: Promise.resolve({ slug }) });
-  const mirror = () => md.GET(null, { params: Promise.resolve({ path: ['research', 'guide'] }) });
+  const topicProps = category => ({ params: Promise.resolve({ category }) });
+  const mirror = (...segments) => md.GET(null, { params: Promise.resolve({ path: segments }) });
   const outputs = async () => [
     render(index.default()), render(await page.default(props('finding'))), await feed.GET().text(),
     sitemap.serializeUrlSet(sitemap.getStaticSitemapEntries('content', base, [], research.getAllResearch())),
@@ -229,38 +361,59 @@ test('one UTC rollover releases HTML, related links, sitemap, RSS and all Markdo
     docs.findLlmsDoc('/research/finding.md').markdown,
   ];
   assert.deepEqual(page.generateStaticParams(), [{ slug: 'finding' }]);
+  assert.deepEqual(topic.generateStaticParams(), []);
   assert.deepEqual(research.getAllResearch()[0].related, []);
-  for (const output of await outputs()) assert.doesNotMatch(output, /\/research\/(guide|later)/);
-  assert.equal((await mirror()).status, 404);
+  for (const output of await outputs()) {
+    assert.doesNotMatch(output, /\/research\/(guide|later)/);
+    assert.doesNotMatch(output, /\/research\/topic\/(network|quantum)/);
+  }
+  assert.equal((await mirror('research', 'guide')).status, 404);
+  assert.equal((await mirror('research', 'topic', 'network')).status, 404);
   assert.equal(describePage('/research/guide').id, 'explorer');
+  assert.equal(describePage('/research/topic/network').id, 'research');
+  assert.equal(describePage('/research/topic/unknown').id, 'explorer');
   for (const fn of [page.default, page.generateMetadata]) {
     await assert.rejects(fn(props('guide')), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  }
+  for (const fn of [topic.default, topic.generateMetadata]) {
+    await assert.rejects(fn(topicProps('network')), /NEXT_HTTP_ERROR_FALLBACK;404/);
   }
   t.mock.timers.tick(1);
   const released = await outputs();
   for (const output of released) {
     assert.match(output, /\/research\/guide/);
     assert.doesNotMatch(output, /\/research\/later/);
+    assert.doesNotMatch(output, /\/research\/topic\/quantum/);
   }
   const [html, finding, rss, xml] = released;
   assert.equal(html.match(/<h1\b/g).length, 1);
-  assert.match(html, /Findings.*How-to and explainers.*blocks.*Last reviewed December 19, 2026/);
+  assert.match(html, /LATEST_FINDINGS.*HOW_TO_AND_EXPLAINERS.*Network, fees &amp; supply.*Last reviewed December 19, 2026/);
   assert.match(finding, /Related articles/);
   assert.equal(rss.match(/<pubDate>/g).length, 1);
   assert.match(xml, /research\/guide<\/loc>\s*<lastmod>2026-12-19/);
+  assert.match(xml, /research\/topic\/network<\/loc>\s*<lastmod>2026-12-24/);
+  const topicHtml = render(await topic.default(topicProps('network')));
+  assert.match(topicHtml, /Network, fees &amp; supply/);
+  assert.match(topicHtml, /href="\/research\/guide"/);
+  assert.doesNotMatch(topicHtml, /\/research\/later/);
   const guide = render(await page.default(props('guide')));
   assert.equal(describePage('/research/guide', 'guide').id, 'research');
   assert.match(guide, /Last reviewed December 19, 2026/);
+  assert.match(guide, /href="\/research\/topic\/network"/);
   assert.doesNotMatch(guide, /datePublished|Published |2026-12-24|\/research\/later/);
   assert.match(guide, /href="\/research\/finding"/);
   const schema = JSON.parse(guide.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
   assert.equal(schema['@type'], 'TechArticle');
   assert.equal(schema.dateModified, '2026-12-19T00:00:00.000Z');
-  const response = await mirror();
+  const response = await mirror('research', 'guide');
   assert.equal(response.status, 200);
   const markdown = await response.text();
   assert.match(markdown, /Last reviewed 2026-12-19/);
   assert.doesNotMatch(markdown, /Published |undefined|\/research\/later/);
+  const topicMirror = await mirror('research', 'topic', 'network');
+  assert.equal(topicMirror.status, 200);
+  assert.match(await topicMirror.text(), /# Network, fees & supply/);
+  assert.equal((await mirror('research', 'topic', 'quantum')).status, 404);
   delete files['later.md'];
   assert.throws(() => research.getAllResearch(), /Unknown related article later in guide/);
 });

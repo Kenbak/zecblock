@@ -11,7 +11,14 @@
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
-import { getAllResearch, relatedResearch, researchIndex } from '@/lib/research';
+import {
+  getActiveResearchCategories,
+  getAllResearch,
+  relatedResearch,
+  researchIndex,
+  researchTopicMetadata,
+  researchTopicPath,
+} from '@/lib/research';
 import { getAllNewsletters } from '@/lib/newsletter';
 import { RATE_GUIDANCE, RATE_LIMITS, WS_EVENTS, WS_GUIDANCE } from '@/app/docs/conventions';
 import { webSocketUrl } from '@/lib/websocket-url';
@@ -333,16 +340,39 @@ function newsletterDocs(): LlmsDoc[] {
 function researchDocs(): LlmsDoc[] {
   const articles = getAllResearch();
   if (!articles.length) return [];
+  const activeTopics = getActiveResearchCategories(articles);
   const index = {
     ...researchIndex,
     section: 'Research' as const,
     body: [
       `RSS feed: ${SITE_URL}/research/rss`, '',
+      ...(activeTopics.length ? [
+        '## Topics', '',
+        ...activeTopics.map(({ category, articles: group }) =>
+          `- [${category.label}](${SITE_URL}${researchTopicPath(category.slug)}) (${group.length}) — ${category.description}`),
+        '',
+      ] : []),
       ...articles.map(article => `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? `Last reviewed ${article.reviewed}`} — ${article.summary}`),
     ].join('\n'),
   };
+  const topicDocs: LlmsDoc[] = activeTopics.map(({ category, articles: group }) => {
+    const meta = researchTopicMetadata(category);
+    const entry: PageEntry = {
+      ...meta,
+      section: 'Research',
+      body: group.map(article =>
+        `- [${article.title}](${SITE_URL}/research/${article.slug}) · ${article.published ?? `Last reviewed ${article.reviewed}`} — ${article.summary}`
+      ).join('\n'),
+    };
+    return {
+      ...entry,
+      markdownPath: markdownPathFor(meta.path),
+      markdown: pageMarkdown(entry, SITE_URL + meta.path),
+    };
+  });
   return [
     { ...index, markdownPath: markdownPathFor(index.path), markdown: pageMarkdown(index, SITE_URL + index.path) },
+    ...topicDocs,
     ...articles.map(article => {
       const path = `/research/${article.slug}`;
       const date = article.published

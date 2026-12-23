@@ -33,7 +33,8 @@ for (const key of ['NEXT_PUBLIC_HAS_RESEARCH', 'NEXT_PUBLIC_NETWORK_VARIANT']) {
 }
 const { getStaticSitemapEntries, STATIC_SITEMAP_SLUGS } = load('lib/sitemaps.ts');
 const sample = { slug: 'example', date: '2026-01-04', published: '2026-01-04' };
-const sitemap = STATIC_SITEMAP_SLUGS.flatMap(slug => getStaticSitemapEntries(slug, '', [sample], [sample]))
+const evergreenSample = { slug: 'guide', category: 'privacy', reviewed: '2026-01-04', releaseAt: '2026-01-04' };
+const sitemap = STATIC_SITEMAP_SLUGS.flatMap(slug => getStaticSitemapEntries(slug, '', [sample], [sample, evergreenSample]))
   .map(entry => entry.url.split('?')[0]);
 const { describePage } = require('../../lib/ask/pages');
 

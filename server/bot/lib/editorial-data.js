@@ -165,8 +165,8 @@ async function liveCandidates(pool, now, { fetchPrice = fetchSpotPrice } = {}) {
       WHERE t.block_time >= $1-3600 AND t.block_time<$1-30
         AND NOT t.is_coinbase AND t.vin_count=0 AND t.vout_count=0
         AND (COALESCE(t.value_balance_orchard,0)>0 OR COALESCE(t.value_balance_sapling,0)>0)
-        AND t.value_balance_ironwood<=-1000000000000
-      ORDER BY abs(t.value_balance_ironwood) DESC LIMIT 1`, [at]);
+        AND t.value_balance_ironwood<=-$2::bigint
+      ORDER BY abs(t.value_balance_ironwood) DESC,t.txid LIMIT 20`, [at, String(policy.MIN_MIGRATION_ZAT)]);
     for (const row of migrations) {
       const story = policy.migrationStory({ ...row, price_usd: null,
         ironwood_zat: context.pools?.ironwood_pool_size, orchard_zat: context.pools?.orchard_pool_size,

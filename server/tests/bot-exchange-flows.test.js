@@ -142,7 +142,7 @@ test('copy and card: one fact, attribution stated, link to the zecblock tx page,
   assert.equal(custody.evidence.card.kicker, 'Custody · Withdrawal');
 });
 
-test('bars: 500 ZEC floor, top 1%, at least 100 comparable events, unknown entities never post', () => {
+test('bars: 500 ZEC floor, top 0.5%, at least 100 comparable events, unknown entities never post', () => {
   const base = { ...x.classifyRows(fx.rows.krakenWithdrawal()).events[0] };
   assert.equal(story({ ...base, amountZat: '49999999999' }), null, 'below 500 ZEC');
   assert.ok(story(x.classifyRows(fx.rows.hyperunitDeposit()).events[0]), 'the real 602 ZEC Hyperunit deposit qualifies');
@@ -150,7 +150,10 @@ test('bars: 500 ZEC floor, top 1%, at least 100 comparable events, unknown entit
   assert.equal(thin, null, 'too few comparable events');
   const common = x.exchangeFlowStory({ ...base, amountZat: '100000000000', ...x.rankEvent({ ...base, amountZat: '990' + '00000000' },
     [...fx.history(base.blockTime), ...Array.from({ length: 50 }, (_, i) => ({ ...base, txid: String(i).padStart(64, '7'), amountZat: '500000000000', blockTime: base.blockTime - 100 - i }))]) });
-  assert.equal(common, null, 'outside the top 1%');
+  assert.equal(common, null, 'outside the top 0.5%');
+  const at = greater => x.exchangeFlowStory({ ...base, sample_count: 999, greater_count: greater, equal_count: 0, distribution: { bins: [], total: 999 } });
+  assert.ok(at(4), 'exactly the top 0.5% qualifies');
+  assert.equal(at(5), null, 'top 0.6% does not');
   assert.equal(story({ ...base, entity: 'other:x' }), null);
 });
 
@@ -163,9 +166,9 @@ test('selection: per-exchange cooldown, daily cap, and one story per transaction
   assert.equal(policy.select([s], [held(20)], now).skipped[0].reason, 'exchange-cooldown');
   assert.equal(policy.select([s], [held(40)], now).selected.length, 1, 'cooldown is thirty minutes');
   assert.equal(policy.select([s], [held(20, { direction: 'deposit' })], now).selected.length, 1, 'per direction');
-  const many = Array.from({ length: 12 }, (_, i) => held(40 + i, { entity: `e${i}` }));
+  const many = Array.from({ length: 2 }, (_, i) => held(40 + i, { entity: `e${i}` }));
   assert.equal(policy.select([s], many, now).skipped[0].reason, 'exchange-daily-cap');
-  assert.equal(policy.select([s], many.slice(1), now).selected.length, 1, 'daily cap is twelve');
+  assert.equal(policy.select([s], many.slice(1), now).selected.length, 1, 'daily cap is two');
   const flow = { post_type: 'flow_deshield', dedup_key: 'large_flow:x', status: 'posted', created_at: new Date(now - 60000).toISOString(),
     metadata: { txid: s.evidence.txid } };
   assert.equal(policy.select([s], [flow], now).skipped[0].reason, 'same-transaction-already-posted');

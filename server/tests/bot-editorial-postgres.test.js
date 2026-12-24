@@ -64,7 +64,8 @@ test('editorial SQL: canonical flows, provider samples, UTC dates and atomic pub
         (repeat('a',63)||'2',0,0,2000000020000,-2000000000000),
         (repeat('a',63)||'3',1,9000000000000,0,-9000000000000)) v(txid,vin,sap,orc,iw) WHERE b.height=401`);
     const migrated=(await data.liveCandidates(reader,now,withoutPrice)).candidates.filter(c=>c.type==='migration');
-    assert.deepEqual(migrated.map(c=>[c.evidence.txid,c.evidence.from_pool,c.evidence.amount_zat]),[['a'.repeat(63)+'1','sapling','6190098320484']]);
+    assert.deepEqual(migrated.map(c=>[c.evidence.txid,c.evidence.from_pool,c.evidence.amount_zat]),[['a'.repeat(63)+'1','sapling','6190098320484'],
+      ['a'.repeat(63)+'2','orchard','2000000000000']]);
     assert.match(migrated[0].content,/61,900\.98 ZEC just moved from Sapling to Ironwood\./);
     assert.equal(migrated[0].evidence.card.kicker,'Migration · Sapling → Ironwood');
     await db.query(`UPDATE transactions SET value_balance_orchard=1000 WHERE txid=repeat('a',63)||'1'`);

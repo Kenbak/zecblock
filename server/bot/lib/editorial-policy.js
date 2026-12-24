@@ -145,10 +145,10 @@ function poolNode(name, zec, detail, style) {
   return { name, detail: zec ? `${f.zecShort(zec)} ZEC · ${detail}` : detail, style };
 }
 
-// Minimum shield/deshield size. Owner raised it from 500 to 1,000 ZEC on
-// 2026-12-16 to save X API credit: 57 of the 99 flows posted Nov 28–Dec 15
-// were under 1,000 ZEC.
-const MIN_FLOW_ZAT = 1000e8;
+// Minimum shield/deshield size. 500 ZEC spent too much X API credit and
+// 1,000 ZEC (2026-12-16) left the feed mostly exchange transfers, so the owner
+// asked for more flows, swaps and migrations on 2026-12-24.
+const MIN_FLOW_ZAT = 750e8;
 
 function flowStory(flow) {
   const amount = Number(flow.amount_zat), n = Number(flow.sample_count);
@@ -237,10 +237,9 @@ function venueIdentity(swap, into) {
 // also be in the top 1% of its own venue's 30-day history, so the floor only
 // keeps routine swaps out. THORChain's ZEC swaps are smaller: none reached
 // $50K in the 30 days to 2026-11-04 (largest ≈$35K, 99th percentile ≈$30K).
-// Owner set every venue to $250K on 2026-12-16 to save X API credit: 137 of
-// the 161 swaps posted Nov 28–Dec 15 were under $250K. THORChain and Maya
-// will rarely clear it.
-const MIN_SWAP_USD = Object.freeze({ near: 250000, maya: 250000, thorchain: 250000 });
+// $50K spent too much X API credit; $250K (2026-12-16) let under one swap a day
+// through. $150K since 2026-12-24. THORChain and Maya will rarely clear it.
+const MIN_SWAP_USD = Object.freeze({ near: 150000, maya: 150000, thorchain: 150000 });
 
 /**
  * Captions under the two chain logos: the amount and token on each side
@@ -323,9 +322,13 @@ const MIGRATION_SOURCES = {
   mixed: { name: 'Sapling and Orchard', detail: 'shielded', style: 'gold', balance: null },
 };
 
+// Minimum migration into Ironwood. Was 10,000 ZEC until 2026-12-24, which
+// posted none in eight days; 500 ZEC would have posted 20 over Dec 1–24.
+const MIN_MIGRATION_ZAT = 500e8;
+
 function migrationStory(row) {
   const amount = Number(row.amount_zat);
-  if (!Number.isSafeInteger(amount) || amount <= 0 || !/^[a-f0-9]{64}$/.test(row.txid)) return null;
+  if (!Number.isSafeInteger(amount) || amount < MIN_MIGRATION_ZAT || !/^[a-f0-9]{64}$/.test(row.txid)) return null;
   const fromPool = row.from_pool ?? 'orchard';
   const source = MIGRATION_SOURCES[fromPool];
   if (!source) return null;
@@ -661,7 +664,9 @@ function editorialRank(story, history, now) {
 // posting. Milestones are uncapped too (each level posts once). Daily summary
 // types keep one a day. No quota needs filling: an empty selection is valid.
 const EXCHANGE_COOLDOWN_MS = 30 * 60000;
-const EXCHANGE_DAILY_CAP = 12;
+// Exchange transfers are a side topic: at most two a day (owner, 2026-12-24;
+// they were half of all posts since 2026-12-16).
+const EXCHANGE_DAILY_CAP = 2;
 const SIGNAL_DAILY_CAP = 3;
 
 function select(candidates, history, now) {
@@ -686,7 +691,7 @@ function select(candidates, history, now) {
     if (!reason && (c.type === 'exchange_flow' || isFlow(c)) && /^[a-f0-9]{64}$/.test(c.evidence.txid || '')
       && recent.some(p => (typeOf(p) === 'exchange_flow' || isFlow(p)) && evidenceOf(p).txid === c.evidence.txid)) reason = 'same-transaction-already-posted';
     if (!reason && c.type === 'exchange_flow') {
-      // Per exchange and direction: one post per three hours; across exchanges: four a day.
+      // Per exchange and direction: one post per 30 minutes; across exchanges: two a day.
       if (recent.some(p => typeOf(p) === 'exchange_flow' && evidenceOf(p).entity === c.evidence.entity
         && evidenceOf(p).direction === c.evidence.direction && now - new Date(p.created_at) >= 0
         && now - new Date(p.created_at) < EXCHANGE_COOLDOWN_MS)) reason = 'exchange-cooldown';
@@ -735,5 +740,5 @@ function select(candidates, history, now) {
   return { selected, skipped };
 }
 
-module.exports = { MIN_SWAP_USD, MIN_FLOW_ZAT, candidate, heatmapStory, comparison, completeSeries, dailyActivity, weeklyActivity, flowStory, swapStory, swapZecTxids,
+module.exports = { MIN_SWAP_USD, MIN_FLOW_ZAT, MIN_MIGRATION_ZAT, candidate, heatmapStory, comparison, completeSeries, dailyActivity, weeklyActivity, flowStory, swapStory, swapZecTxids,
   migrationStory, reorgStory, crosschainStory, hashStory, signalStory, milestoneStories, poolDrainStories, select, editorialRank, eventTime, isNew, isBreaking };

@@ -31,7 +31,7 @@ test('flow rank uses same-direction samples, includes ties and never invents pre
   const priced=p.flowStory({...flow,price_usd:1483.2445,pool_zat:'406127848872798'});
   assert.match(priced.content,/8,999\.99 ZEC \(\$13\.34M\) just entered Ironwood/);assert.match(priced.content,/Ironwood now holds 4\.06M ZEC\./);
   assert.equal(p.flowStory({...flow,price_usd:0}).evidence.usd,null);
-  assert.equal(p.flowStory({...flow,amount_zat:99999999999}),null);
+  assert.equal(p.flowStory({...flow,amount_zat:74999999999}),null);
   assert.equal(p.flowStory({...flow,equal_count:1000}),null);
   assert.equal(p.flowStory({...flow,sample_count:50}),null);
   assert.equal(p.flowStory({...flow,txid:'bad'}),null);
@@ -51,7 +51,9 @@ test('swap uses explicit provider sample and preserves full provenance URL',()=>
 test('migrations, reorgs and cross-chain days read as plain events with exact context',()=>{
   const m=p.migrationStory({txid:'c'.repeat(64),amount_zat:'1000000000000',block_time:1790812800,price_usd:1420.17,ironwood_zat:'406127848872798'});
   assert.match(m.content,/10,000 ZEC \(\$14\.20M\) just moved from Orchard to Ironwood\./);assert.match(m.content,/no new ZEC was shielded/);
-  assert.equal(p.migrationStory({txid:'bad',amount_zat:'1'}),null);
+  assert.equal(p.migrationStory({txid:'bad',amount_zat:'1000000000000'}),null);
+  assert.ok(p.migrationStory({txid:'c'.repeat(64),amount_zat:'50000000000',block_time:1790812800}),'500 ZEC qualifies');
+  assert.equal(p.migrationStory({txid:'c'.repeat(64),amount_zat:'49999999999',block_time:1790812800}),null);
   const s=p.migrationStory({txid:'0a99f9e23dbe0b8cc7a6b053e5e494b6e04a65e1b463546e7f052ed5f023e345',amount_zat:'6190098320484',
     block_time:1795709124,from_pool:'sapling',price_usd:704.17,sapling_zat:'80000000000000',ironwood_zat:'406127848872798'});
   assert.match(s.content,/61,900\.98 ZEC \(\$43\.\d+M\) just moved from Sapling to Ironwood\./);assert.doesNotMatch(s.content,/Orchard/);

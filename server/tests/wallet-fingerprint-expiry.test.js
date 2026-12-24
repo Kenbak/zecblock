@@ -61,7 +61,7 @@ test('fingerprint counts use the serving node NU7 height and report the current 
 
 test('fingerprint counts are withheld when the node schedule is not authoritative', async () => {
   const pool = recordingPool();
-  const { status, body } = await request({ pool, callZebraRPC: async () => ({ chain: 'main', upgrades: { a: { name: 'NU9', activationheight: 1 } } }) });
+  const { status, body } = await request({ pool, callZebraRPC: async () => ({ chain: 'main', upgrades: { a: { name: 'NU10', activationheight: 1 } } }) });
 
   assert.equal(status, 503);
   assert.equal(body.success, false);

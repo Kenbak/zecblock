@@ -20,7 +20,7 @@ test('synthetic NU7 spacing transition preserves the halving era and extends blo
 test('unknown networks, schedules and upgrades fail closed', () => {
   assert.equal(networkSchedule({}), null);
   assert.equal(networkSchedule(info('regtest')), null);
-  const i = info(); i.upgrades.future = { name: 'NU9', activationheight: 9000000 };
+  const i = info(); i.upgrades.future = { name: 'NU10', activationheight: 9000000 };
   assert.equal(networkSchedule(i), null);
   assert.equal(networkSchedule(info('main', 1)), null);
 });
@@ -44,4 +44,22 @@ test('NU8 is a known upgrade and keeps the 25-second spacing', () => {
   assert.equal(networkSchedule(info('main', 3600000)).nu8Height, null);
   const early = info('main', 3600000); early.upgrades.nu8 = { name: 'NU8', activationheight: 3500000 };
   assert.equal(networkSchedule(early).nu8Height, null, 'NU8 before NU7 is not reported');
+});
+
+test('NU9 is a known upgrade and keeps the 25-second spacing', () => {
+  const withNu9 = (nu9, nu8 = 3700000) => {
+    const i = info('main', 3600000); // Test fixture heights, none announced for NU9.
+    if (nu8) i.upgrades.nu8 = { name: 'NU8', activationheight: nu8 };
+    i.upgrades.nu9 = { name: 'NU9', activationheight: nu9 };
+    return networkSchedule(i);
+  };
+  const before = info('main', 3600000); before.upgrades.nu8 = { name: 'NU8', activationheight: 3700000 };
+  const s = withNu9(3800000);
+  assert.equal(s.nu9Height, 3800000);
+  assert.deepEqual(s.eras, networkSchedule(before).eras);
+  assert.equal(targetSpacing(s, 3800001), 25);
+  assert.equal(halvingHeight(s, 3), halvingHeight(networkSchedule(before), 3));
+  assert.equal(networkSchedule(before).nu9Height, null);
+  assert.equal(withNu9(3650000).nu9Height, null, 'NU9 before NU8 is not reported');
+  assert.equal(withNu9(3800000, null).nu9Height, null, 'NU9 without NU8 is not reported');
 });

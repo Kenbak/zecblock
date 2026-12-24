@@ -3,9 +3,10 @@
 const MAX_HEIGHT = 499_999_999;
 const HALVING_SECONDS = 840_000 * 150;
 const SLOW_START_SECONDS = 10_000 * 150;
-const KNOWN_UPGRADES = new Set(['Overwinter', 'Sapling', 'Blossom', 'Heartwood', 'Canopy', 'NU5', 'NU6', 'NU6.1', 'NU6.2', 'NU6.3', 'NU7', 'NU8']);
-// NU8 (Bonsai post-quantum signatures) keeps NU7's 25-second spacing, so it
-// adds no era. Any later upgrade still fails closed until its spacing is known.
+const KNOWN_UPGRADES = new Set(['Overwinter', 'Sapling', 'Blossom', 'Heartwood', 'Canopy', 'NU5', 'NU6', 'NU6.1', 'NU6.2', 'NU6.3', 'NU7', 'NU8', 'NU9']);
+// NU8 (Bonsai post-quantum signatures) and NU9 (Ironwood action payloads) keep
+// NU7's 25-second spacing in Zakura's NetworkUpgrade::target_spacing, so neither
+// adds an era. Any later upgrade still fails closed until its spacing is known.
 
 function networkSchedule(info) {
   if (!['main', 'test'].includes(info?.chain) || !info.upgrades) return null;
@@ -18,7 +19,10 @@ function networkSchedule(info) {
   // NU8 is reported only after NU7, since it inherits NU7's spacing era.
   const nu8 = upgrades.find(u => u.name === 'NU8');
   const nu8Height = nu7 && nu8 && nu8.activationheight >= nu7.activationheight && nu8.activationheight <= MAX_HEIGHT ? nu8.activationheight : null;
-  return { network: info.chain, source: 'node-upgrade-schedule', nu7Height: nu7?.activationheight ?? null, nu8Height,
+  // NU9 is reported only after NU8, for the same reason.
+  const nu9 = upgrades.find(u => u.name === 'NU9');
+  const nu9Height = nu8Height !== null && nu9 && nu9.activationheight >= nu8Height && nu9.activationheight <= MAX_HEIGHT ? nu9.activationheight : null;
+  return { network: info.chain, source: 'node-upgrade-schedule', nu7Height: nu7?.activationheight ?? null, nu8Height, nu9Height,
     eras: [{ height: 0, seconds: 150 }, { height: blossom.activationheight, seconds: 75 },
       ...(nu7 ? [{ height: nu7.activationheight, seconds: 25 }] : [])] };
 }

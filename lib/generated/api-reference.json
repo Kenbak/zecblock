@@ -6234,6 +6234,55 @@
   },
   {
     "method": "GET",
+    "path": "/v1/addresses/:address/activity",
+    "description": "Totals of a transparent, TEX or post-quantum Bonsai address over a range of UTC days or its whole history: transaction count, received, sent and net zatoshis, and the largest net receipt and largest net spend.",
+    "category": "address",
+    "query": [
+      "from",
+      "to"
+    ],
+    "listKey": null,
+    "zatoshiFields": [
+      "receivedZat",
+      "sentZat"
+    ],
+    "note": "Amounts are exact zatoshi strings and netZat is signed. Change returned to the address counts as both received and sent. Largest movements rank by net effect on this address and count ties. Check range.complete before treating totals as final. Very busy addresses can return 503 over long ranges. Request a shorter range.",
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [
+      {
+        "name": "address",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "First UTC day by block time, inclusive. Default: from the first block."
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Last UTC day by block time, inclusive. Default: through the latest block."
+      }
+    ],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/addresses/:address/graph",
     "description": "Address cluster/linkage graph.",
     "category": "address",

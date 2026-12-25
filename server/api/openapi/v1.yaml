@@ -18194,6 +18194,324 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/addresses/{address}/activity:
+    get:
+      operationId: get_addresses_Address_Activity
+      summary: >-
+        Totals of a transparent, TEX or post-quantum Bonsai address over a range of UTC days or its
+        whole history: transaction count, received, sent and net zatoshis, and the largest net
+        receipt and largest net spend.
+      description: >-
+        from and to are inclusive UTC days by block time, and both are optional: without them the
+        whole history is summarized. receivedZat is everything paid to the address and sentZat
+        everything spent from it, so change returned to the same address counts in both; netZat is
+        not affected. largestNetReceived and largestNetSent rank transactions by their net effect on
+        this address, not by the size of the whole transaction. transactionCount in them is the
+        number of transactions tied at that amount and transactions lists the newest five. Accepts
+        t1/t3 and tu1 (mainnet) or tm/t2 and tutest1/turegtest1 (testnet) addresses, and TEX
+        addresses. Unified, shielded, malformed and other-network addresses return 400, as does an
+        invalid range. A valid address with no activity returns zeros. Very busy addresses can
+        exceed the time limit over long ranges and return 503 ACTIVITY_RANGE_TOO_LARGE; request a
+        shorter range. Whole-history totals must equal those of /v1/addresses/:address, otherwise
+        the response is 503 ACTIVITY_INCONSISTENT. HTTP cache lifetime is 10 seconds; errors are not
+        cached.
+      tags:
+        - address
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: 'First UTC day by block time, inclusive. Default: from the first block.'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: 'Last UTC day by block time, inclusive. Default: through the latest block.'
+      x-cipherscan-legacy-path: /api/address/:address/activity
+      x-cipherscan-legacy-method: GET
+      x-cipherscan-classification: public
+      x-cipherscan-v1-status: adapter
+      responses:
+        '200':
+          description: >-
+            Totals of a transparent, TEX or post-quantum Bonsai address over a range of UTC days or
+            its whole history: transaction count, received, sent and net zatoshis, and the largest
+            net receipt and largest net spend.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - address
+                      - basis
+                      - snapshotHeight
+                      - snapshotHash
+                      - range
+                      - transactionCount
+                      - receivedZat
+                      - sentZat
+                      - netZat
+                      - firstHeight
+                      - firstTime
+                      - lastHeight
+                      - lastTime
+                      - largestNetReceived
+                      - largestNetSent
+                    properties:
+                      address:
+                        type: string
+                        description: The requested address (TEX form when a TEX address was requested).
+                      transparentAddress:
+                        type: string
+                        description: 'Present for TEX requests: the P2PKH address summarized.'
+                      basis:
+                        const: confirmed
+                        description: Canonical indexed chain only; mempool transactions are not counted.
+                      snapshotHeight:
+                        type: integer
+                        description: Indexed chain tip height the totals were read at.
+                      snapshotHash:
+                        type: string
+                        description: Block hash at snapshotHeight.
+                      range:
+                        type: object
+                        required:
+                          - from
+                          - to
+                          - fromHeight
+                          - toHeight
+                          - complete
+                        properties:
+                          from:
+                            type:
+                              - string
+                              - 'null'
+                            format: date
+                            description: 'First UTC day, as requested. null: from the first block.'
+                          to:
+                            type:
+                              - string
+                              - 'null'
+                            format: date
+                            description: 'Last UTC day, inclusive, as requested. null: through the snapshot.'
+                          fromHeight:
+                            type:
+                              - integer
+                              - 'null'
+                            description: >-
+                              Lowest block height with a block time in the range; null when the
+                              range has no block.
+                          toHeight:
+                            type:
+                              - integer
+                              - 'null'
+                            description: >-
+                              Highest block height with a block time in the range; null when the
+                              range has no block.
+                          complete:
+                            type: boolean
+                            description: >-
+                              true once the snapshot tip is past the end of the last day. Totals of
+                              an incomplete or open-ended range can still grow.
+                      transactionCount:
+                        type: integer
+                        description: Confirmed transactions that pay to or spend from the address.
+                      receivedZat:
+                        $ref: '#/components/schemas/ZatoshiString'
+                      sentZat:
+                        $ref: '#/components/schemas/ZatoshiString'
+                      netZat:
+                        type: string
+                        pattern: ^-?[0-9]+$
+                        description: receivedZat minus sentZat, signed zatoshis.
+                      firstHeight:
+                        type:
+                          - integer
+                          - 'null'
+                        description: Height of the first counted transaction; null when there is none.
+                      firstTime:
+                        type:
+                          - integer
+                          - 'null'
+                        description: Earliest block time counted, Unix seconds.
+                      lastHeight:
+                        type:
+                          - integer
+                          - 'null'
+                        description: Height of the last counted transaction; null when there is none.
+                      lastTime:
+                        type:
+                          - integer
+                          - 'null'
+                        description: Latest block time counted, Unix seconds.
+                      largestNetReceived:
+                        type:
+                          - object
+                          - 'null'
+                        required:
+                          - netZat
+                          - transactionCount
+                          - transactions
+                        properties:
+                          netZat:
+                            type: string
+                            pattern: ^-?[0-9]+$
+                            description: >-
+                              Paid to the address minus spent from it in that transaction, signed
+                              zatoshis.
+                          transactionCount:
+                            type: integer
+                            minimum: 1
+                            description: Transactions in the range with exactly this net amount.
+                          transactions:
+                            type: array
+                            maxItems: 5
+                            description: Newest five of them.
+                            items:
+                              type: object
+                              required:
+                                - txid
+                                - height
+                                - time
+                              properties:
+                                txid:
+                                  type: string
+                                  pattern: ^[0-9a-f]{64}$
+                                height:
+                                  type: integer
+                                time:
+                                  type: integer
+                                  description: Block time, Unix seconds.
+                        description: >-
+                          Largest increase of the address balance by one transaction; null when no
+                          transaction increased it.
+                      largestNetSent:
+                        type:
+                          - object
+                          - 'null'
+                        required:
+                          - netZat
+                          - transactionCount
+                          - transactions
+                        properties:
+                          netZat:
+                            type: string
+                            pattern: ^-?[0-9]+$
+                            description: >-
+                              Paid to the address minus spent from it in that transaction, signed
+                              zatoshis.
+                          transactionCount:
+                            type: integer
+                            minimum: 1
+                            description: Transactions in the range with exactly this net amount.
+                          transactions:
+                            type: array
+                            maxItems: 5
+                            description: Newest five of them.
+                            items:
+                              type: object
+                              required:
+                                - txid
+                                - height
+                                - time
+                              properties:
+                                txid:
+                                  type: string
+                                  pattern: ^[0-9a-f]{64}$
+                                height:
+                                  type: integer
+                                time:
+                                  type: integer
+                                  description: Block time, Unix seconds.
+                        description: >-
+                          Largest decrease of the address balance by one transaction, including the
+                          fee it paid; null when no transaction decreased it.
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          description: Validation error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Endpoint credential required or invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '402':
+          description: >-
+            Payment required. Protocol challenges remain in Payment-Required / WWW-Authenticate; the
+            original challenge is also in problem.paymentRequired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Origin or ownership authorization denied.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: JSON body exceeds 1 MB.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rate limited (enforced by the legacy endpoint this proxies to).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: Upstream (legacy API) error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Source temporarily unavailable or still building.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: Upstream (legacy API) timeout.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/addresses/{address}/graph:
     get:
       operationId: get_addresses_Address_Graph

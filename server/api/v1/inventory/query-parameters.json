@@ -411,6 +411,10 @@
     "cursor",
     "limit"
   ],
+  "GET /v1/addresses/:address/activity": [
+    "from",
+    "to"
+  ],
   "GET /v1/addresses/:address/graph": [],
   "GET /v1/crosslink/finalizers": [
     "active"

@@ -40,6 +40,28 @@
 
 const { BROADCAST_ERROR_CODES } = require('../../lib/broadcast-errors');
 
+// One largest net movement of /v1/addresses/:address/activity.
+const ADDRESS_MOVEMENT = {
+  type: ['object', 'null'],
+  required: ['netZat', 'transactionCount', 'transactions'],
+  properties: {
+    netZat: { type: 'string', pattern: '^-?[0-9]+$', description: 'Paid to the address minus spent from it in that transaction, signed zatoshis.' },
+    transactionCount: { type: 'integer', minimum: 1, description: 'Transactions in the range with exactly this net amount.' },
+    transactions: {
+      type: 'array', maxItems: 5, description: 'Newest five of them.',
+      items: {
+        type: 'object',
+        required: ['txid', 'height', 'time'],
+        properties: {
+          txid: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+          height: { type: 'integer' },
+          time: { type: 'integer', description: 'Block time, Unix seconds.' },
+        },
+      },
+    },
+  },
+};
+
 const MANIFEST = [
   { method: 'GET', legacyPath: '/api/network/accounting/history', file: 'server/api/routes/network-readiness.js', classification: 'public', domain: 'network', auth: 'none', description: 'Canonical block fee allocations, shielded activity and sampled NSM/supply history.', v1: { path: '/v1/network/accounting/history', status: 'adapter', shape: 'passthrough', notes: 'All Zat amounts are exact decimal strings or null. Bounded to 120 blocks by default, at most 1000; before is an exclusive height cursor. Fee removal is floor(aggregate block fees * 3 / 5) per active block, never rounded after aggregation. Reserves, supply and pools use retained hash-matched node observations; missed/pre-collection tips remain null. Actual miner receipts use indexed coinbase creation minus authoritative founders/funding allocations, preferring the independent hash/height/network-matched block_subsidy_allocations cache (migration 036), with validated retained subsidy observations as fallback. Historical allocation retrieval never fabricates NSM, pool or supply samples. receiptBlocks counts known actual receipts in each period point, totals, selected totals and legacy coverage; one missing receipt keeps its bucket sum null. NSM net change requires consecutive observations and is neither gross removals nor reissuance. Orphan observations are retained but excluded by a canonical height/hash join. Reissuance remains unavailable. Requires database migration 027 and the accounting observer. Optional period=1d|7d|30d|all selects NU7-only UTC block-header aggregation instead of block pagination; all means since activation. Returns at most approximately 241 time buckets, exact selected-period and since-activation fee totals (per-block rounding first), cumulative minimum removal, and net reserve growth from the preactivation hash-matched sample. Cannot combine period with limit/before. Missing fee/indexed ranges make affected totals and cumulative values null. Period nsmBalanceZat is the last recorded non-null canonical observation within its selected UTC bucket, not a bucket-end balance. nsmSampleHeight, nsmSampleHash and nsmSampleTimestamp identify that exact recorded block; the timestamp is epoch seconds from its block header, not collection time. All sample fields and balance remain null when the bucket has missing canonical blocks or no recorded NSM sample; no earlier out-of-period sample is carried forward. The latest-block reserve and preactivation-baseline reserve-growth requirements remain strict. Reserve growth is not cumulative fees. Responses are cached internally for at most 60 seconds and canonical anchors revalidated on every read.' } },
   { method: 'POST', legacyPath: null, file: 'server/api/v1/routes/ask.js', classification: 'public', domain: 'ask', auth: 'none', description: 'Ask about a page or public data. Send turnScope back for follow-ups. When streaming, progress messages precede the final result or problem.', v1: { path: '/v1/ask/chat', status: 'native', nativeKey: 'ask', shape: 'passthrough' } },
@@ -363,6 +385,49 @@ const MANIFEST = [
         },
       },
       description: 'basis is confirmed: outputs come from the canonical indexed chain only. Outputs created by, or spent by, mempool transactions are not reflected, so an output already spent by a pending transaction can still be listed; there is no includeUnconfirmed option. Accepts t1/t3 (mainnet) and tm/t2 (testnet) addresses of the serving network, and TEX addresses (listed by the P2PKH address they encode, returned as transparentAddress). Unified, shielded and post-quantum addresses, addresses of the other network and malformed or checksum-invalid addresses return 400. Each item has txid, vout, valueZat (decimal-string zatoshis), height, confirmations (tip height - height + 1), coinbase, scriptPubKey (lowercase hex) and scriptPubKeySource: stored when the index holds the script; derived when it does not and the output is P2PKH or P2SH, built exactly from the address (P2PKH 76a914{hash160}88ac, P2SH a914{hash160}87; TEX addresses use the P2PKH script of the key hash they encode); null with a null scriptPubKey for any other output type. totalCount and totalValueZat cover the whole unspent set, not the page; totalValueZat equals the address confirmed balance from /v1/addresses/:address, and the response is 503 UTXO_INCONSISTENT rather than a set that disagrees with it. snapshotHeight/snapshotHash are the chain tip the page was read at. limit is 1-1000 (default 100). Outputs are ordered by txid (lowercase hex) ascending, then vout ascending; this is not chain order. Follow pagination.nextCursor (null on the last page); cursors are bound to the address, and cursors issued before this order was introduced return 400 UTXO_CURSOR_INVALID (start again without a cursor). Each page is read separately: a walk lists every output that stays unspent throughout exactly once and never repeats one, while an output spent before the walk reaches it is not listed and a new output appears only if its position is after the cursor, so compare snapshotHeight across pages and restart when it changed if you need one consistent set. Requests that cannot be read within the 6-second statement limit return 503 UTXO_SET_TOO_LARGE. HTTP cache lifetime is 10 seconds; errors are no-store.',
+    },
+  },
+  {
+    method: 'GET', legacyPath: '/api/address/:address/activity', file: 'server/api/routes/address.js',
+    classification: 'public', domain: 'address', auth: 'none',
+    description: 'Totals of a transparent, TEX or post-quantum Bonsai address over a range of UTC days or its whole history: transaction count, received, sent and net zatoshis, and the largest net receipt and largest net spend.',
+    v1: {
+      path: '/v1/addresses/:address/activity', status: 'adapter', shape: 'passthrough',
+      zatoshiFields: ['receivedZat', 'sentZat'],
+      zatoshiConfidence: 'verified',
+      dataSchema: {
+        type: 'object',
+        required: ['address', 'basis', 'snapshotHeight', 'snapshotHash', 'range', 'transactionCount', 'receivedZat', 'sentZat', 'netZat', 'firstHeight', 'firstTime', 'lastHeight', 'lastTime', 'largestNetReceived', 'largestNetSent'],
+        properties: {
+          address: { type: 'string', description: 'The requested address (TEX form when a TEX address was requested).' },
+          transparentAddress: { type: 'string', description: 'Present for TEX requests: the P2PKH address summarized.' },
+          basis: { const: 'confirmed', description: 'Canonical indexed chain only; mempool transactions are not counted.' },
+          snapshotHeight: { type: 'integer', description: 'Indexed chain tip height the totals were read at.' },
+          snapshotHash: { type: 'string', description: 'Block hash at snapshotHeight.' },
+          range: {
+            type: 'object',
+            required: ['from', 'to', 'fromHeight', 'toHeight', 'complete'],
+            properties: {
+              from: { type: ['string', 'null'], format: 'date', description: 'First UTC day, as requested. null: from the first block.' },
+              to: { type: ['string', 'null'], format: 'date', description: 'Last UTC day, inclusive, as requested. null: through the snapshot.' },
+              fromHeight: { type: ['integer', 'null'], description: 'Lowest block height with a block time in the range; null when the range has no block.' },
+              toHeight: { type: ['integer', 'null'], description: 'Highest block height with a block time in the range; null when the range has no block.' },
+              complete: { type: 'boolean', description: 'true once the snapshot tip is past the end of the last day. Totals of an incomplete or open-ended range can still grow.' },
+            },
+          },
+          transactionCount: { type: 'integer', description: 'Confirmed transactions that pay to or spend from the address.' },
+          receivedZat: { $ref: '#/components/schemas/ZatoshiString' },
+          sentZat: { $ref: '#/components/schemas/ZatoshiString' },
+          netZat: { type: 'string', pattern: '^-?[0-9]+$', description: 'receivedZat minus sentZat, signed zatoshis.' },
+          firstHeight: { type: ['integer', 'null'], description: 'Height of the first counted transaction; null when there is none.' },
+          firstTime: { type: ['integer', 'null'], description: 'Earliest block time counted, Unix seconds.' },
+          lastHeight: { type: ['integer', 'null'], description: 'Height of the last counted transaction; null when there is none.' },
+          lastTime: { type: ['integer', 'null'], description: 'Latest block time counted, Unix seconds.' },
+          largestNetReceived: { ...ADDRESS_MOVEMENT, description: 'Largest increase of the address balance by one transaction; null when no transaction increased it.' },
+          largestNetSent: { ...ADDRESS_MOVEMENT, description: 'Largest decrease of the address balance by one transaction, including the fee it paid; null when no transaction decreased it.' },
+        },
+      },
+      description: 'from and to are inclusive UTC days by block time, and both are optional: without them the whole history is summarized. receivedZat is everything paid to the address and sentZat everything spent from it, so change returned to the same address counts in both; netZat is not affected. largestNetReceived and largestNetSent rank transactions by their net effect on this address, not by the size of the whole transaction. transactionCount in them is the number of transactions tied at that amount and transactions lists the newest five. Accepts t1/t3 and tu1 (mainnet) or tm/t2 and tutest1/turegtest1 (testnet) addresses, and TEX addresses. Unified, shielded, malformed and other-network addresses return 400, as does an invalid range. A valid address with no activity returns zeros. Very busy addresses can exceed the time limit over long ranges and return 503 ACTIVITY_RANGE_TOO_LARGE; request a shorter range. Whole-history totals must equal those of /v1/addresses/:address, otherwise the response is 503 ACTIVITY_INCONSISTENT. HTTP cache lifetime is 10 seconds; errors are not cached.',
     },
   },
   { method: 'GET', legacyPath: '/api/address/:address/graph', file: 'server/api/routes/address.js', classification: 'public', domain: 'address', auth: 'none', description: 'Address cluster/linkage graph.', v1: { path: '/v1/addresses/:address/graph', status: 'adapter', shape: 'passthrough' } },

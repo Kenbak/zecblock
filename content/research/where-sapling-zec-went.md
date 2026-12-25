@@ -13,6 +13,14 @@ sources:
     url: "https://forum.zcashcommunity.com/t/60414"
   - label: "Zcash Foundation: ZCAP poll on the Sapling pause"
     url: "https://forum.zcashcommunity.com/t/60477"
+  - label: "Botrel: A General Cube-Root Discrete Logarithm Attack on Pairing-Based Cryptography (ePrint 2026/3546, preprint)"
+    url: "https://eprint.iacr.org/2026/3546"
+  - label: "ecdlp.live: BLS12-184 solved, December 19, 2026"
+    url: "https://ecdlp.live/proof/3637"
+  - label: "Draft ZIP: Emergency Freeze of Shielded Pools"
+    url: "https://github.com/zcash/zips/pull/1540"
+  - label: "ZIP 209: pool balances cannot go negative"
+    url: "https://zips.z.cash/zip-0209"
   - label: "ZIP 219: no new value into Sapling"
     url: "https://zips.z.cash/zip-0219"
 tags: ["sapling", "ironwood", "shielded", "migration"]
@@ -23,7 +31,7 @@ Sapling, one of Zcash's older shielded pools, held 502,379.54 ZEC at the end of 
 
 Most of it stayed shielded. Of all the ZEC that left Sapling in that time, 71.8% moved straight into Ironwood, the newest shielded pool.
 
-This matters now because of an open vote. On December 22, ten organisations [proposed pausing Sapling withdrawals](https://forum.zcashcommunity.com/t/60414) on January 12, 2027, until a quantum-safe way to recover the funds is live. **ZecBlock is one of the ten co-authors.** This article covers what the chain shows. It doesn't tell you how to vote.
+This matters now because of an open vote. On December 22, ten organisations [proposed pausing Sapling withdrawals](https://forum.zcashcommunity.com/t/60414) on January 12, 2027, until a quantum-safe way to recover the funds is live. **ZecBlock is one of the ten co-authors.** This article covers where the ZEC went, and why the pause is being proposed.
 
 ## Where it went
 
@@ -64,21 +72,39 @@ At the end of December 24, Sapling held 244,905.00 ZEC, or 1.43% of all ZEC. It 
 
 The chain can't tell us much more than that. Everyone can see the pool's total and what crosses its edge. Nobody can see who owns the rest, how many people that is, or how long the coins have been sitting there. A quiet pool may hold forgotten wallets, patient holders, or both.
 
-## What the proposal says
+## Why pause a pool that isn't broken?
 
-The proposal calls the pause "purely precautionary". It says the known attacks on Sapling's cryptography are out of reach today, but have been improving. Ironwood and Orchard are not affected.
+There is now a proposal to [pause Sapling withdrawals](https://forum.zcashcommunity.com/t/60414) on January 12, until a quantum-safe way to recover the funds is live. ZecBlock is one of its ten co-authors. Here is why.
 
-If the pause goes ahead:
+Sapling's proofs rely on a curve called BLS12-381, which Ethereum uses too. Breaking it was thought to take about 2^126 steps. On December 17, a researcher released [a new attack](https://eprint.iacr.org/2026/3546) that brings this down to about 2^85 on paper. Two days later, someone [solved a much smaller cousin of the curve](https://ecdlp.live/proof/3637) in six and a half hours.
 
-- Every Sapling transaction stops, so nobody can move the coins, including an attacker.
-- Coins still in Sapling stay where they are. Holders would use their seed phrase to recover them once the new method is live. It is targeted for January, and no activation block has been set.
-- Keys exported without a seed phrase, for example from an old zcashd wallet, may not be covered. The proposal asks those holders to move before January 12.
+Nobody is known to be able to do this to Sapling today. The new attack would need an impractical amount of memory. But the safety margin got thinner in a matter of weeks, and Zcash's standard is that attacks stay clearly out of reach.
 
-Two advisory polls, one of coinholders and one of the Zcash Community Advisory Panel, run until January 5. Miners can signal too, and ZecBlock [tracks their ballots](https://zecblock.com/governance/sapling-pause-miner-poll).
+Ironwood and Orchard use different curves. No comparable progress has been shown against them.
+
+## What is at risk
+
+Someone who broke the curve could forge withdrawals and take ZEC that was never theirs. Closing Sapling to deposits doesn't prevent that.
+
+The damage would have a ceiling. [Zcash's rules](https://zips.z.cash/zip-0209) never let more ZEC leave a pool than went in, so the total supply would hold. The most anyone could take is what is still in Sapling: 244,905 ZEC.
+
+But that ZEC belongs to the people still in the pool.
+
+## Why set a date now
+
+- **A pause stops everyone, including an attacker.** The coins stay where they are.
+- **Recovery depends on a clean record.** Owners would prove their claim using Sapling's own history. That only works if the pool stopped before anyone could forge entries in it, so waiting for proof of an attack could be too late.
+- **A planned date gives people time to move.** In June, a bug in Orchard had to be contained with an emergency fork, [written under time pressure](https://github.com/zcash/zips/pull/1540).
+
+A pause has a cost too. Anyone still in Sapling on January 12 would have to wait for recovery, which is targeted for January but has no set date. Some in the community would rather see recovery finished first.
+
+Two advisory polls, one for coinholders and one for the Zcash Community Advisory Panel, run until January 5. If you can vote, [read the options](https://forum.zcashcommunity.com/t/60477) and have your say. Miners can signal too, and we [track their ballots here](https://zecblock.com/governance/sapling-pause-miner-poll).
 
 ## If you still have ZEC in Sapling
 
 Moving out is an ordinary send, and it works today. Update your wallet first. Zodl 3.24 and Vizor 0.0.73 have a Sapling to Ironwood migration built in. Zkool can import a Sapling key exported without a seed phrase and send from it, according to Cryppit. In Vizor, Keystone and Ledger accounts can't move Sapling funds. Cryppit also keeps a [list of wallets that can move Sapling funds](https://cryppit.github.io/zcash-readiness/sapling/).
+
+If your key was exported without a seed phrase, for example from an old zcashd wallet, the planned recovery may not cover it. The proposal asks those holders to move before January 12.
 
 It is also worth checking old wallets and backups. Sapling addresses start with `zs1`.
 

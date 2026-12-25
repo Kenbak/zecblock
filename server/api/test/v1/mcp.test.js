@@ -53,7 +53,7 @@ test('official SDK initializes the stateless endpoint and discovers only curated
   const api = await serve(t);
   const client = await api.client();
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 27);
+  assert.equal(tools.length, 28);
   assert.ok(tools.some(tool => tool.name === 'mempool_waits'));
   assert.ok(['exchange_flows_daily', 'exchange_flow_events', 'exchange_flow_counterparties', 'exchange_flow_traces', 'exchange_balances'].every(name => tools.some(tool => tool.name === name)));
   assert.equal(tools.some(tool => /sql|broadcast|scan|private|ask/.test(tool.name)), false);
@@ -98,6 +98,12 @@ test('cursor metadata survives and invalid inputs cannot reach arbitrary routes 
   const poolCall = api.calls.findLast(call => call.url.startsWith('/api/blocks/list'));
   assert.match(poolCall.url, /pool=Foundry(%20|\+)USA/);
   assert.match(poolCall.url, /from=2026-11-22/);
+  const ACTIVITY_ADDRESS = 't1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg';
+  await client.callTool({ name: 'address_activity', arguments: { address: ACTIVITY_ADDRESS, from: '2026-12-23', to: '2026-12-24' } });
+  const activityCall = api.calls.at(-1);
+  assert.match(activityCall.url, new RegExp(`/address/${ACTIVITY_ADDRESS}/activity\\?`));
+  assert.match(activityCall.url, /from=2026-12-23/);
+  assert.match(activityCall.url, /to=2026-12-24/);
   const before = api.calls.length;
   for (const args of [{ limit: 26 }, { pool: '' }, { from: '22-11-2026' }, { limit: 1, url: 'http://private.invalid' }, { cursor: 'x'.repeat(4097) }]) {
     const result = await client.callTool({ name: 'blocks', arguments: args });
@@ -133,7 +139,7 @@ test('mainnet-only venue tools are absent on testnet; endpoint keeps gate and tr
   const api = await serve(t, { NEXT_PUBLIC_NETWORK: 'testnet' });
   const client = await api.client();
   const testnetTools = (await client.listTools()).tools;
-  assert.equal(testnetTools.length, 15);
+  assert.equal(testnetTools.length, 16);
   assert.equal(testnetTools.some(tool => tool.name.startsWith('exchange_')), false, 'testnet exchange flows are never built');
   const testnetAddress = 't2HifwjUj9uyxr9bknR8LFuQbc98c3vkXtu';
   await client.callTool({ name: 'address', arguments: { address: testnetAddress } });

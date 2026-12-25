@@ -6,6 +6,7 @@
  * - GET /api/label/:address - Get label for a specific address
  * - GET /api/address/:address - Get address details and transactions
  * - GET /api/address/:address/utxos - Confirmed unspent transparent outputs
+ * - GET /api/address/:address/activity - Totals and largest net movements over a UTC-day range
  */
 
 const { warmTipKeyed } = require('../lib/block-warmers');
@@ -14,6 +15,7 @@ const { networkName } = require('../lib/network-features');
 const { AddressPaginationError, withAddressSnapshot, prepareAddressPage, addressPageSql, addressPagination } = require('../lib/address-pagination');
 const { getFirstFunding } = require('../lib/address-first-funding');
 const { AddressUtxoError, decodeCursor: decodeUtxoCursor, parseLimit: parseUtxoLimit, readAddressUtxos } = require('../lib/address-utxos');
+const { AddressActivityError, parseRange: parseActivityRange, readAddressActivity } = require('../lib/address-activity');
 const router = express.Router();
 const { validate } = require('../validation');
 const { applyListCacheHeaders, createListCache } = require('../list-cache');
@@ -769,6 +771,60 @@ router.get('/api/address/:address/utxos', validate('addressUtxos'), async (req, 
     logSafeError('Error fetching address UTXOs:', error);
     res.set('Cache-Control', 'no-store');
     res.status(500).json({ error: 'Failed to fetch unspent outputs' });
+  }
+});
+
+/** Transparent (t-address, TEX) and post-quantum Bonsai addresses of this network. */
+function resolveActivityAddress(raw) {
+  const mainnet = networkName() === 'mainnet';
+  const reject = (message, code = 'ACTIVITY_ADDRESS_INVALID') => { throw new AddressActivityError(message, code); };
+  const wrongNetwork = () => reject(`This address belongs to another network; this API serves ${networkName()}.`, 'ACTIVITY_ADDRESS_WRONG_NETWORK');
+  if (isTexAddress(raw)) {
+    if (raw.startsWith('textest1') === mainnet) wrongNetwork();
+    const transparent = texToTransparentAddress(raw);
+    if (!transparent) reject('Invalid TEX address.');
+    return { address: transparent, texAddress: raw };
+  }
+  if (isPqAddress(raw)) {
+    if (!isValidPqAddress(raw)) reject('Invalid post-quantum address.');
+    if (raw.startsWith('tu1') !== mainnet) wrongNetwork();
+    return { address: raw, texAddress: null };
+  }
+  if (/^(u|zs|zc|ztestsapling|zt)/.test(raw)) {
+    reject('Shielded activity is private. Only transparent addresses are supported; for a unified address, query its transparent receiver.', 'ACTIVITY_ADDRESS_UNSUPPORTED');
+  }
+  if (!/^(t1|t3|tm|t2)/.test(raw) || !isValidBase58CheckAddress(raw)) reject('Invalid transparent address.');
+  if (/^t[13]/.test(raw) !== mainnet) wrongNetwork();
+  return { address: raw, texAddress: null };
+}
+
+/**
+ * GET /api/address/:address/activity
+ * Transaction count, received, sent and net zatoshis, and the largest net
+ * movements, over a UTC-day range (or the whole history without from/to).
+ *
+ * Query params:
+ * - from, to: UTC dates, both inclusive and both optional
+ */
+router.get('/api/address/:address/activity', async (req, res) => {
+  try {
+    const { address, texAddress } = resolveActivityAddress(req.params.address);
+    const { from, to } = req.query;
+    const range = parseActivityRange({ from, to });
+    const result = await readAddressActivity(pool, { address, range });
+    res.set('Cache-Control', 'public, max-age=10');
+    res.json({
+      address: texAddress || address,
+      ...(texAddress ? { transparentAddress: address } : {}),
+      ...result,
+    });
+  } catch (error) {
+    res.set('Cache-Control', 'no-store');
+    if (error instanceof AddressActivityError) {
+      return res.status(error.status).json({ error: error.publicMessage, code: error.code });
+    }
+    logSafeError('Error fetching address activity:', error);
+    res.status(500).json({ error: 'Failed to fetch address activity' });
   }
 });
 

@@ -7,6 +7,7 @@ const limit = z.number().int().min(1).max(25).default(10);
 const period = z.enum(['7d', '30d', '90d', '1y', 'all']).optional();
 const hash = z.string().regex(/^[a-fA-F0-9]{64}$/);
 const utcDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+const transparentAddress = z.string().regex(/^(?:t[123mn][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,253})$/);
 // Literal, not imported: the web image builds /docs/mcp from this file alone
 // (.dockerignore). test/v1/mcp.test.js pins it to server/lib/exchange-flows ENTITY_IDS.
 const EXCHANGE_ENTITY_IDS = ['binance', 'kraken', 'coinbase', 'coinbase_prime', 'gemini', 'grayscale', 'kucoin', 'okx', 'bitget', 'gate', 'hyperunit'];
@@ -22,7 +23,8 @@ const tools = [
   ['transaction', '/v1/transactions/:txid', 'One transaction by its complete hash. Public facts do not reveal encrypted recipients or amounts.', { txid: hash }],
   ['mempool', '/v1/mempool', 'Observed pending transactions. This is a transient node observation.', {}],
   ['mempool_waits', '/v1/mempool/waits', 'Historical confirmation waits measured by ZecBlock\'s own observer nodes: percentiles, next-block share and coverage, overall and by fee per action, kind, logical actions and mempool depth. The ready flag indicates seven recorded days. byFeePerActionZip2009 splits at 400 and 1,000 zatoshis. Legacy byFeePerAction splits the same sample at 400 and 5,000. Fees do not predict inclusion.', { days: z.number().int().min(7).max(90).optional() }, true],
-  ['address', '/v1/addresses/:address', 'Public activity of a transparent address, including a post-quantum Bonsai (tu1) address. Does not accept private or viewing keys.', { address: z.string().regex(/^(?:t[123mn][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,253})$/), limit, cursor }],
+  ['address', '/v1/addresses/:address', 'Public activity of a transparent address, including a post-quantum Bonsai (tu1) address. Does not accept private or viewing keys.', { address: transparentAddress, limit, cursor }],
+  ['address_activity', '/v1/addresses/:address/activity', 'Totals of a transparent or post-quantum Bonsai (tu1) address over inclusive UTC from/to dates, or its whole history without them: transaction count, received, sent and net zatoshis, and the largest net receipt and net spend with their transactions. Use it instead of paging through address history. Change returned to the address counts as both received and sent; net does not. range.complete=false means totals can still grow.', { address: transparentAddress, from: utcDate, to: utcDate }],
   ['network_supply', '/v1/network/supply', 'Supply accounting with the source response units and availability.', {}],
   ['network_accounting', '/v1/network/accounting', 'Observed protocol fee, reserve and supply accounting. Unknown is not zero.', {}],
   ['network_fees', '/v1/network/fees', 'ZIP-317 wallet estimates in ZEC for 2, 3 and 5 logical actions. On mainnet ZIP 2009 lowered the rate to 1,000 zatoshis per action at block 3,590,000.', {}],

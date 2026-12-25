@@ -122,6 +122,7 @@
   "GET /v1/addresses/:address": "address-details",
   "GET /v1/addresses/:address/graph": "get-addresses-address-graph",
   "GET /v1/addresses/:address/utxos": "address-utxos",
+  "GET /v1/addresses/:address/activity": "address-activity",
   "GET /v1/crosslink/finalizers": "get-crosslink-finalizers",
   "GET /v1/crosslink/finalizers/:pubkey/participation": "get-crosslink-finalizers-pubkey-participation",
   "GET /v1/crosslink/participation": "get-crosslink-participation",

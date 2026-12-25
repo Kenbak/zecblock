@@ -664,7 +664,8 @@ export function marketHeatCard(history: unknown, price: unknown, now = new Date(
     eyebrow: 'Market heat · Zcash mainnet',
     headline: heat.band,
     caption: 'ZEC against its own past year',
-    detail: heat.monthAgo === null ? '' : `30 days earlier: ${heat.monthAgo}, ${heatBand(heat.monthAgo).toLowerCase()}`,
+    // Without a current quote the score is the last daily close, so the card says which day.
+    detail: !heat.live ? `Daily data to ${formatDay(heat.date)}` : heat.monthAgo === null ? '' : `30 days earlier: ${heat.monthAgo}, ${heatBand(heat.monthAgo).toLowerCase()}`,
     visual: { kind: 'gauge', score: heat.score, low: 'Cold', high: 'Hot' },
     source: 'Context, not a buy or sell signal',
   };

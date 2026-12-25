@@ -9,16 +9,16 @@ import {
 } from '@/lib/fact-cards';
 import { blocksCard, countdownCard, nsmCard, type Nu7Card } from '@/lib/nu7-cards';
 import { bonsaiSupplyCard, nu8CountdownCard, nu8ReadinessCard, pqTransactionsCard } from '@/lib/nu8-cards';
-import { fetchWithDeadline } from '@/lib/server-fetch';
+import { fetchWithDeadline, type NextFetchRequestInit } from '@/lib/server-fetch';
 import { loadUpgradeTrackers } from '@/lib/upgrade-trackers-server';
 import { loadCalendar } from '@/lib/zcash-calendar-server';
 
 const SWAP_TIMEOUT_MS = 20_000;
 
 /** Raw API body, or null on any failure. Builders treat null as unavailable. */
-async function api(network: CardNetwork, path: string, timeoutMs = 8_000): Promise<unknown> {
+async function api(network: CardNetwork, path: string, timeoutMs = 8_000, init: NextFetchRequestInit = { next: { revalidate: 60 } }): Promise<unknown> {
   try {
-    const response = await fetchWithDeadline(`${getApiUrlForNetwork(network)}${path}`, { next: { revalidate: 60 } }, timeoutMs);
+    const response = await fetchWithDeadline(`${getApiUrlForNetwork(network)}${path}`, init, timeoutMs);
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -66,7 +66,12 @@ export async function loadFactCard(id: string, network: CardNetwork): Promise<Fa
     case 'dormant-supply': return dormantSupplyCard(await api(network, '/v1/valuation/hodl-waves?period=30d'));
     case 'market-heat': {
       // Two years cover the 365-day ranking, the 200-day average and the 30-day comparison.
-      const [history, price] = await Promise.all([api(network, '/v1/valuation/history?period=2y'), api(network, '/v1/network/price')]);
+      // Revalidation serves the old quote first after a quiet spell; past five minutes it no longer
+      // counts as current and the card would show yesterday's score beside the page's live one.
+      const [history, price] = await Promise.all([
+        api(network, '/v1/valuation/history?period=2y'),
+        api(network, '/v1/network/price', undefined, { cache: 'no-store' }),
+      ]);
       return marketHeatCard(history, price);
     }
     case 'mvrv': return mvrvCard(await api(network, '/v1/valuation/snapshot'));

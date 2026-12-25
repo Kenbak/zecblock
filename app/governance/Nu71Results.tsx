@@ -3,7 +3,6 @@ import { ANSWERS, NU7_1_PANELS, NU7_1_QUESTIONS, NU7_1_RESULTS_TOPIC, answerCoun
 import type { MinerTally } from '@/lib/miner-poll-data';
 import type { Vote } from '@/lib/governance';
 import { MINER_POLL } from '@/lib/miner-poll';
-import { MINER_POLL_PATH } from '@/components/MinerPollBallot';
 import { ResultsHeading } from './VoteHeader';
 import { Chevron, KIND_LABEL as LABEL, KIND_TEXT as TEXT, Legend, StackedBar, SUMMARY_RESET, pct } from './ResultBits';
 
@@ -43,7 +42,7 @@ function buildGroups(vote: Vote, miners: MinerTally | null): Group[] {
   const minerCount = (i: number, option: number) => answered(i).find(o => o.option === option)?.count ?? 0;
   const miner: Group = {
     key: 'miners', name: 'Miners', unit: 'blocks', method: 'Coinbase ballots · ZecBlock count',
-    source: { label: 'Miner poll tally', href: MINER_POLL_PATH, internal: true },
+    source: { label: 'Miner poll tally', href: MINER_POLL.path, internal: true },
     counts: NU7_1_QUESTIONS.map((_, i) => miners && miners.questions[i] ? [minerCount(i, 1), minerCount(i, 2), minerCount(i, 3)] as const : null),
     noAnswer: NU7_1_QUESTIONS.map((_, i) => miners ? Math.max(miners.totalBlocks - [1, 2, 3].reduce((s, o) => s + minerCount(i, o), 0), 0) : 0),
     format: int,

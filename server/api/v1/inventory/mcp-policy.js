@@ -71,7 +71,7 @@ const SKIPPED_ROUTES = [
     '/v1/migration/scatter', '/v1/migration/scatter/compact', '/v1/migration/tiers', '/v1/shielded-pools/sources', '/v1/shielded-pools/turnstile',
     '/v1/pulse', '/v1/pulse/summary', '/v1/analytics/usage-clock', '/v1/network/supply/transparent-breakdown', '/v1/transparent/exposed',
     '/v1/mining/metrics', '/v1/mining/hashrate-history', '/v1/mining/difficulty-stability', '/v1/mining/orphan-rates', '/v1/mining/orphan-rates/daily',
-    '/v1/mining/rewards', '/v1/mining/miner-behavior', '/v1/mining/zodl-leaderboard', '/v1/mining/polls/nu7-1', '/v1/uncles/observed',
+    '/v1/mining/rewards', '/v1/mining/miner-behavior', '/v1/mining/zodl-leaderboard', '/v1/mining/polls/nu7-1', '/v1/mining/polls/sapling-pause', '/v1/uncles/observed',
   ] },
   { reason: 'Crosslink feature network only.', routes: [
     '/v1/crosslink', '/v1/crosslink/finalizers', '/v1/crosslink/finalizers/:pubkey', '/v1/crosslink/finalizers/:pubkey/participation',

@@ -5491,6 +5491,20 @@
   },
   {
     "method": "GET",
+    "path": "/v1/mining/polls/sapling-pause",
+    "description": "Tally of the miner poll on pausing Sapling withdrawals, from coinbase Miner Data ballots.",
+    "category": "mining",
+    "query": [],
+    "listKey": null,
+    "zatoshiFields": [],
+    "note": "One vote per canonical block at heights 3722500–3753600. Option 1 schedules the pause for January 12, 2027, option 2 sets no fixed date and option 3 sets no policy. Percentages use all 31,101 blocks. Only coinbase script ballots are read. memoUncheckedBlocks identifies possible uncounted memo ballots. Reorgs can change counts until final.",
+    "ownershipToken": false,
+    "pagination": null,
+    "parameters": [],
+    "requestBody": null
+  },
+  {
+    "method": "GET",
     "path": "/v1/migration/overview",
     "description": "Sapling→Orchard/Ironwood migration overview.",
     "category": "migration",

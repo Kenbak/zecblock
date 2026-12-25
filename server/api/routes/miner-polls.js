@@ -2,12 +2,13 @@
  * Miner sentiment poll routes
  *
  * GET /api/mining/polls/nu7-1 — tally of NU7.1 miner ballots in coinbase Miner Data
+ * GET /api/mining/polls/sapling-pause — the same for the Sapling pause poll
  */
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
 const { getAddressPoolName } = require('../mining-pools');
-const { START_HEIGHT, END_HEIGHT, TALLY_SQL, tallyRows } = require('../lib/miner-poll');
+const { NU7_1, SAPLING_PAUSE, TALLY_SQL, tallyRows } = require('../lib/miner-poll');
 
 const router = express.Router();
 let pool, redisClient;
@@ -18,34 +19,39 @@ router.use((req, res, next) => {
   next();
 });
 
-const CACHE_KEY = 'zcash:mining:polls:nu7-1:v1';
-
-router.get('/api/mining/polls/nu7-1', async (req, res) => {
-  try {
+/** One poll's tally: cached briefly, because reorgs can change it until it is final. */
+function tallyHandler(poll) {
+  const cacheKey = `zcash:mining:polls:${poll.electionId}:v1`;
+  return async (req, res) => {
     try {
-      if (redisClient?.isOpen) {
-        const hit = await redisClient.get(CACHE_KEY);
-        if (hit) return res.json({ success: true, ...JSON.parse(hit) });
-      }
-    } catch {}
+      try {
+        if (redisClient?.isOpen) {
+          const hit = await redisClient.get(cacheKey);
+          if (hit) return res.json({ success: true, ...JSON.parse(hit) });
+        }
+      } catch {}
 
-    const tip = await pool.query('SELECT MAX(height) AS height FROM blocks');
-    const tipHeight = tip.rows[0]?.height == null ? null : Number(tip.rows[0].height);
-    if (tipHeight == null) return res.status(503).json({ error: 'Miner poll tally is not available' });
+      const tip = await pool.query('SELECT MAX(height) AS height FROM blocks');
+      const tipHeight = tip.rows[0]?.height == null ? null : Number(tip.rows[0].height);
+      if (tipHeight == null) return res.status(503).json({ error: 'Miner poll tally is not available' });
 
-    const rows = tipHeight >= START_HEIGHT
-      ? (await pool.query(TALLY_SQL, [START_HEIGHT, Math.min(tipHeight, END_HEIGHT)])).rows
-      : [];
-    const data = { ...tallyRows(rows, { tipHeight, getPoolName: getAddressPoolName }), generatedAt: new Date().toISOString() };
+      const rows = tipHeight >= poll.startHeight
+        ? (await pool.query(TALLY_SQL, [poll.startHeight, Math.min(tipHeight, poll.endHeight)])).rows
+        : [];
+      const data = { ...tallyRows(rows, { poll, tipHeight, getPoolName: getAddressPoolName }), generatedAt: new Date().toISOString() };
 
-    // Short TTL while blocks still arrive or the end is unconfirmed; reorgs can still change it.
-    const ttl = data.state === 'final' ? 600 : 20;
-    try { if (redisClient?.isOpen) await redisClient.setEx(CACHE_KEY, ttl, JSON.stringify(data)); } catch {}
-    return res.json({ success: true, ...data });
-  } catch (err) {
-    logSafeError('mining/polls/nu7-1 error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
+      // Short TTL while blocks still arrive or the end is unconfirmed.
+      const ttl = data.state === 'final' ? 600 : 20;
+      try { if (redisClient?.isOpen) await redisClient.setEx(cacheKey, ttl, JSON.stringify(data)); } catch {}
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      logSafeError(`mining/polls/${poll.electionId} error:`, err);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  };
+}
+
+router.get('/api/mining/polls/nu7-1', tallyHandler(NU7_1));
+router.get('/api/mining/polls/sapling-pause', tallyHandler(SAPLING_PAUSE));
 
 module.exports = router;

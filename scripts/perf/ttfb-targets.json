@@ -298,6 +298,12 @@
       "core": true
     },
     {
+      "id": "governance-sapling-pause-miner-poll",
+      "routeGroup": "/governance/sapling-pause-miner-poll",
+      "path": "/governance/sapling-pause-miner-poll",
+      "core": true
+    },
+    {
       "id": "calendar",
       "routeGroup": "/calendar",
       "path": "/calendar",

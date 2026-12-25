@@ -18,6 +18,7 @@ import { ProposalList } from '../ProposalList';
 import { HowToVote } from '../HowToVote';
 import { Nu71Results } from '../Nu71Results';
 import { NU7_1_RESULTS_TOPIC, NU7_1_ROUND_ID, NU7_1_SUMMARY } from '@/lib/nu7-1-poll';
+import { MINER_POLL } from '@/lib/miner-poll';
 import { fetchMinerTally } from '@/lib/miner-poll-data';
 
 export const revalidate = 60;
@@ -98,7 +99,7 @@ export default async function VotePage({ params }: Props) {
   // (Valar's voting site root is retired.) Only the community forum is linked from ballot data.
   const discussion = /^https:\/\/forum\.zcashcommunity\.com\//.test(vote.round.discussion_url) ? vote.round.discussion_url : null;
   const organizerLink = nu71 ? { href: NU7_1_RESULTS_TOPIC, label: 'Organizers’ results' } : discussion ? { href: discussion, label: 'Organizer discussion' } : null;
-  const miners = nu71 ? await fetchMinerTally(revalidate) : null;
+  const miners = nu71 ? await fetchMinerTally(MINER_POLL, revalidate) : null;
   // Open and tallying rounds: revealed-share counts are public before ZEC weights are.
   const liveShares = open || vote.state === 'tallying' ? await getLiveShares(vote.round) : null;
   const deadline = new Date(vote.round.vote_end_time * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });

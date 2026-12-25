@@ -42,21 +42,24 @@ const VECTORS = [
 
 test('web and server parsers agree with the draft ZIP ballot rules', () => {
   for (const [input, expected, reason] of VECTORS) {
-    assert.deepEqual(server.parseMinerPollBallot(input), expected, `server: ${reason}`);
-    assert.deepEqual(web.parseMinerPollBallot(input), expected, `web: ${reason}`);
+    assert.deepEqual(server.parseMinerPollBallot(input, server.NU7_1), expected, `server: ${reason}`);
+    assert.deepEqual(web.parseMinerPollBallot(input, web.MINER_POLL), expected, `web: ${reason}`);
   }
-  assert.deepEqual(web.parseMinerPollBallot(hex('zpoll:nu7-1:12-31/').toUpperCase()), ['1', '2', '-', '3', '1']);
+  assert.deepEqual(web.parseMinerPollBallot(hex('zpoll:nu7-1:12-31/').toUpperCase(), web.MINER_POLL), ['1', '2', '-', '3', '1']);
 });
 
-test('web and server share the poll window', () => {
-  assert.equal(web.MINER_POLL.startHeight, server.START_HEIGHT);
-  assert.equal(web.MINER_POLL.endHeight, server.END_HEIGHT);
-  assert.equal(web.MINER_POLL_BLOCKS, 38451);
-  assert.equal(web.MINER_POLL.questions.length, server.QUESTION_COUNT);
-  assert.equal(web.isInMinerPollWindow(3591199), false);
-  assert.equal(web.isInMinerPollWindow(3591200), true);
-  assert.equal(web.isInMinerPollWindow(3629650), true);
-  assert.equal(web.isInMinerPollWindow(3629651), false);
+test('web and server share every poll definition', () => {
+  const definition = ({ electionId, startHeight, endHeight, questions, options }) => ({
+    electionId, startHeight, endHeight, questionCount: questions.length, optionCount: options.length,
+  });
+  assert.deepEqual(definition(web.MINER_POLL), server.NU7_1);
+  assert.deepEqual(definition(web.SAPLING_PAUSE_POLL), server.SAPLING_PAUSE);
+  assert.equal(web.minerPollBlocks(web.MINER_POLL), 38451);
+  assert.equal(web.minerPollBlocks(web.SAPLING_PAUSE_POLL), 31101);
+  assert.equal(web.isInMinerPollWindow(3591199, web.MINER_POLL), false);
+  assert.equal(web.isInMinerPollWindow(3591200, web.MINER_POLL), true);
+  assert.equal(web.isInMinerPollWindow(3629650, web.MINER_POLL), true);
+  assert.equal(web.isInMinerPollWindow(3629651, web.MINER_POLL), false);
 });
 
 const getPoolName = (address) => ({ tA: 'Pool A', tB: 'Pool B' })[address] || null;
@@ -73,7 +76,7 @@ test('tally counts one vote per block relative to every block in the window', ()
     row(3591203, null, '', true), // shielded coinbase, no script ballot
     row(3591204, null, hex('zpoll:nu7-1:3----/'), true),
   ];
-  const t = server.tallyRows(rows, { tipHeight: 3591204, getPoolName });
+  const t = server.tallyRows(rows, { poll: server.NU7_1, tipHeight: 3591204, getPoolName });
   assert.equal(t.state, 'open');
   assert.equal(t.totalBlocks, 38451);
   assert.equal(t.observedBlocks, 5);
@@ -93,14 +96,14 @@ test('tally counts one vote per block relative to every block in the window', ()
 });
 
 test('tally lifecycle follows the 100-confirmation finality rule', () => {
-  const state = (tipHeight) => server.tallyRows([], { tipHeight, getPoolName }).state;
+  const state = (tipHeight) => server.tallyRows([], { poll: server.NU7_1, tipHeight, getPoolName }).state;
   assert.equal(state(3591199), 'upcoming');
   assert.equal(state(3591200), 'open');
   assert.equal(state(3629650), 'confirming');
   assert.equal(state(3629748), 'confirming');
   assert.equal(state(3629749), 'final');
-  assert.equal(server.tallyRows([], { tipHeight: 3591199, getPoolName }).expectedObservedBlocks, 0);
-  assert.equal(server.tallyRows([], { tipHeight: 3700000, getPoolName }).expectedObservedBlocks, 38451);
+  assert.equal(server.tallyRows([], { poll: server.NU7_1, tipHeight: 3591199, getPoolName }).expectedObservedBlocks, 0);
+  assert.equal(server.tallyRows([], { poll: server.NU7_1, tipHeight: 3700000, getPoolName }).expectedObservedBlocks, 38451);
 });
 
 test('per-pool ballots credit payout addresses, never a coinbase tag claim', () => {
@@ -112,8 +115,42 @@ test('per-pool ballots credit payout addresses, never a coinbase tag claim', () 
     row(3591200, 't1SpoofingMinerAddressxxxxxxxxxxxxx', `${foundryTag}${hex('zpoll:nu7-1:11111/')}`),
     row(3591201, viaBtc, hex('zpoll:nu7-1:22222/')),
   ];
-  const t = server.tallyRows(rows, { tipHeight: 3591201, getPoolName: pools.getAddressPoolName });
+  const t = server.tallyRows(rows, { poll: server.NU7_1, tipHeight: 3591201, getPoolName: pools.getAddressPoolName });
   assert.equal(t.blocksWithBallot, 2); // totals are unchanged: one block, one vote
   assert.deepEqual(t.pools.map(p => [p.pool, p.ballots]), [['ViaBTC', 1], [null, 1]]);
   assert.equal(t.recentBallots.find(b => b.height === 3591200).pool, null);
+});
+
+test('Sapling pause ballots answer one question and never mix with NU7.1', () => {
+  const vectors = [
+    [hex('zpoll:sapling-pause:1/'), ['1']],
+    [push('/MyPool/ zpoll:sapling-pause:2/'), ['2']],
+    [hex('zpoll:sapling-pause:3/'), ['3']],
+    [hex('zpoll:sapling-pause:4/'), null],
+    [hex('zpoll:sapling-pause:-/'), null],
+    [hex('zpoll:sapling-pause:11/'), null],
+    [hex('zpoll:sapling-pause:/'), null],
+    [hex('zpoll:sapling-pause:9/ zpoll:sapling-pause:2/'), ['2']],
+    [hex('zpoll:nu7-1:11111/'), null],
+  ];
+  for (const [input, expected] of vectors) {
+    assert.deepEqual(server.parseMinerPollBallot(input, server.SAPLING_PAUSE), expected);
+    assert.deepEqual(web.parseMinerPollBallot(input, web.SAPLING_PAUSE_POLL), expected);
+  }
+  assert.equal(server.parseMinerPollBallot(hex('zpoll:sapling-pause:1/'), server.NU7_1), null);
+
+  const tally = (tipHeight, rows = []) => server.tallyRows(rows, { poll: server.SAPLING_PAUSE, tipHeight, getPoolName });
+  assert.deepEqual([3722499, 3722500, 3753600, 3753698, 3753699].map(h => tally(h).state),
+    ['upcoming', 'open', 'confirming', 'confirming', 'final']);
+  const t = tally(3722502, [
+    row(3722499, 'tA', hex('zpoll:sapling-pause:1/')), // before the window
+    row(3722500, 'tA', hex('zpoll:sapling-pause:1/')),
+    row(3722501, 'tB', hex('zpoll:sapling-pause:2/')),
+    row(3722502, 'tB', hex('/B/')),
+  ]);
+  assert.equal(t.electionId, 'sapling-pause');
+  assert.equal(t.totalBlocks, 31101);
+  assert.equal(t.observedBlocks, 3);
+  assert.equal(t.questions.length, 1);
+  assert.deepEqual(t.questions[0].options.map(o => o.count), [1, 1, 0]);
 });

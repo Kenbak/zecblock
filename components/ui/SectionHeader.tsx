@@ -13,6 +13,7 @@ import Link from 'next/link';
 export function PageHeader({
   eyebrow,
   eyebrowHref,
+  back,
   title,
   subtitle,
   actions,
@@ -21,9 +22,11 @@ export function PageHeader({
   titleAsHeading = true,
 }: {
   /** Mono uppercase label, e.g. "MINING" — rendered as "> MINING" */
-  eyebrow: string;
+  eyebrow?: string;
   /** Optional parent link, using the standard eyebrow instead of a separate back row. */
   eyebrowHref?: string;
+  /** Plain link to the parent page, for pages without an eyebrow. */
+  back?: { href: string; label: string };
   title: ReactNode;
   subtitle?: ReactNode;
   /** Optional right-aligned controls (count, export button, period selector, ...) */
@@ -46,9 +49,10 @@ export function PageHeader({
   const Title = titleAsHeading ? 'h1' : 'div';
   return (
     <div className={`mb-8 animate-fade-in ${className}`}>
-      <p className="type-label text-muted uppercase mb-3">
+      {back && <Link href={back.href} className="mb-3 inline-block rounded-sm text-sm text-secondary transition-colors hover:text-primary"><span aria-hidden="true">‹</span> {back.label}</Link>}
+      {eyebrow && <p className="type-label text-muted uppercase mb-3">
         <span className="opacity-50" aria-hidden="true">{'>'}</span> {eyebrowHref ? <Link href={eyebrowHref} className="rounded-sm underline decoration-cipher-border underline-offset-4 transition-colors hover:text-primary hover:decoration-current">{eyebrow}</Link> : eyebrow}
-      </p>
+      </p>}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="min-w-0">
           <Title className="type-page text-primary font-sans">{title}</Title>

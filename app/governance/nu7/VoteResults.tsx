@@ -17,7 +17,7 @@ export function VoteResults({ results }: { results: Results }) {
     <section className="mb-8" aria-labelledby="results-heading">
       <h2 id="results-heading" className="sr-only">{published ? 'Published results' : 'Results'}</h2>
       <VoteHeader
-        status={<StatusBadge muted={!published} label={published ? 'Results published' : results.state === 'pending' ? 'Awaiting final results' : 'Results temporarily unavailable'} />}
+        status={<StatusBadge tone={published ? 'closed' : results.state === 'pending' ? 'counting' : 'problem'} label={published ? 'Results published' : results.state === 'pending' ? 'Awaiting final results' : 'Results temporarily unavailable'} />}
         when={<>Closed <span className="font-mono text-primary">{CLOSED}</span></>}
         action={<a href="#verify-results" className="hover:underline">Verify the tally ↓</a>}
         notice={published ? null : 'A complete finalized tally could not be confirmed. This does not mean zero votes were cast. Reload this page or check the source links below.'}

@@ -1,33 +1,36 @@
 import Link from 'next/link';
 import { votingWalletsFor } from '@/lib/governance';
+import Image from 'next/image';
 import { OpenOnHash } from './OpenOnHash';
 
 const ZODL_GUIDE = 'https://zodl.com/zodl-3-10-0-coinholder-polling-with-ironwood-support/';
 
+const WALLET_LOGOS = { zodl: '/brands/zodl.png', vizor: '/brands/vizor.png', zkool: '/brands/wallets/zkool.png' } as const;
+
 /** General instructions; eligibility and availability belong to each poll. */
-export function HowToVote({ snapshotHeight, roundId }: { snapshotHeight?: number; roundId?: string }) {
+export function HowToVote({ snapshotHeight, roundId, plain = false }: { snapshotHeight?: number; roundId?: string; /** No card, for the hub. */ plain?: boolean }) {
   const wallets = votingWalletsFor(roundId);
   const only = wallets.length === 1 ? wallets[0] : null;
   return (
     <details
       id="how-to-vote"
-      className="group scroll-mt-48 rounded-xl border border-cipher-border bg-cipher-card"
+      className={`group scroll-mt-48 ${plain ? '' : 'rounded-xl border border-cipher-border bg-cipher-card'}`}
     >
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-5">
+      <summary className={`flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 [&::-webkit-details-marker]:hidden ${plain ? '' : 'px-4 sm:px-5'}`}>
         <span className="text-sm font-semibold text-primary">How to vote <span className="ml-1 inline-block text-muted transition-transform group-open:rotate-90" aria-hidden="true">›</span></span>
-        <span className="text-xs text-muted">{only ? `In ${only.name} only · ` : 'In your wallet · '}3 steps</span>
+        {only && <span className="text-xs text-muted">In {only.name} only</span>}
       </summary>
-      <div className="border-t border-cipher-border-subtle px-4 pb-4 sm:px-5">
+      <div className={plain ? 'pb-2' : 'border-t border-cipher-border-subtle px-4 pb-4 sm:px-5'}>
       <ol className="mt-4 grid gap-5 md:grid-cols-3">
         <li>
-          <h3 className="text-sm font-medium text-primary"><span className="mr-2 font-mono text-cipher-gold">01</span>Open a supported wallet</h3>
+          <h3 className="text-sm font-medium text-primary">1. Open a supported wallet</h3>
           <p className="mt-2 text-sm leading-relaxed text-secondary">{only ? <>This poll is supported in <span className="font-medium text-primary">{only.name}</span> only. </> : null}Update your wallet to the latest version and let it finish syncing. Use its voting section to find the poll.</p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-cipher-gold">
-            {wallets.map(w => <a key={w.id} href={w.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{w.name} ↗</a>)}
+            {wallets.map(w => <a key={w.id} href={w.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline"><Image src={WALLET_LOGOS[w.id]} alt="" width={16} height={16} className="h-4 w-4 rounded" />{w.name} ↗</a>)}
           </div>
         </li>
         <li>
-          <h3 className="text-sm font-medium text-primary"><span className="mr-2 font-mono text-cipher-gold">02</span>Check your eligible balance</h3>
+          <h3 className="text-sm font-medium text-primary">2. Check your eligible balance</h3>
           <p className="mt-2 text-sm leading-relaxed text-secondary">Follow the wallet’s eligibility check. Each poll uses a snapshot: an earlier point in the blockchain used to determine which funds can vote.</p>
           {snapshotHeight !== undefined && (
             <Link href={`/block/${snapshotHeight}`} prefetch={false} className="mt-2 inline-block text-xs text-cipher-gold hover:underline">
@@ -36,7 +39,7 @@ export function HowToVote({ snapshotHeight, roundId }: { snapshotHeight?: number
           )}
         </li>
         <li>
-          <h3 className="text-sm font-medium text-primary"><span className="mr-2 font-mono text-cipher-gold">03</span>Review, choose &amp; submit</h3>
+          <h3 className="text-sm font-medium text-primary">3. Review, choose &amp; submit</h3>
           <p className="mt-2 text-sm leading-relaxed text-secondary">Read the proposals, choose your answers or abstain where offered, then submit in your wallet before the deadline. Check the wallet’s status to confirm submission.</p>
         </li>
       </ol>

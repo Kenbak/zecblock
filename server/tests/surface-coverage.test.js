@@ -115,12 +115,18 @@ for (const [name, { covers, fix }] of Object.entries(SURFACES)) {
   });
 }
 
+const minerPolls = fs.readFileSync(path.join(root, 'lib/miner-poll.ts'), 'utf8');
+const listedPolls = minerPolls.match(/MINER_POLLS: readonly MinerPoll\[\] = \[([^\]]+)\]/)[1].split(',').map(name => name.trim());
+const MINER_POLL_PATHS = listedPolls.map(name => minerPolls.match(new RegExp(`const ${name}: MinerPoll = \\{[^}]*?path: '([^']+)'`))[1]);
+
 test('a page left out of the menu is still linked from the page named in its reason', () => {
   for (const [route, reason] of Object.entries(EXEMPT.menu)) {
     const parent = reason.match(/^linked from (\/\S+)$/)?.[1];
     if (!parent) continue;
     const dir = path.join(root, 'app', parent);
     const sources = fs.readdirSync(dir).filter(file => file.endsWith('.tsx')).map(file => fs.readFileSync(path.join(dir, file), 'utf8'));
-    assert.ok(sources.some(source => source.includes(route)), `${route} is not linked from ${parent}`);
+    // The governance hub links every poll in MINER_POLLS through its `path`.
+    const listed = sources.some(source => source.includes('MINER_POLLS.map')) && MINER_POLL_PATHS.includes(route);
+    assert.ok(listed || sources.some(source => source.includes(route)), `${route} is not linked from ${parent}`);
   }
 });

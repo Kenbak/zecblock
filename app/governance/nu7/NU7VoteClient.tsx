@@ -257,8 +257,7 @@ export function NU7VoteClient({ initialData, resultsState, resultsContent, initi
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       {/* Header */}
       <PageHeader
-        eyebrow="GOVERNANCE"
-        eyebrowHref="/governance"
+        back={{ href: '/governance', label: 'Governance' }}
         title={closed ? "NU7 Coinholder Vote Results" : "NU7 Coinholder Vote"}
         subtitle="Private coinholder vote on NU7 scope: issuance smoothing, Sprout deprecation, 25-second blocks and upgrade schedule. Organized by Valar Group and Project Tachyon."
         actions={closed ? undefined : <PhaseBadge phase={phase} />}

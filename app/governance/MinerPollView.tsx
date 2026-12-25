@@ -16,9 +16,10 @@ const answers = (ballot: string) => ballot.split('') as MinerPollAnswer[];
 const STATE_LABEL: Record<Tally['state'], string> = {
   upcoming: 'Opens soon',
   open: 'Voting open',
-  confirming: 'Closed · confirming',
+  confirming: 'Awaiting confirmations',
   final: 'Final',
 };
+const STATE_TONE = { upcoming: 'upcoming', open: 'open', confirming: 'counting', final: 'closed' } as const;
 
 const TONE: Record<MinerPollOption['tone'], { bar: string; text: string }> = {
   support: { bar: 'bg-cipher-green', text: 'text-cipher-green' },
@@ -78,7 +79,7 @@ export function MinerPollView({ poll, tally, description, action, context, runBy
     <GovernanceShell title={poll.title} description={description} path={poll.path}>
       <div className="space-y-6">
         <VoteHeader
-          status={<StatusBadge label={tally ? STATE_LABEL[tally.state] : 'Tally unavailable'} muted={!tally} />}
+          status={<StatusBadge label={tally ? STATE_LABEL[tally.state] : 'Tally unavailable'} tone={tally ? STATE_TONE[tally.state] : 'problem'} />}
           when={<>Blocks <span className="font-mono text-primary">{fmt(poll.startHeight)}–{fmt(poll.endHeight)}</span></>}
           action={action}
           notice={!tally ? <>The count could not be loaded. This does not mean no ballots were cast. Check the <a className="underline" href={links.officialTally}>official tally ↗</a>.</>

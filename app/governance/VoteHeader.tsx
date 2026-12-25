@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { VoteTone } from '@/lib/governance-hub';
 
 /**
  * The one header every vote page uses: status, date and a single action on
@@ -7,9 +8,30 @@ import type { ReactNode } from 'react';
  */
 export type VoteMetric = { label: string; value: ReactNode; note?: ReactNode; accent?: 'gold' | 'green' };
 
-/** The single status pill: gold while there is something to see or do, neutral otherwise. */
-export function StatusBadge({ label, muted = false }: { label: string; muted?: boolean }) {
-  return <span className={`inline-flex shrink-0 rounded-md border px-2 py-1 font-mono text-caption uppercase tracking-wider ${muted ? 'border-cipher-border text-secondary' : 'border-brand-gold/30 bg-brand-gold/5 text-brand-gold'}`}>{label}</span>;
+/** Green is open now, red needs attention, grey is over or not started. Gold stays the link colour. */
+const TONE: Record<VoteTone, { icon: string; badge: string }> = {
+  open: { icon: 'text-cipher-green', badge: 'border-cipher-green/30 bg-cipher-green/10 text-cipher-green' },
+  upcoming: { icon: 'text-primary', badge: 'border-cipher-border text-primary' },
+  counting: { icon: 'text-secondary', badge: 'border-cipher-border text-secondary' },
+  closed: { icon: 'text-muted', badge: 'border-cipher-border text-muted' },
+  problem: { icon: 'text-danger', badge: 'border-danger/30 bg-danger/10 text-danger' },
+};
+
+const SHAPE: Record<VoteTone, ReactNode> = {
+  open: <><circle cx="10" cy="10" r="7.25" /><circle cx="10" cy="10" r="3.5" fill="currentColor" stroke="none" /></>,
+  upcoming: <><circle cx="10" cy="10" r="7.25" /><path d="M10 6v4.25l2.75 1.75" /></>,
+  counting: <path d="M5.5 3h9M5.5 17h9M6.5 3v2.5L10 10l3.5-4.5V3M6.5 17v-2.5L10 10l3.5 4.5V17" />,
+  closed: <><circle cx="10" cy="10" r="7.25" /><path d="m6.75 10.25 2.25 2.25 4.25-4.75" /></>,
+  problem: <><path d="M10 3 2.75 16.25h14.5z" /><path d="M10 8v3.75M10 14v.1" /></>,
+};
+
+/** Shape and colour both carry the status; the row or badge beside it names it in words. */
+export function StatusIcon({ tone, className = 'h-5 w-5' }: { tone: VoteTone; className?: string }) {
+  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className} ${TONE[tone].icon}`} aria-hidden="true">{SHAPE[tone]}</svg>;
+}
+
+export function StatusBadge({ label, tone }: { label: string; tone: VoteTone }) {
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-caption uppercase tracking-wider ${TONE[tone].badge}`}><StatusIcon tone={tone} className="h-3.5 w-3.5" />{label}</span>;
 }
 
 const ACCENT = { gold: 'text-brand-gold', green: 'text-cipher-green' } as const;
@@ -55,10 +77,10 @@ export function timeLeft(untilMs: number, nowMs: number): string {
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-/** Section heading shared by every results block: mono label left, legend or note right. */
+/** Section heading shared by every results block: label left, legend or note right. */
 export function ResultsHeading({ id, children, aside }: { id?: string; children: ReactNode; aside?: ReactNode }) {
   return <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-    <h2 id={id} className="font-mono text-xs uppercase tracking-wider text-muted">{children}</h2>
+    <h2 id={id} className="text-base font-semibold text-primary">{children}</h2>
     {aside}
   </div>;
 }

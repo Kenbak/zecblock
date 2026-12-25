@@ -124,7 +124,7 @@ export default async function QuantumPage() {
 
         <section id="upgrades" className="mb-12 scroll-mt-28" aria-labelledby="upgrades-heading">
           <ChapterHeader id="upgrades" eyebrow="HOW_IT_WORKS" title="How the upgrades work">
-          Two separate changes: post-quantum signatures for transparent {CURRENCY}, and post-quantum soundness for Ironwood.
+          Three separate changes: post-quantum signatures for transparent {CURRENCY}, then post-quantum soundness and privacy for Ironwood.
         </ChapterHeader>
         <div className="grid gap-6 lg:grid-cols-2">
           <section id="bonsai" className="card card-static flex flex-col scroll-mt-28">
@@ -174,7 +174,7 @@ export default async function QuantumPage() {
             <ul className="mt-5 space-y-3">
               {[
                 'No activation block is set yet. ZecBlock will count down once nodes carry the height.',
-                'Post-quantum privacy is a separate step. Draft ZIPs for Xiphos would make payments private against a quantum computer too; their design and date are still being discussed.',
+                'Soundness does not hide payments from a quantum computer. That is the separate privacy proposal below.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -182,8 +182,32 @@ export default async function QuantumPage() {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap gap-4 mt-auto pt-5 text-caption">
-              <a href={IRONWOOD_PQ.privacyDraftZipUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy draft ZIP ↗</a>
+          </section>
+
+          <section id="ironwood-privacy" className="card card-static scroll-mt-28 lg:col-span-2">
+            <div className="flex items-center gap-3 mb-4">
+              <svg viewBox="0 0 32 32" className="w-8 h-8" aria-hidden="true">
+                <rect width="32" height="32" rx="6" fill="rgb(var(--color-ironwood-rgb) / 0.12)" />
+                <path d="M10 15h12v8H10zM12.5 15v-2.5a3.5 3.5 0 0 1 7 0V15" stroke={ironwood} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <Badge color="muted" variant="subtle">Proposed, no date</Badge>
+            </div>
+            <h3 className="type-section text-primary font-sans mb-3">Ironwood: post-quantum privacy</h3>
+            <p className="type-prose text-secondary max-w-3xl">
+              Shielded payments are encrypted with an elliptic-curve key exchange. Someone who knows your address could save the chain today and read your payments later with a quantum computer. Zcash Labs proposes adding <span className="whitespace-nowrap">ML-KEM-1024</span>, a post-quantum key exchange standardized by NIST, next to the current one. An attacker would have to break both.
+            </p>
+            <div className="grid gap-3 mt-5 sm:grid-cols-3">
+              <Fact value="ML-KEM-1024" label="Added to today’s key exchange" />
+              <Fact value={`${IRONWOOD_PQ.payloadBytes.toLocaleString('en-US')} bytes`} label="Extra data in every Ironwood action" />
+              <Fact value={`${((IRONWOOD_PQ.compactActionBytes + IRONWOOD_PQ.payloadBytes) / IRONWOOD_PQ.compactActionBytes).toFixed(1)}×`} label="Wallet sync download per action, against today" />
+            </div>
+            <p className="mt-5 text-caption text-secondary max-w-3xl">
+              It would protect new payments to new addresses, not payments already on-chain. The extra data is a draft for NU9, and the encryption still needs its own ZIP. Xiphos is another draft design for the same job.
+            </p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-5 text-caption">
+              <a href={IRONWOOD_PQ.privacyProposalUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Zcash Labs proposal ↗</a>
+              <a href={IRONWOOD_PQ.payloadDraftZipUrl} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Payload draft ZIP ↗</a>
+              <a href={IRONWOOD_PQ.xiphosDraftZipUrl} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Xiphos draft ZIPs ↗</a>
             </div>
           </section>
         </div>

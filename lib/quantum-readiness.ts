@@ -146,9 +146,19 @@ export const BONSAI = {
 
 /**
  * Ironwood's post-quantum path. Soundness: in-place upgrade announced by Zcash Labs for January 2027 (no height yet).
- * Privacy: a separate step, only a draft ZIP so far, with no date.
+ * Privacy: a separate step with no date. Zcash Labs proposed ECDH plus ML-KEM-1024 on 2026-12-24
+ * (its own ZIP is still being written), carried in the 1,600-byte action payload drafted for NU9.
+ * Xiphos is an earlier draft design for the same job.
  */
-export const IRONWOOD_PQ = { soundTarget: 'January 2027', privacyDraftZipUrl: 'https://github.com/zcash/zips/pull/1499' } as const;
+export const IRONWOOD_PQ = {
+  soundTarget: 'January 2027',
+  privacyProposalUrl: 'https://x.com/ZcashLabs/status/2136137636498788453',
+  payloadDraftZipUrl: 'https://github.com/zcash/zips/pull/1605',
+  xiphosDraftZipUrl: 'https://github.com/zcash/zips/pull/1499',
+  payloadBytes: 1_600,
+  /** Compact-sync bytes a wallet downloads per Ironwood action, before the payload. */
+  compactActionBytes: 148,
+} as const;
 
 /** NU8 (Bonsai) activated on the public Zcash testnet at this block on 2026-12-11. */
 export const PUBLIC_TESTNET_NU8_HEIGHT = 4_726_000;

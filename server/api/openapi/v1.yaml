@@ -18223,6 +18223,7 @@ paths:
           required: true
           schema:
             type: string
+          example: t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg
         - name: from
           in: query
           required: false
@@ -18444,6 +18445,64 @@ paths:
                           fee it paid; null when no transaction decreased it.
                   meta:
                     $ref: '#/components/schemas/Meta'
+              examples:
+                mainnet:
+                  summary: >-
+                    GET
+                    /v1/addresses/t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg/activity?from=2026-12-01&to=2026-12-24
+                  value:
+                    data:
+                      address: t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg
+                      basis: confirmed
+                      snapshotHeight: 3715155
+                      snapshotHash: 0000000000124932c2fd22ce0f09c610c7a16543aa8ca16fcd0752739f822d24
+                      range:
+                        from: '2026-12-01'
+                        to: '2026-12-24'
+                        fromHeight: 3629244
+                        toHeight: 3712150
+                        complete: true
+                      transactionCount: 3430
+                      receivedZat: '137050616712'
+                      sentZat: '136591550877'
+                      netZat: '459065835'
+                      firstHeight: 3629248
+                      firstTime: 1796083288
+                      lastHeight: 3712121
+                      lastTime: 1798156070
+                      largestNetReceived:
+                        netZat: '66357468'
+                        transactionCount: 1
+                        transactions:
+                          - txid: 328dba969da928411d9f2677c434655159419910faf7b8717eba4916bf29a747
+                            height: 3639667
+                            time: 1796344237
+                      largestNetSent:
+                        netZat: '-1521126691'
+                        transactionCount: 1
+                        transactions:
+                          - txid: d28bff495c49ee7841a44a5a653657a6963726c9b4fbc72a8a31a45d08ec5c95
+                            height: 3636202
+                            time: 1796257142
+                    meta:
+                      requestId: efbed464-e40d-42f7-87ef-ac35a51a957a
+                      network: mainnet
+                      generatedAt: '2026-12-25T20:52:37.388Z'
+                      indexedHeight: 3715155
+                      source:
+                        indexedHeight: null
+                        observedAt: null
+                      cache:
+                        status: unknown
+                        ageSeconds: null
+                      freshness:
+                        status: unknown
+                        ageSeconds: null
+                      units:
+                        authoritativeMonetary: zatoshi
+                        authoritativeEncoding: decimal-string
+                        zatoshiPerZec: '100000000'
+                        legacyFormattedFields: field-defined
         '400':
           description: Validation error.
           content:

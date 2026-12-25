@@ -37,6 +37,7 @@ module.exports = {
   '/v1/mining/hashrate-share': 'Shares use each pool’s fraction of canonical blocks by UTC header day. Today is partial. Unrecognized periods fall back to seven days.',
   '/v1/mining/miner-behavior': 'Completed UTC reward days reflect spending at refresh time. sellRatio measures outputs moved and cannot establish sales. Unattributed payouts are excluded. Check coverage and its 48-hour freshness threshold. Unavailable snapshots give summary=null.',
   '/v1/mining/polls/nu7-1': 'One vote per canonical block at heights 3591200–3629650. Percentages use all 38,451 blocks. Only coinbase script ballots are read. memoUncheckedBlocks identifies possible uncounted memo ballots. Reorgs can change counts until final.',
+  '/v1/mining/polls/sapling-pause': 'One vote per canonical block at heights 3722500–3753600. Option 1 schedules the pause for January 12, 2027, option 2 sets no fixed date and option 3 sets no policy. Percentages use all 31,101 blocks. Only coinbase script ballots are read. memoUncheckedBlocks identifies possible uncounted memo ballots. Reorgs can change counts until final.',
   '/v1/migration/activity': 'volumeZat is the exact sum in zatoshis for each bucket.',
   '/v1/migration/summary': 'Amounts are exact integer zatoshis.',
   '/v1/addresses/rich-list': 'Use fields ending in Zat for exact decimal-string zatoshis. ZEC numbers are for display.',

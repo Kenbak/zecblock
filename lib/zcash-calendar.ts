@@ -100,6 +100,9 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
     // NU7.1 miner sentiment poll (Zcash Foundation pilot). Heights are authoritative.
     { id: 'miner-poll-open', kind: 'poll', title: 'NU7.1 miner poll: voting opens', detail: 'Miners signal on the five NU7.1 questions with a ballot in each block they mine.', anchor: { height: 3_591_200 }, href: '/governance/nu7-1-miner-poll' },
     { id: 'miner-poll-close', kind: 'poll', title: 'NU7.1 miner poll: voting closes', detail: 'Last block that counts; the result is final 100 blocks later.', anchor: { height: 3_629_650 }, href: '/governance/nu7-1-miner-poll' },
+    // Miner poll on pausing Sapling withdrawals (Zcash Foundation). Heights are authoritative.
+    { id: 'sapling-pause-poll-open', kind: 'poll', title: 'Sapling pause miner poll: voting opens', detail: 'Miners signal on pausing Sapling withdrawals with a ballot in each block they mine.', anchor: { height: 3_722_500 }, href: '/governance/sapling-pause-miner-poll' },
+    { id: 'sapling-pause-poll-close', kind: 'poll', title: 'Sapling pause miner poll: voting closes', detail: 'Last block that counts; the result is final 100 blocks later.', anchor: { height: 3_753_600 }, href: '/governance/sapling-pause-miner-poll' },
     // ZIP 2009 deployment: nodes report the lower fee to wallets from this block (wallet fee policy, not a consensus rule).
     { id: 'zip2009-fee', kind: 'milestone', title: 'Standard fee drops to 1,000 zatoshis', detail: 'Wallets move together from 5,000 to 1,000 zatoshis per logical action (ZIP 2009).', anchor: { height: 3_590_000 }, href: 'https://zips.z.cash/zip-2009', external: true },
     // ZIP 237 / ZIP 259: NSM begins reissuing part of the reserve on top of block rewards.

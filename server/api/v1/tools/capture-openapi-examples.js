@@ -12,6 +12,7 @@ const TARGETS = [
   { key: 'GET /v1/blocks/:heightOrHash', url: '/v1/blocks/3000000', params: { heightOrHash: '3000000' } },
   { key: 'GET /v1/transactions/:txid', url: `/v1/transactions/${TXID}`, params: { txid: TXID } },
   { key: 'GET /v1/addresses/:address', url: `/v1/addresses/${ADDRESS}`, params: { address: ADDRESS } },
+  { key: 'GET /v1/addresses/:address/activity', url: `/v1/addresses/${ADDRESS}/activity?from=2026-12-01&to=2026-12-24`, params: { address: ADDRESS } },
   { key: 'GET /v1/transactions', url: '/v1/transactions?limit=2', params: {} },
   { key: 'GET /v1/transactions/shielded', url: '/v1/transactions/shielded?flow_type=shield&limit=2', params: {} },
   { key: 'GET /v1/addresses/:address/utxos', url: `/v1/addresses/${ADDRESS}/utxos?limit=2`, params: { address: ADDRESS } },

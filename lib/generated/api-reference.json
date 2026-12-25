@@ -6256,7 +6256,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "t1VTjv7XF3hYqxQkxKmHHErvus3bDrbbkGg"
       },
       {
         "name": "from",

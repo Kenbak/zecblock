@@ -81,3 +81,66 @@ export function livePriceChange(points: ValuationPoint[], quote: PriceQuote | nu
   const change = (quote!.price! / previous - 1) * 100;
   return Number.isFinite(change) ? { change, since } : null;
 }
+
+export type HeatBand = 'Cold' | 'Cool' | 'Neutral' | 'Warm' | 'Hot';
+export const HEAT_BANDS: readonly HeatBand[] = ['Cold', 'Cool', 'Neutral', 'Warm', 'Hot'];
+export interface HeatReading { key: 'costBasis' | 'trend' | 'spending'; value: number; percentile: number }
+export interface MarketHeat { score: number; band: HeatBand; live: boolean; date: string; readings: HeatReading[]; monthAgo: number | null }
+const HEAT_WINDOW = 365;
+/** Same score ranked over four years: one-year heat is relative, so the page shows both. */
+export const HEAT_LONG_WINDOW = 1460;
+/** Share of the sample below the value; ties count half. */
+const percentileOf = (value: number, sample: number[]) =>
+  sample.reduce((sum, n) => sum + (n < value ? 1 : n === value ? 0.5 : 0), 0) / sample.length * 100;
+export const heatBand = (score: number): HeatBand => HEAT_BANDS[Math.min(4, Math.max(0, Math.floor(score / 20)))];
+/**
+ * Where ZEC sits against its own past year, 0 (cold) to 100 (hot). Equal-weight mean of
+ * three percentiles, each ranked in the last 365 completed days: price / modeled realized
+ * price (MVRV), price / 200-day average, and 7-day average SOPR. NUPL restates MVRV and
+ * 90-day momentum tracks the 200-day trend, so neither is counted. A fresh quote replaces
+ * the daily price in the first two. Any missing input makes the score unavailable, never 0.
+ * Descriptive only: it does not forecast price.
+ */
+export function marketHeat(points: ValuationPoint[], quote: PriceQuote | null, now: number, window = HEAT_WINDOW): MarketHeat | null {
+  const last = points.at(-1);
+  if (!last || !snapshotIsRecent(last.date, now)) return null;
+  const end = utcDay(last.date);
+  const byDay = new Map(points.map(p => [utcDay(p.date), p]));
+  const mean = (day: number, days: number, read: (p: ValuationPoint) => number | null) => {
+    let sum = 0;
+    for (let i = 0; i < days; i++) {
+      const point = byDay.get(day - i * DAY);
+      const value = point ? read(point) : null;
+      if (!positive(value)) return null;
+      sum += value;
+    }
+    return sum / days;
+  };
+  const average200 = (day: number) => mean(day, 200, p => p.priceUsd);
+  const daily: Record<HeatReading['key'], (day: number) => number | null> = {
+    costBasis: day => byDay.get(day)?.mvrv ?? null,
+    trend: day => { const average = average200(day); const price = byDay.get(day)?.priceUsd; return average && positive(price) ? price / average : null; },
+    spending: day => mean(day, 7, p => p.soprSource === 'transparent_spends' ? p.sopr : null),
+  };
+  const read = (day: number, current: Partial<Record<HeatReading['key'], number | null>> = {}): HeatReading[] | null => {
+    const readings: HeatReading[] = [];
+    for (const key of ['costBasis', 'trend', 'spending'] as const) {
+      const sample = Array.from({ length: window }, (_, i) => daily[key](day - i * DAY));
+      const value = key in current ? current[key] : sample[0];
+      if (!positive(value) || !sample.every(positive)) return null;
+      readings.push({ key, value, percentile: percentileOf(value, sample as number[]) });
+    }
+    return readings;
+  };
+  const scoreOf = (readings: HeatReading[]) => readings.reduce((sum, r) => sum + r.percentile, 0) / readings.length;
+  const live = quoteIsFresh(quote, now);
+  const average = average200(end);
+  const readings = read(end, live ? {
+    costBasis: positive(last.realizedPrice) ? quote!.price! / last.realizedPrice : null,
+    trend: average ? quote!.price! / average : null,
+  } : {});
+  if (!readings) return null;
+  const score = Math.round(scoreOf(readings));
+  const previous = read(end - 30 * DAY);
+  return { score, band: heatBand(score), live, date: last.date.slice(0, 10), readings, monthAgo: previous && Math.round(scoreOf(previous)) };
+}

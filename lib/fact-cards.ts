@@ -9,6 +9,7 @@ import type { SpeedSummary } from './block-speed';
 import { getChainLogoSrc } from './chain-logos';
 import { formatUpgradeDuration } from './network-upgrades';
 import { getPoolLogoSrc } from './pool-logos';
+import { heatBand, marketHeat, type PriceQuote, type ValuationPoint } from './valuation';
 
 export type CardNetwork = 'mainnet' | 'testnet';
 export type CardColor = 'gold' | 'shielded' | 'transparent' | 'ironwood' | 'orchard' | 'sapling' | 'sprout' | 'shielding' | 'deshielding' | 'purple' | 'muted';
@@ -27,6 +28,8 @@ export type CardVisual =
   | { kind: 'split'; rows: CardRow[] }
   /** Upcoming dated milestones, nearest first: when, what, and at which block. */
   | { kind: 'agenda'; rows: CardAgendaRow[] }
+  /** Five-band dial, 0 (cold) to 100 (hot). */
+  | { kind: 'gauge'; score: number; low: string; high: string }
   | null;
 
 export type FactCard = {
@@ -79,6 +82,9 @@ export const FACT_CARDS: readonly FactCardDef[] = [
   { id: 'dormant-supply', title: 'Dormant transparent supply', category: 'Valuation', networks: mainnet, href: '/valuation#hodl-waves',
     tags: ['holders', 'hodl', 'hodl waves', 'dormant', 'age', 'long-term', 'coins', 'utxo', 'transparent', 'supply'],
     description: 'Share of transparent ZEC that has not moved in over a year, split by coin age.' },
+  { id: 'market-heat', title: 'Market heat', category: 'Valuation', networks: mainnet, href: '/valuation#market-heat',
+    tags: ['market heat', 'gauge', 'sentiment', 'valuation', 'hot', 'cold', 'mvrv', 'sopr', '200-day average', 'price'],
+    description: 'Where ZEC sits against its own past year, from 0 (cold) to 100 (hot). Context, not a buy or sell signal.' },
   { id: 'mvrv', title: 'MVRV ratio', category: 'Valuation', networks: mainnet, href: '/valuation#mvrv',
     tags: ['mvrv', 'valuation', 'realized price', 'realized cap', 'cost basis', 'market value', 'price', 'usd'],
     description: 'ZEC’s market price against its realized price, the average price at which coins last moved.' },
@@ -645,6 +651,22 @@ export function dormantSupplyCard(payload: unknown, now = new Date()): FactCard 
     detail: `${formatWholeCoins(coinsToZat(dormant), 'ZEC')} of ${formatWholeCoins(coinsToZat(total), 'ZEC')} · shielded coins not counted`,
     visual: { kind: 'split', rows: bands.map(band => ({ label: band.label, value: band.coins, display: percentOf(band.coins, total), color: band.color })) },
     source: 'Unspent transparent outputs by age',
+  };
+}
+
+/** Same score as the /valuation gauge, from /v1/valuation/history and the current quote. */
+export function marketHeatCard(history: unknown, price: unknown, now = new Date()): FactCard | null {
+  const points = unwrap(history)?.points;
+  if (!Array.isArray(points)) return null;
+  const heat = marketHeat(points as ValuationPoint[], unwrap(price) as PriceQuote | null, now.getTime());
+  if (!heat) return null;
+  return {
+    eyebrow: 'Market heat · Zcash mainnet',
+    headline: heat.band,
+    caption: 'ZEC against its own past year',
+    detail: heat.monthAgo === null ? '' : `30 days earlier: ${heat.monthAgo}, ${heatBand(heat.monthAgo).toLowerCase()}`,
+    visual: { kind: 'gauge', score: heat.score, low: 'Cold', high: 'Hot' },
+    source: 'Context, not a buy or sell signal',
   };
 }
 

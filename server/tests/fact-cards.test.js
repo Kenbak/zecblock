@@ -205,6 +205,21 @@ test('valuation cards need a current snapshot and every input', () => {
   assert.ok(cards.factCardsFor('testnet').every(c => c.category !== 'Valuation'));
 });
 
+test('the market heat card matches the page score and needs a complete, current history', () => {
+  const day = i => new Date(NOW.getTime() - (700 - i) * 86_400_000).toISOString().slice(0, 10);
+  const points = Array.from({ length: 700 }, (_, i) => ({ date: day(i), soprSource: 'transparent_spends', realizedPrice: 100, priceUsd: 100 + i % 50, mvrv: (100 + i % 50) / 100, sopr: 1 + (i % 50) / 1000 }));
+  const price = { data: { price: 1000, timestamp: NOW.getTime(), sourceUpdatedAt: NOW.getTime() } };
+  const card = cards.marketHeatCard({ data: { points } }, price, NOW);
+  const { marketHeat } = load('lib/valuation.ts');
+  const heat = marketHeat(points, price.data, NOW.getTime());
+  assert.equal(card.headline, heat.band);
+  assert.deepEqual(card.visual, { kind: 'gauge', score: heat.score, low: 'Cold', high: 'Hot' });
+  assert.ok(cards.marketHeatCard({ data: { points } }, null, NOW), 'daily prices are used without a quote');
+  assert.equal(cards.marketHeatCard(null, price, NOW), null);
+  assert.equal(cards.marketHeatCard({ data: { points: points.slice(0, -10) } }, price, NOW), null, 'a stale history is not current');
+  assert.equal(cards.marketHeatCard({ data: { points: points.map((p, i) => i === 650 ? { ...p, sopr: null } : p) } }, price, NOW), null);
+});
+
 test('swap sources rank NEAR Intents inflows only and refuse a stale index', () => {
   const flows = [{ chain: 'eth', inflow_usd: '15856615.14' }, { chain: 'btc', inflow_usd: '9666847.55' }, { chain: 'zzz', inflow_usd: '0' }];
   const card = cards.swapSourcesCard({ data: venue({ flows }) });

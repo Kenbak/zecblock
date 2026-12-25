@@ -3,7 +3,7 @@ import { getApiUrlForNetwork } from '@/lib/api-config';
 import { loadBlockSpeedSnapshot } from '@/lib/block-speed-server';
 import {
   calendarCard, chainHeightCard, chainSizeCard, dailyTransactionsCard, dormantSupplyCard, feesCard, findFactCard, halvingCard, hashrateCard,
-  issuedSupplyCard, miningPoolsCard, miningSoftwareCard, mvrvCard, netShieldingCard, nodesCard, nu7ConfirmationsCard, orphanRateCard, shieldedByPoolCard,
+  issuedSupplyCard, miningPoolsCard, miningSoftwareCard, marketHeatCard, mvrvCard, netShieldingCard, nodesCard, nu7ConfirmationsCard, orphanRateCard, shieldedByPoolCard,
   shieldedSupplyCard, shieldedTransactionsCard, SWAP_VENUES, swapSourcesCard, swapVenuesCard, venueCard,
   type CardNetwork, type FactCard, type SwapVenue,
 } from '@/lib/fact-cards';
@@ -64,6 +64,11 @@ export async function loadFactCard(id: string, network: CardNetwork): Promise<Fa
     case 'shielded-by-pool': return shieldedByPoolCard(network, await api(network, '/v1/shielded-pools/activity?period=30d'));
     case 'daily-transactions': return dailyTransactionsCard(network, await api(network, '/v1/shielded-pools/activity?period=30d'));
     case 'dormant-supply': return dormantSupplyCard(await api(network, '/v1/valuation/hodl-waves?period=30d'));
+    case 'market-heat': {
+      // Two years cover the 365-day ranking, the 200-day average and the 30-day comparison.
+      const [history, price] = await Promise.all([api(network, '/v1/valuation/history?period=2y'), api(network, '/v1/network/price')]);
+      return marketHeatCard(history, price);
+    }
     case 'mvrv': return mvrvCard(await api(network, '/v1/valuation/snapshot'));
     case 'chain-size': return chainSizeCard(network, await api(network, '/v1/network/chain-size-history?period=30d'));
     case 'mining-software': return miningSoftwareCard(network, await api(network, '/v1/mining/software?period=7d'));

@@ -96,13 +96,15 @@ But that ZEC belongs to the people still in the pool.
 - **Recovery depends on a clean record.** Owners would prove their claim using Sapling's own history. That only works if the pool stopped before anyone could forge entries in it, so waiting for proof of an attack could be too late.
 - **A planned date gives people time to move.** In June, a bug in Orchard had to be contained with an emergency fork, [written under time pressure](https://github.com/zcash/zips/pull/1540).
 
-A pause has a cost too. Anyone still in Sapling on January 12 would have to wait for recovery, which is targeted for January but has no set date. Some in the community would rather see recovery finished first.
-
 Two advisory polls, one for coinholders and one for the Zcash Community Advisory Panel, run until January 5. If you can vote, [read the options](https://forum.zcashcommunity.com/t/60477) and have your say. Miners can signal too, and we [track their ballots here](https://zecblock.com/governance/sapling-pause-miner-poll).
 
-## If you still have ZEC in Sapling
+## Move it to Ironwood
 
-Moving out is an ordinary send, and it works today. Update your wallet first. Zodl 3.24 and Vizor 0.0.73 have a Sapling to Ironwood migration built in. Zkool can import a Sapling key exported without a seed phrase and send from it, according to Cryppit. In Vizor, Keystone and Ledger accounts can't move Sapling funds. Cryppit also keeps a [list of wallets that can move Sapling funds](https://cryppit.github.io/zcash-readiness/sapling/).
+If you still have ZEC in Sapling, move it to Ironwood now.
+
+Ironwood is where Zcash is building its post-quantum protection. The next upgrade, NU9, is targeted for January and is planned to protect Ironwood against quantum forgery and theft. It happens in the same pool, so there is no new pool to move to later.
+
+Moving is an ordinary send. Update your wallet first. Zodl 3.24 and Vizor 0.0.73 have a Sapling to Ironwood migration built in. Zkool can import a Sapling key exported without a seed phrase and send from it, according to Cryppit. In Vizor, Keystone and Ledger accounts can't move Sapling funds. Cryppit also keeps a [list of wallets that can move Sapling funds](https://cryppit.github.io/zcash-readiness/sapling/).
 
 If your key was exported without a seed phrase, for example from an old zcashd wallet, the planned recovery may not cover it. The proposal asks those holders to move before January 12.
 

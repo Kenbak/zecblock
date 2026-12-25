@@ -1,7 +1,7 @@
 ---
 title: "How do I move my ZEC to a quantum-safe address?"
 summary: "Use a wallet that supports Bonsai, create a post-quantum tu1 address and send your transparent ZEC there. For private savings, use Ironwood, which is due a post-quantum upgrade."
-reviewed: "2026-12-23"
+reviewed: "2026-12-25"
 releaseAt: "2026-12-30"
 category: "quantum"
 sources:
@@ -19,6 +19,18 @@ sources:
     url: "https://zips.z.cash/zip-0317"
   - label: "Zodl 3.23.0 for Android, release notes"
     url: "https://github.com/zodl-inc/zodl-android/releases/tag/3.23.0-4446"
+  - label: "Zodl on the App Store, version history"
+    url: "https://apps.apple.com/us/app/zodl-zcash-wallet/id1672392439"
+  - label: "Zkool 6.40.1 release notes"
+    url: "https://github.com/hhanh00/zkool2/releases/tag/zkool-v6.40.1"
+  - label: "Noir Wallet v2.2.0 release notes"
+    url: "https://github.com/NoirWallet/noir-wallet/releases/tag/v2.2.0"
+  - label: "Zafu changelog"
+    url: "https://github.com/rotkonetworks/zafu/blob/v30.0.0/CHANGELOG.md"
+  - label: "Zigner: Bonsai signing design note"
+    url: "https://github.com/rotkonetworks/zigner/blob/v0.20.0/docs/design/bonsai-pq.md"
+  - label: "Zingo PC 3.1.1 release notes"
+    url: "https://github.com/zingolabs/zingo-pc/releases/tag/zingo-pc-3.1.1-210"
   - label: "Vizor v0.0.69 release notes (Keystone and Ledger)"
     url: "https://github.com/chainapsis/vizor-wallet/releases/tag/release/v0.0.69"
   - label: "Keystone 3 firmware 4.0.6 release notes"
@@ -53,18 +65,25 @@ The January upgrade covers counterfeiting. Protecting the privacy of shielded pa
 
 ## Which wallets support Bonsai addresses?
 
-These have public releases that say so, as of December 23, 2026:
+These have public releases that say so, as of December 25, 2026:
 
 | Wallet | Support |
 |---|---|
-| Zodl for Android | Since 3.23.0, under More → Post Quantum |
+| Zodl for iPhone and Android | Since 3.23.0, under More → Post Quantum |
 | Vizor | An optional "Post-quantum vault". Since 0.0.69 it also works with a Keystone hardware wallet |
+| Zkool | Since 6.40.1, on mobile and desktop |
+| Noir Wallet | Since 2.2.0, a Chrome extension. It calls these funds "Quantum-Safe" |
+| Zafu | Since 29.13.0, a Chrome extension |
 | Keystone 3 | Firmware 4.0.6 supports NU8, the upgrade that added Bonsai. Use it with Vizor |
 | zipherd | Since 0.3.0. A server wallet for people running their own infrastructure, made by the same team as ZecBlock |
 
+Zafu also works with Zigner, an app that turns a spare Android phone into an offline signer. Zigner's developers call its Bonsai signing research code and say not to protect anything of value with it.
+
+Zingo can pay a `tu1` address but can't receive on one yet.
+
 Ledger devices can't sign Bonsai spends yet. Vizor says it will add its vault for Ledger once Ledger releases the firmware.
 
-For any other wallet, including Zodl on iPhone, or for an exchange, check its own release notes. A wallet can keep working after NU8 without being able to create or pay a `tu1` address.
+For any other wallet, or for an exchange, check its own release notes. A wallet can keep working after NU8 without being able to create or pay a `tu1` address.
 
 ## Check whether your address has an exposed public key
 

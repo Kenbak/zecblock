@@ -243,15 +243,15 @@ export default async function QuantumPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-caption text-muted">
-                    <th scope="col" className="py-2 pr-4 font-normal">Wallet</th>
-                    <th scope="col" className="py-2 pr-4 font-normal">Bonsai support</th>
-                    <th scope="col" className="py-2 font-normal text-right">Release</th>
+                    <th scope="col" className="py-2 pr-3 sm:pr-4 font-normal">Wallet</th>
+                    <th scope="col" className="py-2 pr-3 sm:pr-4 font-normal">Bonsai support</th>
+                    <th scope="col" className="py-2 font-normal text-right">Since</th>
                   </tr>
                 </thead>
                 <tbody>
                   {BONSAI_WALLETS.map(w => (
                     <tr key={w.name} className="border-t border-cipher-border/60 align-top">
-                      <td className="py-3 pr-4">
+                      <td className="py-3 pr-3 sm:pr-4">
                         <span className="flex items-center gap-3">
                           {'src' in w.logo ? (
                             // eslint-disable-next-line @next/next/no-img-element -- small self-hosted brand mark
@@ -267,7 +267,7 @@ export default async function QuantumPage() {
                           </span>
                         </span>
                       </td>
-                      <td className="py-3 pr-4 text-secondary">{w.support}</td>
+                      <td className="py-3 pr-3 sm:pr-4 text-secondary">{w.support}</td>
                       <td className="py-3 text-right whitespace-nowrap">
                         <a href={w.href} target="_blank" rel="noopener noreferrer" className="font-mono text-primary hover:underline">{w.version}</a>
                         <span className="block text-caption text-muted">{w.released}</span>
@@ -278,7 +278,7 @@ export default async function QuantumPage() {
               </table>
             </div>
             <p className="mt-4 text-caption text-muted">
-              Listed only with a public release that ships Bonsai. Ledger signing is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+              Listed only with a public release that can hold Bonsai coins. The version shown is the first with support, so install the latest one. Zingo can pay post-quantum addresses but not receive on them yet. Ledger signing is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
             </p>
             <p className="mt-3 text-sm">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Learn how Bonsai works at bonsai.zakura.com ↗</a>

@@ -16,7 +16,8 @@ const day = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString
 /** Shares the live card (/cards/market-heat/image) with a link back to the gauge. */
 function MarketHeatShare({ heat }: { heat: MarketHeat | null }) {
   const capture = useCallback(async () => {
-    const response = await fetch('/cards/market-heat/image');
+    // The shared cache may serve an image up to 11 minutes old; a per-minute URL matches the gauge on screen.
+    const response = await fetch(`/cards/market-heat/image?at=${Math.floor(Date.now() / 60_000)}`);
     if (!response.ok) throw new Error('Market heat card unavailable');
     return response.blob();
   }, []);

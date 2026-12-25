@@ -214,10 +214,20 @@ test('the market heat card matches the page score and needs a complete, current 
   const heat = marketHeat(points, price.data, NOW.getTime());
   assert.equal(card.headline, heat.band);
   assert.deepEqual(card.visual, { kind: 'gauge', score: heat.score, low: 'Cold', high: 'Hot' });
-  assert.ok(cards.marketHeatCard({ data: { points } }, null, NOW), 'daily prices are used without a quote');
+  assert.match(card.detail, /^30 days earlier: /);
+  const old = { data: { ...price.data, timestamp: NOW.getTime() - 360_000, sourceUpdatedAt: NOW.getTime() - 360_000 } };
+  for (const quote of [null, old]) {
+    assert.equal(cards.marketHeatCard({ data: { points } }, quote, NOW).detail, 'Daily data to Nov 3, 2026', 'a score without a current quote names its day');
+  }
   assert.equal(cards.marketHeatCard(null, price, NOW), null);
   assert.equal(cards.marketHeatCard({ data: { points: points.slice(0, -10) } }, price, NOW), null, 'a stale history is not current');
   assert.equal(cards.marketHeatCard({ data: { points: points.map((p, i) => i === 650 ? { ...p, sopr: null } : p) } }, price, NOW), null);
+});
+
+test('the market heat card reads an uncached quote', () => {
+  const source = fs.readFileSync('lib/fact-cards-server.ts', 'utf8');
+  const block = source.slice(source.indexOf("case 'market-heat'"), source.indexOf("case 'mvrv'"));
+  assert.match(block, /'\/v1\/network\/price', undefined, \{ cache: 'no-store' \}/);
 });
 
 test('swap sources rank NEAR Intents inflows only and refuse a stale index', () => {

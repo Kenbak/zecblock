@@ -39,7 +39,7 @@ export function GrantRoundStepper({ round, now, registered = false, ballots = 0,
       </div>
       {reviewable
         ? <a href={catalogHref} className="inline-flex shrink-0 rounded-md border border-brand-gold/40 bg-brand-gold/10 px-3 py-1.5 text-xs font-medium text-brand-gold hover:bg-brand-gold/15">Review the {round.proposals.length} proposals ↓</a>
-        : <span className="inline-flex shrink-0 rounded-md border border-brand-gold/30 bg-brand-gold/5 px-2 py-1 font-mono text-caption uppercase tracking-wider text-brand-gold">{PHASE_LABEL[phase]}</span>}
+        : <span className="inline-flex shrink-0 rounded-md border border-cipher-border px-2 py-1 font-mono text-caption uppercase tracking-wider text-secondary">{PHASE_LABEL[phase]}</span>}
     </div>}
     <ol className={`grid grid-cols-3 ${header ? 'border-t' : 'border-y'} border-cipher-border-subtle`} aria-label="Round schedule">
       {steps.map((item, i) => {
@@ -48,7 +48,7 @@ export function GrantRoundStepper({ round, now, registered = false, ballots = 0,
         return <li key={item.label} aria-current={current ? 'step' : undefined} className={`relative px-3 py-3 sm:px-5 sm:py-4 ${i > 0 ? 'border-l border-cipher-border-subtle' : ''}`}>
           <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-0.5 ${done ? 'bg-brand-gold/60' : current ? 'bg-brand-gold' : 'bg-transparent'}`} />
           <p className={`flex items-center gap-1.5 text-xs font-medium sm:text-sm ${current ? 'text-brand-gold' : done ? 'text-primary' : 'text-secondary'}`}>
-            <span aria-hidden="true" className="font-mono">{done ? '✓' : `0${i + 1}`}</span>{item.label}
+            <span aria-hidden="true" className="font-mono">{done ? '✓' : i + 1}</span>{item.label}
           </p>
           <p className="mt-1 font-mono text-caption text-muted">{item.dates}</p>
         </li>;

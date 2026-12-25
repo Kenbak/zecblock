@@ -60,7 +60,7 @@ export function ProposalList({ proposals, published, zecPerUnit, variant = 'poll
   // The funding table needs every option to read as accept, reject or abstain.
   const grants = variant === 'grants' && counted && proposals.every(p => grantBuckets(p));
   return <section className="mt-6" aria-label={published ? 'Results by proposal' : live ? 'Live vote shares by proposal' : 'Ballot proposals'}>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-mono text-xs uppercase tracking-wider text-muted">{published ? 'Results' : live ? <><span className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-cipher-green align-middle" aria-hidden="true" />Live tally</> : 'Proposals'} · {proposals.length}</h2>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold text-primary">{published ? 'Results' : live ? <><span className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-cipher-green align-middle" aria-hidden="true" />Live tally</> : 'Proposals'} · {proposals.length}</h2>
       {!counted && <p className="text-xs text-muted">ZEC-weighted results appear here once the tally is published.</p>}
       {live && <p className="text-xs text-muted">{grants ? 'Revealed shares · checks every minute' : 'Revealed vote shares · updates every minute'}</p>}
       {!grants && proposals.length > 8 && <label className="w-full sm:w-56"><span className="sr-only">Search proposals</span><input type="search" placeholder="Search proposals" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded-md border border-cipher-border bg-cipher-surface px-3 py-1.5 text-sm text-primary placeholder:text-muted" /></label>}

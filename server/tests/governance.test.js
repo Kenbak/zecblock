@@ -481,3 +481,54 @@ test('a split round shows one snapshot block only when its ballots agree', () =>
   assert.deepEqual(plain([ballot(1, 3_685_010, 'tallying'), ballot(2, 3_684_990)]), [{ label: 'Part 2', height: 3_684_990 }]);
   assert.match(page([]), /has not been announced/);
 });
+
+test('hub rows: open means chain-confirmed, soonest first, split ballots grouped, exceptions named', () => {
+  const parts = load('lib/grant-parts.ts', { './grant-ballot': grantBallot, './governance': model, './grant-rounds': grantRounds });
+  const { buildHub, hubTimeLeft } = load('lib/governance-hub.ts', { './governance': model, './grant-parts': parts, './grant-rounds': grantRounds });
+  const { round } = fixture();
+  const now = Date.parse('2026-12-25T17:00:00Z');
+  const q4 = grantRounds.GRANT_ROUNDS[0];
+  const vote = (id, state, end, status = 1, extra = {}) => {
+    const registered = { ...round, status, discussion_url: '', vote_end_time: Date.parse(end) / 1000, ...extra };
+    return { id, href: `/governance/${id}`, title: extra.title ?? id, description: '', state, round: registered, proposals: [], zecPerUnit: null };
+  };
+  const part = (n, end = '2026-12-29T20:00:00Z', state = 'active') => vote(`p${n}`, state, end, 1, { title: `Q4 2026 CDRGP, Part ${n} of 2`, discussion_url: q4.source });
+  const hub = (votes, polls = []) => JSON.parse(JSON.stringify(buildHub({ votes, checkedAt: now, unavailable: false }, polls, now)));
+
+  const open = hub([vote('sapling', 'active', '2027-01-05T20:00:00Z'), part(2), part(1)]).open;
+  assert.deepEqual(open.map(r => r.title), ['Q4 2026 Retroactive Grants', 'sapling']);
+  assert.equal(open[0].href, `/governance/${q4.slug}`);
+  assert.equal(open[0].when, 'Closes 29 Dec 2026');
+  assert.equal(open[0].timeLeft, '4 days left');
+  assert.deepEqual(open[0].parts.map(p => [p.label, p.href, p.when]), [['Part 1', '/governance/p1', undefined], ['Part 2', '/governance/p2', undefined]]);
+
+  // Different deadlines are never merged; parts in different sections stand alone.
+  const uneven = hub([part(1), part(2, '2026-12-30T20:00:00Z')]).open[0];
+  assert.equal(uneven.when, undefined);
+  assert.equal(uneven.timeLeft, undefined);
+  assert.deepEqual(uneven.parts.map(p => p.when), ['Closes 29 Dec 2026', 'Closes 30 Dec 2026']);
+  const mixed = hub([part(1), part(2, '2026-12-24T20:00:00Z', 'tallying')]);
+  assert.equal(mixed.open[0].title, 'Q4 2026 Retroactive Grants, Part 1');
+  assert.equal(mixed.past[0].title, 'Q4 2026 Retroactive Grants, Part 2');
+
+  // An elapsed deadline is not confirmed counting, and unfinished votes come first.
+  const past = hub([vote('done', 'results', '2026-12-24T20:00:00Z', 3), vote('late', 'tallying', '2026-12-20T20:00:00Z', 1), vote('counting', 'tallying', '2026-12-19T20:00:00Z', 2),
+    vote('failed', 'failed', '2026-12-10T20:00:00Z', 5), vote('missing', 'unavailable', '2026-12-09T20:00:00Z', 3)]).past;
+  assert.deepEqual(past.map(r => [r.title, r.tone, r.badge]), [['late', 'counting', 'Voting deadline passed'], ['counting', 'counting', 'Tallying'], ['done', 'closed', undefined],
+    ['failed', 'problem', 'Vote unsuccessful'], ['missing', 'problem', 'Results unavailable']]);
+  assert.equal(hub([vote('odd', 'unavailable', '2026-12-09T20:00:00Z', 99)]).unknown[0].badge, 'Status unavailable');
+
+  // Miner polls: the chain count decides the phase even when the estimates have passed.
+  const poll = { electionId: 'x', path: '/governance/x', title: 'Miner poll', startHeight: 1000, endHeight: 2000, estimatedStart: '2026-11-20T00:00:00Z', estimatedEnd: '2026-12-01T02:59:00Z' };
+  assert.equal(hub([], [{ poll, tally: { state: 'open' } }]).open[0].when, 'Closes around 1 Dec 2026');
+  assert.equal(hub([], [{ poll, tally: { state: 'open' } }]).open[0].timeLeft, undefined);
+  const unknown = hub([], [{ poll, tally: null }]);
+  assert.equal(unknown.unknown[0].badge, 'Status unavailable');
+  assert.equal(unknown.open.length + unknown.past.length + unknown.upcoming.length, 0);
+  assert.match(unknown.unknown[0].blocks, /1,000 to 2,000/);
+
+  assert.equal(hubTimeLeft(now + 86_400_000, now), '1 day left');
+  assert.equal(hubTimeLeft(now + 3 * 3_600_000, now), '3 hours left');
+  assert.equal(hubTimeLeft(now + 60_000, now), 'Less than an hour left');
+  assert.equal(hubTimeLeft(now - 60_000, now), undefined);
+});

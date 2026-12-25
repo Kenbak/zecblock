@@ -20,7 +20,7 @@ export function GrantRoundParts({ parts, now, currentId }: { parts: GrantPart[];
           <span className={`text-xs ${current ? 'text-muted' : 'text-brand-gold'}`}>{current ? 'You are here' : 'View ballot →'}</span>
         </span>
         {part.categories.length > 0 && <span className="mt-1.5 block text-sm text-secondary">{part.categories.join(', ')}</span>}
-        <span className="mt-1.5 block text-xs text-muted">{part.state === 'active' && !isOpen(part) ? 'Voting closed' : STATE_LABELS[part.state]}{part.requestedUsd !== null && ` · ${formatUsd(part.requestedUsd)} requested`}</span>
+        <span className="mt-1.5 block text-xs text-muted"><span className={isOpen(part) ? 'font-medium text-cipher-green' : undefined}>{part.state === 'active' && !isOpen(part) ? 'Voting closed' : STATE_LABELS[part.state]}</span>{part.requestedUsd !== null && ` · ${formatUsd(part.requestedUsd)} requested`}</span>
         {part.largest && <span className="mt-0.5 block text-xs text-muted">Largest: {part.largest.title} ({formatUsdCompact(part.largest.requestedUsd)})</span>}
       </Link></li>;
     })}</ul>

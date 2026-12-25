@@ -1,5 +1,6 @@
 import type { CardAgendaRow, CardColor, CardRow, FactCard } from '@/lib/fact-cards';
 import { getChartColors } from '@/lib/chart-theme';
+import { GAUGE, GAUGE_NEEDLE, GAUGE_SEGMENTS, needleAngle } from '@/lib/heat-gauge';
 
 /**
  * 1200×675 fact-card template for next/og. One fact per card: a headline, a
@@ -64,6 +65,25 @@ function Agenda({ rows, colors }: { rows: CardAgendaRow[]; colors: Record<CardCo
   </div>;
 }
 
+/** The dial from the page. Satori draws no SVG text, so the score is laid over the hub. */
+function Gauge({ score, low, high }: { score: number; low: string; high: string }) {
+  const c = getChartColors('dark');
+  const width = 520;
+  const scale = width / GAUGE.width;
+  const hub = 104;
+  const active = Math.min(4, Math.floor(score / 20));
+  return <div style={{ display: 'flex', flexDirection: 'column', width }}>
+    <div style={{ display: 'flex', position: 'relative', width, height: GAUGE.height * scale }}>
+      <svg width={width} height={GAUGE.height * scale} viewBox={`0 0 ${GAUGE.width} ${GAUGE.height}`}>
+        {GAUGE_SEGMENTS.map((arc, i) => <path key={arc.color} d={arc.d} fill={c[arc.color]} opacity={i === active ? 1 : 0.6} />)}
+        <path d={GAUGE_NEEDLE} fill={TEXT} transform={`rotate(${needleAngle(score)} ${GAUGE.center} ${GAUGE.center})`} />
+      </svg>
+      <div style={{ display: 'flex', position: 'absolute', left: GAUGE.center * scale - hub / 2, top: GAUGE.center * scale - hub / 2, width: hub, height: hub, borderRadius: hub / 2, background: '#0B0C0E', border: `5px solid ${c[GAUGE_SEGMENTS[active].color]}`, alignItems: 'center', justifyContent: 'center', fontSize: 44 }}>{String(score)}</div>
+    </div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20, color: MUTED_TEXT, padding: '6px 34px 0' }}><span>{low}</span><span>{high}</span></div>
+  </div>;
+}
+
 function Split({ rows, colors }: { rows: CardRow[]; colors: Record<CardColor, string> }) {
   const total = rows.reduce((sum, row) => sum + Math.max(0, row.value), 0) || 1;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 20, width: CONTENT }}>
@@ -97,6 +117,7 @@ function Visual({ card, colors, logos }: { card: FactCard; colors: Record<CardCo
   if (visual.kind === 'split') return <Split rows={visual.rows} colors={colors} />;
   if (visual.kind === 'ranking') return <Ranking rows={visual.rows} colors={colors} logos={logos} />;
   if (visual.kind === 'agenda') return <Agenda rows={visual.rows} colors={colors} />;
+  if (visual.kind === 'gauge') return <Gauge {...visual} />;
   const max = Math.max(...visual.bars.map(bar => bar.value), Number.EPSILON);
   const slot = CONTENT / Math.max(visual.bars.length, 1);
   return <svg width={CONTENT} height={110} viewBox={`0 0 ${CONTENT} 110`} preserveAspectRatio="none">
@@ -112,7 +133,7 @@ function Visual({ card, colors, logos }: { card: FactCard; colors: Record<CardCo
 export function FactCardImage({ card, logo, network, observed, logos = {} }: { card: FactCard; logo: string; network: string; observed: string; logos?: Record<string, string> }) {
   const colors = palette();
   // Ranked lists sit beside the text; every other visual runs full width beneath it.
-  const side = card.visual?.kind === 'ranking' || card.visual?.kind === 'agenda';
+  const side = card.visual?.kind === 'ranking' || card.visual?.kind === 'agenda' || card.visual?.kind === 'gauge';
   const headlineSize = card.headline.length > 16 ? (side ? 64 : 88) : card.headline.length > 11 ? (side ? 84 : 112) : (side ? 112 : 136);
   const text = <div style={{ display: 'flex', flexDirection: 'column', width: side ? 520 : CONTENT }}>
     <span style={{ fontSize: headlineSize, lineHeight: 1, letterSpacing: -3 }}>{card.headline}</span>

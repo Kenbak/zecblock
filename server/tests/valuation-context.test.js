@@ -6,7 +6,7 @@ const { valuationRow } = require('../api/lib/valuation-values');
 const { parseZcashTrends, importSnapshot } = require('../lib/google-trends');
 const code = ts.transpileModule(fs.readFileSync('lib/valuation.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const m = {exports:{}};new Function('module','exports',code)(m,m.exports);
-const { dailyMarketContext, quoteIsFresh, modeledPremium, valuationChartPoints } = m.exports;
+const { dailyMarketContext, quoteIsFresh, modeledPremium, valuationChartPoints, marketHeat, heatBand } = m.exports;
 test('weekly search interest stays connected, including the provisional segment',()=>{
   const points=[
     {date:'2026-09-13',interest:39,provisional:null},
@@ -85,4 +85,44 @@ test('the price line and USD changes end at the fresh quote, not the 00:00 UTC s
   assert.equal(c30.change,(840/days.find(d=>d.date==='2026-11-05').priceUsd-1)*100);
   assert.equal(livePriceChange(days,live,at+301000,30),null);
   assert.equal(livePriceChange(days,live,at+1000,365),null,'missing comparison day is unavailable, not zero');
+});
+
+const heatDays=(n,at)=>Array.from({length:n},(_,i)=>({date:new Date(now-(n-i)*86400_000).toISOString().slice(0,10),soprSource:'transparent_spends',realizedPrice:100,...at(i)}));
+const rising=n=>heatDays(n,i=>({priceUsd:100*1.01**i,mvrv:1.01**i,sopr:1+i/1000}));
+test('market heat ranks each input in its own past year and uses the fresh quote',()=>{
+  const points=heatDays(700,i=>({priceUsd:100+i%50,mvrv:(100+i%50)/100,sopr:1+(i%50)/1000}));
+  const hot=marketHeat(points,{...quote,price:1000},now);
+  assert.equal(hot.live,true);
+  assert.deepEqual(hot.readings.map(r=>r.key),['costBasis','trend','spending']);
+  assert.equal(hot.readings[0].value,10);
+  assert.equal(hot.readings[0].percentile,100);assert.equal(hot.readings[1].percentile,100);
+  const cold=marketHeat(points,{...quote,price:1},now);
+  assert.equal(cold.readings[0].percentile,0);assert.equal(cold.readings[1].percentile,0);
+  // The quote never changes the spending reading.
+  assert.equal(cold.readings[2].percentile,hot.readings[2].percentile);
+  assert.equal(marketHeat(points,{...quote,sourceUpdatedAt:now-301000},now).live,false);
+  assert.ok(Number.isInteger(hot.monthAgo));
+});
+test('market heat is unavailable, never zero, when an input or a day is missing',()=>{
+  const points=rising(700);
+  assert.ok(marketHeat(points,null,now));
+  assert.equal(marketHeat([],quote,now),null);
+  assert.equal(marketHeat(points,quote,now+4*86400_000),null);
+  assert.equal(marketHeat(points.filter((_,i)=>i!==600),quote,now),null);
+  assert.equal(marketHeat(points.slice(-500),quote,now),null);
+  for(const broken of [{sopr:null},{soprSource:'unavailable'},{mvrv:null},{priceUsd:null}]) assert.equal(marketHeat(points.map((p,i)=>i===650?{...p,...broken}:p),null,now),null);
+  assert.equal(marketHeat(points.map((p,i)=>i===699?{...p,realizedPrice:null}:p),quote,now),null);
+});
+test('the four-year score needs its full window and never falls back to a shorter one',()=>{
+  const points=rising(1700);
+  assert.ok(marketHeat(points,null,now,1460));
+  // 1,459 days before the last one, plus 199 for the first 200-day average.
+  assert.ok(marketHeat(points.slice(-1659),null,now,1460));
+  assert.equal(marketHeat(points.slice(-1658),null,now,1460),null);
+  assert.ok(marketHeat(points.slice(-1658),null,now),'the one-year score is unaffected');
+  assert.ok(marketHeat(points.slice(-564),null,now));
+  assert.equal(marketHeat(points.slice(-563),null,now),null);
+});
+test('heat bands are equal 20-point steps',()=>{
+  assert.deepEqual([0,19,20,39,40,59,60,79,80,100].map(heatBand),['Cold','Cold','Cool','Cool','Neutral','Neutral','Warm','Warm','Hot','Hot']);
 });

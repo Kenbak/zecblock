@@ -21,6 +21,35 @@ test('a stalled job is unhealthy, a database without one is not', async () => {
   assert.equal((await clusterFreshness(db([]))).healthy, true);
 });
 
+test('the job finishes without a read replica', () => {
+  const { spawnSync } = require('node:child_process');
+  const path = require('node:path');
+  // A pg Pool that, like the real one, makes callers wait once `max` clients are out.
+  const run = `
+    const Module = require('node:module');
+    const load = Module._load;
+    class Pool {
+      constructor({ max }) { this.free = max; }
+      async query(sql) {
+        if (this.free < 1) return new Promise(() => {});
+        if (/pg_try_advisory_lock/.test(sql)) return { rows: [{ acquired: true }] };
+        if (/MAX\\(block_height\\)/.test(sql)) return { rows: [{ tip: 5 }] };
+        return { rows: [] };
+      }
+      async connect() {
+        this.free--;
+        return { query: (sql) => new Pool({ max: 1 }).query(sql), release: () => { this.free++; } };
+      }
+      async end() {}
+    }
+    Module._load = (id, ...rest) => (id === 'pg' ? { Pool } : id === 'dotenv' ? { config() {} } : load(id, ...rest));
+    process.argv = [process.argv[0], 'job', '--from=0'];
+    require(${JSON.stringify(path.join(__dirname, '../jobs/compute-address-clusters.js'))});`;
+  const env = { ...process.env, REPLICA_DB_HOST: '' };
+  const { stdout, stderr } = spawnSync(process.execPath, ['-e', run], { env, encoding: 'utf8', timeout: 20000 });
+  assert.match(stdout, /Address groups through block/, stderr);
+});
+
 test('adding blocks step by step equals grouping the whole chain at once', { skip: !process.env.ADDRESS_TEST_DATABASE_URL }, async (t) => {
   const { Client } = require('pg');
   const db = new Client({ connectionString: process.env.ADDRESS_TEST_DATABASE_URL });

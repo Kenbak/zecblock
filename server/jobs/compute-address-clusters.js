@@ -25,7 +25,9 @@ const dryRun = args.includes('--dry-run');
 if (fromArg !== undefined && !/^\d+$/.test(fromArg)) throw new Error('--from needs a block height');
 
 const limits = { max: 1, statement_timeout: 180_000, query_timeout: 185_000 };
-const pool = getPool(limits);
+// run() keeps one connection for writes. Without a read replica the reads share
+// this pool, so it needs a second one or the job waits for itself.
+const pool = getPool({ ...limits, max: 2 });
 const readPool = getReadPool(limits);
 
 async function run(client) {

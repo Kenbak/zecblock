@@ -11,7 +11,8 @@ import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { BalancesNote, Fact, QuantumHero, QuantumPanels, type QuantumInitial } from './QuantumLive';
 import { ExposedHolders } from './ExposedHolders';
 import { ExposureBreakdown } from './ExposureBreakdown';
-import { BONSAI_WALLETS, BONSAI_WALLETS_CHECKED } from '@/lib/bonsai-wallets';
+import { BONSAI_WALLETS_CHECKED } from '@/lib/bonsai-wallets';
+import { getBonsaiWallets } from '@/lib/bonsai-wallets-server';
 import { BonsaiStatusBadge } from './Nu8Countdown';
 import { ChapterHeader, PostQuantumChapters, QuantumSectionNav } from './QuantumChapters';
 import { BONSAI, PUBLIC_TESTNET_NU8_HEIGHT, IRONWOOD_PQ, bonsaiPhase, buildQuantumReadiness } from '@/lib/quantum-readiness';
@@ -77,10 +78,11 @@ export default async function QuantumPage() {
     );
   }
 
-  const [pools, exposed, upgradeStats] = await Promise.all([
+  const [pools, exposed, upgradeStats, bonsaiWallets] = await Promise.all([
     fetchData('/v1/shielded-pools/overview'),
     fetchData('/v1/transparent/exposed/summary', KEY_SUMMARY_ATTEMPTS, KEY_SUMMARY_TIMEOUT_MS),
     getUpgradeStats(),
+    getBonsaiWallets(),
   ]);
   // Bonsai is live where NU8 is active on the serving node (public testnet
   // since block 4,726,000), and always on the Bonsai Testnet.
@@ -245,11 +247,11 @@ export default async function QuantumPage() {
                   <tr className="text-left text-caption text-muted">
                     <th scope="col" className="py-2 pr-3 sm:pr-4 font-normal">Wallet</th>
                     <th scope="col" className="py-2 pr-3 sm:pr-4 font-normal">Bonsai support</th>
-                    <th scope="col" className="py-2 font-normal text-right">Since</th>
+                    <th scope="col" className="py-2 font-normal text-right">Latest</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {BONSAI_WALLETS.map(w => (
+                  {bonsaiWallets.map(w => (
                     <tr key={w.name} className="border-t border-cipher-border/60 align-top">
                       <td className="py-3 pr-3 sm:pr-4">
                         <span className="flex items-center gap-3">
@@ -278,7 +280,7 @@ export default async function QuantumPage() {
               </table>
             </div>
             <p className="mt-4 text-caption text-muted">
-              Listed only with a public release that can hold Bonsai coins. The version shown is the first with support, so install the latest one. Zingo can pay post-quantum addresses but not receive on them yet. Ledger signing is not released yet. Checked {BONSAI_WALLETS_CHECKED}.
+              Listed only with a public release that can hold Bonsai coins. Versions are each wallet’s latest release on GitHub. Zingo can pay post-quantum addresses but not receive on them yet. Ledger signing is not released yet. Wallet list checked {BONSAI_WALLETS_CHECKED}.
             </p>
             <p className="mt-3 text-sm">
               <a href={BONSAI.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Learn how Bonsai works at bonsai.zakura.com ↗</a>

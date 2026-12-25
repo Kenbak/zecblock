@@ -77,7 +77,7 @@ Ironwood notes are built differently from Orchard, Sapling and Sprout notes. If 
 
 The note format is live, and ZIP 2005 is final. The Recovery Protocol itself is only outlined, so nobody can use it today.
 
-In that switch, funds left in Sprout, Sapling or Orchard would become permanently unspendable. Orchard has been closed to new value since July 2026 (ZIP 2006) and Sapling since NU8 (ZIP 219), but you can still move funds out of both.
+ZIP 2005 covers only Ironwood. A [proposal from December 22](https://forum.zcashcommunity.com/t/60414), co-authored by ZecBlock, expects recovery for Sapling and Orchard too, targeted for January 2027. It isn't live yet, and Sapling keys exported without a seed phrase may not be covered. The same proposal would pause Sapling withdrawals on January 12 until recovery is ready. Orchard has been closed to new value since July 2026 (ZIP 2006) and Sapling since NU8 (ZIP 219), but you can still move funds out of both.
 
 So Ironwood today is quantum-recoverable, which isn't the same as quantum-safe.
 

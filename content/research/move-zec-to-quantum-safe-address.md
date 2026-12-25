@@ -55,7 +55,7 @@ Nothing forces you to do this today. No publicly known quantum computer can brea
 | Ironwood (shielded) | Not quantum-safe yet. Upgrade targeted for January 2027 | Private today |
 | New `t1` address, never spent from | Key hidden until you spend | None |
 | `t1` address you have spent from | Key already public | None |
-| Sapling or Orchard | At risk, and not recoverable later | Private today, but move out |
+| Sapling or Orchard | At risk; recovery is planned but not live | Private today, but move out |
 
 ZIP 2005 tells wallets to move all the funds they control, transparent ones included, into Ironwood, because its notes are built to be recoverable if the current shielded cryptography is ever switched off. That suits most personal savings.
 
@@ -155,4 +155,4 @@ Each Bonsai key also has a signing limit, 2,097,152 signatures for an ordinary w
 - Don't move shielded ZEC to Bonsai without thinking about privacy. The amount leaving the pool and the new balance are public permanently.
 - Don't withdraw from an exchange to `tu1` until it says it supports that.
 - Don't treat Bonsai as beyond doubt. It is new, and on December 23, 2026 its own README said parts of it still require review.
-- Don't leave ZEC in Sapling or Orchard. Those notes wouldn't be recoverable, and both pools still allow withdrawals.
+- Don't leave ZEC in Sapling or Orchard. Recovery for those notes is planned but not live, and Sapling withdrawals [may be paused on January 12](https://forum.zcashcommunity.com/t/60414).

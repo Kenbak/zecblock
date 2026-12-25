@@ -52,8 +52,10 @@ function VoteRow({ row, strong = false }: { row: HubRow; strong?: boolean }) {
   </li>;
 }
 
-const Rows = ({ rows }: { rows: HubRow[] }) => <ul className="divide-y divide-cipher-border-subtle">{rows.map(row => <VoteRow key={row.key} row={row} />)}</ul>;
-const Heading = ({ id, children }: { id: string; children: React.ReactNode }) => <h2 id={id} className="text-lg font-semibold text-primary">{children}</h2>;
+/** One box per category, so rows of different categories never read as one list. */
+const BOX = 'rounded-xl border border-cipher-border bg-cipher-card px-4 sm:px-5';
+const Rows = ({ rows, strong }: { rows: HubRow[]; strong?: boolean }) => <ul className="divide-y divide-cipher-border-subtle">{rows.map(row => <VoteRow key={row.key} row={row} strong={strong} />)}</ul>;
+const Heading = ({ id, children }: { id: string; children: React.ReactNode }) => <h2 id={id} className="mb-3 text-lg font-semibold text-primary">{children}</h2>;
 
 export default async function GovernancePage() {
   if (getNetwork() !== 'mainnet') notFound();
@@ -69,22 +71,22 @@ export default async function GovernancePage() {
   if (!catalog.votes.some(v => v.id === NU7_ROUND_ID)) past.push({ key: NU7_ROUND_ID, href: '/governance/nu7', title: 'NU7 Coinholder Vote', tone: 'closed', when: 'Closed 14 Sept 2026', endsAt: 0 });
   return <GovernanceShell title="Zcash Governance" description={description} subtitle="Coinholder votes, grant rounds and miner polls." path="/governance" back={false}>
     <Freshness catalog={catalog} />
-    <div className="space-y-10">
-      {unknown.length > 0 && <Rows rows={unknown} />}
+    <div className="space-y-12">
+      {unknown.length > 0 && <div className={BOX}><Rows rows={unknown} /></div>}
       <div>
         {open.length > 0 && <section aria-labelledby="active-votes">
           <Heading id="active-votes">Open votes</Heading>
-          <ul className="mt-3 divide-y divide-cipher-border-subtle rounded-xl border border-cipher-border bg-cipher-card px-4 sm:px-5">{open.map(row => <VoteRow key={row.key} row={row} strong />)}</ul>
+          <div className={BOX}><Rows rows={open} strong /></div>
         </section>}
         <HowToVote plain />
       </div>
-      {upcoming.length > 0 && <section aria-labelledby="upcoming-votes"><Heading id="upcoming-votes">Upcoming</Heading><Rows rows={upcoming} /></section>}
+      {upcoming.length > 0 && <section aria-labelledby="upcoming-votes"><Heading id="upcoming-votes">Upcoming</Heading><div className={BOX}><Rows rows={upcoming} /></div></section>}
       {past.length > 0 && <section aria-labelledby="past-votes"><Heading id="past-votes">Past votes</Heading>
-        <Rows rows={past.slice(0, PAST_SHOWN)} />
+        <div className={BOX}><Rows rows={past.slice(0, PAST_SHOWN)} />
         {past.length > PAST_SHOWN && <details className="group/more border-t border-cipher-border-subtle">
           <summary className="cursor-pointer list-none py-4 text-sm font-medium text-secondary hover:text-primary group-open/more:hidden [&::-webkit-details-marker]:hidden">Show more</summary>
           <Rows rows={past.slice(PAST_SHOWN)} />
-        </details>}
+        </details>}</div>
       </section>}
     </div>
     <SourceNote />

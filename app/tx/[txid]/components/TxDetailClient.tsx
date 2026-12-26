@@ -38,7 +38,7 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
     priceUsd,
     mempoolTx,
     mempoolChecked,
-    mempoolConfirming,
+    leftMempool,
     hubQueue,
     hubChecked,
   } = useTransactionPage(txid);
@@ -53,7 +53,7 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
         <MempoolPendingView
           txid={txid}
           mempoolTx={mempoolTx}
-          mempoolConfirming={mempoolConfirming}
+          leftMempool={leftMempool}
         />
       );
     }
@@ -68,7 +68,7 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
         blockFallbackChecked={blockFallbackChecked}
         mempoolChecked={mempoolChecked}
         hubChecked={hubChecked}
-        txid={txid}
+        leftMempool={leftMempool}
       />
     );
   }

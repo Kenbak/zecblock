@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { getApiUrl, isCrosslinkNetwork } from '@/lib/api-config';
 import type { ActiveTab, HubQueueState, LookupState, RawTxData, TransactionData } from './types';
 import { transformExpressTxData } from './transform-tx-data';
+import { indexAnswer, nextPendingStep, type IndexAnswer } from './pending-lifecycle';
 
 const HUB_POLL_MS = 15_000;
 const HUB_RECHECK_MS = 60_000;
@@ -14,6 +15,16 @@ const HUB_RECHECK_MS = 60_000;
 const HUB_PUBLISHED_GRACE_MS = 5 * 60_000;
 const HUB_UNAVAILABLE_RETRIES = 3;
 const HUB_RETRY_MS = 10_000;
+
+/** Whether the index has this transaction in a canonical block. */
+async function askIndex(txid: string): Promise<IndexAnswer> {
+  try {
+    const res = await fetch(`${getApiUrl()}/v1/transactions/${txid}`);
+    return indexAnswer(res.status, res.ok ? (await readApiData(res))?.status : undefined);
+  } catch {
+    return 'unavailable';
+  }
+}
 
 export function useTransactionPage(txid: string) {
   const router = useRouter();
@@ -28,7 +39,8 @@ export function useTransactionPage(txid: string) {
   const [priceUsd, setPriceUsd] = useState<number | null>(null);
   const [mempoolTx, setMempoolTx] = useState<any>(null);
   const [mempoolChecked, setMempoolChecked] = useState(false);
-  const [mempoolConfirming, setMempoolConfirming] = useState(false);
+  const [leftMempool, setLeftMempool] = useState(false);
+  const leftMempoolAtRef = useRef<number | null>(null);
   const mempoolPollRef = useRef<NodeJS.Timeout | null>(null);
   const [mempoolElapsed, setMempoolElapsed] = useState(0);
   const mempoolTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -162,6 +174,8 @@ export function useTransactionPage(txid: string) {
       if (result && result.inMempool) {
         setLookupState('available');
         setMempoolTx(result.transaction);
+        leftMempoolAtRef.current = null;
+        setLeftMempool(false);
         return true;
       }
       return false;
@@ -223,8 +237,8 @@ export function useTransactionPage(txid: string) {
 
     const poll = async () => {
       try {
-        const res = await fetch(`${getApiUrl()}/v1/transactions/${txid}`);
-        if (res.ok) {
+        const index = await askIndex(txid);
+        if (index === 'confirmed') {
           window.location.reload();
           return;
         }
@@ -238,6 +252,10 @@ export function useTransactionPage(txid: string) {
           setHubQueue((current) => (current ? { ...current, published: true } : current));
         }
         if (publishedAt && Date.now() - publishedAt > HUB_PUBLISHED_GRACE_MS) {
+          if (index === 'noncanonical') {
+            window.location.reload();
+            return;
+          }
           setHubQueue(null);
         }
       } catch {}
@@ -257,29 +275,26 @@ export function useTransactionPage(txid: string) {
       setMempoolElapsed(Math.floor((Date.now() - startTime) / 1000));
     }, 1000);
 
-    let droppedAt: number | null = null;
-
+    // `checkMempool` replaces `mempoolTx` while it is pending, which restarts
+    // this effect, so the time it went missing is kept in a ref.
     const poll = async () => {
-      try {
-        const apiUrl = `${getApiUrl()}/v1/transactions/${txid}`;
-        const res = await fetch(apiUrl);
-        if (res.ok) {
-          window.location.reload();
-          return;
-        }
-
-        const stillInMempool = await checkMempool();
-        if (stillInMempool === null) return;
-        if (!stillInMempool && !droppedAt) {
-          droppedAt = Date.now();
-          setMempoolConfirming(true);
-        }
-
-        if (droppedAt && Date.now() - droppedAt > 120_000) {
-          setMempoolTx(null);
-          setMempoolConfirming(false);
-        }
-      } catch {}
+      const index = await askIndex(txid);
+      const inMempool = index === 'confirmed' ? null : await checkMempool();
+      const step = nextPendingStep(leftMempoolAtRef.current, index, inMempool, Date.now());
+      // The reloaded page shows the record: confirmed, or reorganized.
+      if (step.kind === 'confirmed' || step.kind === 'noncanonical') {
+        window.location.reload();
+        return;
+      }
+      if (step.kind === 'gone') {
+        // Stays flagged, so the page says it left the mempool, not "no record".
+        // It has also left any hub queue it came from.
+        setMempoolTx(null);
+        setHubQueue(null);
+        return;
+      }
+      leftMempoolAtRef.current = step.leftAt;
+      setLeftMempool(step.leftAt !== null);
     };
 
     mempoolPollRef.current = setInterval(poll, 5_000);
@@ -306,7 +321,7 @@ export function useTransactionPage(txid: string) {
     priceUsd,
     mempoolTx,
     mempoolChecked,
-    mempoolConfirming,
+    leftMempool,
     mempoolElapsed,
     hubQueue,
     hubChecked,

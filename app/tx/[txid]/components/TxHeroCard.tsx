@@ -59,6 +59,8 @@ interface TxHeroCardProps {
 
 export function TxHeroCard({ data, classification, priceUsd }: TxHeroCardProps) {
   const { txType, allBridges } = classification;
+  // Same rule as the Reorganized badge.
+  const reorganized = data.status === 'stale' || data.isCanonical === false;
 
   return (
     <div className="mb-6 animate-fade-in-up">
@@ -71,7 +73,20 @@ export function TxHeroCard({ data, classification, priceUsd }: TxHeroCardProps) 
 
             <p className="text-sm text-muted leading-relaxed">
               {generateTxSummary(data, classification)}
-              {data.blockHeight > 0 && (
+              {data.blockHeight > 0 && (reorganized ? (
+                <>
+                  {' '}
+                  Previously included in block{' '}
+                  {/* The height now belongs to the replacement block. */}
+                  <Link
+                    href={`/block/${data.blockHash || data.blockHeight}`} prefetch={false}
+                    className="text-primary hover:underline"
+                  >
+                    #{data.blockHeight.toLocaleString()}
+                  </Link>
+                  , which is no longer on the main chain.
+                </>
+              ) : (
                 <>
                   {' '}
                   Included in canonical Zcash block{' '}
@@ -84,7 +99,7 @@ export function TxHeroCard({ data, classification, priceUsd }: TxHeroCardProps) 
                   with {data.confirmations.toLocaleString()} confirmation
                   {data.confirmations !== 1 ? 's' : ''}.
                 </>
-              )}
+              ))}
             </p>
 
             {txType === 'MIGRATION' && data.zip318 && <MigrationBanner zip318={data.zip318} />}

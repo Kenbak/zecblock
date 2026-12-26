@@ -22,10 +22,12 @@ import { formatZecCompact } from '@/lib/format-numbers';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { ShareableCard } from '@/components/ShareableCard';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
-import { useUrlState } from '@/lib/use-url-state';
+import { DayRangeForm } from '@/components/ui/DayRangeForm';
+import { formatDayRange, rangeDays, useUrlPeriod, utcToday } from '@/lib/use-url-period';
 import { CURRENCY } from '@/lib/config';
 
-type Period = 'today' | '7d' | '30d' | '90d' | '1y' | 'all';
+type Preset = 'today' | '7d' | '30d' | '90d' | '1y' | 'all';
+type Period = Preset | 'custom';
 type PoolFilter = 'all' | 'ironwood' | 'sapling' | 'orchard';
 
 interface FlowPoint {
@@ -44,7 +46,7 @@ const POOL_OPTIONS: { key: PoolFilter; label: string }[] = [
   { key: 'sapling', label: 'Sapling' },
 ];
 
-const PERIOD_OPTIONS: { key: Period; label: string }[] = [
+const PRESETS: { key: Preset; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: '7d', label: '7D' },
   { key: '30d', label: '30D' },
@@ -52,18 +54,20 @@ const PERIOD_OPTIONS: { key: Period; label: string }[] = [
   { key: '1y', label: '1Y' },
   { key: 'all', label: 'ALL' },
 ];
-
-/** Hourly windows: Today and 7D. Windows are UTC days; Today is since 00:00 UTC. */
-const isHourly = (period: Period) => period === 'today' || period === '7d';
+const PERIOD_OPTIONS: { key: Period; label: string }[] = [...PRESETS, { key: 'custom', label: 'Custom' }];
+/** Flow history starts with the first shielded transactions (2016). */
+const FLOW_MIN_DAY = '2016-10-28';
+/** Custom ranges up to this many days use hourly buckets (the API allows 8). */
+const HOURLY_MAX_DAYS = 7;
 
 /** Bucket labels: daily keys are YYYY-MM-DD, hourly keys are ISO timestamps (UTC hours). */
 function bucketLabel(key: string): string {
   if (!key.includes('T')) return formatChartDate(key);
   return `${formatChartDate(key.slice(0, 10))} · ${key.slice(11, 13)}:00 UTC`;
 }
-function axisLabel(key: string, period: Period): string {
+function axisLabel(key: string, singleDay: boolean): string {
   if (!key.includes('T')) return formatChartDate(key);
-  return period === 'today' ? `${key.slice(11, 13)}:00` : formatChartDate(key.slice(0, 10));
+  return singleDay ? `${key.slice(11, 13)}:00` : formatChartDate(key.slice(0, 10));
 }
 
 function FlowTooltip({
@@ -114,15 +118,17 @@ export function FlowVolumeChart() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
   const flowColors = getFlowColors(theme);
-  const [period, setPeriod] = useUrlState<Period>('flows', '30d', PERIOD_OPTIONS.map((option) => option.key));
+  const { period, range, params: windowParams, setPeriod, setRange } = useUrlPeriod<Preset>('flows', '30d', PRESETS.map((option) => option.key));
   const [poolFilter, setPoolFilter] = useState<PoolFilter>('all');
   const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(new Set());
 
-  const hourly = isHourly(period);
+  // Hourly: Today, 7D and custom ranges up to a week. Windows are UTC days; Today is since 00:00 UTC.
+  const hourly = period === 'custom' ? range !== null && rangeDays(range) <= HOURLY_MAX_DAYS : period === 'today' || period === '7d';
+  const singleDay = period === 'today' || (period === 'custom' && range !== null && range.from === range.to);
   const { data: apiRes, loading } = useApiQuery<{ points: FlowPoint[] }>(
     '/v1/shielded-pools/flows',
-    { period, pool: poolFilter, granularity: hourly ? 'hourly' : 'daily' },
-    { refreshInterval: hourly ? 120_000 : 600_000 },
+    { ...windowParams, pool: poolFilter, granularity: hourly ? 'hourly' : 'daily' },
+    { refreshInterval: hourly ? 120_000 : 600_000, enabled: windowParams !== null },
   );
   const points = useMemo(
     () => (apiRes?.points ?? []).map((p) => ({ ...p, deshield: -Math.abs(p.deshield) })),
@@ -130,7 +136,7 @@ export function FlowVolumeChart() {
   );
 
   const poolLabel = POOL_OPTIONS.find((p) => p.key === poolFilter)?.label ?? 'All';
-  const periodLabel = PERIOD_OPTIONS.find((p) => p.key === period)?.label ?? period;
+  const periodLabel = period === 'custom' ? (range ? formatDayRange(range) : 'Custom') : PRESETS.find((p) => p.key === period)?.label ?? period;
   const shareText = `Zcash shielding and deshielding flow (${poolLabel}, ${periodLabel}) on ZecBlock.\n\nhttps://zecblock.com/pools#flows`;
 
   const barSize = useMemo(
@@ -155,7 +161,11 @@ export function FlowVolumeChart() {
     </div>
   );
 
-  const chartBody = loading ? (
+  const chartBody = windowParams === null ? (
+    <div className="flex items-center justify-center text-xs font-mono text-muted" style={{ height: CHART_HEIGHT }}>
+      Choose a UTC date range.
+    </div>
+  ) : loading ? (
     <ChartSkeleton height={CHART_HEIGHT} />
   ) : points.length === 0 ? (
     <div
@@ -172,9 +182,9 @@ export function FlowVolumeChart() {
           dataKey="date"
           stroke={colors.axis}
           tick={{ fill: colors.axis, fontSize: 12 }}
-          tickFormatter={(v) => axisLabel(String(v), period)}
-          // 7D hourly: one tick per UTC day, at 00:00.
-          ticks={period === '7d' && hourly ? points.filter((p) => p.date.slice(11, 13) === '00').map((p) => p.date) : undefined}
+          tickFormatter={(v) => axisLabel(String(v), singleDay)}
+          // Multi-day hourly: one tick per UTC day, at 00:00.
+          ticks={hourly && !singleDay ? points.filter((p) => p.date.slice(11, 13) === '00').map((p) => p.date) : undefined}
           minTickGap={32}
         />
         <YAxis tickLine={false} axisLine={false}
@@ -258,6 +268,10 @@ export function FlowVolumeChart() {
         = into privacy. Bars down = out of privacy.
       </p>
       {controls}
+      {period === 'custom' && (
+        <DayRangeForm value={range} onApply={setRange} min={FLOW_MIN_DAY} max={utcToday()} maxDays={4000}
+          note="Ranges up to 7 days show hourly buckets. Today counts so far." />
+      )}
       {chartBody}
     </ShareableCard>
   );

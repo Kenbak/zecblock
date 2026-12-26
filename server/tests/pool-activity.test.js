@@ -227,3 +227,69 @@ test('overview reports Ironwood and transparent deltas from the daily history it
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('custom activity windows cover inclusive complete UTC days', () => {
+  const { activityRangeWindow } = require('../api/lib/pool-activity');
+  const { parseDayRange } = require('../api/lib/utc-day-range');
+  const range = parseDayRange({ from: '2026-11-01', to: '2026-11-30' }, { latest: '2026-12-25', maxDays: 366 });
+  const window = activityRangeWindow(range);
+  assert.equal(window.period, null);
+  assert.equal(window.days, 30);
+  assert.equal(window.startDate, '2026-11-01');
+  assert.equal(window.endDate, '2026-11-30');
+  assert.deepEqual(window.params, [Date.parse('2026-11-01') / 1000, Date.parse('2026-12-01') / 1000, '2026-11-01', '2026-12-01']);
+  const data = activityResponse(completeRows(window), window);
+  assert.equal(data.period, null);
+  assert.deepEqual(data.coverage, { completeDays: 30, expectedDays: 30 });
+  assert.equal(data.totals.totalTransactions, 120);
+});
+
+test('activity and flows routes accept bounded custom UTC ranges', async () => {
+  const express = require('express');
+  const { activityRangeWindow } = require('../api/lib/pool-activity');
+  const { parseDayRange, addDays, utcDay } = require('../api/lib/utc-day-range');
+  const yesterday = addDays(utcDay(), -1);
+  const from = addDays(yesterday, -9);
+  const window = activityRangeWindow(parseDayRange({ from, to: yesterday }, { latest: yesterday, maxDays: 366 }));
+  const calls = [];
+  const app = express();
+  app.locals.pool = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    return { rows: sql.includes('per_block') ? completeRows(window) : [] };
+  } };
+  app.use(require('../api/routes/pools'));
+  const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/pools`;
+  try {
+    for (const query of [
+      `?period=7d&from=${from}&to=${yesterday}`, `?from=${from}&to=${utcDay()}`, `?to=${yesterday}`,
+      `?from=${addDays(yesterday, -366)}&to=${yesterday}`, '?from=2026-13-01&to=2026-13-02',
+    ]) assert.equal((await fetch(`${base}/activity${query}`)).status, 400, query);
+    assert.equal(calls.length, 0);
+    const response = await fetch(`${base}/activity?from=${from}&to=${yesterday}`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.period, null);
+    assert.equal(body.startDate, from);
+    assert.equal(body.endDate, yesterday);
+    assert.deepEqual(calls[0].params, window.params);
+
+    for (const query of [`?period=30d&from=${from}`, `?from=${from}&to=${addDays(utcDay(), 1)}`,
+      `?from=${from}&to=${yesterday}&granularity=hourly`]) {
+      assert.equal((await fetch(`${base}/flows${query}`)).status, 400, query);
+    }
+    calls.length = 0;
+    const flows = await (await fetch(`${base}/flows?from=${from}&to=${yesterday}&pool=orchard`)).json();
+    assert.equal(flows.period, null);
+    assert.equal(flows.from, from);
+    assert.equal(flows.to, yesterday);
+    assert.match(calls[0].sql, /date < \(TO_TIMESTAMP\(\$2\)/);
+    assert.match(calls[0].sql, /pool = \$3/);
+    assert.deepEqual(calls[0].params, [Date.parse(from) / 1000, Date.parse(yesterday) / 1000 + 86400, 'orchard']);
+    calls.length = 0;
+    await fetch(`${base}/flows?from=${addDays(yesterday, -2)}&to=${yesterday}&granularity=hourly`);
+    assert.match(calls[0].sql, /block_time < \$2/);
+  } finally {
+    server.close();
+  }
+});

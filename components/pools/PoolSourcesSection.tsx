@@ -15,6 +15,8 @@ import { formatChartDate } from '@/lib/chart-dates';
 import { getChartColors, getChartTooltipStyle } from '@/lib/chart-theme';
 import { formatZecCompact } from '@/lib/format-numbers';
 import { useUrlState } from '@/lib/use-url-state';
+import { DayRangeForm } from '@/components/ui/DayRangeForm';
+import { formatDayRange, useUrlPeriod, utcToday } from '@/lib/use-url-period';
 import { CURRENCY } from '@/lib/config';
 import {
   IN_GROUPS, OUT_GROUPS, coveredDays, groupColors, mainCounterpart, groupTotals, miningShare, seriesRows, zat,
@@ -27,9 +29,10 @@ const POOLS: { key: SourcePool; label: string }[] = [
   { key: 'ironwood', label: 'Ironwood' },
   { key: 'orchard', label: 'Orchard' },
 ];
-const PERIODS: { key: SourcePeriod; label: string }[] = [
+const PRESETS: { key: SourcePeriod; label: string }[] = [
   { key: 'today', label: 'Today' }, { key: '7d', label: '7D' }, { key: '30d', label: '30D' }, { key: '90d', label: '90D' }, { key: '1y', label: '1Y' }, { key: 'all', label: 'ALL' },
 ];
+const PERIODS: { key: SourcePeriod | 'custom'; label: string }[] = [...PRESETS, { key: 'custom', label: 'Custom' }];
 const POOL_NAME: Record<SourcePool, string> = { sapling: 'Sapling', ironwood: 'Ironwood', orchard: 'Orchard' };
 
 const fmtZec = (zec: number) => {
@@ -77,11 +80,15 @@ export function PoolSourcesSection() {
   const colors = getChartColors(theme);
   const poolColors: Record<string, string> = { sapling: colors.sapling, ironwood: colors.ironwood, orchard: colors.orchard, sprout: colors.sprout };
   const [pool, setPool] = useUrlState<SourcePool>('source', 'sapling', POOLS.map(p => p.key));
-  const [period, setPeriod] = useUrlState<SourcePeriod>('sources', '30d', PERIODS.map(p => p.key));
+  const { period, range, params: windowParams, setPeriod, setRange } = useUrlPeriod<SourcePeriod>('sources', '30d', PRESETS.map(p => p.key));
   const [view, setView] = useState<'composition' | 'time'>('composition');
-  const query = useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool, period }, { refreshInterval: 60_000 });
+  const query = useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool, ...windowParams },
+    { refreshInterval: 60_000, enabled: windowParams !== null });
   // The hook keeps previous data while refetching; never label another selection's rows as this one.
-  const data = query.data && query.data.pool === pool && query.data.period === period ? query.data : null;
+  const matchesWindow = (d: PoolSourcesData) => period === 'custom'
+    ? range !== null && d.period === null && d.from === range.from && d.to === range.to
+    : d.period === period;
+  const data = query.data && query.data.pool === pool && matchesWindow(query.data) ? query.data : null;
   const groupColor = groupColors(theme, poolColors[mainCounterpart(data) ?? ''] ?? colors.shielded);
 
   const model = useMemo(() => {
@@ -106,20 +113,20 @@ export function PoolSourcesSection() {
 
   const poolName = POOL_NAME[pool];
   const poolColor = poolColors[pool];
-  const periodLabel = PERIODS.find(p => p.key === period)?.label ?? period;
+  const periodLabel = period === 'custom' ? (range ? formatDayRange(range) : 'Custom') : PRESETS.find(p => p.key === period)?.label ?? period;
   // Once this view has loaded, fetch the other pools for the same period in the
   // background, so switching pools is instant even on slow links.
   const [otherA, otherB] = POOLS.map(p => p.key).filter(key => key !== pool);
   // Gate on any loaded data (query.data keeps the previous view during a switch):
   // gating on this view's data would unsubscribe the prefetches mid-switch and
   // drop their cached entries.
-  const prefetch = Boolean(query.data);
-  useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool: otherA, period }, { enabled: prefetch });
-  useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool: otherB, period }, { enabled: prefetch });
+  const prefetch = Boolean(query.data) && windowParams !== null;
+  useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool: otherA, ...windowParams }, { enabled: prefetch });
+  useApiQuery<PoolSourcesData>('/v1/shielded-pools/sources', { pool: otherB, ...windowParams }, { enabled: prefetch });
 
   // The hook keeps the previous selection's data while a new one loads; until this
   // selection's data or an error arrives, show the skeleton, never "unavailable".
-  const loading = !data && !query.error;
+  const loading = windowParams !== null && !data && !query.error;
   const unavailable = !loading && !model;
 
   const controls = (
@@ -128,8 +135,14 @@ export function PoolSourcesSection() {
       <PeriodPillTags options={PERIODS} value={period} onChange={setPeriod} aria-label="Sources period" />
     </div>
   );
+  const rangeForm = period === 'custom' && (
+    <DayRangeForm value={range} onApply={setRange} min="2016-10-28" max={utcToday()} maxDays={4000}
+      note="Longer ranges group by week or month. Today counts so far." />
+  );
 
-  const body = loading ? <ChartSkeleton height={CHART_HEIGHT} /> : unavailable || !model || !data ? (
+  const body = windowParams === null ? (
+    <p className="flex items-center justify-center text-xs font-mono text-muted" style={{ height: CHART_HEIGHT }}>Choose a UTC date range.</p>
+  ) : loading ? <ChartSkeleton height={CHART_HEIGHT} /> : unavailable || !model || !data ? (
     <p className="flex items-center justify-center text-center text-xs font-mono text-muted" style={{ height: CHART_HEIGHT }} role="status">
       {query.error?.includes('503') ? 'The source breakdown is still being built. Check back shortly.' : 'Source breakdown is temporarily unavailable.'}
     </p>
@@ -143,8 +156,8 @@ export function PoolSourcesSection() {
           </>
         ) : (
           <>
-            <MetricCard size="compact" label="IN / DAY" value={fmtZec(model.inZec / model.days)} hint={`average of the last ${model.days} full days`} />
-            <MetricCard size="compact" label="OUT / DAY" value={fmtZec(model.outZec / model.days)} hint={`average of the last ${model.days} full days`} />
+            <MetricCard size="compact" label="IN / DAY" value={fmtZec(model.inZec / model.days)} hint={`average of ${period === 'custom' ? '' : 'the last '}${model.days} full days`} />
+            <MetricCard size="compact" label="OUT / DAY" value={fmtZec(model.outZec / model.days)} hint={`average of ${period === 'custom' ? '' : 'the last '}${model.days} full days`} />
           </>
         )}
         {/* The net card follows the selected period, matching the flow's net; only the Today tab shows today alone. */}
@@ -206,10 +219,10 @@ export function PoolSourcesSection() {
       sourceHeight={0}
       isLive={false}
       shareText={`Where ZEC entering and leaving the Zcash ${poolName} pool comes from and goes (${periodLabel}) on ZecBlock.\n\nhttps://zecblock.com/pools#sources`}
-      fileName={`zecblock-${pool}-sources-${period}.png`}
+      fileName={`zecblock-${pool}-sources-${period === 'custom' && range ? `${range.from}_${range.to}` : period}.png`}
       watermark
       className=""
-      footerNote={`${poolName} · ${period === 'today' ? 'today since 00:00' : `${periodLabel} + today so far`} · UTC days`}
+      footerNote={`${poolName} · ${period === 'today' ? 'today since 00:00' : period === 'custom' ? periodLabel : `${periodLabel} + today so far`} · UTC days`}
       animatedCapture={view === 'composition' && model ? captureParticleGif : undefined}
     >
       <p className="mb-4 max-w-2xl text-xs leading-relaxed text-secondary font-sans">
@@ -217,6 +230,7 @@ export function PoolSourcesSection() {
         miners shielding block rewards, exchanges or other public addresses. Amounts inside the pool stay private.
       </p>
       {controls}
+      {rangeForm}
       {body}
     </ShareableCard>
   );

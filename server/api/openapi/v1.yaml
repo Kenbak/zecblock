@@ -3317,7 +3317,7 @@ paths:
                       miner_pool_region: US/CN
                       miner_pool_is_funding_stream: false
                       miner_pool_attribution: payout-address
-                      coinbase_text: '.'
+                      coinbase_text: .
                     meta:
                       requestId: a0220e16-9663-472c-92d0-d46926756210
                       network: mainnet
@@ -13836,6 +13836,15 @@ paths:
               - zatoshi
             default: zec
           description: Amount unit. In zatoshi mode an empty side of a bucket can be numeric zero.
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: >-
+            First UTC day, inclusive. Required with to. At most 4000 days; hourly granularity at
+            most 8.
         - name: granularity
           in: query
           required: false
@@ -13859,7 +13868,9 @@ paths:
               - 1y
               - all
             default: 30d
-          description: Completed UTC days plus today so far. Today begins at midnight UTC.
+          description: >-
+            Completed UTC days plus today so far. Today begins at midnight UTC. Not combined with
+            from/to.
         - name: pool
           in: query
           required: false
@@ -13869,6 +13880,13 @@ paths:
           description: >-
             Exact flow pool name, such as sapling, orchard, ironwood or mixed. Use all to combine
             pools.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Last UTC day, inclusive, no later than today. Default today when from is given.
       x-cipherscan-legacy-path: /api/pools/flows
       x-cipherscan-legacy-method: GET
       x-cipherscan-classification: public
@@ -14163,6 +14181,13 @@ paths:
       tags:
         - shielded-pools
       parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: First UTC day, inclusive. Required with to. At most 366 days.
         - name: period
           in: query
           required: false
@@ -14174,7 +14199,16 @@ paths:
               - 90d
               - 1y
             default: 30d
-          description: Trailing complete UTC calendar days, excluding today. One year means 365 days.
+          description: >-
+            Trailing complete UTC calendar days, excluding today. One year means 365 days. Not
+            combined with from/to.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Last UTC day, inclusive, no later than yesterday. Default yesterday when from is given.
       x-cipherscan-legacy-path: /api/pools/activity
       x-cipherscan-legacy-method: GET
       x-cipherscan-classification: public

@@ -105,7 +105,9 @@ module.exports = {
   '/v1/shielded-pools/flows': {
     format: choice('Amount unit. In zatoshi mode an empty side of a bucket can be numeric zero.', ['zec', 'zatoshi'], 'zec'),
     granularity: choice('UTC bucket size.', ['daily', 'hourly'], 'daily'),
-    period: choice('Completed UTC days plus today so far. Today begins at midnight UTC.', ['today', '7d', '30d', '90d', '1y', 'all'], '30d'),
+    period: choice('Completed UTC days plus today so far. Today begins at midnight UTC. Not combined with from/to.', ['today', '7d', '30d', '90d', '1y', 'all'], '30d'),
+    from: { type: 'string', format: 'date', description: 'First UTC day, inclusive. Required with to. At most 4000 days; hourly granularity at most 8.' },
+    to: { type: 'string', format: 'date', description: 'Last UTC day, inclusive, no later than today. Default today when from is given.' },
     pool: { type: 'string', default: 'all', description: 'Exact flow pool name, such as sapling, orchard, ironwood or mixed. Use all to combine pools.' },
   },
   '/v1/shielded-pools/turnstile': { since: { type: 'string', format: 'date', default: '2020-01-01', description: 'First deshielding cohort date, inclusive.' } },

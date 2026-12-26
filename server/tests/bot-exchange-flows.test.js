@@ -18,6 +18,8 @@ test('labels resolve to entities; unknown exchange labels stay their own unposte
   assert.equal(x.entityOfLabel('Binance Cold Wallet'), 'binance');
   assert.equal(x.entityOfLabel('Coinbase Prime Custody'), 'coinbase_prime');
   assert.equal(x.entityOfLabel('Grayscale Zcash Trust'), 'grayscale');
+  assert.equal(x.entityOfLabel('OKX Hot Wallet'), 'okx');
+  assert.equal(x.entityOfLabel('Gate Hot Wallet'), 'gate');
   assert.equal(x.entityOfLabel('Some New Exchange'), 'other:some new exchange');
   assert.equal(x.postable('other:some new exchange'), false);
   assert.equal(x.entityOfLabel(''), null);

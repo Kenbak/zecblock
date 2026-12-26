@@ -2213,6 +2213,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1YvimnGBmVA7xDiPnqwbKsvujmSJz4X5m2",
+   "label": "Gate Hot Wallet",
+   "category": "exchange"
+  },
+  {
    "address": "t1Yw8NGbPDs7fgpxzJ8gzCgurAQ8GFQBkk2",
    "label": "MySoloPool",
    "category": "mining"
@@ -2333,6 +2338,11 @@
    "category": "exchange"
   },
   {
+   "address": "t3gTjgtuCZ7sc8R4E1VTWVVEGCGhoqoEpix",
+   "label": "OKX",
+   "category": "exchange"
+  },
+  {
    "address": "t3hdTwzcVVGEqDdNKJTBfWvWyaFYNJv7KkA",
    "label": "Gemini Custody",
    "category": "exchange"
@@ -2343,9 +2353,19 @@
    "category": "exchange"
   },
   {
+   "address": "t3LPSNbmmkvd167Xi9kBZvwpca7PvmeSoVE",
+   "label": "OKX",
+   "category": "exchange"
+  },
+  {
    "address": "t3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne",
    "label": "Luxor",
    "category": "mining"
+  },
+  {
+   "address": "t3QwQPskdxYGRh3SnN7tTN4K9xZ5pqhKVLg",
+   "label": "OKX Hot Wallet",
+   "category": "exchange"
   },
   {
    "address": "t3SvZNJqBJZQx5t7o4nDb9YP1VqJ2R2md88",

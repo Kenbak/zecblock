@@ -47,9 +47,9 @@ const ENTITIES = Object.freeze({
   kucoin: { name: 'KuCoin', logo: 'kucoin.png', kind: 'exchange',
     labels: ['Kucoin Cold Wallet', 'KuCoin Cold Wallet', 'KuCoin Deposit'] },
   // OKX, Bitget and Gate labels come from Arkham's top-holder attribution (2026-11-27).
-  okx: { name: 'OKX', logo: 'okx.png', kind: 'exchange', labels: ['OKX'] },
+  okx: { name: 'OKX', logo: 'okx.png', kind: 'exchange', labels: ['OKX', 'OKX Hot Wallet'] },
   bitget: { name: 'Bitget', logo: 'bitget.png', kind: 'exchange', labels: ['Bitget Deposit'] },
-  gate: { name: 'Gate', logo: 'gate.png', kind: 'exchange', labels: ['Gate Cold Wallet'] },
+  gate: { name: 'Gate', logo: 'gate.png', kind: 'exchange', labels: ['Gate Cold Wallet', 'Gate Hot Wallet'] },
   // Per-user deposit addresses carry "Hyperunit Deposit"; each one sweeps only to the hot wallet.
   hyperunit: { name: 'Hyperunit', logo: 'hyperunit.png', kind: 'exchange',
     labels: ['Hyperunit Hot Wallet', 'Hyperunit Deposit'] },

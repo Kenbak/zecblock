@@ -40,6 +40,11 @@ test('latest transport warning, missing telemetry, signed expiry and stopped rep
   assert.equal(statuses.canaryStatus({ ...c, expiresAt: new Date(NOW).toISOString() }, NOW), 'stale');
   assert.equal(statuses.canaryStatus({ ...c, verified: false }, NOW), 'unavailable');
 });
+test('Canary policy covers every reproduced endpoint it can parse, and no other', () => {
+  const ids = config.targets.map(t => t.id);
+  assert.ok(ids.includes('zecrocks-mainnet') && ids.includes('caution-hub'));
+  assert.ok(!ids.includes('noir-mainnet'));
+});
 test('report from another network or an obsolete registry policy cannot surface a verified check', () => {
   const check = confirmedCheck(fixture());
   const data = () => ({ network: 'mainnet', endpoints: [{ id: target.id }, { id: 'unregistered-hub' }] });

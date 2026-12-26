@@ -59,18 +59,30 @@ test('activated reproduced baselines match preserved measurements and provenance
     const directory = new URL(`../data/attestation-builds/${match[1]}/`, import.meta.url);
     const candidate = JSON.parse(await readFile(new URL('candidate.json', directory), 'utf8'));
     const manifest = JSON.parse(await readFile(new URL('built-manifest.json', directory), 'utf8'));
-    const trustedRaw = await readFile(new URL('trusted_hashes.json', directory));
-    const trustedState = JSON.parse(trustedRaw);
     assert.equal(candidate.endpointId, entry.id);
     assert.equal(candidate.hostname, entry.hostname);
     assert.equal(candidate.sourceUrl, entry.sourceUrl);
     assert.equal(candidate.baseline.commit, entry.baseline.commit);
     assert.equal(manifest.app_source.commit, entry.baseline.commit);
     assert.deepEqual(candidate.baseline.pcrs, entry.baseline.pcrs);
-    for (const key of ['PCR0', 'PCR1', 'PCR2']) assert.equal(trustedState[key.toLowerCase()], entry.baseline.pcrs[key]);
-    assert.equal(trustedState.tls.domain, entry.hostname);
     assert.equal(sha256(canonical(manifest)), candidate.evidence.manifestSha256);
-    assert.equal(sha256(trustedRaw), candidate.evidence.trustedStateSha256);
+    if (candidate.evidence.method === 'image') {
+      // Built without Caution: AWS's reader and our own must agree on the image.
+      const described = JSON.parse(await readFile(new URL('nitro-cli-describe.json', directory), 'utf8'));
+      for (const key of ['PCR0', 'PCR1', 'PCR2']) assert.equal(described.Measurements[key], entry.baseline.pcrs[key]);
+      assert.equal(manifest.imageSha256, candidate.evidence.imageSha256);
+      const pinned = recipes.images[entry.id];
+      assert.equal(pinned.app_source.commit, entry.baseline.commit);
+      assert.deepEqual(manifest.environment, pinned.environment);
+      assert.equal(entry.baseline.hubConfiguration.address, manifest.environment.ZIS_HUB);
+      assert.equal(entry.baseline.hubConfiguration.hostname, manifest.environment.ZIS_HUB_TLS);
+    } else {
+      const trustedRaw = await readFile(new URL('trusted_hashes.json', directory));
+      const trustedState = JSON.parse(trustedRaw);
+      for (const key of ['PCR0', 'PCR1', 'PCR2']) assert.equal(trustedState[key.toLowerCase()], entry.baseline.pcrs[key]);
+      assert.equal(trustedState.tls.domain, entry.hostname);
+      assert.equal(sha256(trustedRaw), candidate.evidence.trustedStateSha256);
+    }
     assert.equal(candidate.observation.release, 'reproduced_match');
     assert.equal(candidate.observation.tlsBinding, 'matched');
   }

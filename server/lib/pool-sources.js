@@ -589,7 +589,7 @@ const GRANULARITIES = Object.freeze(['day', 'week', 'month']);
 const MAX_DAYS = 4000;
 const DETAIL_LIMIT = 25;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const validDate = d => DATE.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+const validDate = d => DATE.test(d) && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 
 /**
  * Validate a query. A period selects the N most recent completed UTC days

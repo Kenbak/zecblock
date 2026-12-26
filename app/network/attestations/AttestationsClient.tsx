@@ -49,7 +49,7 @@ function CheckValue({ label, value, tone }: { label: string; value: string; tone
 function EndpointCard({ endpoint, endpoints, now, apiUrl }: { endpoint: AttestationEndpoint; endpoints: AttestationEndpoint[]; now: number; apiUrl: string }) {
   const check = endpoint.latest;
   const canary = canaryStatus(endpoint.canary, now);
-  const canaryLabels: Record<string, string> = { verified: 'Signed checks verified', warning: 'Recent check passed · connection warning', failed: 'Signed check failed', unreachable: 'Endpoint unreachable', stale: 'Observation expired', unavailable: 'Verification unavailable', not_configured: endpoint.baseline?.authority === 'published' ? 'Requires a reproduced build' : 'Awaiting trusted build measurements' };
+  const canaryLabels: Record<string, string> = { verified: 'Signed checks verified', warning: 'Recent check passed · connection warning', failed: 'Signed check failed', unreachable: 'Endpoint unreachable', stale: 'Observation expired', unavailable: 'Verification unavailable', not_configured: endpoint.canarySupported === false ? 'Not used for this endpoint type' : endpoint.baseline?.authority === 'published' ? 'Requires a reproduced build' : 'Awaiting trusted build measurements' };
   const buildMatches = matchesReproducedBuild(endpoint, now);
   const status = attestationStatus(check, now);
   // The operator's own measurements match; nobody has rebuilt this image independently.

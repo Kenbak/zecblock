@@ -415,5 +415,40 @@
       "run_command": "export ZIS_BACKEND=199.170.132.107:443\nexport ZIS_BACKEND_TLS=na-jfk.testnet.metal.zec.rocks\nexport ZIS_LISTEN=0.0.0.0:8083\n/zero-indexer-shim",
       "version": "1.0"
     }
+  },
+  "images": {
+    "noir-mainnet": {
+      "app_source": {
+        "commit": "3d28e338b9babb861057f4e47e40efff0acf4e99",
+        "urls": [
+          "https://github.com/NoirWallet/zero-indexer-shim-nitro"
+        ]
+      },
+      "upstream_source": {
+        "commit": "15206e145c70f9e8ac7a57cd6a470ef6a037779e",
+        "url": "https://github.com/ShieldedLabs/zero-indexer"
+      },
+      "build": {
+        "config": "config/production.json",
+        "go": "1.26.2",
+        "nitroCli": "1.5.4",
+        "profile": "stagex"
+      },
+      "environmentFile": "rootfs/shim.env",
+      "environment": {
+        "ZIS_BACKEND": "199.170.132.107:443",
+        "ZIS_BACKEND_TLS": "na-jfk.metal.zec.rocks",
+        "ZIS_BROADCAST_ONLY": "true",
+        "ZIS_CAUTION_ATTESTATION": "false",
+        "ZIS_DIAG": "false",
+        "ZIS_HUB": "100.22.84.100:443",
+        "ZIS_HUB_TLS": "hub.zcash.caution.co",
+        "ZIS_LISTEN": "0.0.0.0:8080",
+        "ZIS_NITRO_ATTESTATION": "true",
+        "ZIS_REQUIRE_DIVERSION": "true",
+        "ZIS_TLS_DOMAIN": "tee.zknoir.com",
+        "ZIS_TLS_PRODUCTION": "true"
+      }
+    }
   }
 }

@@ -68,7 +68,10 @@ function getQueryConstraint(route, name) {
     return { required: true, schema: { type: 'string', minLength: 8, maxLength: 140, examples: ['5b34c8b44d', '5b34c8b44d...ec9e77'] }, description: 'Hex prefix of 8–63 characters, or a shortened id: a prefix of at least 6 and a suffix of at least 4 hex characters joined by ... or …. Case-insensitive.' };
   }
   if (route === '/v1/shielded-pools/activity' && name === 'period') {
-    return { required: false, schema: { type: 'string', enum: ['7d', '30d', '90d', '1y'], default: '30d' }, description: 'Trailing complete UTC calendar days, excluding today. One year means 365 days.' };
+    return { required: false, schema: { type: 'string', enum: ['7d', '30d', '90d', '1y'], default: '30d' }, description: 'Trailing complete UTC calendar days, excluding today. One year means 365 days. Not combined with from/to.' };
+  }
+  if (route === '/v1/shielded-pools/activity' && (name === 'from' || name === 'to')) {
+    return { required: false, schema: { type: 'string', format: 'date' }, description: name === 'to' ? 'Last UTC day, inclusive, no later than yesterday. Default yesterday when from is given.' : 'First UTC day, inclusive. Required with to. At most 366 days.' };
   }
   if (route === '/v1/crosschain/shielding' && name === 'period') {
     return { required: false, schema: { type: 'string', enum: ['30d', '90d', '1y', 'all'], default: '90d' }, description: 'Trailing UTC days by swap creation time, starting at the start of the UTC day; all covers every classified swap. Recent held ZEC may still be shielded later.' };

@@ -4955,9 +4955,11 @@
     "category": "shielded-pools",
     "query": [
       "format",
+      "from",
       "granularity",
       "period",
-      "pool"
+      "pool",
+      "to"
     ],
     "listKey": null,
     "zatoshiFields": [],
@@ -4978,6 +4980,16 @@
           "default": "zec"
         },
         "description": "Amount unit. In zatoshi mode an empty side of a bucket can be numeric zero."
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "First UTC day, inclusive. Required with to. At most 4000 days; hourly granularity at most 8."
       },
       {
         "name": "granularity",
@@ -5009,7 +5021,7 @@
           ],
           "default": "30d"
         },
-        "description": "Completed UTC days plus today so far. Today begins at midnight UTC."
+        "description": "Completed UTC days plus today so far. Today begins at midnight UTC. Not combined with from/to."
       },
       {
         "name": "pool",
@@ -5020,6 +5032,16 @@
           "default": "all"
         },
         "description": "Exact flow pool name, such as sapling, orchard, ironwood or mixed. Use all to combine pools."
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Last UTC day, inclusive, no later than today. Default today when from is given."
       }
     ],
     "requestBody": null
@@ -5118,7 +5140,9 @@
     "description": "Daily canonical non-coinbase transaction counts by shielded pool.",
     "category": "shielded-pools",
     "query": [
-      "period"
+      "from",
+      "period",
+      "to"
     ],
     "listKey": null,
     "zatoshiFields": [],
@@ -5126,6 +5150,16 @@
     "ownershipToken": false,
     "pagination": null,
     "parameters": [
+      {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "First UTC day, inclusive. Required with to. At most 366 days."
+      },
       {
         "name": "period",
         "in": "query",
@@ -5140,7 +5174,17 @@
           ],
           "default": "30d"
         },
-        "description": "Trailing complete UTC calendar days, excluding today. One year means 365 days."
+        "description": "Trailing complete UTC calendar days, excluding today. One year means 365 days. Not combined with from/to."
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Last UTC day, inclusive, no later than yesterday. Default yesterday when from is given."
       }
     ],
     "requestBody": null

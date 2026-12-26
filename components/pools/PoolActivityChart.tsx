@@ -19,12 +19,14 @@ import {
   selectedActivityPools, toggleActivityPool,
   type ActivityMode, type ActivityPeriod, type ActivityPool, type PoolActivityData,
 } from './pool-activity';
-import { useUrlState } from '@/lib/use-url-state';
+import { DayRangeForm } from '@/components/ui/DayRangeForm';
+import { formatDayRange, useUrlPeriod, utcToday } from '@/lib/use-url-period';
 
-const PERIODS = [
+const PRESETS = [
   { key: '7d', label: '7D' }, { key: '30d', label: '30D' },
   { key: '90d', label: '90D' }, { key: '1y', label: '1Y' },
 ] as const;
+const PERIODS = [...PRESETS, { key: 'custom', label: 'Custom' }] as const;
 const MODES = [{ key: 'count', label: 'Tx count' }, { key: 'share', label: '%' }] as const;
 
 function dateLabel(value: string | number, full = false): string {
@@ -45,18 +47,24 @@ function RecoveryDot({ cx, cy, index, markerIndices, color, background }: {
 export function PoolActivityChart() {
   const { theme } = useTheme();
   const colors = getChartColors(theme);
-  const [period, setPeriod] = useUrlState<ActivityPeriod>('activity', '30d', PERIODS.map((option) => option.key));
+  const { period, range, params: windowParams, setPeriod, setRange } = useUrlPeriod<ActivityPeriod>('activity', '30d', PRESETS.map((option) => option.key));
   const [mode, setMode] = useState<ActivityMode>('count');
   const [selected, setSelected] = useState<ActivityPool[]>(ACTIVITY_POOLS.map(pool => pool.key));
   const visiblePools = useMemo(() => selectedActivityPools(selected), [selected]);
-  const query = useApiQuery<PoolActivityData>('/v1/shielded-pools/activity', { period }, { refreshInterval: 300_000 });
+  const query = useApiQuery<PoolActivityData>('/v1/shielded-pools/activity', windowParams ?? undefined,
+    { refreshInterval: 300_000, enabled: windowParams !== null });
   // The query hook retains previous data; never label another period's rows as this selection.
-  const data = query.data?.period === period ? query.data : null;
+  const data = !query.data ? null
+    : period === 'custom'
+      ? (range && query.data.period === null && query.data.startDate === range.from && query.data.endDate === range.to ? query.data : null)
+      : query.data.period === period ? query.data : null;
+  const windowLabel = period === 'custom' ? (range ? formatDayRange(range) : 'Custom') : period.toUpperCase();
+  const windowSlug = period === 'custom' ? (range ? `${range.from}_${range.to}` : 'custom') : period;
   const rows = useMemo(() => poolActivityRows(data?.points ?? [], mode), [data, mode]);
   const hasObservations = rows.some(row => visiblePools.some(({ key }) => row[key] != null));
   const recoveryMarkers = useMemo(() => chartMarkerIndices(rows, 'ironwood'), [rows]);
   // Until this period's data or an error arrives (including the moment before the fetch starts), show the skeleton.
-  const loading = query.loading || (!data && !query.error);
+  const loading = windowParams !== null && (query.loading || (!data && !query.error));
   const coverage = data ? `${data.coverage.completeDays} of ${data.coverage.expectedDays} complete UTC days` : '';
   const total = data?.totals.totalTransactions ?? null;
   const dateRange = data ? `${dateLabel(Date.parse(data.startDate), true)} – ${dateLabel(Date.parse(data.endDate), true)} UTC` : '';
@@ -68,8 +76,8 @@ export function PoolActivityChart() {
         ? `${ACTIVITY_EXPORT_NOTE} Ironwood supports future quantum recovery (ZIP 2005).`
         : ACTIVITY_EXPORT_NOTE,
       category: 'Supply & flows', href: '/pools#activity',
-      endpoint: `/v1/shielded-pools/activity?period=${period}`, rows: 'points', x: 'date',
-      window: period.toUpperCase(), unit: mode === 'share' ? '%' : 'Transactions',
+      endpoint: `/v1/shielded-pools/activity?${range && period === 'custom' ? `from=${range.from}&to=${range.to}` : `period=${period}`}`, rows: 'points', x: 'date',
+      window: windowLabel, unit: mode === 'share' ? '%' : 'Transactions',
       series: visiblePools.map(pool => ({
         ...pool, summary: poolActivitySummary(data?.totals[pool.key] ?? null, total, mode),
       })), kind: 'line',
@@ -78,14 +86,14 @@ export function PoolActivityChart() {
       chart, rows, network: NETWORK, source: 'ZecBlock indexed transactions',
       asOf: data ? `${coverage}${data.sourceHeight != null ? ` · through block ${data.sourceHeight.toLocaleString('en-US')}` : ''}` : undefined,
     };
-  }, [mode, period, rows, data, total, coverage, visiblePools]);
+  }, [mode, period, range, windowLabel, rows, data, total, coverage, visiblePools]);
 
   return (
     <ShareableCard
       title="Transaction activity by pool"
-      shareText={`Zcash transaction activity by shielded pool (${period.toUpperCase()}). ${ACTIVITY_NOTE}`}
+      shareText={`Zcash transaction activity by shielded pool (${windowLabel}). ${ACTIVITY_NOTE}`}
       sharePath="/pools#activity"
-      fileName={`zecblock-pool-transactions-${mode}-${period}${selected.length < ACTIVITY_POOLS.length ? `-${selected.join('-')}` : ''}.png`}
+      fileName={`zecblock-pool-transactions-${mode}-${windowSlug}${selected.length < ACTIVITY_POOLS.length ? `-${selected.join('-')}` : ''}.png`}
       exportData={exportData}
       exportDisabled={!hasObservations || !data || query.isRefreshing || Boolean(query.error)}
       sourceHeight={data?.sourceHeight ?? undefined}
@@ -97,8 +105,14 @@ export function PoolActivityChart() {
         <PeriodPillTags options={MODES} value={mode} onChange={setMode} aria-label="Activity metric" />
         <PeriodPillTags options={PERIODS} value={period} onChange={setPeriod} aria-label="Activity period" />
       </div>
+      {period === 'custom' && (
+        <DayRangeForm value={range} onApply={setRange} min="2016-10-28" max={utcToday(-1)} maxDays={366}
+          note="Complete UTC days only, up to 366 days." />
+      )}
 
-      {loading ? <ChartSkeleton height={320} /> : !data ? (
+      {windowParams === null ? (
+        <p className="flex h-[320px] items-center justify-center text-xs font-mono text-muted">Choose a UTC date range.</p>
+      ) : loading ? <ChartSkeleton height={320} /> : !data ? (
         <div className="flex h-80 flex-col items-center justify-center gap-3 text-caption text-muted" role="status">
           <p>Pool activity is temporarily unavailable.</p>
           <button type="button" onClick={() => void query.refetch()} className="text-secondary underline underline-offset-4">Try again</button>

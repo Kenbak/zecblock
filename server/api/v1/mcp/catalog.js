@@ -31,7 +31,7 @@ const tools = [
   ['network_halving', '/v1/network/halving', 'Network subsidy and halving schedule. Estimates are not confirmed activation times.', {}],
   ['pool_overview', '/v1/shielded-pools/overview', 'Public aggregate shielded-pool balances, not individual shielded balances.', {}],
   ['pool_history', '/v1/shielded-pools/history', 'Historical aggregate pool balances with source coverage.', { period }],
-  ['pool_activity', '/v1/shielded-pools/activity', 'Pool involvement counts and shares. A transaction may involve multiple pools.', { period }],
+  ['pool_activity', '/v1/shielded-pools/activity', 'Pool involvement counts and shares. A transaction may involve multiple pools. Use period, or from/to for complete UTC days ending yesterday at the latest (at most 366 days).', { period, from: utcDate, to: utcDate }],
   ['crosschain_analytics', '/v1/crosschain/analytics', 'Indexed NEAR 1Click analytics only; retain coverage and status exclusions.', { period }, true],
   ['crosschain_swaps', '/v1/crosschain/swaps', 'Indexed NEAR 1Click swaps; provider-observed outcomes are not a census of all venues.', { period, limit, cursor, direction: z.enum(['inflow', 'outflow']).optional() }, true],
   ['crosschain_shielding', '/v1/crosschain/shielding', 'Share of NEAR 1Click-delivered ZEC that is shielded on arrival or on its first spend. Rates cover only swaps with a usable Zcash leg; report coverage with the rate.', { period: z.enum(['30d', '90d', '1y', 'all']).optional() }, true],

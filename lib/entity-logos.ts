@@ -23,8 +23,10 @@ const ENTITY_LOGOS: Readonly<Record<string, string>> = {
   'kucoin deposit': '/brands/entities/kucoin.png',
   'near intent bridge': '/brands/entities/near-intents.png',
   okx: '/brands/entities/okx.png',
+  'okx hot wallet': '/brands/entities/okx.png',
   'bitget deposit': '/brands/entities/bitget.png',
   'gate cold wallet': '/brands/entities/gate.png',
+  'gate hot wallet': '/brands/entities/gate.png',
 };
 
 export function getEntityLogoSrc(label: string, logoUrl?: string | null): string | undefined {

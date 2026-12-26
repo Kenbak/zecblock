@@ -28,6 +28,8 @@ test('curated address-label aliases resolve to existing local entity assets', ()
     ['OKX', 'okx'],
     ['Bitget Deposit', 'bitget'],
     ['Gate Cold Wallet', 'gate'],
+    ['Gate Hot Wallet', 'gate'],
+    ['OKX Hot Wallet', 'okx'],
     ['KuCoin Deposit', 'kucoin'],
   ]) {
     const src = getEntityLogoSrc(label);

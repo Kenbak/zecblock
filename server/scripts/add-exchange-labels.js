@@ -108,6 +108,15 @@ const NEW_LABELS = [
   { address: 't1buK2T66Wrkf8TTc1Um2Y9co9dR3Pb5uFW', label: 'Bitget Deposit', category: 'exchange', description: 'Bitget deposit address', source: 'arkham' },
   { address: 't1NuCztsAfdTWfuowWCKneUPDys5S4puiBW', label: 'Gate Cold Wallet', category: 'exchange', description: 'Gate cold storage', source: 'arkham' },
 
+  // Arkham address pages, checked by the owner on 2026-12-26. On-chain: t1Yvim
+  // first funded and keeps cycling with the Gate cold wallet above; t3QwQP
+  // exchanges funds with the OKX wallet above, first funded t3gTjg, and
+  // co-spends with t3LPSN in tx 5cf579ec….
+  { address: 't1YvimnGBmVA7xDiPnqwbKsvujmSJz4X5m2', label: 'Gate Hot Wallet', category: 'exchange', description: 'Gate hot wallet', source: 'arkham' },
+  { address: 't3QwQPskdxYGRh3SnN7tTN4K9xZ5pqhKVLg', label: 'OKX Hot Wallet', category: 'exchange', description: 'OKX hot wallet', source: 'arkham' },
+  { address: 't3gTjgtuCZ7sc8R4E1VTWVVEGCGhoqoEpix', label: 'OKX', category: 'exchange', description: 'OKX exchange wallet', source: 'arkham' },
+  { address: 't3LPSNbmmkvd167Xi9kBZvwpca7PvmeSoVE', label: 'OKX', category: 'exchange', description: 'OKX exchange wallet', source: 'arkham' },
+
   // Funding streams (ZIP-214). These are not mining-pool addresses. The
   // separate deferred-development lockbox does not have an output address.
   { address: 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow', label: 'FPF / Zcash Community Grants', category: 'funding-stream', description: 'ZIP-214 FPF/ZCG funding-stream payout address (mainnet)' },

@@ -62,15 +62,18 @@ const quoteTime = (quote: PriceQuote) => quote.sourceUpdatedAt ?? quote.timestam
 /**
  * Daily prices are CoinGecko's 00:00 UTC samples and the history stops before today,
  * so a price line would end a day or more behind the quote. Append the fresh quote as
- * today's point (price only: modeled on-chain fields stay per completed day).
+ * today's point. MVRV and NUPL follow the quote over the last completed day's modeled
+ * realized price, as Market heat does; the realized price itself and SOPR stay per completed day.
  */
-export function withLivePrice<T extends { date: string }>(points: T[], quote: PriceQuote | null, now: number): Array<T | { date: string; priceUsd: number; liveAt: number }> {
+export function withLivePrice<T extends { date: string; realizedPrice?: number | null }>(points: T[], quote: PriceQuote | null, now: number): Array<T | { date: string; priceUsd: number; liveAt: number; mvrv?: number; nupl?: number }> {
   const last = points.at(-1);
   if (!last || !quoteIsFresh(quote, now) || !snapshotIsRecent(last.date, now)) return points;
   const at = quoteTime(quote!);
   const date = new Date(at).toISOString().slice(0, 10);
   if (utcDay(date) <= utcDay(last.date)) return points;
-  return [...points, { date, priceUsd: quote!.price!, liveAt: at }];
+  const price = quote!.price!;
+  const modeled = positive(last.realizedPrice) ? { mvrv: price / last.realizedPrice, nupl: 1 - last.realizedPrice / price } : {};
+  return [...points, { date, priceUsd: price, liveAt: at, ...modeled }];
 }
 /** Fresh quote against the 00:00 UTC sample `days` calendar days before today. */
 export function livePriceChange(points: ValuationPoint[], quote: PriceQuote | null, now: number, days: number): { change: number; since: string } | null {

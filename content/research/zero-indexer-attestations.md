@@ -1,7 +1,7 @@
 ---
 title: "How do you verify a Zero Indexer attestation for Zcash?"
 summary: "Check four things separately: the signed evidence, the TLS certificate, the software measurements and the time. ZecBlock checks every endpoint it lists every five minutes."
-reviewed: "2026-12-23"
+reviewed: "2026-12-26"
 releaseAt: "2027-01-21"
 category: "privacy"
 sources:
@@ -21,7 +21,7 @@ related: ["zcash-wallet-server-sync-status", "how-many-zcash-nodes"]
 
 Check four things, and keep the answers separate: the enclave's signed evidence is genuine, the certificate inside it matches your connection, the software measurements match a build someone reproduced, and the check is recent. A pass on the first says nothing about the third.
 
-As of December 23, 2026 at 20:32 UTC, three of the four mainnet endpoints ZecBlock monitors passed all four. The other, Noir Wallet's shim, passed the evidence, certificate and time checks, and its software matched the measurements Noir published. ZecBlock has not reproduced that build.
+As of December 26, 2026 at 16:24 UTC, all four mainnet endpoints ZecBlock monitors passed all four: the Zec.rocks, fastz.cash and Noir Wallet shims, and the Caution hub.
 
 ## What Zero Indexer is for
 
@@ -44,10 +44,10 @@ curl -s 'https://api.zecblock.com/v1/network/attestations' \
 Trimmed; the response wraps this in `data`:
 
 ```json
-{"id":"zecrocks-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-23T20:32:03.631Z"}
-{"id":"fastz-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-23T20:32:03.640Z"}
-{"id":"noir-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"published_match","checked":"2026-12-23T20:32:04.135Z"}
-{"id":"caution-hub","role":"hub","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-23T20:32:04.136Z"}
+{"id":"zecrocks-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-26T16:24:14.242Z"}
+{"id":"fastz-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-26T16:24:14.248Z"}
+{"id":"noir-mainnet","role":"shim","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-26T16:24:14.741Z"}
+{"id":"caution-hub","role":"hub","evidence":"verified","tls":"matched","release":"reproduced_match","checked":"2026-12-26T16:24:14.742Z"}
 ```
 
 ## What each field proves

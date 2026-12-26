@@ -64,7 +64,7 @@ router.get('/api/pools/activity', async (req, res) => {
     const range = parseDayRange(req.query, { latest: addDays(utcDay(), -1), maxDays: 366 });
     window = range ? activityRangeWindow(range) : activityWindow(period);
   } catch (err) {
-    if (err instanceof DayRangeError) return res.status(400).json({ error: err.message });
+    if (err instanceof DayRangeError) return res.status(400).json({ error: err.publicMessage });
     throw err;
   }
   const label = window.period ?? `${window.startDate}..${window.endDate}`;
@@ -209,7 +209,7 @@ router.get('/api/pools/flows', async (req, res) => {
       range = parseDayRange(req.query, { latest: utcDay(), maxDays: 4000 });
       if (range && isHourly && range.days > 8) throw new DayRangeError('Hourly granularity allows at most 8 days');
     } catch (err) {
-      if (err instanceof DayRangeError) return res.status(400).json({ error: err.message });
+      if (err instanceof DayRangeError) return res.status(400).json({ error: err.publicMessage });
       throw err;
     }
     const period = range ? null : (req.query.period || '30d');

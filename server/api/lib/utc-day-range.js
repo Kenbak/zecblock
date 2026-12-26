@@ -7,7 +7,10 @@ const DAY_MS = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const GENESIS_DAY = '2016-10-28';
 
-class DayRangeError extends Error {}
+class DayRangeError extends Error {
+  // publicMessage is always one of the fixed strings below, safe to return to clients.
+  constructor(message) { super(message); this.publicMessage = message; }
+}
 
 const validDate = (value) => {
   if (typeof value !== 'string' || !DATE.test(value)) return false;

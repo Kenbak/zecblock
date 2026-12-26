@@ -79,3 +79,8 @@ test('the copy never makes a claim about the balance', () => {
     assert.doesNotMatch(`${title} ${body}`, /your ZEC|your funds|didn't move|safe/i);
   }
 });
+
+test('a reorganized transaction is not described as part of the canonical chain', () => {
+  const card = readFileSync(new URL('../../app/tx/[txid]/components/TxHeroCard.tsx', import.meta.url), 'utf8');
+  assert.match(card, /reorganized \? \([\s\S]*no longer on the main chain[\s\S]*\) : \([\s\S]*Included in canonical Zcash block/);
+});

@@ -30,26 +30,32 @@ const text = (html) => html.replaceAll('&#x27;', "'").replace(/<[^>]+>/g, ' ');
 
 test('only a confirmed index record counts as a confirmation', () => {
   assert.equal(indexAnswer(200, 'confirmed'), 'confirmed');
-  for (const status of ['stale', 'unknown', undefined]) assert.equal(indexAnswer(200, status), 'not-confirmed');
-  assert.equal(indexAnswer(404), 'not-confirmed');
+  for (const status of ['stale', 'unknown', undefined]) assert.equal(indexAnswer(200, status), 'noncanonical');
+  assert.equal(indexAnswer(404), 'absent');
   for (const code of [429, 500, 503]) assert.equal(indexAnswer(code), 'unavailable');
 });
 
 test('a transaction that leaves the mempool waits, then is reported gone', () => {
-  assert.deepEqual(nextPendingStep(null, 'not-confirmed', true, 1_000), { kind: 'waiting', leftAt: null });
-  assert.deepEqual(nextPendingStep(null, 'not-confirmed', false, 1_000), { kind: 'waiting', leftAt: 1_000 });
-  assert.deepEqual(nextPendingStep(1_000, 'not-confirmed', false, 1_000 + LEFT_MEMPOOL_GRACE_MS), { kind: 'waiting', leftAt: 1_000 });
-  assert.deepEqual(nextPendingStep(1_000, 'not-confirmed', false, 1_001 + LEFT_MEMPOOL_GRACE_MS), { kind: 'gone' });
+  assert.deepEqual(nextPendingStep(null, 'absent', true, 1_000), { kind: 'waiting', leftAt: null });
+  assert.deepEqual(nextPendingStep(null, 'absent', false, 1_000), { kind: 'waiting', leftAt: 1_000 });
+  assert.deepEqual(nextPendingStep(1_000, 'absent', false, 1_000 + LEFT_MEMPOOL_GRACE_MS), { kind: 'waiting', leftAt: 1_000 });
+  assert.deepEqual(nextPendingStep(1_000, 'absent', false, 1_001 + LEFT_MEMPOOL_GRACE_MS), { kind: 'gone' });
   assert.deepEqual(nextPendingStep(1_000, 'confirmed', null, 2_000), { kind: 'confirmed' });
 });
 
 test('re-entering the mempool makes it pending again', () => {
-  assert.deepEqual(nextPendingStep(1_000, 'not-confirmed', true, 9_999_999), { kind: 'waiting', leftAt: null });
+  assert.deepEqual(nextPendingStep(1_000, 'absent', true, 9_999_999), { kind: 'waiting', leftAt: null });
+});
+
+test('a reorganized record is shown instead of being reported gone', () => {
+  assert.deepEqual(nextPendingStep(1_000, 'noncanonical', false, 2_000), { kind: 'waiting', leftAt: 1_000 });
+  assert.deepEqual(nextPendingStep(1_000, 'noncanonical', false, 1_001 + LEFT_MEMPOOL_GRACE_MS), { kind: 'noncanonical' });
+  assert.deepEqual(nextPendingStep(1_000, 'noncanonical', true, 9_999_999), { kind: 'waiting', leftAt: null });
 });
 
 test('an outage never ends the wait', () => {
   assert.deepEqual(nextPendingStep(1_000, 'unavailable', false, 9_999_999), { kind: 'waiting', leftAt: 1_000 });
-  assert.deepEqual(nextPendingStep(1_000, 'not-confirmed', null, 9_999_999), { kind: 'waiting', leftAt: 1_000 });
+  assert.deepEqual(nextPendingStep(1_000, 'absent', null, 9_999_999), { kind: 'waiting', leftAt: 1_000 });
   assert.deepEqual(nextPendingStep(null, 'unavailable', false, 5_000), { kind: 'waiting', leftAt: null });
 });
 

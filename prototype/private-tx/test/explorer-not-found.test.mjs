@@ -19,3 +19,7 @@ test('without a recent table the base snapshot is the limit', () => {
 test('no miss reports the newest tip loaded since the search', () => {
   assert.doesNotMatch(worker, /type: 'notfound'[^}]*snapshotHeight: tip\(\)/);
 });
+
+test('a miss claims block coverage only when the block tables were queried', () => {
+  assert.match(worker, /kind: isHeight \? 'block' : blockOutcome \? 'any' : 'transaction'/);
+});

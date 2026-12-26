@@ -29,18 +29,19 @@ type View =
   | { kind: 'result'; record: PrivateRecord; data: TransactionData; partial: PartialView | null }
   | { kind: 'block'; block: PrivateBlock; partial: BlockPartial | null }
   | { kind: 'address'; address: PrivateAddress }
-  | { kind: 'notfound'; txid: string; height: number | null; missing: 'address' | 'block' | 'any' }
+  | { kind: 'notfound'; txid: string; height: number | null; missing: keyof typeof NOT_FOUND }
   | { kind: 'error'; message: string };
 
 const TXID = /^[a-f\d]{64}$/i;
 const HEIGHT = /^\d{1,10}$/;
 // A 64-hex search looks up both a transaction and a block hash.
-const NOT_FOUND = { address: 'Address Not Found', block: 'Block Not Found', any: 'Transaction or Block Not Found' } as const;
+// Without the block table, only the transaction was looked up.
+const NOT_FOUND = { transaction: 'Transaction Not Found', address: 'Address Not Found', block: 'Block Not Found', any: 'Transaction or Block Not Found' } as const;
 // The private tables hold confirmed records only, so a miss on a transaction
 // ID says nothing about one that is still pending or was never broadcast.
 function notFoundText(missing: keyof typeof NOT_FOUND, height: number | null): string {
   const through = height ? ` through block #${height.toLocaleString()}` : '';
-  if (missing === 'any') return `No confirmed transaction or block found${through}. Pending or unbroadcast transactions aren't included.`;
+  if (missing === 'any' || missing === 'transaction') return `No confirmed transaction${missing === 'any' ? ' or block' : ''} found${through}. Pending or unbroadcast transactions aren't included.`;
   return missing === 'address' ? `No confirmed activity found for this address${through}.` : `No block at this height${through}.`;
 }
 const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;
@@ -223,7 +224,7 @@ export function App() {
         setMeasurements(data.measurements ?? null);
       } else if (data.type === 'notfound') {
         const current = viewRef.current;
-        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null, missing: data.kind === 'address' || data.kind === 'block' ? data.kind : 'any' });
+        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null, missing: data.kind === 'address' || data.kind === 'block' || data.kind === 'transaction' ? data.kind : 'any' });
       } else if (data.type === 'error') {
         setLoadingFull(false);
         setView({ kind: 'error', message: typeof data.message === 'string' ? data.message : 'The private lookup could not complete.' });
@@ -350,7 +351,7 @@ export function App() {
           </div>
           <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'notfound' ? NOT_FOUND[view.missing] : 'Lookup Failed'}</h1>
           <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'notfound' ? notFoundText(view.missing, view.height) : view.message}</p>
-          {view.kind === 'notfound' && view.missing === 'any' && <p className="text-sm text-primary mb-6 max-w-md mx-auto">Check the transaction ID and your wallet&apos;s send status before sending again.</p>}
+          {view.kind === 'notfound' && (view.missing === 'any' || view.missing === 'transaction') && <p className="text-sm text-primary mb-6 max-w-md mx-auto">Check the transaction ID and your wallet&apos;s send status before sending again.</p>}
           {view.kind === 'notfound' && view.txid && <p className="text-xs font-mono text-muted break-all max-w-xl mx-auto mb-6">{view.txid}</p>}
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
             {/* The same private lookup again, from the term held in this page. */}

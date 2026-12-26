@@ -409,7 +409,7 @@ async function lookup({ requestId, txid, query }) {
       self.postMessage({ type: 'block', requestId, block, partial: blockPartialOf(block), measurements: blockOutcome.measurements });
     } else {
       last = null;
-      self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(txOutcome, blockOutcome), kind: isHeight ? 'block' : 'any' });
+      self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(txOutcome, blockOutcome), kind: isHeight ? 'block' : blockOutcome ? 'any' : 'transaction' });
     }
   } catch {
     self.postMessage({ type: 'error', requestId, message: 'The private lookup could not complete. No public lookup was made.' });

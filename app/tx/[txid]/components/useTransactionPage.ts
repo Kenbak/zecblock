@@ -174,6 +174,8 @@ export function useTransactionPage(txid: string) {
       if (result && result.inMempool) {
         setLookupState('available');
         setMempoolTx(result.transaction);
+        leftMempoolAtRef.current = null;
+        setLeftMempool(false);
         return true;
       }
       return false;
@@ -235,7 +237,8 @@ export function useTransactionPage(txid: string) {
 
     const poll = async () => {
       try {
-        if ((await askIndex(txid)) === 'confirmed') {
+        const index = await askIndex(txid);
+        if (index === 'confirmed') {
           window.location.reload();
           return;
         }
@@ -249,6 +252,10 @@ export function useTransactionPage(txid: string) {
           setHubQueue((current) => (current ? { ...current, published: true } : current));
         }
         if (publishedAt && Date.now() - publishedAt > HUB_PUBLISHED_GRACE_MS) {
+          if (index === 'noncanonical') {
+            window.location.reload();
+            return;
+          }
           setHubQueue(null);
         }
       } catch {}
@@ -274,13 +281,16 @@ export function useTransactionPage(txid: string) {
       const index = await askIndex(txid);
       const inMempool = index === 'confirmed' ? null : await checkMempool();
       const step = nextPendingStep(leftMempoolAtRef.current, index, inMempool, Date.now());
-      if (step.kind === 'confirmed') {
+      // The reloaded page shows the record: confirmed, or reorganized.
+      if (step.kind === 'confirmed' || step.kind === 'noncanonical') {
         window.location.reload();
         return;
       }
       if (step.kind === 'gone') {
         // Stays flagged, so the page says it left the mempool, not "no record".
+        // It has also left any hub queue it came from.
         setMempoolTx(null);
+        setHubQueue(null);
         return;
       }
       leftMempoolAtRef.current = step.leftAt;

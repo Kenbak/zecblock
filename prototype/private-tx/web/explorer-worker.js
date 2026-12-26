@@ -90,6 +90,10 @@ function receipt(requestId, kind, term, requests) {
 const zec = zat => zat == null ? null : Number(BigInt(zat)) / 1e8;
 const tipOf = pair => pair.recent?.info.snapshotTip ?? pair.base?.info.snapshotTip ?? 0;
 const tip = () => Math.max(tipOf(tx), tipOf(blocks));
+// How far a finished lookup covers: the tip of the publications it queried,
+// not of any loaded since. A 64-hex search needs both the transaction and the
+// block tables, so it covers only as far as the lower of the two.
+const queriedTip = (...outcomes) => Math.min(...outcomes.filter(Boolean).map(o => (o.used ?? o.usedBase).info.snapshotTip));
 const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async data => hex(await crypto.subtle.digest('SHA-256', data));
 const publicationId = async manifest => (await sha256(manifest)).slice(0, 24);
@@ -384,7 +388,7 @@ async function lookup({ requestId, txid, query }) {
     if (ADDRESS.test(original)) {
       if (!addresses.base) throw new Error('addresses unavailable');
       const outcome = await withReload(() => lookupAddress(original), [addresses]);
-      if (!outcome.result) { lastAddress = null; self.postMessage({ type: 'notfound', requestId, snapshotHeight: tip(), kind: 'address' }); return; }
+      if (!outcome.result) { lastAddress = null; self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(outcome), kind: 'address' }); return; }
       lastAddress = outcome.result;
       self.postMessage({ type: 'address', requestId, address: lastAddress, measurements: outcome.measurements });
       return;
@@ -405,7 +409,7 @@ async function lookup({ requestId, txid, query }) {
       self.postMessage({ type: 'block', requestId, block, partial: blockPartialOf(block), measurements: blockOutcome.measurements });
     } else {
       last = null;
-      self.postMessage({ type: 'notfound', requestId, snapshotHeight: tip(), kind: isHeight ? 'block' : 'any' });
+      self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(txOutcome, blockOutcome), kind: isHeight ? 'block' : 'any' });
     }
   } catch {
     self.postMessage({ type: 'error', requestId, message: 'The private lookup could not complete. No public lookup was made.' });

@@ -36,6 +36,13 @@ const TXID = /^[a-f\d]{64}$/i;
 const HEIGHT = /^\d{1,10}$/;
 // A 64-hex search looks up both a transaction and a block hash.
 const NOT_FOUND = { address: 'Address Not Found', block: 'Block Not Found', any: 'Transaction or Block Not Found' } as const;
+// The private tables hold confirmed records only, so a miss on a transaction
+// ID says nothing about one that is still pending or was never broadcast.
+function notFoundText(missing: keyof typeof NOT_FOUND, height: number | null): string {
+  const through = height ? ` through block #${height.toLocaleString()}` : '';
+  if (missing === 'any') return `No confirmed transaction or block found${through}. Pending or unbroadcast transactions aren't included.`;
+  return missing === 'address' ? `No confirmed activity found for this address${through}.` : `No block at this height${through}.`;
+}
 const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;
 const ADDRESS = /^(?:t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/;
 // t1/t3 addresses are case-sensitive base58; post-quantum tu1 addresses are
@@ -342,11 +349,14 @@ export function App() {
             <svg className="w-7 h-7 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           </div>
           <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'notfound' ? NOT_FOUND[view.missing] : 'Lookup Failed'}</h1>
-          <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'notfound'
-            ? `Nothing on the chain matches this${view.height ? ` up to block ${view.height.toLocaleString()}` : ''}.`
-            : view.message}</p>
+          <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'notfound' ? notFoundText(view.missing, view.height) : view.message}</p>
+          {view.kind === 'notfound' && view.missing === 'any' && <p className="text-sm text-primary mb-6 max-w-md mx-auto">Check the transaction ID and your wallet&apos;s send status before sending again.</p>}
           {view.kind === 'notfound' && view.txid && <p className="text-xs font-mono text-muted break-all max-w-xl mx-auto mb-6">{view.txid}</p>}
-          <button type="button" onClick={home} className="text-cipher-gold hover:text-cipher-yellow transition-colors font-mono text-sm">&larr; New search</button>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+            {/* The same private lookup again, from the term held in this page. */}
+            {view.kind === 'notfound' && view.txid && <button type="button" onClick={() => start(view.txid)} className="btn btn-md btn-primary">Check again</button>}
+            <button type="button" onClick={home} className="text-cipher-gold hover:text-cipher-yellow transition-colors font-mono text-sm">&larr; New search</button>
+          </div>
         </div></CardBody></Card>
       </div>}
     </main>

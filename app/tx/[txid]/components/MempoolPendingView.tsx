@@ -36,8 +36,8 @@ export interface MempoolTx {
 interface MempoolPendingViewProps {
   txid: string;
   mempoolTx: MempoolTx;
-  /** Left the mempool, not yet indexed: almost certainly mined into a block. */
-  mempoolConfirming: boolean;
+  /** No longer in our node's mempool and not in an indexed block: mined or dropped, not known yet. */
+  leftMempool: boolean;
 }
 
 // The page re-checks the mempool and the indexer on this cadence (useTransactionPage).
@@ -96,11 +96,9 @@ function buildFlow(tx: MempoolTx) {
 
 type StepState = 'done' | 'active' | 'todo';
 
-function Step({ label, detail, state, tone }: { label: string; detail?: ReactNode; state: StepState; tone: 'yellow' | 'green' }) {
-  const activeText = tone === 'green' ? 'text-cipher-green' : 'text-cipher-yellow';
-  const activeBar = tone === 'green' ? 'bg-cipher-green' : 'bg-cipher-yellow';
-  const text = state === 'done' ? 'text-cipher-green' : state === 'active' ? activeText : 'text-muted';
-  const bar = state === 'done' ? 'bg-cipher-green' : state === 'active' ? `${activeBar} animate-pulse` : 'bg-cipher-border';
+function Step({ label, detail, state }: { label: string; detail?: ReactNode; state: StepState }) {
+  const text = state === 'done' ? 'text-cipher-green' : state === 'active' ? 'text-cipher-yellow' : 'text-muted';
+  const bar = state === 'done' ? 'bg-cipher-green' : state === 'active' ? 'bg-cipher-yellow animate-pulse' : 'bg-cipher-border';
   return (
     <li className="min-w-0" aria-current={state === 'active' ? 'step' : undefined}>
       <div className={`h-1 rounded-full ${bar}`} />
@@ -147,7 +145,7 @@ function WaitComparison({ firstReceivedAt, now }: { firstReceivedAt: string; now
   );
 }
 
-function LifecycleCard({ txid, confirming, firstReceivedAt }: { txid: string; confirming: boolean; firstReceivedAt?: string | null }) {
+function LifecycleCard({ txid, leftMempool, firstReceivedAt }: { txid: string; leftMempool: boolean; firstReceivedAt?: string | null }) {
   // Same resources the stats bar already polls, so these share its cache entries.
   const tipQuery = useApiQuery<Array<{ height?: number | string; timestamp?: number; block_time?: number }>>(
     '/v1/blocks', { limit: 1 }, { refreshInterval: 15_000 },
@@ -169,29 +167,33 @@ function LifecycleCard({ txid, confirming, firstReceivedAt }: { txid: string; co
 
   const mempoolCount = mempoolQuery.data?.count ?? null;
   const mempoolTxs = (mempoolQuery.data?.transactions ?? []).slice(0, 24);
-  const tone = confirming ? 'green' : 'yellow';
-
   return (
     <Card>
       <CardBody>
         <ol className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5" aria-label="Transaction lifecycle">
-          <Step label="Broadcast" detail="Seen by our node" state="done" tone={tone} />
+          <Step label="Broadcast" detail="Seen by our node" state="done" />
           <Step
             label="Mempool"
-            detail={confirming ? 'Left the mempool' : mempoolCount != null ? `${plural(mempoolCount, 'transaction')} waiting` : undefined}
-            state={confirming ? 'done' : 'active'}
-            tone={tone}
+            detail={leftMempool ? 'Left our mempool' : mempoolCount != null ? `${plural(mempoolCount, 'transaction')} waiting` : undefined}
+            state={leftMempool ? 'done' : 'active'}
+           
           />
           <Step
             label="In a block"
-            detail={confirming ? 'Indexing…' : tipHeight != null ? `Next: #${(tipHeight + 1).toLocaleString()}` : undefined}
-            state={confirming ? 'active' : 'todo'}
-            tone={tone}
+            detail={leftMempool ? 'Checking…' : tipHeight != null ? `Next: #${(tipHeight + 1).toLocaleString()}` : undefined}
+            state={leftMempool ? 'active' : 'todo'}
+           
           />
-          <Step label="Confirmed" state="todo" tone={tone} />
+          <Step label="Confirmed" state="todo" />
         </ol>
 
-        {!confirming && (sinceTip != null || mempoolTxs.length > 0) && (
+        {leftMempool && (
+          <p className="mt-5 text-sm text-secondary" role="status">
+            No longer in our node&apos;s mempool. Checking whether it confirmed.
+          </p>
+        )}
+
+        {!leftMempool && (sinceTip != null || mempoolTxs.length > 0) && (
           <div className="mt-7 grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
             {sinceTip != null && (
               <div className="min-w-0">
@@ -235,13 +237,13 @@ function LifecycleCard({ txid, confirming, firstReceivedAt }: { txid: string; co
             )}
           </div>
         )}
-        {!confirming && firstReceivedAt && <WaitComparison firstReceivedAt={firstReceivedAt} now={now} />}
+        {!leftMempool && firstReceivedAt && <WaitComparison firstReceivedAt={firstReceivedAt} now={now} />}
       </CardBody>
     </Card>
   );
 }
 
-export function MempoolPendingView({ txid, mempoolTx: tx, mempoolConfirming }: MempoolPendingViewProps) {
+export function MempoolPendingView({ txid, mempoolTx: tx, leftMempool }: MempoolPendingViewProps) {
   const category = typeCategory(tx);
   const { sources, destinations, addressed } = buildFlow(tx);
   const transparentOut = tx.totalOutput ?? 0;
@@ -283,7 +285,7 @@ export function MempoolPendingView({ txid, mempoolTx: tx, mempoolConfirming }: M
       </div>
 
       <div className="mb-4 animate-fade-in-up">
-        <LifecycleCard txid={txid} confirming={mempoolConfirming} firstReceivedAt={tx.firstReceivedAt} />
+        <LifecycleCard txid={txid} leftMempool={leftMempool} firstReceivedAt={tx.firstReceivedAt} />
       </div>
 
       <Card className="animate-fade-in-up stagger-2">

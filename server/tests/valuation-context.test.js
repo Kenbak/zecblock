@@ -76,6 +76,11 @@ test('the price line and USD changes end at the fresh quote, not the 00:00 UTC s
   const plotted=withLivePrice(days,live,at+1000);
   assert.deepEqual(plotted.at(-1),{date:'2026-12-05',priceUsd:840,liveAt:at});
   assert.equal(plotted.length,96);
+  // MVRV and NUPL use the last completed day's modeled basis; SOPR and realized price get no live value.
+  const modeled=withLivePrice(days.map(d=>({...d,realizedPrice:600,sopr:1})),live,at+1000).at(-1);
+  assert.deepEqual(modeled,{date:'2026-12-05',priceUsd:840,liveAt:at,mvrv:1.4,nupl:1-600/840});
+  assert.equal(modeled.mvrv,m.exports.modeledPremium({date:'2026-12-04',realizedPrice:600},live,at+1000));
+  assert.ok(!('mvrv' in withLivePrice(days.map(d=>({...d,realizedPrice:null})),live,at+1000).at(-1)));
   // Stale quote, stale history, or a quote dated no later than the last sample add nothing.
   assert.equal(withLivePrice(days,live,at+301000).length,95);
   assert.equal(withLivePrice(days.slice(0,-5),live,at+1000).length,90);

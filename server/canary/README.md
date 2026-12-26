@@ -27,7 +27,9 @@ keys and independently reproduced **target** PCRs; do not call this an attested 
   supplies and authorizes an HTTPS receiver and a shared HMAC secret.
 
 Generate network-specific policy using `node server/canary/config.js mainnet`
-(or `testnet`). Only registry entries with independently reproduced baselines qualify.
+(or `testnet`). Only registry entries with independently reproduced baselines qualify, except
+those marked `canary: false`: upstream Canary requires a Caution `manifest` in the response,
+which operators running their own Nitro host (Noir Wallet) do not send.
 Expected builds are never replaced with measurements learned from a live response;
 Caution's hub qualifies since its 2026-12-09 reproduced baseline. Changes require deploying the updated policy to Canary and the
 API/reporter together. A policy mismatch withdraws verified status.

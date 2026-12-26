@@ -120,7 +120,10 @@ test('a published match is shown as current without claiming a reproduced build'
   const now = Date.now();
   const render = (change = {}, age = 0) => {
     const data = store.publicSnapshot(null, 'mainnet'); data.available = true;
-    data.endpoints = data.endpoints.filter(e => e.id === 'noir-mainnet');
+    // No active entry has a published baseline, so derive one.
+    const { hubConfiguration, ...baseline } = store.registry.find(e => e.id === 'noir-mainnet').baseline;
+    data.endpoints = data.endpoints.filter(e => e.id === 'noir-mainnet').map(e => ({ ...e, canarySupported: true, hubConfiguration: null,
+      configurationAuthority: 'Published configuration; not reproduced', baseline: { ...baseline, authority: 'published' } }));
     data.endpoints[0].latest = { checkedAt: new Date(now - age).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'published_match', ...change };
     return renderToStaticMarkup(React.createElement(Client, { initialData: data, initialNow: now, network: 'mainnet', apiUrl: 'https://api.zecblock.com' }));
   };
@@ -133,6 +136,17 @@ test('a published match is shown as current without claiming a reproduced build'
     assert.doesNotMatch(html, /Published match ·|Running build/);
     assert.match(html, /Current match unconfirmed/);
   }
+});
+
+test('a reproduced endpoint outside Canary shows its build match and no Canary failure', () => {
+  const now = Date.now(), data = store.publicSnapshot(null, 'mainnet'); data.available = true;
+  data.endpoints = data.endpoints.filter(e => e.id === 'noir-mainnet');
+  data.endpoints[0].latest = { checkedAt: new Date(now).toISOString(), reachable: true, evidence: 'verified', tlsBinding: 'matched', release: 'reproduced_match' };
+  const html = renderToStaticMarkup(React.createElement(Client, { initialData: data, initialNow: now, network: 'mainnet', apiUrl: 'https://api.zecblock.com' }));
+  assert.match(html, /Reproduced match/);
+  assert.match(html, /Confirmed by reproduced build/);
+  assert.match(html, /Not used for this endpoint type/);
+  assert.doesNotMatch(html, /Signed check failed|Awaiting trusted build/);
 });
 
 test('Canary has its own expiry and ordinary-host trust wording in server HTML', () => {

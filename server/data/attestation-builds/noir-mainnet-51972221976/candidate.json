@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "endpointId": "noir-mainnet",
+  "hostname": "tee.zknoir.com",
+  "sourceUrl": "https://github.com/NoirWallet/zero-indexer-shim-nitro",
+  "baseline": {
+    "authority": "reproduced",
+    "commit": "3d28e338b9babb861057f4e47e40efff0acf4e99",
+    "referenceUrl": "https://github.com/Kenbak/zecblock/actions/runs/51972221976",
+    "pcrs": {
+      "PCR0": "6684106582269dbf3332cf6e79114f4174a0e6e6bf8ac6c4b363c31513ccc851925d5eb1b284053ed72f8c2662deb51c",
+      "PCR1": "0d6cca16c29c40d47eb5611714ab9a296bf8610fe9b93b813c31270e9bddb5478d8b614a6e8365f70cdf86331a427e77",
+      "PCR2": "5c85f128fb0dca2d3b4174e3352bcb6a982066bc63a23dacff15348310478b5ebffa22452bf498b37315c1211458e8f9"
+    }
+  },
+  "observation": {
+    "checkedAt": "2026-12-26T16:10:15.305Z",
+    "reachable": true,
+    "evidence": "verified",
+    "tlsBinding": "matched",
+    "release": "reproduced_match",
+    "errorCode": null,
+    "attestedAt": "2026-12-26T16:10:15.517Z",
+    "pcrs": {
+      "PCR0": "6684106582269dbf3332cf6e79114f4174a0e6e6bf8ac6c4b363c31513ccc851925d5eb1b284053ed72f8c2662deb51c",
+      "PCR1": "0d6cca16c29c40d47eb5611714ab9a296bf8610fe9b93b813c31270e9bddb5478d8b614a6e8365f70cdf86331a427e77",
+      "PCR2": "5c85f128fb0dca2d3b4174e3352bcb6a982066bc63a23dacff15348310478b5ebffa22452bf498b37315c1211458e8f9"
+    },
+    "certificateFingerprint": "b30f941f7482beb4760bea14d8f10fbf454d47c8c893c28f9a620f2f1c24da65",
+    "documentSha256": "d78e59b358d8167c59772a676d8275fd6db80f40bf7816f96860651af92910c8",
+    "claimedCommit": null,
+    "verifier": "cipherscan-nitro-v1:ba0d0c57de673c8576c91a8730775a87575f5c10"
+  },
+  "evidence": {
+    "method": "image",
+    "imageSha256": "03bd360b856380c1840808f760536b6c2aa62e7c5d41bd0ca9b9f547d8b25754",
+    "sourceArchiveSha256": "d649eae5c28036d9cf387741a1377c9356c4e39987b60d6aad89c66b2e1d2d4b",
+    "manifestSha256": "941f825562905316ee52b5282d0ac6e666b09c242422e5e3e713a05dc6f864e6"
+  },
+  "activation": "Review build evidence, then copy baseline into the registry; this job cannot publish or activate a release."
+}

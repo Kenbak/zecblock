@@ -13,6 +13,7 @@ on:
           - zecrocks-testnet
           - caution-hub
           - fastz-mainnet
+          - noir-mainnet
 
 permissions:
   contents: read
@@ -23,6 +24,7 @@ concurrency:
 
 jobs:
   reproduce:
+    if: inputs.endpoint != 'noir-mainnet'
     # Build scripts execute here, never on the production observer/API host.
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -68,3 +70,77 @@ jobs:
             ${{ runner.temp }}/attestation-result/*.json
             ${{ runner.temp }}/attestation-result/*.log
             ${{ runner.temp }}/attestation-result/Containerfile.eif
+
+  # Noir runs its own Nitro host, so its image is rebuilt from its own recipe.
+  image:
+    if: inputs.endpoint == 'noir-mainnet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      ENDPOINT_ID: ${{ inputs.endpoint }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Rebuild the pinned source without starting it
+        run: |
+          field() { jq -er --arg id "$ENDPOINT_ID" ".images[\$id]$1" server/data/attestation-build-inputs.json; }
+          pin=$(field .app_source.commit)
+          config=$(field .build.config)
+          PROFILE=$(field .build.profile)
+          export PROFILE
+          git clone --no-checkout "$(field '.app_source.urls[0]')" "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" checkout --detach "$pin"
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$pin"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          cd "$RUNNER_TEMP/app"
+          scripts/get-cli.sh
+          scripts/build.sh "$config" out/image
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ inputs.endpoint }}-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/app/out/image/candidate.eif
+            ${{ runner.temp }}/app/out/image/describe.json
+
+  # A clean runner measures the image: the build above ran the operator's scripts.
+  measure:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ENDPOINT_ID: ${{ inputs.endpoint }}
+      EVIDENCE_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: image-${{ inputs.endpoint }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/image
+      - name: Measure the rebuilt image and challenge the live endpoint
+        run: |
+          field() { jq -er --arg id "$ENDPOINT_ID" ".images[\$id]$1" server/data/attestation-build-inputs.json; }
+          git clone --no-checkout "$(field '.app_source.urls[0]')" "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" checkout --detach "$(field .app_source.commit)"
+          node server/scripts/attestation-image.mjs "$ENDPOINT_ID" "$RUNNER_TEMP/image/candidate.eif" \
+            "$RUNNER_TEMP/app" "$RUNNER_TEMP/image/describe.json" "$RUNNER_TEMP/attestation-result" "$EVIDENCE_URL"
+      - name: Retain evidence for review (never activate a baseline)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: attestation-${{ inputs.endpoint }}-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/attestation-result/*.json

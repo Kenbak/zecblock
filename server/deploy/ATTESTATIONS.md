@@ -8,20 +8,19 @@ records are archived in `attestation-retired-endpoints.json`, and all historical
 rebuild evidence remains under `server/data/attestation-builds/`. Archived records
 are not polled or exposed through the active API.
 
-The Noir Wallet baseline has `authority: published`. `tee.zknoir.com` runs tag `v1.1.0` →
-`3d28e338b9babb861057f4e47e40efff0acf4e99`
+All five active baselines are independently reproduced. Noir Wallet's `tee.zknoir.com` runs
+tag `v1.1.0` → `3d28e338b9babb861057f4e47e40efff0acf4e99`
 (`https://github.com/NoirWallet/zero-indexer-shim-nitro`), which is zero-indexer v0.3.0
 (`zero-indexer@15206e1`) with a patch that serves `/attestation` from the Nitro Security Module.
-Its PCRs come from the `release.json` of that release, whose GitHub artifact attestation was
-verified on 2026-12-23. The operator runs its own Nitro host without Caution, so the response
-has no `manifest`, and the **Reproduce attestation build** workflow, which uses the Caution
-CLI, cannot rebuild the image. The release's `REPRODUCE.md` documents a separate rebuild, which
-ZecBlock has not run. The shim is broadcast-only (`ZIS_BROADCAST_ONLY=true`): it serves `SendTransaction` and
-`GetTransaction`, and answers other gRPC methods with `UNIMPLEMENTED`. Its source configures the
-hub `100.22.84.100:443` as `hub.zcash.caution.co`. No `hubConfiguration` is recorded, because the
-API labels that field as reproduced.
+The operator runs its own Nitro host without Caution, so the response has no `manifest`. It was
+reproduced in run 51972221976 on 2026-12-26 from the operator's own recipe; the rebuilt image
+is byte-identical to the published one. The shim is broadcast-only (`ZIS_BROADCAST_ONLY=true`):
+it serves `SendTransaction` and `GetTransaction`, and answers other gRPC methods with
+`UNIMPLEMENTED`. Its reviewed hub address, read from the measured image, is
+`100.22.84.100:443` as `hub.zcash.caution.co`. The registry marks it `canary: false`, because
+upstream Canary only parses responses with a Caution `manifest`; the five-minute observer covers it.
 
-The other four active baselines are independently reproduced. fastz.cash tag `deploy-1` →
+fastz.cash tag `deploy-1` →
 `87ecfb8d7fa97bee81d5856f5425a325134cb6c7` (`https://github.com/zcashlabs/fastz-zero-indexer-shim`,
 enclave from `zero@29192de`, run 48377162621) was resolved on 2026-12-09. On 2026-12-18 it
 was redeployed at `d9bead5ccd0cfe9c79065a280f420ef60a1472bd` (enclave from `zero@15206e1`,
@@ -261,6 +260,16 @@ GitHub retains the JSON, log and build recipe artifact for 30 days. Archive that
 evidence durably before using it as a long-term public baseline reference.
 Neither input pinning nor a successful reproduction means the source is safe;
 it establishes a reproducible link to the reviewed source/build configuration.
+
+#### Images built without Caution
+
+`noir-mainnet` uses the same workflow with two other jobs. The first builds the commit pinned
+under `images` in the build-inputs file with the operator's scripts and never starts it. The
+second runs `server/scripts/attestation-image.mjs` on a clean runner: it computes PCR0/1/2
+from the image contents, requires AWS `nitro-cli` to agree, reads the shim's settings from
+the measured ramdisk, requires them to equal the reviewed ones, and challenges the live
+endpoint. A new hub, backend or other setting fails the run until it is reviewed and pinned.
+For a new release, update `app_source.commit` and review `environment` before running it.
 
 To inspect a changed manifest without executing it:
 

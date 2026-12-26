@@ -35,6 +35,7 @@ export interface AttestationEndpoint {
   hubId: string | null;
   experimental: boolean;
   configurationAuthority: string;
+  canarySupported?: boolean;
   baseline: { authority: string; commit: string; referenceUrl: string; tag?: string | null; tagReferenceUrl?: string | null } | null;
   hubConfiguration?: { authority: 'reproduced'; hostname: string; address: string; referenceUrl: string } | null;
   pinnedHub?: { address: string; hostname: string; latest: AttestationCheck; listedHub: 'same' | 'different' | 'unknown' } | null;

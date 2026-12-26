@@ -310,9 +310,11 @@
   "GET /v1/shielded-pools/overview": [],
   "GET /v1/shielded-pools/flows": [
     "format",
+    "from",
     "granularity",
     "period",
-    "pool"
+    "pool",
+    "to"
   ],
   "GET /v1/shielded-pools/sources": [
     "from",
@@ -322,7 +324,9 @@
     "to"
   ],
   "GET /v1/shielded-pools/activity": [
-    "period"
+    "from",
+    "period",
+    "to"
   ],
   "GET /v1/shielded-pools/turnstile": [
     "since"

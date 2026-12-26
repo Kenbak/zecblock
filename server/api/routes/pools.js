@@ -11,7 +11,8 @@ const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
 const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { valuePoolZat } = require('../lib/lockbox-streams');
-const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityResponse } = require('../lib/pool-activity');
+const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityRangeWindow, activityResponse } = require('../lib/pool-activity');
+const { DayRangeError, addDays, parseDayRange, utcDay } = require('../lib/utc-day-range');
 const router = express.Router();
 
 let pool, redisClient, callZebraRPC;
@@ -51,15 +52,26 @@ function flowWindowStart(period, nowMs = Date.now()) {
 
 router.get('/api/pools/activity', async (req, res) => {
   const period = req.query.period === undefined ? '30d' : req.query.period;
-  if (typeof period !== 'string' || !Object.hasOwn(PERIOD_DAYS, period)
-      || Object.keys(req.query).some(key => key !== 'period')) {
-    return res.status(400).json({ error: 'Use period=7d, 30d, 90d or 1y.' });
+  const hasRange = req.query.from !== undefined || req.query.to !== undefined;
+  if (Object.keys(req.query).some(key => !['period', 'from', 'to'].includes(key))
+      || (hasRange && req.query.period !== undefined)
+      || (!hasRange && (typeof period !== 'string' || !Object.hasOwn(PERIOD_DAYS, period)))) {
+    return res.status(400).json({ error: 'Use period=7d, 30d, 90d or 1y, or from and to (UTC YYYY-MM-DD).' });
   }
-  const window = activityWindow(period);
+  let window;
+  try {
+    // Activity counts complete UTC days only, so a custom range ends yesterday at the latest.
+    const range = parseDayRange(req.query, { latest: addDays(utcDay(), -1), maxDays: 366 });
+    window = range ? activityRangeWindow(range) : activityWindow(period);
+  } catch (err) {
+    if (err instanceof DayRangeError) return res.status(400).json({ error: err.publicMessage });
+    throw err;
+  }
+  const label = window.period ?? `${window.startDate}..${window.endDate}`;
   try {
     const ttl = data => data.sourceHeight === null ? 0
       : data.coverage.completeDays === data.coverage.expectedDays ? 300 : 15;
-    const data = await cached(`zcash:pools:activity:v1:${period}:${window.endDate}`, ttl, async () => {
+    const data = await cached(`zcash:pools:activity:v1:${label}:${window.endDate}`, ttl, async () => {
       const { rows } = await pool.query(ACTIVITY_SQL, window.params);
       return activityResponse(rows, window);
     });
@@ -184,22 +196,40 @@ router.get('/api/pools/overview', async (req, res) => {
 
 router.get('/api/pools/flows', async (req, res) => {
   try {
-    const period = req.query.period || '30d';
     const poolFilter = req.query.pool || 'all';
     const granularity = req.query.granularity || 'daily';
     const format = req.query.format || 'zec'; // 'zec' (default) or 'zatoshi'
     const useZat = format === 'zatoshi';
     const isHourly = granularity === 'hourly';
-    const cacheKey = `zcash:pools:flows:v4:${period}:${poolFilter}:${granularity}:${format}:${Math.floor(Date.now() / 86_400_000)}`;
+    let range;
+    try {
+      if (req.query.period !== undefined && (req.query.from !== undefined || req.query.to !== undefined)) {
+        throw new DayRangeError('Use period or from/to, not both');
+      }
+      range = parseDayRange(req.query, { latest: utcDay(), maxDays: 4000 });
+      if (range && isHourly && range.days > 8) throw new DayRangeError('Hourly granularity allows at most 8 days');
+    } catch (err) {
+      if (err instanceof DayRangeError) return res.status(400).json({ error: err.publicMessage });
+      throw err;
+    }
+    const period = range ? null : (req.query.period || '30d');
+    const windowKey = range ? `${range.from}..${range.to}` : period;
+    const cacheKey = `zcash:pools:flows:v4:${windowKey}:${poolFilter}:${granularity}:${format}:${Math.floor(Date.now() / 86_400_000)}`;
     const cacheTtl = isHourly ? 120 : 300;
 
     const data = await cached(cacheKey, cacheTtl, async () => {
-      const since = flowWindowStart(period);
-      const params = [since];
+      const params = [range ? range.startS : flowWindowStart(period)];
       let poolClause = '';
+      let untilClause = '';
+      let untilDayClause = '';
+      if (range) {
+        params.push(range.endS);
+        untilClause = ` AND block_time < $${params.length}`;
+        untilDayClause = ` AND date < (TO_TIMESTAMP($${params.length}) AT TIME ZONE 'UTC')::date`;
+      }
       if (poolFilter !== 'all') {
-        poolClause = ' AND pool = $2';
         params.push(poolFilter);
+        poolClause = ` AND pool = $${params.length}`;
       }
 
       let result;
@@ -209,7 +239,7 @@ router.get('/api/pools/flows', async (req, res) => {
                  flow_type, pool,
                  SUM(amount_zat) as total_zat, COUNT(*) as tx_count
           FROM shielded_flows
-          WHERE block_time >= $1${poolClause}
+          WHERE block_time >= $1${untilClause}${poolClause}
           GROUP BY bucket, flow_type, pool
           ORDER BY bucket
         `, params);
@@ -218,7 +248,7 @@ router.get('/api/pools/flows', async (req, res) => {
           result = await pool.query(`
             SELECT date::text AS date, flow_type, pool, total_zat, tx_count
             FROM flow_daily
-            WHERE date >= (TO_TIMESTAMP($1) AT TIME ZONE 'UTC')::date${poolFilter !== 'all' ? ' AND pool = $2' : ''}
+            WHERE date >= (TO_TIMESTAMP($1) AT TIME ZONE 'UTC')::date${untilDayClause}${poolClause}
             ORDER BY date
           `, params);
         } catch {
@@ -226,7 +256,7 @@ router.get('/api/pools/flows', async (req, res) => {
             SELECT (TO_TIMESTAMP(block_time) AT TIME ZONE 'UTC')::date::text as date, flow_type, pool,
                    SUM(amount_zat) as total_zat, COUNT(*) as tx_count
             FROM shielded_flows
-            WHERE block_time >= $1${poolClause}
+            WHERE block_time >= $1${untilClause}${poolClause}
             GROUP BY date, flow_type, pool
             ORDER BY date
           `, params);
@@ -266,7 +296,7 @@ router.get('/api/pools/flows', async (req, res) => {
         }
       }
 
-      return { period, pool: poolFilter, granularity, format, points };
+      return { period, ...(range ? { from: range.from, to: range.to } : {}), pool: poolFilter, granularity, format, points };
     });
 
     res.json({ success: true, ...data });

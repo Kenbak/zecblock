@@ -15,7 +15,8 @@ export interface PoolActivityPoint {
 }
 
 export interface PoolActivityData {
-  period: ActivityPeriod;
+  /** null for a custom from/to window. */
+  period: ActivityPeriod | null;
   startDate: string;
   endDate: string;
   sourceHeight: number | null;

@@ -85,6 +85,15 @@ function activityWindow(period = '30d', now = new Date()) {
   };
 }
 
+/** A custom window of complete UTC days (see utc-day-range parseDayRange). */
+function activityRangeWindow(range) {
+  const end = new Date(range.endS * 1000).toISOString().slice(0, 10);
+  return {
+    period: null, days: range.days, startDate: range.from, endDate: range.to,
+    params: [range.startS, range.endS, range.from, end],
+  };
+}
+
 function safeCount(value) {
   if (value === null || value === undefined || value === '') return null;
   const count = Number(value);
@@ -115,4 +124,4 @@ function activityResponse(rows, window) {
   };
 }
 
-module.exports = { PERIOD_DAYS, POOLS, ACTIVITY_SQL, activityWindow, activityResponse };
+module.exports = { PERIOD_DAYS, POOLS, ACTIVITY_SQL, activityWindow, activityRangeWindow, activityResponse };

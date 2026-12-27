@@ -14,6 +14,7 @@ import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing'
 import {
   getActiveResearchCategories,
   getAllResearch,
+  type ResearchArticle,
   relatedResearch,
   researchIndex,
   researchTopicMetadata,
@@ -338,8 +339,7 @@ function newsletterDocs(): LlmsDoc[] {
   });
 }
 
-function researchDocs(): LlmsDoc[] {
-  const articles = getAllResearch();
+function researchDocs(articles = getAllResearch()): LlmsDoc[] {
   if (!articles.length) return [];
   const activeTopics = getActiveResearchCategories(articles);
   const index = {
@@ -398,12 +398,14 @@ function chartDocs(): LlmsDoc[] {
   return CHART_CATALOG.map(chartDoc);
 }
 
-let cached: { day: string; docs: LlmsDoc[] } | undefined;
+let cached: { key: string; docs: LlmsDoc[] } | undefined;
 
 /** Every Markdown document, in llms.txt order. */
-export function getLlmsDocs(): LlmsDoc[] {
+export function getLlmsDocs(articles?: ResearchArticle[]): LlmsDoc[] {
+  // A deferred article can become ready later on the same UTC day.
   const day = new Date().toISOString().slice(0, 10);
-  if (cached?.day === day) return cached.docs;
+  const key = articles ? `${day}:${articles.map(article => article.slug).join(',')}` : day;
+  if (cached?.key === key) return cached.docs;
   const pageDocs = PAGES.map(entry => ({
     path: entry.path,
     markdownPath: markdownPathFor(entry.path),
@@ -425,18 +427,18 @@ export function getLlmsDocs(): LlmsDoc[] {
     description: entry.description,
     markdown: pageMarkdown(entry, `${SITE_URL}${entry.path}${TEMPLATE_PARAMS[entry.path]}`),
   }));
-  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs()];
-  cached = { day, docs: SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section)) };
+  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs(articles)];
+  cached = { key, docs: SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section)) };
   return cached.docs;
 }
 
-export function findLlmsDoc(markdownPath: string): LlmsDoc | undefined {
-  return getLlmsDocs().find(doc => doc.markdownPath === markdownPath);
+export function findLlmsDoc(markdownPath: string, articles?: ResearchArticle[]): LlmsDoc | undefined {
+  return getLlmsDocs(articles).find(doc => doc.markdownPath === markdownPath);
 }
 
 /** /llms.txt in the llms.txt format: H1, summary, details, then H2 file lists. */
-export function renderLlmsTxt(): string {
-  const docs = getLlmsDocs();
+export function renderLlmsTxt(articles?: ResearchArticle[]): string {
+  const docs = getLlmsDocs(articles);
   const lines = [
     '# ZecBlock',
     '',
@@ -474,6 +476,6 @@ export function renderLlmsTxt(): string {
 }
 
 /** /llms-full.txt: every document, separated by rules. */
-export function renderLlmsFull(): string {
-  return `${getLlmsDocs().map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
+export function renderLlmsFull(articles?: ResearchArticle[]): string {
+  return `${getLlmsDocs(articles).map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
 }

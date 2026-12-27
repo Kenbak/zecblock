@@ -4,6 +4,7 @@ import { PageHeader, SectionHeader } from '@/components/ui/SectionHeader';
 import {
   getActiveResearchCategories,
   getAllResearch,
+  getDiscoverableResearch,
   getArticlesInCategory,
   getResearchCategory,
   researchDate,
@@ -28,7 +29,7 @@ type Props = { params: Promise<{ category: string }> };
 async function getTopic({ params }: Props) {
   const { category: slug } = await params;
   const topic = getResearchCategory(slug) ?? notFound();
-  const articles = getAllResearch();
+  const articles = await getDiscoverableResearch();
   const topicArticles = getArticlesInCategory(topic.slug, articles);
   if (!topicArticles.length) notFound();
   const otherTopics = getActiveResearchCategories(articles)

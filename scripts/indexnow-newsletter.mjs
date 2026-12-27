@@ -17,6 +17,8 @@ import { createJiti } from 'jiti';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { verifyResearchArticle } from '../lib/research-publication.mjs';
 
 // Use the site's exact schema and release gate, including YAML semantics.
 const jiti = createJiti(import.meta.url, { fsCache: false });
@@ -89,6 +91,31 @@ export function selectPages(argv, { now = new Date(), git = defaultGit } = {}) {
   });
 }
 
+// Check all submission paths, including manual replays. A temporarily missing
+// article must not prevent the other eligible URLs in the batch from shipping.
+export async function readyPages(pages, { request = fetch, wait = delay } = {}) {
+  const ready = [];
+  const errors = [];
+  for (const page of pages) {
+    const [kind, slug] = page;
+    if (kind !== 'research') {
+      ready.push(page);
+      continue;
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await verifyResearchArticle(slug, request);
+        ready.push(page);
+        break;
+      } catch (error) {
+        if (attempt === 2) errors.push(`/research/${slug}: ${error.message}`);
+        else await wait(2_000);
+      }
+    }
+  }
+  return { ready, errors };
+}
+
 async function main(argv) {
   const config = resolveIndexNowConfig(process.env);
   if (!config.enabled) {
@@ -102,7 +129,13 @@ async function main(argv) {
     return 0;
   }
 
-  let failed = false;
+  if (config.host !== 'zecblock.com' && published.some(([kind]) => kind === 'research')) {
+    throw new Error('Research submissions require the mainnet host zecblock.com');
+  }
+  const { ready, errors } = await readyPages(published);
+  for (const error of errors) console.error(`IndexNow withheld ${error}`);
+  if (!ready.length) return 1;
+  let failed = errors.length > 0;
   const notifier = createIndexNowNotifier({
     ...config,
     onError: (context, err) => {
@@ -111,11 +144,11 @@ async function main(argv) {
     },
     onSubmit: ({ status, count }) => console.log(`IndexNow accepted ${count} URL(s) with HTTP ${status}.`),
   });
-  for (const [kind, slug] of published) {
+  for (const [kind, slug] of ready) {
     if (kind === 'research') notifier.researchPublished(slug);
     else notifier.newsletterPublished(slug);
   }
-  console.log(`IndexNow: submitting ${published.map(([kind, slug]) => `/${kind}/${slug}`).join(', ')}`);
+  console.log(`IndexNow: submitting ${ready.map(([kind, slug]) => `/${kind}/${slug}`).join(', ')}`);
   await notifier.flush();
   const { rejectedIneligible } = notifier.stats();
   if (rejectedIneligible) console.error(`IndexNow rejected ${rejectedIneligible} ineligible slug(s).`);

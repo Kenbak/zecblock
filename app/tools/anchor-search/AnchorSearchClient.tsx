@@ -10,10 +10,14 @@ interface AnchorResult {
   hash: string;
   timestamp: number;
   matchedField: 'sapling' | 'orchard' | 'ironwood';
-  minerAddress: string;
-  minerPool: string;
+  minerAddress: string | null;
+  minerPool: string | null;
   chain: 'canonical' | 'orphaned';
   detectedAt?: string;
+}
+
+function minerLabel({ minerPool, minerAddress }: AnchorResult) {
+  return minerPool || (minerAddress ? minerAddress.slice(0, 12) + '...' : 'Unknown');
 }
 
 interface SearchResponse {
@@ -144,7 +148,7 @@ export default function AnchorSearchClient() {
                       {block.matchedField}
                     </span>
                     <span className="text-muted text-xs">{formatTime(block.timestamp)}</span>
-                    <span className="text-secondary text-xs ml-auto">{block.minerPool || block.minerAddress?.slice(0, 12) + '...'}</span>
+                    <span className="text-secondary text-xs ml-auto">{minerLabel(block)}</span>
                   </div>
                 ))}
               </div>
@@ -170,7 +174,7 @@ export default function AnchorSearchClient() {
                       {block.matchedField}
                     </span>
                     <span className="text-muted text-xs font-mono truncate max-w-[200px]">{block.hash}</span>
-                    <span className="text-secondary text-xs ml-auto">{block.minerPool || 'Unknown'}</span>
+                    <span className="text-secondary text-xs ml-auto">{minerLabel(block)}</span>
                   </div>
                 ))}
               </div>

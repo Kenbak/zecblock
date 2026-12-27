@@ -1,6 +1,6 @@
 'use client';
 
-import { formatZecNumber } from '@/lib/exact-zec';
+import { formatZatoshisAsZec, formatZecNumber, parseZec } from '@/lib/exact-zec';
 import { readApiData } from '@/lib/api-client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getApiUrl } from '@/lib/api-config';
@@ -110,18 +110,10 @@ export default function BlendCheckPage() {
   const debounceRef = useRef<NodeJS.Timeout>(null);
   const abortRef = useRef<AbortController>(null);
 
-  const fetchCheck = useCallback(async (amt: string) => {
-    const parsed = parseFloat(amt);
-    // Results on screen must always belong to the amount in the box.
-    abortRef.current?.abort();
-    setResult(null);
-    setSplitResult(null);
-    if (isNaN(parsed) || parsed <= 0) {
-      setLoading(false);
-      setError('');
-      return;
-    }
+  const zatoshis = parseZec(amount);
+  const checkedAmount = zatoshis !== null && zatoshis > BigInt(0) ? formatZatoshisAsZec(zatoshis) : '';
 
+  const fetchCheck = useCallback(async (zec: string) => {
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -131,28 +123,31 @@ export default function BlendCheckPage() {
     try {
       const [blendRes, splitRes] = await Promise.all([
         fetch(
-          `${getApiUrl()}/v1/privacy/blend-check?amount=${parsed}`,
+          `${getApiUrl()}/v1/privacy/blend-check?amount=${zec}`,
           { signal: controller.signal }
         ),
         fetch(
-          `${getApiUrl()}/v1/privacy/blend-check/split?amount=${parsed}`,
+          `${getApiUrl()}/v1/privacy/blend-check/split?amount=${zec}`,
           { signal: controller.signal }
         ),
       ]);
 
       if (!blendRes.ok) throw new Error(`API error: ${blendRes.status}`);
       const blendData = await readApiData(blendRes);
+      // A late answer must not appear under a newer amount.
+      if (controller.signal.aborted) return;
       setResult(blendData);
 
       if (splitRes.ok) {
         const splitData = await readApiData(splitRes);
+        if (controller.signal.aborted) return;
         setSplitResult(splitData);
         setSelectedPlanIdx(0);
       } else {
         setError('Split suggestions are unavailable right now.');
       }
     } catch (e: unknown) {
-      if (e instanceof Error && e.name !== 'AbortError') {
+      if (!controller.signal.aborted && e instanceof Error) {
         setError('Failed to check amount');
         console.error(e);
       }
@@ -168,17 +163,15 @@ export default function BlendCheckPage() {
     setSplitResult(null);
     setError('');
     setLoading(false);
-    if (!amount) return;
+    if (!checkedAmount) return;
 
-    debounceRef.current = setTimeout(() => fetchCheck(amount), 500);
+    debounceRef.current = setTimeout(() => fetchCheck(checkedAmount), 500);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [amount, fetchCheck]);
+  }, [checkedAmount, fetchCheck]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === '' || /^\d*\.?\d*$/.test(val)) {
-      setAmount(val);
-    }
+    const val = e.target.value.trim();
+    if (/^[\d.,]*$/.test(val)) setAmount(val);
   };
 
   const handleSuggestionClick = (amt: number) => {
@@ -236,6 +229,12 @@ export default function BlendCheckPage() {
                   ZEC
                 </span>
               </div>
+              {checkedAmount && amount.includes(',') && (
+                <p className="mt-2 text-xs font-mono text-secondary break-all">Amount: {checkedAmount} ZEC</p>
+              )}
+              {zatoshis === null && /\d/.test(amount) && (
+                <p role="alert" className="mt-2 text-xs text-danger">Enter a plain amount with up to 8 decimals, such as 1.5 or 1,5.</p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {[0.1, 1, 2.5, 5, 10, 25, 50, 100].map((q) => (
                   <button

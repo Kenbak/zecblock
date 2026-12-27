@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Card, CardBody } from '@/components/ui/Card';
-import { formatZatoshisAsZec, parseZec } from '@/lib/exact-zec';
+import { formatZatoshisAsZec, parseZatoshi, parseZec } from '@/lib/exact-zec';
 
 const ZATOSHIS_PER_ZEC = 100_000_000; // 10^8
 
@@ -60,11 +60,6 @@ function CopyableRow({
 export default function UnitConverterClient() {
   const [zecInput, setZecInput] = useState('');
   const [zatoshiInput, setZatoshiInput] = useState('');
-
-  const parseZatoshi = (text: string): bigint | null => {
-    const digits = text.trim().replace(/,/g, '');
-    return /^\d+$/.test(digits) ? BigInt(digits) : null;
-  };
 
   const handleZecChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;

@@ -117,7 +117,7 @@ function UpgradeDetails({ milestone, tracker, remaining, stale, network }: {
     </div>
     <p className="text-sm text-secondary leading-relaxed mt-3 max-w-3xl">{HEADLINES[milestone.id] ?? milestone.summary}</p>
     <UpgradeImpact upgradeId={milestone.id} network={network} active={milestone.status === 'active'} />
-    {milestone.id === 'nu7' && <UpgradeShareCards upgrade="nu7" cards={milestone.status === 'active' ? ['countdown', 'blocks', 'nsm'] : ['countdown', 'blocks', 'readiness']} />}
+    {milestone.id === 'nu7' && <UpgradeShareCards upgrade="nu7" cards={milestone.status === 'active' ? ['countdown', 'blocks', 'nsm'] : ['countdown', 'blocks']} />}
     {milestone.id === 'nu8' && milestone.status !== 'upcoming' && <UpgradeShareCards upgrade="nu8" cards={milestone.status === 'active' ? ['countdown', 'supply', 'transactions'] : ['countdown', 'readiness']} />}
     <div role="group" aria-label={`${milestone.label} major changes`} className="mt-7">
       <div className="flex items-center justify-between gap-3 mb-2">

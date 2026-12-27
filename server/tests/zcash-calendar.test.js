@@ -132,3 +132,15 @@ test('a target month claims no day, hour or block, and stays upcoming until the 
   assert.equal(after.status, 'past');
   assert.ok(!calendar.heightAnchors([pq], null, null).length);
 });
+
+test('grant links use a registered single ballot and retain the split round landing page', () => {
+  const q3 = 'retroactive-grants-q3-2026';
+  const q4 = 'retroactive-grants-q4-2026';
+  const ballot = '/governance/' + 'a'.repeat(64);
+  const links = calendar.calendarSources({ registered: { [q3]: { href: ballot }, [q4]: { href: ballot } } });
+  for (const suffix of ['submissions', 'review', 'vote-open', 'vote-close']) {
+    assert.equal(links.find(s => s.id === q3 + '-' + suffix).href, ballot);
+    assert.equal(links.find(s => s.id === q4 + '-' + suffix).href, '/governance/' + q4);
+  }
+  assert.equal(calendar.calendarSources().find(s => s.id === q3 + '-review').href, '/governance/' + q3);
+});

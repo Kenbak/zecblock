@@ -1,7 +1,7 @@
 import { readApiData } from '@/lib/api-client';
 import Link from 'next/link';
 import { getApiUrl } from '@/lib/api-config';
-import { NETWORK_LABEL, isMainnet } from '@/lib/config';
+import { NETWORK_LABEL, isCrosslink, isMainnet } from '@/lib/config';
 import { PRIVATE_EXPLORER_URL } from '@/lib/navigation';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import styles from './page.module.css';
@@ -87,7 +87,7 @@ const timeline: Milestone[] = [
   {
     date: 'Jul 2026', month: '2026-07', title: 'Ironwood & migration tracking',
     description: 'Ironwood support across the explorer, with migration flows, pool balances and supply verification.',
-    href: '/ironwood',
+    href: isCrosslink ? undefined : '/ironwood',
   },
   {
     date: 'Aug 2026', month: '2026-08', title: 'Network node explorer',

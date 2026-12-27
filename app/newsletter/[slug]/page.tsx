@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ArticleSchema } from '@/components/ArticleSchema';
-import { buildPageMetadata } from '@/lib/seo';
+import { buildPageMetadata, getNetwork } from '@/lib/seo';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -136,7 +136,7 @@ export default async function NewsletterIssuePage({ params }: PageProps) {
       {issue.date < '2026-10-01' && <p className="text-caption text-muted mb-6">Archive note: this edition uses the current ZecBlock name and links. Reporting and publication dates are unchanged.</p>}
       <NewsletterContent content={issue.content} />
 
-      {discussesIronwood && (
+      {discussesIronwood && getNetwork() !== 'crosslink-testnet' && (
         <aside className="mt-10 rounded-xl border border-cipher-yellow/20 bg-cipher-yellow/5 p-5">
           <p className="text-xs font-mono text-cipher-yellow uppercase tracking-wider">Live Zcash data</p>
           <p className="text-sm text-secondary mt-2">

@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import { PageHeader } from '@/components/ui/SectionHeader';
 import { PageSectionNav } from '@/components/PageSectionNav';
-import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
+import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
 import { deployments, devTools, indexers, LEARN_CHECKED_ON, libraries, nodes, research, walletServers } from '@/lib/learn-resources';
 import styles from '../learn.module.css';
 import { Arrow, Destination, ResourceList, SectionTitle } from '../ui';
@@ -78,7 +78,7 @@ export default function LearnBuildPage() {
           <div className={styles.directory}><h3>Wallet servers</h3><ResourceList items={walletServers} /></div>
         </div>
       </div>
-      <div className={styles.sectionNote}><p>Still on zcashd? It has reached end of life. Zakura and Zebra are maintained full nodes.</p><Destination href="/network/wallet-servers" className={styles.textLink}>Check public wallet servers <Arrow /></Destination></div>
+      <div className={styles.sectionNote}><p>Still on zcashd? It has reached end of life. Zakura and Zebra are maintained full nodes.</p>{getNetwork() === 'mainnet' && <Destination href="/network/wallet-servers" className={styles.textLink}>Check public wallet servers <Arrow /></Destination>}</div>
     </section>
 
     <section id="apps" className={styles.section}>

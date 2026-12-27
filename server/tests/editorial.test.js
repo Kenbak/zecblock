@@ -392,7 +392,7 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   assert.doesNotMatch(html, /Last reviewed/);
   assert.match(finding, /Related articles/);
   assert.equal(rss.match(/<pubDate>/g).length, 1);
-  assert.match(xml, /research\/guide<\/loc>\s*<lastmod>2026-12-19/);
+  assert.match(xml, /research\/guide<\/loc>\s*<lastmod>2026-12-24/);
   assert.match(xml, /research\/topic\/network<\/loc>\s*<lastmod>2026-12-24/);
   const topicHtml = render(await topic.default(topicProps('network')));
   assert.match(topicHtml, /Network, fees &amp; supply/);
@@ -419,4 +419,22 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   assert.equal((await mirror('research', 'topic', 'quantum')).status, 404);
   delete files['later.md'];
   assert.throws(() => research.getAllResearch(), /Unknown related article later in guide/);
+});
+
+test('evergreen sitemap dates follow the later of first release and editorial review', () => {
+  const guide = research.parseResearchArticle('guide', evergreen);
+  for (const [reviewed, expected] of [['2026-12-19', '2026-12-24'], ['2026-12-26', '2026-12-26']]) {
+    const entries = sitemap.getStaticSitemapEntries('content', base, [], [{ ...guide, reviewed }]);
+    for (const path of ['/research', '/research/topic/network', '/research/guide']) {
+      assert.equal(entries.find(entry => entry.url === base + path).lastModified.toISOString().slice(0, 10), expected);
+    }
+  }
+});
+
+test('newsletter archive uses the live privacy URL and retires the discontinued demo link', () => {
+  for (const file of fs.readdirSync('content/newsletter').filter(name => name.endsWith('.md'))) {
+    const markdown = fs.readFileSync('content/newsletter/' + file, 'utf8');
+    assert.ok(!markdown.includes('https://zecblock.com/privacy-stats'), file);
+    assert.ok(!markdown.includes('https://zecblock.com/try-post-quantum'), file);
+  }
 });

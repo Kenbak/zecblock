@@ -123,7 +123,7 @@ test('evidence transport enforces mainnet, exact encoding and unavailable pool b
 test('Ask is discoverable on mainnet, with dated sitemap metadata and no testnet navigation', () => {
   const { getNavigation } = load('lib/navigation.ts');
   for (const network of ['mainnet', 'testnet', 'crosslink']) assert.equal(getNavigation(network).flatMap(group => group.items).some(item => item.href === '/zift'), network === 'mainnet');
-  const { getStaticSitemapEntries } = load('lib/sitemaps.ts');
+  const { getStaticSitemapEntries } = require('./load-sitemaps');
   const entry = getStaticSitemapEntries('core', 'https://zecblock.com', []).find(item => item.url.endsWith('/zift'));
   assert.equal(entry.lastModified, '2026-10-29'); assert.equal(entry.changeFrequency, 'weekly');
 });

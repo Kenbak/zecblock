@@ -151,7 +151,7 @@ test('expired checks never render as current, on the map, in the tiles or the su
 });
 
 test('core sitemap lists the canonical page with its publication date', () => {
-  const sitemap = loadTs('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const entries = sitemap.getStaticSitemapEntries('core', 'https://zecblock.com', []);
   const entry = entries.find((item) => item.url === 'https://zecblock.com/network/wallet-servers');
   assert.equal(entry.lastModified, '2026-11-19');

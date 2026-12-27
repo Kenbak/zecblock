@@ -31,7 +31,7 @@ for (const key of ['NEXT_PUBLIC_HAS_RESEARCH', 'NEXT_PUBLIC_NETWORK_VARIANT']) {
   if (before[key] === undefined) delete process.env[key];
   else process.env[key] = before[key];
 }
-const { getStaticSitemapEntries, STATIC_SITEMAP_SLUGS } = load('lib/sitemaps.ts');
+const { getStaticSitemapEntries, STATIC_SITEMAP_SLUGS } = require('./load-sitemaps');
 const sample = { slug: 'example', date: '2026-01-04', published: '2026-01-04' };
 const evergreenSample = { slug: 'guide', category: 'privacy', reviewed: '2026-01-04', releaseAt: '2026-01-04' };
 const sitemap = STATIC_SITEMAP_SLUGS.flatMap(slug => getStaticSitemapEntries(slug, '', [sample], [sample, evergreenSample]))
@@ -129,4 +129,23 @@ test('a page left out of the menu is still linked from the page named in its rea
     const listed = sources.some(source => source.includes('MINER_POLLS.map')) && MINER_POLL_PATHS.includes(route);
     assert.ok(listed || sources.some(source => source.includes(route)), `${route} is not linked from ${parent}`);
   }
+});
+
+test('every sitemap path maps to a public page, with no duplicates or filter variants', () => {
+  const paths = STATIC_SITEMAP_SLUGS.flatMap(slug =>
+    getStaticSitemapEntries(slug, '', [sample], [sample, evergreenSample]).map(entry => entry.url));
+  assert.equal(new Set(paths).size, paths.length, 'duplicate URL in the combined sitemap');
+  for (const url of paths) {
+    const [pathname] = url.split('?');
+    assert.ok(!url.includes('?') || url === '/txs?type=shielded', url);
+    assert.ok(!url.includes('#') && !url.includes('//'), url);
+    assert.ok(routes.some(route => !EXEMPT.sitemap[route] && matching([pathname], route)), url);
+  }
+});
+
+test('the sitemap only advertises eligible pool pages, regardless of recent blocks', () => {
+  const { QUALITY_SLUGS, NOINDEX_POOL_SLUGS } = load('lib/zcashmining.ts');
+  const expected = Object.keys(QUALITY_SLUGS).filter(slug => !NOINDEX_POOL_SLUGS.has(slug));
+  assert.deepEqual(sitemap.filter(url => url.startsWith('/mining/pool/')).sort(),
+    expected.map(slug => '/mining/pool/' + slug).sort());
 });

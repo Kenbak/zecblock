@@ -87,7 +87,7 @@ test('stale browser data cannot render a current verified state', () => {
   assert.ok(!html.includes('>Matched<'));
 });
 test('core sitemap has the canonical monitor with a meaningful publication date', () => {
-  const sitemap = loadTs('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const entries = sitemap.getStaticSitemapEntries('core', 'https://cipherscan.app', []);
   const entry = entries.find((item) => item.url.endsWith('/network/attestations'));
   assert.equal(entry.lastModified, '2026-09-09');

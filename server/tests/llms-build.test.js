@@ -23,7 +23,7 @@ function loadTs(file, dependencies = {}) {
     { exports, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
-const sitemaps = loadTs('lib/sitemaps.ts');
+const sitemaps = require('./load-sitemaps');
 const paths = loadTs('lib/llms/paths.ts', { '@/lib/sitemaps': sitemaps });
 
 const llmsTxt = body('llms.txt.body');

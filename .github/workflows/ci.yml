@@ -57,6 +57,10 @@ jobs:
         run: npm ci --prefix server/api --no-audit --no-fund
       - name: Run the local/CI frontend verification contract
         run: npm run verify:frontend
+      - name: Verify prerendered sitemap destinations
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_verify_sitemap.py'
+          python3 scripts/verify_sitemap.py
       - name: Protected staging proxy regressions
         run: node --test server/tests/ask-staging-proxy.test.js server/tests/staging-data-proxy.test.js
       - name: Ask conversation and saved-result regressions

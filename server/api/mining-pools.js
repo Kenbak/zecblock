@@ -425,7 +425,10 @@ const TAG_PATTERNS = Object.entries({
   supapool: 'supapool.xyz',
   nicehash: '/NiceHash/',
   tazminer: 'tazminer.com',
-}).map(([tag, marker]) => [tag, `^(?:[0-9a-f]{2})*${Buffer.from(marker).toString('hex')}(?:[0-9a-f]{2})*$`]);
+}).map(([tag, marker]) => {
+  const hex = Buffer.from(marker).toString('hex');
+  return [tag, `^(?:[0-9a-f]{2})*${hex}(?:[0-9a-f]{2})*$`, hex];
+});
 function getPoolTag(coinbaseHex) {
   if (typeof coinbaseHex !== 'string') return null;
   for (const [tag, pattern] of TAG_PATTERNS) {
@@ -433,10 +436,20 @@ function getPoolTag(coinbaseHex) {
   }
   return null;
 }
+// A plain substring search rules out almost every block far more cheaply than
+// the byte-aligned regex, which still decides whenever the marker is present.
+const containsMarkerSql = (column, hex) => `lower(${column}) LIKE '%${hex}%'`;
 // Identifiers are internal call-site constants, never request input.
 function getPoolTagSql(column = 'coinbase_hex') {
   if (!/^[a-z_]+(?:\.[a-z_]+)?$/.test(column)) throw new Error('Invalid coinbase SQL column');
-  return `CASE ${TAG_PATTERNS.map(([tag, pattern]) => `WHEN ${column} ~* '${pattern}' THEN '${tag}'`).join(' ')} ELSE NULL END`;
+  return `CASE ${TAG_PATTERNS.map(([tag, pattern, hex]) => `WHEN ${containsMarkerSql(column, hex)} AND ${column} ~* '${pattern}' THEN '${tag}'`).join(' ')} ELSE NULL END`;
+}
+/** True when `tag` is the block's pool tag. Checks its own marker first. */
+function isPoolTagSql(column, tag) {
+  const entry = TAG_PATTERNS.find(([name]) => name === tag);
+  if (!entry) throw new Error('Unknown pool tag');
+  const tagSql = getPoolTagSql(column);
+  return `(${containsMarkerSql(column, entry[2])} AND (${tagSql})='${tag}')`;
 }
 /**
  * Coinbase tag, only for blocks the payout address does not already name.
@@ -519,4 +532,4 @@ function summarizeOperators(pools, totalBlocks) {
   return { operators, unattributedBlocks, nakamotoCoefficient };
 }
 
-module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolAttribution, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, getUnnamedPoolTagSql, getPoolOperator, summarizeOperators };
+module.exports = { POOL_BY_ADDRESS, POOL_BY_TAG, PAYOUT_ADDRESS, COINBASE_TAG, getAddressPoolName, getPoolAttribution, getPoolName, getPoolInfo, getPoolTag, getPoolTagSql, isPoolTagSql, getUnnamedPoolTagSql, getPoolOperator, summarizeOperators };

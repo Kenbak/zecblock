@@ -1,5 +1,5 @@
 const { SOFTWARE_LABELS } = require("../../../lib/mining-software");
-const { POOL_BY_ADDRESS, POOL_BY_TAG, getPoolTagSql } = require("../mining-pools");
+const { POOL_BY_ADDRESS, POOL_BY_TAG, getPoolTagSql, isPoolTagSql } = require("../mining-pools");
 const pools = [
   ...new Set(
     [...Object.values(POOL_BY_ADDRESS), ...Object.values(POOL_BY_TAG)]
@@ -152,7 +152,7 @@ function whereFilters(filters) {
       // applies when no recognized payout address takes precedence.
       clauses.push(`(b.miner_address=ANY(${bind(addresses)}::text[]) OR (
         (b.miner_address IS NULL OR NOT (b.miner_address=ANY(${bind(knownAddresses)}::text[])))
-        AND (${getPoolTagSql('b.coinbase_hex')})=${bind(tag)}))`);
+        AND ${isPoolTagSql('b.coinbase_hex', tag)}))`);
     } else {
       clauses.push(`b.miner_address=ANY(${bind(addresses)}::text[])`);
     }
@@ -206,15 +206,36 @@ async function filteredBlocks(pool, filters, { limit, cursor, direction }) {
     } else clauses.push(`s.height ${scanAscending ? ">" : "<"} $${values.length}`);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  // Matching coinbase tags reads every block, so do it once and use the matches
+  // for both the count and the page. Address-only pools have an index and are
+  // faster without this. So are unattributed blocks by height: the page stops
+  // early, and keeping two million matches would spill to disk. The cursor
+  // narrows the page, never the count.
+  const matchOnce = filters.poolName === 'unattributed' ? Boolean(sortMetric)
+    : Object.values(POOL_BY_TAG).some(p => p.name === filters.poolName);
+  const matchedCte = matchOnce ? `matched AS MATERIALIZED (
+    SELECT s.height,s.software,${sortExpression} AS _sort
+    FROM block_software s JOIN blocks b USING(height) ${hasInterval || sortMetric === 'interval' ? 'LEFT JOIN blocks parent ON parent.height=b.height-1' : ''}
+    ${baseWhere}
+  ), ` : '';
+  if (matchOnce) countSql = 'SELECT count(*)::int AS count FROM matched';
+  const scanOrder = scanAscending ? 'ASC' : 'DESC';
+  const cursorWhere = cursor === null ? '' : sortMetric
+    ? `WHERE (_sort,height) ${scanAscending ? '>' : '<'} ((SELECT value FROM anchor),$${values.length})`
+    : `WHERE height ${scanAscending ? '>' : '<'} $${values.length}`;
+  const pageSource = matchOnce ? `(
+      SELECT * FROM matched ${cursorWhere} ORDER BY _sort ${scanOrder},height ${scanOrder} LIMIT $${values.length + 1}
+    ) s JOIN blocks b USING(height) LEFT JOIN blocks parent ON parent.height=b.height-1`
+    : `block_software s JOIN blocks b USING(height) LEFT JOIN blocks parent ON parent.height=b.height-1
+    ${where} ORDER BY ${sortExpression} ${scanOrder},s.height ${scanOrder} LIMIT $${values.length + 1}`;
   // The count and page use one snapshot. Parent lookup uses the unfiltered chain.
   const result = await pool.query(
-    `WITH ${anchorCte}total AS (
+    `WITH ${anchorCte}${matchedCte}total AS (
     ${countSql}
   ), page AS (
     SELECT b.height,b.hash,b.timestamp,b.transaction_count,b.size,b.difficulty,b.miner_address,b.coinbase_hex,b.total_fees,
       s.software,(b.timestamp-parent.timestamp)::int AS "intervalSeconds",${sortExpression} AS _sort
-    FROM block_software s JOIN blocks b USING(height) LEFT JOIN blocks parent ON parent.height=b.height-1
-    ${where} ORDER BY ${sortExpression} ${scanAscending ? "ASC" : "DESC"},s.height ${scanAscending ? "ASC" : "DESC"} LIMIT $${values.length + 1}
+    FROM ${pageSource}
   ) SELECT ${anchorCheck} AS anchor_available,total.count, COALESCE((SELECT json_agg(page ORDER BY ${displayOrder}) FROM page),'[]'::json) AS blocks FROM total`,
     [...values, limit],
   );

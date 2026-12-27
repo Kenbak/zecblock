@@ -148,6 +148,44 @@ export function relatedResearch(article: ResearchArticle, articles: ResearchArti
   return (article.related ?? []).flatMap(slug => articles.find(item => item.slug === slug) ?? []);
 }
 
+// The build checks its own HTML before shipping. For releases that unlock on
+// an older deployment, discovery also needs a successful public GET. An
+// article can always render itself and only reads existing proofs for peers.
+export async function getDiscoverableResearch(currentSlug?: string): Promise<ResearchArticle[]> {
+  const articles = getAllResearch();
+  const built = process.env.RESEARCH_BUILD_DAY;
+  if (!built || process.env.NEXT_PUBLIC_NETWORK !== 'mainnet' || process.env.NODE_ENV !== 'production'
+    || process.env.VERCEL_ENV === 'preview' || process.env.FORCE_NOINDEX === 'true') return articles;
+  const candidates = articles.filter(item => item.slug !== currentSlug && item.releaseAt && item.releaseAt > built);
+  if (!candidates.length) return articles;
+
+  const { isPublic } = await import('./research-readiness');
+  const withheld = new Set<string>();
+  // A long-lived deployment may have accumulated multiple release days.
+  for (let i = 0; i < candidates.length; i += 4) {
+    await Promise.all(candidates.slice(i, i + 4).map(async ({ slug }) => {
+      if (!await isPublic(slug, currentSlug === undefined)) withheld.add(slug);
+    }));
+  }
+  return articles.filter(item => !withheld.has(item.slug));
+}
+
+// Proxy runs before the ISR lookup. Keep a small, deployment-local index of
+// exactly the paths the site can render, and rebuild it at the UTC boundary.
+let releasedPaths: { day: string; paths: Set<string> } | undefined;
+export function isReleasedResearchPath(pathname: string, now = new Date()): boolean {
+  const day = now.toISOString().slice(0, 10);
+  if (releasedPaths?.day !== day || process.env.NODE_ENV === 'development') {
+    const paths = new Set<string>();
+    for (const { slug, category } of getAllResearch(now)) {
+      paths.add(`/research/${slug}`);
+      if (category) paths.add(researchTopicPath(category));
+    }
+    releasedPaths = { day, paths };
+  }
+  return releasedPaths.paths.has(pathname);
+}
+
 export function getFeaturedResearch(articles: ResearchArticle[], limit = FEATURED_RESEARCH_LIMIT): ResearchArticle[] {
   return articles.filter(article => article.featured).slice(0, limit);
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
@@ -33,10 +33,20 @@ const INTENSITY_CONFIG: Record<PulseIntensity, { duration: string; opacity: stri
   active: { duration: '0.8s', opacity: 'opacity-100', glow: '' },
 };
 
+// Match sm:block below, including changes on rotation or window resize.
+const PULSE_MEDIA = '(min-width: 40rem)';
+function subscribeToPulseVisibility(onChange: () => void) {
+  const media = window.matchMedia(PULSE_MEDIA);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+const isPulseVisible = () => window.matchMedia(PULSE_MEDIA).matches;
+
 export function PulseWidget() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { data: summary } = useApiQuery<PulseSummary>('/v1/pulse/summary');
+  const visible = useSyncExternalStore(subscribeToPulseVisibility, isPulseVisible, () => false);
+  const { data: summary } = useApiQuery<PulseSummary>('/v1/pulse/summary', undefined, { enabled: visible });
 
   const intensity = getIntensity(summary);
   const config = INTENSITY_CONFIG[intensity];

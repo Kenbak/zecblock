@@ -1,28 +1,18 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { RecentBlocks } from '@/components/RecentBlocks';
 import { RecentShieldedTxs } from '@/components/RecentShieldedTxs';
-import { RecentTransactions } from '@/components/RecentTransactions';
-import { RecentReorgs } from '@/components/RecentReorgs';
-import { TopMiners } from '@/components/TopMiners';
-import { IronwoodProgressCard } from '@/components/IronwoodProgressCard';
-import { RecentPostQuantumTxs } from '@/components/RecentPostQuantumTxs';
-
-// Chart cards are opt-in feed choices; load recharts only when one is shown.
-const MiningSoftwareMiniChart = dynamic(() => import('@/components/MiningSoftwareMiniChart').then(m => m.MiningSoftwareMiniChart));
-const ShieldedPoolMiniChart = dynamic(() => import('@/components/ShieldedPoolMiniChart').then(m => m.ShieldedPoolMiniChart));
-const PostQuantumMiniChart = dynamic(() => import('@/components/PostQuantumMiniChart').then(m => m.PostQuantumMiniChart));
 import { SlidersIcon } from '@/components/icons/common';
 import { BlockSectionIcon, TransactionSectionIcon, ReorgSectionIcon, MiningSectionIcon, SoftwareSectionIcon } from '@/components/icons/home-section';
 import { ShieldedIcon, MigrationIcon } from '@/components/icons/shield-flow';
 import { PostQuantumStatsIcon, PostQuantumFlowIcon } from '@/components/icons/post-quantum-flow';
 import { usePostQuantumVisibility } from '@/hooks/usePostQuantumVisible';
 import { HomeFeedTableSkeleton } from '@/components/HomeFeedTableSkeleton';
-import { HOME_FEED_TYPES, homeFeedPendingAttribute, isPostQuantumHomeFeed, type HomeFeedType } from '@/lib/home-feed-preferences';
+import { HOME_FEED_CARD_HEIGHT, HOME_FEED_TYPES, homeFeedPendingAttribute, isPostQuantumHomeFeed, type HomeFeedType } from '@/lib/home-feed-preferences';
 
 // Mempool deliberately excluded: it renders an extra pending-count summary
 // row above its table (see RecentMempool), so it's taller than every other
@@ -32,6 +22,38 @@ import { HOME_FEED_TYPES, homeFeedPendingAttribute, isPostQuantumHomeFeed, type 
 export type { HomeFeedType } from '@/lib/home-feed-preferences';
 
 const FEED_ORDER = HOME_FEED_TYPES;
+
+// Blocks and shielded activity have server snapshots. Load the remaining
+// implementations only when their slot is displayed, including saved choices.
+const OTHER_FEEDS = {
+  transactions: dynamic(() => import('@/components/RecentTransactions').then(m => m.RecentTransactions)),
+  reorgs: dynamic(() => import('@/components/RecentReorgs').then(m => m.RecentReorgs)),
+  miners: dynamic(() => import('@/components/TopMiners').then(m => m.TopMiners)),
+  software: dynamic(() => import('@/components/MiningSoftwareMiniChart').then(m => m.MiningSoftwareMiniChart)),
+  ironwood: dynamic(() => import('@/components/IronwoodProgressCard').then(m => m.IronwoodProgressCard)),
+  poolsChart: dynamic(() => import('@/components/ShieldedPoolMiniChart').then(m => m.ShieldedPoolMiniChart)),
+  pqStats: dynamic(() => import('@/components/PostQuantumMiniChart').then(m => m.PostQuantumMiniChart)),
+  pqTransactions: dynamic(() => import('@/components/RecentPostQuantumTxs').then(m => m.RecentPostQuantumTxs)),
+};
+
+// If a saved feed's chunk fails, keep the other card and Customize usable.
+class FeedErrorBoundary extends Component<{ children: ReactNode; footer: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="card flex flex-col items-center justify-center gap-3 text-sm text-secondary" style={{ height: HOME_FEED_CARD_HEIGHT }}>
+        <p role="status">This feed could not be loaded.</p>
+        {this.props.footer}
+      </div>
+    );
+  }
+}
 
 // The hexagon mark takes a pixel size, not a class; fit it to the menu/header icon slot.
 // Two distinct hexagon glyphs: bars for the stats widget, two-way arrows
@@ -131,6 +153,7 @@ export function HomeFeedCard({
   };
 
   const meta = FEED_META[type];
+  const OtherFeed = type === 'blocks' || type === 'shielded' ? null : OTHER_FEEDS[type];
   const FeedIcon = meta.icon;
   const PlaceholderIcon = FEED_META[defaultType].icon;
   const viewAllLink = (
@@ -210,14 +233,13 @@ export function HomeFeedCard({
             footer={viewAllLink}
           />
         )}
-        {type === 'transactions' && <RecentTransactions footer={viewAllLink} />}
-        {type === 'reorgs' && <RecentReorgs footer={viewAllLink} />}
-        {type === 'miners' && <TopMiners footer={viewAllLink} />}
-        {type === 'software' && <MiningSoftwareMiniChart footer={viewAllLink} />}
-        {type === 'ironwood' && <IronwoodProgressCard footer={viewAllLink} />}
-        {type === 'poolsChart' && <ShieldedPoolMiniChart footer={viewAllLink} />}
-        {type === 'pqStats' && <PostQuantumMiniChart footer={viewAllLink} />}
-        {type === 'pqTransactions' && <RecentPostQuantumTxs footer={viewAllLink} />}
+        {OtherFeed && (
+          <FeedErrorBoundary key={type} footer={viewAllLink}>
+            <Suspense fallback={<HomeFeedTableSkeleton footer={viewAllLink} />}>
+              <OtherFeed footer={viewAllLink} />
+            </Suspense>
+          </FeedErrorBoundary>
+        )}
       </div>
     </div>
   );

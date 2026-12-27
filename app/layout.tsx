@@ -13,16 +13,20 @@ import { getBaseUrl, getNetwork, getSiteCopy } from "@/lib/seo";
 import { HOME_FEED_PREFERENCE_BOOTSTRAP } from '@/lib/home-feed-preferences';
 import "./globals.css";
 
+// Let render-blocking CSS arrive first on narrow connections. Both fonts
+// still load from this origin and swap in over the adjusted fallbacks.
 const geistSans = localFont({
   src: "../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
   variable: "--font-geist-sans",
   display: "swap",
+  preload: false,
 });
 
 const geistMono = localFont({
   src: "../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
   variable: "--font-geist-mono",
   display: "swap",
+  preload: false,
 });
 
 const network = getNetwork();

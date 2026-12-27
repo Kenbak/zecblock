@@ -47,6 +47,74 @@ try {
   await noJS.close();
   console.log('PASS: actual page has visible server feeds without JavaScript, relative ages, metadata, JSON-LD and one H1');
 
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light',
+  });
+  const phone = await mobile.newPage();
+  watch(phone);
+  // Keep an upcoming network upgrade from taking the announcement slot.
+  await phone.route('**/v1/network/stats', route => route.fulfill({ json: {
+    data: {}, meta: { requestId: 'stats', network: 'mainnet' },
+  } }));
+  let pulseRequests = 0;
+  await phone.route('**/v1/pulse/summary', route => {
+    pulseRequests++;
+    return route.fulfill({ json: {
+      meta: { requestId: 'pulse', network: 'mainnet' },
+      data: { totalLast7d: 0, bySeverity: { mild: 0, strong: 0, extreme: 0 }, recent: [] },
+    } });
+  });
+  await phone.route('**/api/governance/announcement', route => route.fulfill({ json: {
+    announcement: { key: 'test', href: '/governance', text: 'Governance vote' },
+    generatedAt: Date.now(), nextChangeAt: null,
+  } }));
+  await phone.goto(url);
+  const notice = phone.locator('.stats-bar a[href="/governance"]');
+  await notice.waitFor();
+  const contrast = await notice.evaluate(link => {
+    function luminance(rgb) {
+      const [r, g, b] = rgb.match(/\d+/g).map(Number).map(value => value / 255)
+        .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const text = luminance(getComputedStyle(link).color);
+    const surface = luminance(getComputedStyle(link.closest('.stats-bar')).backgroundColor);
+    return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
+  });
+  assert.ok(contrast >= 4.5, `Light announcement contrast is ${contrast}:1`);
+  assert.equal(pulseRequests, 0, 'Hidden Pulse must not fetch on mobile');
+  const pulse = phone.getByRole('button', { name: 'Network Pulse' });
+  const summary = phone.waitForResponse('**/v1/pulse/summary');
+  await phone.setViewportSize({ width: 640, height: 844 });
+  await Promise.all([pulse.waitFor(), summary]);
+  assert.equal(pulseRequests, 1);
+  await phone.setViewportSize({ width: 390, height: 844 });
+  await pulse.waitFor({ state: 'hidden' });
+
+  // A missed chunk must leave the rest of the page and the feed picker usable.
+  const card = phone.locator('.home-feed').first();
+  const customize = card.getByRole('button', { name: 'Customize this card' });
+  await customize.tap();
+  const abortChunk = route => route.abort();
+  await phone.route('**/_next/**/*.js', abortChunk);
+  await card.getByRole('button', { name: 'Recent Transactions', exact: true }).tap();
+  await card.getByText('This feed could not be loaded.').waitFor();
+  await phone.unroute('**/_next/**/*.js', abortChunk);
+  assert.equal(await phone.locator('.home-feed').count(), 2);
+  await customize.tap();
+  await card.getByRole('button', { name: 'Recent Blocks', exact: true }).tap();
+  await card.locator('a[href^="/block/"]').first().waitFor();
+
+  // Blur happens between pointer down and click. A replaced result button
+  // loses the click, even when keyboard selection still works.
+  const search = phone.locator('.home-command input');
+  await search.tap();
+  await search.fill('shielded pools');
+  await phone.locator('.home-command .suggestions-dropdown button').filter({ hasText: 'Shielded Pools' }).first().tap();
+  await phone.waitForURL(new URL('/pools', url).href);
+  await mobile.close();
+  console.log('PASS: announcement contrast, responsive Pulse loading, feed recovery and first-tap search navigation');
+
   // Keep JavaScript enabled while failing/hanging its bundles: <noscript>
   // does not cover this failure mode. A saved alternative may show a
   // placeholder only until a real load failure or the bounded deadline.

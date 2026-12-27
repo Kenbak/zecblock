@@ -47,6 +47,7 @@ html[data-home-right-pending] .home-feed[data-preference-key="cipherscan-home-ca
   /* Brand (theme-aware via RGB channel vars) */
   --color-cipher-gold: rgb(var(--color-gold-rgb));
   --color-brand-gold: var(--color-gold-accent);
+  --color-gold-ink: var(--color-shielded-ink);
   --color-cipher-green: rgb(var(--color-green-rgb));
   --color-cipher-purple: rgb(var(--color-purple-rgb));
   --color-cipher-shielded: rgb(var(--color-shielded-rgb));

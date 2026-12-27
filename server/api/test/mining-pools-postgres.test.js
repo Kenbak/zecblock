@@ -76,3 +76,81 @@ test('PostgreSQL pool filters agree with attribution, counts and pagination', {
   const bounded = await filteredBlocks(db, parseBlockFilters({pool:'MySoloPool',min_height:'3431985',max_height:'3479731'}), {limit:10,cursor:null,direction:'next'});
   assert.deepEqual(bounded.blocks.map(b => Number(b.height)), [3479731,3431985]);
 });
+
+test('Tag-matched pool listings sort, page both ways and count like a plain filter', {
+  skip: !process.env.MINING_TEST_DATABASE_URL,
+}, async t => {
+  const db = new Client({ connectionString: process.env.MINING_TEST_DATABASE_URL });
+  await db.connect();
+  t.after(() => db.end());
+  await db.query(`
+    CREATE TEMP TABLE block_software_state(version int, ready boolean);
+    INSERT INTO block_software_state VALUES(1,true);
+    CREATE TEMP TABLE blocks(height bigint PRIMARY KEY, hash text, timestamp bigint,
+      transaction_count int, size int, difficulty numeric, miner_address text,
+      coinbase_hex text, total_fees bigint);
+    CREATE TEMP TABLE block_software(height integer PRIMARY KEY, timestamp bigint, software text);
+  `);
+  const hex = text => Buffer.from(text).toString('hex');
+  const via = 't1MKn34KBa8Xh4g8qU8psibBXvURafphVn7';
+  // Every third block is Molepool by tag, the next one ViaBTC by address, the
+  // last unattributed. Transaction counts repeat so height has to break ties.
+  const fixtures = Array.from({ length: 36 }, (_, i) => ({
+    height: 3600000 + i,
+    time: 1789134641 + i * 25 + (i % 5) * 3,
+    txs: i % 4,
+    size: 100 + (i % 5) * 10,
+    software: i % 2 ? 'zebra' : 'zakura',
+    fees: i % 7 === 0 ? null : (i % 6) * 1000,
+    address: i % 3 === 1 ? via : null,
+    coinbase: i % 3 === 0 ? hex('/molepool.com/') : i % 3 === 1 ? hex('/molepool.com/') : null,
+  }));
+  for (const b of fixtures) {
+    await db.query("INSERT INTO blocks VALUES($1::bigint,$1::bigint::text,$2,$3,$7,1,$4,$5,$6)", [b.height, b.time, b.txs, b.address, b.coinbase, b.fees, b.size]);
+    await db.query("INSERT INTO block_software VALUES($1,$2,$3)", [b.height, b.time, b.software]);
+  }
+  const times = new Map(fixtures.map(b => [b.height, b.time]));
+  const value = {
+    txs: b => b.txs, size: b => b.size, fees: b => b.fees,
+    interval: b => times.has(b.height - 1) ? b.time - times.get(b.height - 1) : null,
+  };
+  for (const pool of ['Molepool', 'ViaBTC', 'unattributed']) {
+    const mine = fixtures.filter(b => (getPoolName(b.address, b.coinbase) || 'unattributed') === pool);
+    assert.equal(mine.length, 12);
+    for (const metric of Object.keys(value)) for (const direction of ['asc', 'desc']) {
+      const label = `${pool} ${metric}_${direction}`;
+      const sign = direction === 'asc' ? 1 : -1;
+      const wanted = mine.toSorted((a, b) => {
+        const [x, y] = [value[metric](a), value[metric](b)];
+        if ((x === null) !== (y === null)) return x === null ? 1 : -1; // Unavailable last.
+        return sign * ((x ?? 0) - (y ?? 0) || a.height - b.height);
+      }).map(b => b.height);
+      const filters = parseBlockFilters({ pool, order: `${metric}_${direction}` });
+      const get = (cursor, direction) => filteredBlocks(db, filters, { limit: 5, cursor, direction });
+      const pages = [await get(null, 'next')];
+      while (pages.at(-1).pagination.hasNext) pages.push(await get(pages.at(-1).pagination.nextCursor, 'next'));
+      const heights = page => page.blocks.map(b => Number(b.height));
+      assert.deepEqual(pages.flatMap(heights), wanted, label);
+      for (const page of pages) assert.equal(page.pagination.total, 12, `${label}: total`);
+      assert.deepEqual(heights(await get(pages[1].pagination.prevCursor, 'prev')), heights(pages[0]), `${label}: back`);
+    }
+  }
+  const listing = async query => {
+    const { blocks, pagination } = await filteredBlocks(db, parseBlockFilters({ order: 'oldest', ...query }), { limit: 25, cursor: null, direction: 'next' });
+    assert.equal(pagination.total, blocks.length);
+    return blocks.map(b => Number(b.height));
+  };
+  const molepool = fixtures.filter(b => b.height % 3 === 0);
+  const slow = molepool.filter(b => value.interval(b) >= 28).map(b => b.height);
+  assert.equal(slow.length, 9);
+  assert.deepEqual(await listing({ pool: 'Molepool', min_interval: '28' }), slow);
+  const mixed = molepool.filter(b => b.software === 'zebra' && b.txs >= 1 && b.height <= 3600030).map(b => b.height);
+  assert.ok(mixed.length > 0 && mixed.length < molepool.length);
+  assert.deepEqual(await listing({ pool: 'Molepool', software: 'zebra', min_txs: '1', max_height: '3600030', from: '2026-09-11', to: '2026-09-12' }), mixed);
+  await assert.rejects(filteredBlocks(db, parseBlockFilters({ pool: 'Molepool', order: 'txs_asc' }), { limit: 5, cursor: 1, direction: 'next' }), /cursor block/);
+});
+
+test('Tag SQL checks for the marker before the slower pattern', () => {
+  const sql = getPoolTagSql('b.coinbase_hex');
+  assert.equal(sql.match(/ WHEN lower\(b\.coinbase_hex\) LIKE '%[0-9a-f]+%' AND b\.coinbase_hex ~\* /g).length, sql.match(/~\*/g).length);
+});

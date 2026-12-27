@@ -936,11 +936,9 @@ export default function TxsClient({
   // Home of the daily counts and the shielded share; the cards above link here.
   const activityHref = isShielded ? '/txs?type=shielded&view=activity' : '/txs?view=activity';
 
-  const pageTitle = activePage > 1
-    ? `Zcash Transactions - Page ${activePage}`
-    : 'Latest Zcash Transactions';
-
-  const eyebrow = 'ALL_TRANSACTIONS';
+  const subject = isShielded ? 'Shielded Zcash Transactions' : 'Zcash Transactions';
+  const pageTitle = activePage > 1 ? `${subject} - Page ${activePage}` : `Latest ${subject}`;
+  const eyebrow = isShielded ? 'SHIELDED_TRANSACTIONS' : 'ALL_TRANSACTIONS';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 animate-fade-in">

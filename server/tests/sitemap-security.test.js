@@ -907,7 +907,7 @@ test('crawl graph avoids canonical block aliases and known shared redirect targe
     path.join(repositoryRoot, 'app/blocks/BlocksClient.tsx'),
     'utf8',
   );
-  const reorgs = fs.readFileSync(path.join(repositoryRoot, 'app/reorgs/page.tsx'), 'utf8');
+  const reorgs = fs.readFileSync(path.join(repositoryRoot, 'app/reorgs/ReorgsClient.tsx'), 'utf8');
   const footer = fs.readFileSync(path.join(repositoryRoot, 'components/Footer.tsx'), 'utf8');
   const sitemapDefinitions = fs.readFileSync(
     path.join(repositoryRoot, 'lib/sitemaps.ts'),

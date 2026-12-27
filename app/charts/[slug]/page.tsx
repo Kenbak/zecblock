@@ -18,7 +18,7 @@ export async function generateMetadata({ params, searchParams }: Props) {
   const path = chartSharePath(chart.id, range, selected.series.length === chart.series.length ? undefined : selected.series.map(s => s.key));
   const metadata = buildPageMetadata({ title: `${chartPublicTitle(chart)} | ZecBlock`, description: chart.description, path: `/charts/${chart.id}`, networks: ['mainnet'] });
   const image = { url: `${getBaseUrl()}${chartImagePath(path)}`, ...EXPORT_SIZE, alt: `${chartPublicTitle(chart)} · ${chart.unit} · ZecBlock` };
-  return { ...metadata, openGraph: { ...metadata.openGraph, url: `${getBaseUrl()}${path}`, images: [image] }, twitter: { ...metadata.twitter, card: 'summary_large_image' as const, images: [image] } };
+  return { ...metadata, openGraph: { ...metadata.openGraph, url: query.range || query.series ? `${getBaseUrl()}${path}` : metadata.openGraph?.url, images: [image] }, twitter: { ...metadata.twitter, card: 'summary_large_image' as const, images: [image] } };
 }
 export default async function ChartPage({ params, searchParams }: Props) {
   const chart = findShareChart((await params).slug);

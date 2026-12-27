@@ -149,3 +149,22 @@ test('the sitemap only advertises eligible pool pages, regardless of recent bloc
   assert.deepEqual(sitemap.filter(url => url.startsWith('/mining/pool/')).sort(),
     expected.map(slug => '/mining/pool/' + slug).sort());
 });
+
+test('the full content sitemap includes each published issue, released article and active topic once', () => {
+  const loadModule = require('jiti').createJiti(__filename, { fsCache: false });
+  const { getAllNewsletters } = loadModule('../../lib/newsletter/index.ts');
+  const { getAllResearch, getActiveResearchCategories } = loadModule('../../lib/research.ts');
+  const issues = getAllNewsletters();
+  const articles = getAllResearch();
+  const entries = getStaticSitemapEntries('content', '', issues, articles);
+  const actual = entries.map(entry => entry.url)
+    .filter(path => path.startsWith('/newsletter/') || path === '/research' || path.startsWith('/research/'));
+  const expected = [
+    ...issues.map(issue => '/newsletter/' + issue.slug),
+    ...(articles.length ? ['/research'] : []),
+    ...articles.map(article => '/research/' + article.slug),
+    ...getActiveResearchCategories(articles).map(({ category }) => '/research/topic/' + category.slug),
+  ];
+  assert.deepEqual(actual.sort(), expected.sort());
+  assert.equal(new Set(actual).size, actual.length);
+});

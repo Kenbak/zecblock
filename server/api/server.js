@@ -140,6 +140,7 @@ pool.on('error', (err) => {
 // Read/write pool routing with circuit breaker — auto-creates replica pool
 // if REPLICA_DATABASE_URL is set. The smart read pool transparently falls
 // back to primary on any replica failure (connection, lag, query error).
+const { poolTagHeights } = require('./lib/pool-tag-heights');
 const poolRouting = require('./pool-routing');
 poolRouting.configureFromEnv({ primary: pool });
 
@@ -180,6 +181,10 @@ pool.query('SELECT NOW()', (err, res) => {
   }
   console.log('✅ Database connected:', res.rows[0].now);
   if (poolRouting.hasReplica()) void poolRouting.verifyReplicaRole();
+  // The first pool listing would otherwise wait for this scan.
+  void poolTagHeights(app.locals.pool).catch((loadErr) => {
+    logSafeError('Pool tag heights failed to load:', loadErr);
+  });
   void chainTipState.seed()
     .then((seeded) => {
       if (seeded && seeded.height > lastKnownHeight) {

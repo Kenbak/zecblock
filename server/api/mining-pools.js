@@ -405,6 +405,9 @@ const POOL_BY_TAG = {
   // (385 of 385, 2026-11-22..12-21); from block 3683353 blocks with the same
   // tag also pay shielded (128 in that window), so only the tag names them.
   nicehash: { name: 'NiceHash', url: 'https://www.nicehash.com', region: null, attribution: 'coinbase-tag' },
+  // ZEC-UAE: all 52 blocks with this tag (3664810-3720317, 2026-12-11..12-27)
+  // pay shielded. No public site found, so the name is the tag's own claim.
+  zecuae: { name: 'ZEC-UAE', url: null, region: null, attribution: 'coinbase-tag' },
   // Public testnet pool with shielded payouts, so only the tag names it
   // (Zakura "🌸: tazminer.com", testnet blocks 4732690-4733104).
   tazminer: { name: 'TazMiner', url: 'https://pool.tazminer.com/', region: null, attribution: 'coinbase-tag' },
@@ -424,6 +427,7 @@ const TAG_PATTERNS = Object.entries({
   pointsixpool: 'Mined by PointSixPool | pointsixpool.com',
   supapool: 'supapool.xyz',
   nicehash: '/NiceHash/',
+  zecuae: '/ZEC-UAE/',
   tazminer: 'tazminer.com',
 }).map(([tag, marker]) => {
   const hex = Buffer.from(marker).toString('hex');

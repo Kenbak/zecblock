@@ -241,9 +241,9 @@ test('legal Markdown contains all visible sections, paragraphs, list items, link
     const html = parse(body(`${slug}.html`));
     const sections = html.querySelector('.prose-legal');
     const markdown = body(docFile(`/${slug}.md`));
-    const links = sections.querySelectorAll('a').map(link => link.getAttribute('href'));
-    assert.ok(links.includes('https://x.com/zecblock'));
-    if (slug === 'terms') assert.ok(links.includes('/privacy-policy'));
+    const links = new Set(sections.querySelectorAll('a').map(link => link.getAttribute('href')));
+    assert.ok(links.has('https://x.com/zecblock'));
+    if (slug === 'terms') assert.ok(links.has('/privacy-policy'));
     const text = markdown.replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
     assert.equal((markdown.match(/^## /gm) ?? []).length, count);
     assert.equal(sections.querySelectorAll('section').length, count);

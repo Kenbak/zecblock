@@ -1,3 +1,4 @@
+import { PageSchema } from '@/components/PageSchema';
 import { buildPageMetadata } from '@/lib/seo';
 import { PageAbout } from '@/components/HomeAbout';
 
@@ -10,5 +11,5 @@ export const metadata = buildPageMetadata({
 });
 
 export default function RichListLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}<PageAbout path="/rich-list" /></>;
+  return <><PageSchema metadata={metadata} type="CollectionPage" />{children}<PageAbout path="/rich-list" /></>;
 }

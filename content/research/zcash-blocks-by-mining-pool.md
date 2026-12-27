@@ -1,5 +1,5 @@
 ---
-title: "Zcash mining pools: which pools found the most blocks, and how to look up any pool's blocks"
+title: "How to find Zcash blocks by mining pool"
 summary: "Blocks credited to two operators, ViaBTC and Foundry USA, made up more than half of Zcash's blocks between November 22 and December 21, 2026. Here is the full breakdown, how ZecBlock attributes each block, and how to list a pool's blocks on ZecBlock or through its free API."
 published: "2026-12-23"
 tags: ["mining", "mining pools", "blocks", "API"]

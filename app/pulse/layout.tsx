@@ -1,3 +1,4 @@
+import { PageSchema } from '@/components/PageSchema';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata = buildPageMetadata({
@@ -17,5 +18,5 @@ export const metadata = buildPageMetadata({
 });
 
 export default function PulseLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <><PageSchema metadata={metadata} type="CollectionPage" />{children}</>;
 }

@@ -18,11 +18,16 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   // Both server and client navigation need the same build-time content flag.
   env: {
+    // Only releases after this build need a live check during regeneration.
+    RESEARCH_BUILD_DAY: new Date().toISOString().slice(0, 10),
     NEXT_PUBLIC_HAS_RESEARCH: String(existsSync('content/research') &&
       readdirSync('content/research').some(file => file.endsWith('.md'))),
   },
   output: 'standalone',
   outputFileTracingRoot: process.cwd(),
+  // The separately deployed Proxy reads the same release calendar as the
+  // pages. Its lazy import alone does not trace the Markdown files.
+  outputFileTracingIncludes: { proxy: ['./content/research/*.md'] },
   experimental: {
     staleTimes: {
       dynamic: 0,

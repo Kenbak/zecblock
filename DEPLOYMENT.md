@@ -188,6 +188,30 @@ cd /root/cipherscan && git pull origin main && npm run build
 systemctl restart cipherscan-frontend.service
 ```
 
+### Scheduled research releases
+
+Use `NEXT_PUBLIC_NETWORK=mainnet npm run build` for the public build. The
+postbuild check starts a disposable copy of the standalone server on loopback.
+It checks current articles, advances only the copy's clock through each
+scheduled UTC release and tests a previously requested URL and a cold URL.
+It simulates a stale public 404 and a wrong canonical before allowing discovery.
+The copy, its synthetic articles and its ISR cache are discarded.
+
+Before midnight UTC, Proxy must return a non-cacheable 404 for an unreleased
+article, its Markdown mirror and a topic with no released articles. After
+midnight, a direct request can render the article. For releases after the
+build date, the mainnet listings, sitemap, RSS and Markdown indexes check
+the public article before including it. An article may link to a newly
+released peer once that check succeeds. Existing cached listings can lag
+until their next regeneration.
+
+The **IndexNow newsletter** action separately checks the public mainnet
+response on every submission path. If it reports a withheld slug, check
+the direct GET for HTTP 200, exactly one matching canonical, indexable
+robots directives and the article heading. After recovery, re-run the
+action manually with just the affected `research/<slug>` entries. Other
+eligible URLs in the same batch may already have been submitted.
+
 ### Sitemap rollout
 
 The mainnet `/sitemap.xml` endpoint is a sitemap index. Its core, content, and tools children are independent of chain APIs; dynamic children fail with a retryable `503` instead of publishing an empty successful sitemap. Testnet retains a homepage-only sitemap; Crosslink does not advertise one.
@@ -343,6 +367,37 @@ It returns `503` when any of them is unhealthy. On-host scripts also send alerts
 - `check-indexer-health.sh` runs every 5 min.
 
 A separate Prometheus/Alertmanager host scrapes the primary and the node observers.
+
+#### Status archive canonicals (Better Stack)
+
+`status.zecblock.com` is a CNAME to `statuspage.betteruptime.com`. Better
+Stack serves its HTML independently of the explorer. The [documented page
+settings](https://betterstack.com/docs/uptime/api/update-an-existing-status-page/)
+offer no per-archive server-side canonical override.
+
+**Open provider correction, reproduced 2026-12-27.** In both the incidents
+and maintenance archive templates, build the canonical and `og:url` from
+the configured public origin, the archive section and the two month
+parameters in `YYYY-MM` format. Appending `-01` to each month produces a
+URL that redirects to the status homepage and loses the archive. For
+example, the 200 response for the October–December incident archive should
+include these tags in the initial HTML.
+
+```html
+<link rel="canonical" href="https://status.zecblock.com/incidents/2026-10/2026-12">
+<meta property="og:url" content="https://status.zecblock.com/incidents/2026-10/2026-12">
+```
+
+Apply the same rule across year boundaries, for example
+[`/maintenance/2026-12/2027-02`](https://status.zecblock.com/maintenance/2026-12/2027-02).
+Keep the matching archive and month range on each page. Leave explorer
+routing and the status site's indexing policy unchanged.
+
+Run `node scripts/verify-status-archives.mjs` separately from explorer CI.
+It checks all ten windows from the December 25 crawl without following
+redirects. Each must return 200 with all three months of history, one
+self-canonical and the same `og:url`. Recheck after the provider updates
+the template and confirm the next status-host crawl is clear.
 
 ### Load testing
 

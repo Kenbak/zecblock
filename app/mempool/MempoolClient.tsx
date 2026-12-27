@@ -157,16 +157,21 @@ export default function MempoolClient() {
     });
   };
 
+  const header = (
+    <PageHeader
+      eyebrow="MEMPOOL_VIEWER"
+      title="Zcash Mempool — Pending Transactions"
+      subtitle="Transactions waiting to be mined into the next Zcash block, streamed in real time. Shielded, transparent, and mixed transactions are labeled as they enter the queue."
+      actions={<Link href="/mempool/live" className="text-sm text-primary underline-offset-4 hover:underline">Live mempool ↗</Link>}
+    />
+  );
+
   if (loading) {
     // Heading + intro render server-side during the loading state so the
     // initial HTML carries real content (matters for SEO and first paint).
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <PageHeader
-          eyebrow="MEMPOOL_VIEWER"
-          title="Zcash Mempool — Pending Transactions"
-          subtitle="Transactions waiting to be mined into the next Zcash block, streamed in real time. Shielded, transparent, and mixed transactions are labeled as they enter the queue."
-        />
+        {header}
         <PageLoadingBody layout="mempool" />
       </div>
     );
@@ -175,6 +180,7 @@ export default function MempoolClient() {
   if (error) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        {header}
         <div className="alert alert-error">
           <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -197,11 +203,7 @@ export default function MempoolClient() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <PageHeader
-        eyebrow="MEMPOOL_VIEWER"
-        title="Zcash Mempool — Pending Transactions"
-        subtitle="Transactions waiting to be mined into the next Zcash block, streamed in real time. Shielded, transparent, and mixed transactions are labeled as they enter the queue."
-      />
+      {header}
 
       {/* Stats Row */}
       <div className={`grid grid-cols-2 ${bonsaiCount > 0 ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-3 sm:gap-4 mb-8 animate-fade-in-up stagger-2`}>

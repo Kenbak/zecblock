@@ -9,7 +9,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 function load(file, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, URL, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
@@ -52,4 +52,32 @@ test('server HTML never invents replacement discovery from an absent, malformed 
   }
   const canonical = await render({ ...orphan, isOrphaned: false, canonicalBlock: { hash: 'a'.repeat(64) } });
   assert.doesNotMatch(canonical, /Canonical replacement at this height|href="\/block\/100"/);
+});
+
+test('reorg archive links only to persistent mainnet hashes, keeping the live viewer on failures', async () => {
+  const hash = 'a'.repeat(64);
+  const rows = [null, { hash: 'invalid', height: 1 }, { hash, height: -1 }, { hash: hash.toUpperCase(), height: 123 },
+    { hash, height: 123 }, ...Array.from({ length: 21 }, (_, i) => ({ height: i, hash: String(i).padStart(64, '0') }))];
+  let requests = 0;
+  async function archive(network, fail = false) {
+    const route = load('app/reorgs/page.tsx', {
+      'next/link': { default: ({ children, href }) => React.createElement('a', { href }, children) },
+      '@/lib/api-config': { NETWORK: network, getApiUrl: () => 'https://api.zecblock.com' },
+      '@/lib/server-fetch': { fetchApiDataWithDeadline: async url => {
+        requests++;
+        if (fail) throw new Error('timeout');
+        return { orphanedBlocks: url === 'https://api.zecblock.com/v1/uncles?limit=20&offset=0' ? rows : [] };
+      } },
+      './ReorgsClient': { default: ({ children }) => React.createElement('main', null, children) },
+    });
+    return renderToStaticMarkup(await route.default());
+  }
+  assert.equal(await archive('testnet'), '<main></main>');
+  assert.equal(await archive('crosslink-testnet'), '<main></main>');
+  assert.equal(requests, 0);
+  assert.equal(await archive('mainnet', true), '<main></main>');
+  const html = await archive('mainnet');
+  assert.equal(html.split('/block/' + hash).length, 2);
+  assert.equal((html.match(/href="\/block\/[0-9a-f]{64}"/g) || []).length, 20);
+  assert.doesNotMatch(html, /invalid|#-1/);
 });

@@ -28,6 +28,7 @@ import { PoolsTable, type ColumnSet } from '@/components/mining/PoolsTable';
 import { PoolLandscapeChart } from '@/components/mining/PoolLandscapeChart';
 import { useMiningPools, type PoolRank } from '@/components/mining/useMiningPools';
 import { MiningKpiStrip, OrphanSummary, ConcentrationSummary } from '@/components/mining/MiningSummaries';
+import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, QUALITY_SLUGS } from '@/lib/zcashmining';
 import type { QualitySnapshot } from '@/lib/zcashmining-server';
 import { useEffect } from 'react';
 
@@ -102,6 +103,18 @@ function PoolsSection({ quality }: { quality: QualitySnapshot }) {
             />
           </div>
           <PoolsTable rows={rows} set={set} period={period} loading={rankingLoading} quality={quality} totalBlocks={totalBlocks} />
+          {NETWORK === 'mainnet' && (
+            <details className="mt-4 border-t border-cipher-border pt-4">
+              <summary className="cursor-pointer text-sm font-medium text-primary">All rated mining pools</summary>
+              <nav aria-label="Mining pool profiles" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                {Object.keys(QUALITY_SLUGS).filter(slug => !NOINDEX_POOL_SLUGS.has(slug)).sort().map(slug => (
+                  <Link key={slug} href={`/mining/pool/${slug}`} prefetch={false} className="text-secondary hover:underline">
+                    {POOL_PAGE_NAMES[slug]}
+                  </Link>
+                ))}
+              </nav>
+            </details>
+          )}
         </CardBody>
       </Card>
     </section>

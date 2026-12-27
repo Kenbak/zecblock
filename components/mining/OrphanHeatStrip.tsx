@@ -1,5 +1,6 @@
 'use client';
 
+import { isMainnet } from '@/lib/config';
 import Link from 'next/link';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -66,7 +67,7 @@ export function OrphanHeatStrip() {
             const name = <span className="inline-flex items-center gap-2 font-mono text-xs text-primary truncate"><PoolLogo name={p.pool} />{p.pool}</span>;
             return (
               <div key={p.pool} className="grid grid-cols-[8rem_1fr] sm:grid-cols-[10rem_1fr] items-center gap-3">
-                {slug ? <Link href={`/mining/pool/${slug}`} className="hover:text-cipher-gold min-w-0">{name}</Link> : name}
+                {isMainnet && slug ? <Link href={`/mining/pool/${slug}`} className="hover:text-cipher-gold min-w-0">{name}</Link> : name}
                 <HeatRow days={p.days} label={p.pool} />
               </div>
             );

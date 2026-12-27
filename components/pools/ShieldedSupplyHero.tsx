@@ -16,7 +16,7 @@ import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import type { HistoryPoint } from './supply-history';
 import { buildSupplyRows, formatSupplyShare, type SupplyRow, type SupplyRowKey } from './supply-rows';
 import { MAX_SUPPLY_ZAT, SHIELDED_POOL_KEYS, type ShieldedPoolKey } from './supply-treemap-layout';
-import { CURRENCY } from '@/lib/config';
+import { CURRENCY, isCrosslink } from '@/lib/config';
 import type { PoolOverviewData } from './PoolOverviewHero';
 
 type Range = '7d' | '30d' | '90d' | '1y' | 'all';
@@ -187,7 +187,7 @@ export function ShieldedSupplyHero({ data }: { data: PoolOverviewData }) {
     return <li key={key} onMouseEnter={() => setFocusPool(pool)} onMouseLeave={() => setFocusPool(null)} className={`${SUPPLY_GRID} py-1.5`}>
       <span className={`flex items-center gap-2 whitespace-nowrap text-sm ${nested ? 'pl-4 text-secondary' : 'text-primary'} ${key === 'issued' ? 'font-semibold' : ''}`}>
         {key !== 'issued' && <span className={`h-2 w-2 shrink-0 rounded-full ${key === 'unmined' ? 'border border-current text-muted' : ''}`} style={key === 'unmined' ? undefined : { background: rowColor(key) }} aria-hidden="true" />}
-        {key === 'ironwood' ? <a href="/ironwood" className="underline-offset-4 hover:underline">{ROW_LABEL[key]}</a> : ROW_LABEL[key]}
+        {key === 'ironwood' && !isCrosslink ? <a href="/ironwood" className="underline-offset-4 hover:underline">{ROW_LABEL[key]}</a> : ROW_LABEL[key]}
       </span>
       <span className={`whitespace-nowrap text-right font-mono text-xs tabular-nums sm:text-sm ${key === 'issued' ? 'font-semibold' : ''} ${key === 'shielded' ? 'text-cipher-gold' : key === 'pq' ? 'text-cipher-pq' : nested ? 'text-secondary' : 'text-primary'}`}>{amount}</span>
       <span className="text-right font-mono text-caption tabular-nums text-secondary">{formatSupplyShare(pct)}</span>

@@ -267,17 +267,18 @@ export function getStaticSitemapEntries(
         ? { lastModified: latestNewsletterDate }
         : {}),
     }));
+    // A guide cannot have changed on the site before its first public day.
+    // A later editorial review still moves the timestamp forward.
     const articles = research.map(article => ({
       url: `${baseUrl}/research/${article.slug}`,
-      lastModified: new Date(article.published === undefined ? article.reviewed : article.updated ?? article.published),
+      lastModified: article.published === undefined
+        ? new Date(Math.max(Date.parse(article.reviewed), Date.parse(article.releaseAt)))
+        : new Date(article.updated ?? article.published),
     }));
     const topicTimestamps = new Map<string, number>();
-    for (const article of research) {
+    for (const [index, article] of research.entries()) {
       if (!article.category) continue;
-      const modified = Math.max(
-        Date.parse(article.published === undefined ? article.reviewed : article.updated ?? article.published),
-        article.releaseAt ? Date.parse(article.releaseAt) : 0,
-      );
+      const modified = articles[index].lastModified.getTime();
       topicTimestamps.set(article.category, Math.max(topicTimestamps.get(article.category) ?? 0, modified));
     }
     const topics = [...topicTimestamps.entries()]
@@ -289,10 +290,7 @@ export function getStaticSitemapEntries(
     if (articles.length) {
       articles.unshift({
         url: `${baseUrl}/research`,
-        lastModified: new Date(Math.max(
-          ...articles.map(entry => entry.lastModified.getTime()),
-          ...research.map(article => article.releaseAt ? Date.parse(article.releaseAt) : 0),
-        )),
+        lastModified: new Date(Math.max(...articles.map(entry => entry.lastModified.getTime()))),
       }, ...topics);
     }
     return [...staticEntries, ...issueEntries, ...articles];

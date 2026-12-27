@@ -1,5 +1,6 @@
 'use client';
 
+import { isMainnet } from '@/lib/config';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CartesianGrid, ReferenceArea, ResponsiveContainer, Scatter, ScatterChart, XAxis, YAxis, ZAxis } from 'recharts';
@@ -164,12 +165,12 @@ export function PoolLandscapeChart({ rows, period }: { rows: PoolRow[]; period: 
                   <p className="text-secondary">Share {p.share.toFixed(1)}% · {period}</p>
                   <p className="text-secondary">Orphans 30d {p.orphanRate == null ? '—' : pct(p.orphanRate, 2)}</p>
                   {p.empty && <p className="text-secondary">Empty blocks {p.empty}</p>}
-                  <p className="text-muted mt-1">Click to open the pool page</p>
+                  {isMainnet && <p className="text-muted mt-1">Click to open the pool page</p>}
                 </div>
               );
             }} />
-            <Scatter data={points} isAnimationActive={false} cursor="pointer"
-              onClick={(d: unknown) => { const slug = (d as { payload?: Point })?.payload?.slug ?? (d as Point)?.slug; if (slug) router.push(`/mining/pool/${slug}`); }}
+            <Scatter data={points} isAnimationActive={false} cursor={isMainnet ? 'pointer' : 'default'}
+              onClick={(d: unknown) => { const slug = (d as { payload?: Point })?.payload?.slug ?? (d as Point)?.slug; if (isMainnet && slug) router.push(`/mining/pool/${slug}`); }}
               shape={(props: unknown) => {
                 const { cx, cy, payload, size } = props as { cx: number; cy: number; payload: Point; size: number };
                 const r = Math.sqrt(size / Math.PI);

@@ -83,6 +83,7 @@ export async function loadCalendar(): Promise<CalendarPayload> {
     // A round can be split into several ballots; use each date only when they all agree on it.
     const { snapshot_height, vote_end_time } = matches[0].round;
     registered[round.slug] = {
+      ...(matches.length === 1 ? { href: matches[0].href } : {}),
       ...(matches.every(m => m.round.snapshot_height === snapshot_height) ? { snapshotHeight: snapshot_height } : {}),
       ...(matches.every(m => m.round.vote_end_time === vote_end_time) ? { voteEnd: vote_end_time * 1000 } : {}),
     };

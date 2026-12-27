@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
+import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
 
 // Product page for zipherd, Atmosphere Labs' wallet server. Static content:
 // sync and query figures come from the v0.4.0 release benchmark of 2026-12-16,
@@ -249,7 +249,7 @@ zipherd vote 1 1,17=accept`}</code></pre>
             </li>)}
           </ul>
         </div>
-        <p className="mt-4 text-sm text-secondary">See past and open polls on the <Link href="/governance" className="text-cipher-gold hover:underline">governance page</Link>.</p>
+        {getNetwork() === 'mainnet' && <p className="mt-4 text-sm text-secondary">See past and open polls on the <Link href="/governance" className="text-cipher-gold hover:underline">governance page</Link>.</p>}
       </Section>
 
       <Section id="results" eyebrow="ALL_RESULTS" title="Every number"

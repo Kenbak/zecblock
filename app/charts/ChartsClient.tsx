@@ -20,7 +20,7 @@ const TOOLS=[
   {title:'Node map & topology',href:'/network/nodes#node-explorer',description:'Explore observed node geography and advertised peer relationships. Graph positions are not geography.'},
   {title:'Mempool explorer',href:'/mempool',description:'Inspect pending transactions as bubbles or a treemap. Sizes represent the selected metric.'},
   {title:'Supply timeline',href:'/pools#overview',description:'Move through recorded supply snapshots and inspect the shielded pool split.'},
-  {title:'Ironwood migration',href:'/ironwood',description:'Explore pool migration, supply verification and observed inflows.'},
+  ...(NETWORK !== 'crosslink-testnet' ? [{title:'Ironwood migration',href:'/ironwood',description:'Explore pool migration, supply verification and observed inflows.'}] : []),
   {title:'Privacy risk scanner',href:'/privacy-risks',description:'Inspect public transaction patterns flagged by heuristics, with their evidence and limitations.'},
   {title:'Network Pulse',href:'/pulse',description:'Explore statistical anomalies detected in indexed network activity.'},
   {title:'Usage Clock',href:'/usage-clock',description:'Explore transaction activity by time of day.'},

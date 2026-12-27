@@ -8,7 +8,7 @@ import { PageSectionNav } from '@/components/PageSectionNav';
 import { HashLink } from '@/components/ui/HashLink';
 import { FlowVolumeChart } from '@/components/pools/FlowVolumeChart';
 import { PoolSourcesSection } from '@/components/pools/PoolSourcesSection';
-import { isMainnet } from '@/lib/config';
+import { isCrosslink, isMainnet } from '@/lib/config';
 import { PoolActivityChart } from '@/components/pools/PoolActivityChart';
 import { FlowLegend } from '@/components/pools/FlowLegend';
 import type { PoolOverviewData } from '@/components/pools/PoolOverviewHero';
@@ -49,7 +49,7 @@ function RelatedPoolPages() {
   const links = [
     { href: '/turnstile', title: 'Turnstile tracker', description: 'Follow observable activity after ZEC leaves a shielded pool.' },
     { href: '/privacy', title: 'Privacy score', description: 'Explore shielded participation and the inputs to the privacy index.' },
-    { href: '/ironwood', title: 'Ironwood migration', description: 'Track migration into the newest shielded pool.' },
+    ...(!isCrosslink ? [{ href: '/ironwood', title: 'Ironwood migration', description: 'Track migration into the newest shielded pool.' }] : []),
     { href: '/network#issuance', title: 'Issuance & halving', description: 'Understand block subsidies and the remaining issuance schedule.' },
   ];
   return <nav aria-label="Related pool analytics" className="mt-10">

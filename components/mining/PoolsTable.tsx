@@ -1,5 +1,6 @@
 'use client';
 
+import { isMainnet } from '@/lib/config';
 import Link from 'next/link';
 import { PoolLogo } from '@/components/PoolLogo';
 import { Badge } from '@/components/ui/Badge';
@@ -49,7 +50,7 @@ function ScoreBar({ pool }: { pool: QualityPool }) {
 }
 
 function PoolName({ row }: { row: PoolRow }) {
-  const name = row.slug
+  const name = isMainnet && row.slug
     ? <Link href={`/mining/pool/${row.slug}`} className="font-mono text-xs text-primary font-medium hover:text-cipher-gold whitespace-nowrap">{row.name}</Link>
     : <span className="font-mono text-xs text-primary font-medium whitespace-nowrap">{row.name}</span>;
   return (
@@ -208,7 +209,7 @@ export function PoolsTable({ rows, set, period, loading, quality, totalBlocks }:
               <p className="mt-1 pl-7 text-caption font-mono text-muted tabular-nums">{mobileLine(set, r, period)}</p>
             </>
           );
-          return <li key={r.key}>{r.slug ? <Link href={`/mining/pool/${r.slug}`} className="block py-3 hover:bg-glass-3 rounded">{inner}</Link> : <div className="py-3">{inner}</div>}</li>;
+          return <li key={r.key}>{isMainnet && r.slug ? <Link href={`/mining/pool/${r.slug}`} className="block py-3 hover:bg-glass-3 rounded">{inner}</Link> : <div className="py-3">{inner}</div>}</li>;
         })}
       </ol>
       <div className="hidden sm:block">

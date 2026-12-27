@@ -70,7 +70,7 @@ const upgradeTimes: Record<string, number> = {
 };
 
 /** Mainnet milestone definitions. Heights/timestamps were read from mined headers. */
-export type RegisteredRound = { snapshotHeight?: number; voteEnd?: number };
+export type RegisteredRound = { href?: string; snapshotHeight?: number; voteEnd?: number };
 export function calendarSources(options: { nu7Height?: number | null; nu8Height?: number | null; halvingHeight?: number | null; halvingEstimatedAt?: number | null; registered?: Record<string, RegisteredRound>; resolved?: Record<string, number> } = {}): CalendarSource[] {
   const sources: CalendarSource[] = [
     { id: 'genesis', kind: 'milestone', title: 'Genesis block', detail: 'Zcash mainnet launches with the Sprout shielded pool.', anchor: { height: 0, time: 1477641360 }, href: '/block/0' },
@@ -115,10 +115,10 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
   for (const round of GRANT_ROUNDS) {
     const s = round.schedule;
     const current = round.slug === CURRENT_GRANT_ROUND.slug;
-    const href = `/governance/${round.slug}`;
     const name = `${round.quarter} grants`;
     const count = round.proposals.length ? `${grantTotals(round).count} proposals` : 'Proposals';
     const registered = options.registered?.[round.slug];
+    const href = !round.splitBallots && registered?.href ? registered.href : `/governance/${round.slug}`;
     sources.push(
       { id: `${round.slug}-submissions`, kind: 'deadline', title: `${name}: submissions close`, detail: 'Last day to submit a retroactive grant proposal. Proposals are then locked.', anchor: { at: s.submissionsClose }, href },
       { id: `${round.slug}-review`, kind: 'deadline', title: `${name}: review closes`, detail: `${count} end their 30-day community review.`, anchor: { at: s.reviewClose }, href },

@@ -78,6 +78,9 @@ export function Footer() {
                     )}
                   </li>
                 ))}
+                {isMainnet && column.items.some(item => item.href === '/docs') && (
+                  <li><a href="/llms.txt" type="text/plain" className={LINK_CLASS}>AI &amp; Agent Documentation</a></li>
+                )}
               </ul>
             </div>
           ))}

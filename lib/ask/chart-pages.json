@@ -2,7 +2,7 @@
   {
     "id": "pool-balances",
     "title": "Shielded pool balances",
-    "description": "ZEC held in each shielded pool, per day.",
+    "description": "Compare daily ZEC balances in Sprout, Sapling, Orchard and Ironwood to see how the mix of Zcash shielded pools changes over time.",
     "unit": "ZEC",
     "window": "All available history",
     "source": "/pools#supply"
@@ -10,7 +10,7 @@
   {
     "id": "supply",
     "title": "Issued supply",
-    "description": "Issued ZEC, split into shielded and transparent.",
+    "description": "Follow the issued Zcash supply over time and compare the amount of ZEC in shielded pools with the transparent balance.",
     "unit": "ZEC",
     "window": "All available history",
     "source": "/pools#supply"
@@ -18,7 +18,7 @@
   {
     "id": "shielded-supply",
     "title": "Shielded share of supply",
-    "description": "Share of issued ZEC held in shielded pools.",
+    "description": "Track the percentage of issued ZEC in shielded pools. The share measures balances and does not count transactions.",
     "unit": "%",
     "window": "All available history",
     "source": "/pools#supply"
@@ -34,7 +34,7 @@
   {
     "id": "pool-share",
     "title": "Leading mining pool share",
-    "description": "Share of each day’s blocks mined by the largest pool.",
+    "description": "See what percentage of Zcash blocks the leading mining pool found each day. The pool in first place can change from day to day.",
     "unit": "%",
     "window": "All available history",
     "source": "/mining/concentration#hashrate"
@@ -74,7 +74,7 @@
   {
     "id": "flow-volume",
     "title": "Public shielding flows",
-    "description": "Public ZEC entering and leaving shielded pools each day.",
+    "description": "Compare the daily amounts of ZEC moving from transparent addresses into shielded pools and back to transparent addresses.",
     "unit": "ZEC",
     "window": "All available history",
     "source": "/pools#flows"
@@ -82,7 +82,7 @@
   {
     "id": "net-flow",
     "title": "Net public shielding",
-    "description": "Shielding minus deshielding each day.",
+    "description": "Daily net flow into Zcash shielded pools equals ZEC shielded minus ZEC deshielded. Negative values mean more ZEC left than entered.",
     "unit": "ZEC",
     "window": "All available history",
     "source": "/pools#flows"
@@ -90,7 +90,7 @@
   {
     "id": "flow-thresholds",
     "title": "Flows above an amount",
-    "description": "Shielding and deshielding flows at or above each amount.",
+    "description": "Compare counts of shielding and deshielding transactions at or above each ZEC threshold. Larger transactions can meet several thresholds.",
     "unit": "Transactions",
     "window": "30 days · thresholds in ZEC",
     "source": "/privacy#distribution"
@@ -98,7 +98,7 @@
   {
     "id": "flow-buckets",
     "title": "Flows by amount range",
-    "description": "Shielding and deshielding flows by amount range.",
+    "description": "Compare how many Zcash transactions shield or deshield ZEC in each amount range to see which transfer sizes occur most often.",
     "unit": "Transactions",
     "window": "30 days · ranges in ZEC",
     "source": "/privacy#distribution"
@@ -114,7 +114,7 @@
   {
     "id": "mining-distribution",
     "title": "Blocks by mining pool",
-    "description": "Blocks mined by each pool.",
+    "description": "See how many Zcash blocks each mining pool found over the past seven days and compare the leading pools by block count.",
     "unit": "Blocks",
     "window": "7 days",
     "source": "/mining/concentration"
@@ -130,7 +130,7 @@
   {
     "id": "block-time",
     "title": "Recent block intervals",
-    "description": "Seconds between consecutive recent blocks.",
+    "description": "See how many seconds elapsed between consecutive Zcash blocks in the latest sample and compare short intervals with longer gaps.",
     "unit": "Seconds",
     "window": "Latest 30 blocks",
     "source": "/mining#economics"
@@ -138,7 +138,7 @@
   {
     "id": "difficulty",
     "title": "Mining difficulty",
-    "description": "Mining difficulty, averaged over 100 blocks.",
+    "description": "Track Zcash mining difficulty by block height. Each point shows a rolling average over 100 blocks to smooth short-term changes.",
     "unit": "Difficulty",
     "window": "100-block rolling averages · up to 500 samples",
     "source": "/mining#economics"
@@ -178,7 +178,7 @@
   {
     "id": "node-storage",
     "title": "Explorer node storage",
-    "description": "Disk space used by ZecBlock’s own node.",
+    "description": "Follow disk usage on the Zcash node operated by ZecBlock, measured in GiB. Other nodes can use different amounts of storage.",
     "unit": "GiB",
     "window": "All available history",
     "source": "/network#network-technical"
@@ -210,7 +210,7 @@
   {
     "id": "mvrv",
     "title": "MVRV",
-    "description": "Market cap divided by modeled realized cap.",
+    "description": "Compare the Zcash market cap with modeled realized cap as a ratio. An MVRV above one means market cap exceeds the modeled value.",
     "unit": "Multiple",
     "window": "All available history",
     "source": "/valuation#mvrv"
@@ -234,7 +234,7 @@
   {
     "id": "realized-cap",
     "title": "Market and modeled realized cap",
-    "description": "Market cap next to the modeled realized cap.",
+    "description": "Compare the Zcash market cap in US dollars with modeled realized cap over time and see when the two values diverge.",
     "unit": "USD",
     "window": "All available history",
     "source": "/valuation#price"
@@ -242,7 +242,7 @@
   {
     "id": "dormancy",
     "title": "Age of spent ZEC",
-    "description": "Average age of transparent ZEC spent each day.",
+    "description": "See how long transparent ZEC sat unspent before moving. Each point shows the average age in days of the coins spent that day.",
     "unit": "Days",
     "window": "All available history",
     "source": "/valuation#dormancy"
@@ -258,7 +258,7 @@
   {
     "id": "hodl-waves",
     "title": "Unspent ZEC by output age",
-    "description": "Transparent ZEC grouped by how long it has sat unspent.",
+    "description": "Compare how much transparent ZEC has remained unspent across age bands ranging from less than one month to two years or more.",
     "unit": "ZEC",
     "window": "All available history",
     "source": "/valuation#hodl-waves"
@@ -274,7 +274,7 @@
   {
     "id": "swap-count",
     "title": "Cross-chain swap activity",
-    "description": "Swaps into and out of ZEC through NEAR Intents.",
+    "description": "See how many swaps on NEAR Intents used ZEC as the input or output each day and compare activity in the two directions.",
     "unit": "Swaps",
     "window": "All available history",
     "source": "/crosschain"

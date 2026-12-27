@@ -94,3 +94,38 @@ test('research releases can enter the HTML and Markdown caches after deployment'
     assert.ok(ttl > 0 && ttl <= 3600, route);
   }
 });
+
+function schemaFor(route) {
+  const html = fs.readFileSync(path.join(repositoryRoot, '.next/server/app', route.slice(1) + '.html'), 'utf8');
+  const nodes = [...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)]
+    .map(match => JSON.parse(match[1]))
+    .flatMap(node => node['@graph'] ?? [node]);
+  return { html, nodes };
+}
+
+test('page-specific structured data matches the canonical mainnet URL and shared entities', () => {
+  for (const route of ['/mempool', '/rich-list', '/pulse', '/zodl', '/newsletter', '/tools/anchor-search',
+    '/tools/blend-check', '/tools/broadcast', '/tools/decode', '/tools/unit-converter', '/zipherd', '/governance/nu7']) {
+    const { nodes, html } = schemaFor(route);
+    const url = 'https://zecblock.com' + route;
+    const pages = nodes.filter(node => ['WebPage', 'CollectionPage'].includes(node['@type']));
+    assert.equal(pages.length, 1, route);
+    const [page] = pages;
+    assert.equal(page['@id'], url + '#webpage');
+    assert.equal(page.url, url);
+    assert.ok(html.includes('rel="canonical" href="' + url + '"'), route);
+    assert.ok(page.name && page.description, route);
+    assert.equal(page.isPartOf['@id'], 'https://zecblock.com/#website');
+    assert.equal(page.publisher['@id'], 'https://zecblock.com/#organization');
+  }
+  assert.ok(!schemaFor('/mempool/live').nodes.some(node => node.url === 'https://zecblock.com/mempool'));
+});
+
+test('the code repository and the historical vote do not advertise unsupported rich results', () => {
+  const software = schemaFor('/zipherd').nodes;
+  assert.ok(software.some(node => node['@type'] === 'SoftwareSourceCode' && node.codeRepository && node.version));
+  assert.ok(!software.some(node => node['@type'] === 'SoftwareApplication'));
+  const vote = schemaFor('/governance/nu7').nodes;
+  assert.ok(!vote.some(node => node['@type'] === 'Event'));
+  assert.ok(vote.some(node => node['@type'] === 'WebPage' && node.temporalCoverage && node.identifier?.value));
+});

@@ -63,6 +63,21 @@ function checkSchema(html, published) {
   return schema;
 }
 
+test('page schema uses the canonical host and safely encodes the page description', () => {
+  const { PageSchema } = load('components/PageSchema.tsx');
+  const canonical = 'https://testnet.zecblock.com/turnstile';
+  const metadata = { alternates: { canonical }, title: 'Turnstile | ZecBlock', description: 'Before </script> after' };
+  const html = render(PageSchema({ metadata }));
+  assert.equal(html.match(/<\/script>/g).length, 1);
+  const schema = JSON.parse(html.match(/<script [^>]+>(.+)<\/script>/)[1]);
+  assert.equal(schema.url, canonical);
+  assert.equal(schema.name, 'Turnstile');
+  assert.equal(schema.description, metadata.description);
+  assert.equal(schema.isPartOf['@id'], 'https://testnet.zecblock.com/#website');
+  assert.equal(schema.publisher['@id'], 'https://zecblock.com/#organization');
+  assert.equal(PageSchema({ metadata: { ...metadata, alternates: { canonical: null } } }), null);
+});
+
 test('Weekly uses the publication instant or falls back to the cover week across both loaders, HTML, RSS and sitemap', async () => {
   const date = '2026-12-20';
   for (const published of [undefined, '2026-12-21', '2026-12-21T09:10:11Z']) {
@@ -139,6 +154,7 @@ test('empty research is noindex, unlisted and absent from the newsletter and nav
     assert.equal(links.includes('/research'), hasArticles);
     if (hasArticles) assert.equal(links[links.indexOf('/newsletter') + 1], '/research');
     const weekly = load('app/newsletter/page.tsx', {
+      '@/components/PageSchema': load('components/PageSchema.tsx'),
       ...pageImports(hasArticles ? [article] : []), '@/lib/newsletter': { getAllNewsletters: () => [] },
     });
     assert.equal(render(weekly.default()).includes('href="/research"'), hasArticles);

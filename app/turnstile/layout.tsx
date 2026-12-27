@@ -1,3 +1,4 @@
+import { PageSchema } from '@/components/PageSchema';
 import { buildPageMetadata } from '@/lib/seo';
 import { PageAbout } from '@/components/HomeAbout';
 
@@ -21,5 +22,5 @@ export const metadata = buildPageMetadata({
 });
 
 export default function TurnstileLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}<PageAbout path="/turnstile" /></>;
+  return <><PageSchema metadata={metadata} />{children}<PageAbout path="/turnstile" /></>;
 }

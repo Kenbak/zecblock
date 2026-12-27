@@ -1,3 +1,4 @@
+import { PageSchema } from '@/components/PageSchema';
 import { buildPageMetadata } from '@/lib/seo';
 import { PageAbout } from '@/components/HomeAbout';
 
@@ -10,5 +11,5 @@ export const metadata = buildPageMetadata({
 });
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <>{children}<PageAbout path="/tools/blend-check" /></>;
+  return <><PageSchema metadata={metadata} />{children}<PageAbout path="/tools/blend-check" /></>;
 }

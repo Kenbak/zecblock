@@ -1,3 +1,4 @@
+import { PageSchema } from '@/components/PageSchema';
 import { getAllNewsletters } from '@/lib/newsletter';
 import { getAllResearch } from '@/lib/research';
 import Link from 'next/link';
@@ -18,6 +19,7 @@ export default function NewsletterPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
+      <PageSchema metadata={metadata} type="CollectionPage" />
       {/* Hero */}
       <div className="mb-16 animate-fade-in">
         <p className="text-xs text-muted font-mono uppercase tracking-[0.3em] mb-4">

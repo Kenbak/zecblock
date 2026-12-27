@@ -129,10 +129,10 @@ export default function ZipherdPage() {
     '@context': 'https://schema.org', '@graph': [
       { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: 'zipherd', description: DESCRIPTION,
         isPartOf: { '@id': `${base}/#website` }, publisher: { '@id': 'https://zecblock.com/#organization' }, about: { '@id': `${url}#software` } },
-      { '@type': 'SoftwareApplication', '@id': `${url}#software`, name: 'zipherd', applicationCategory: 'FinanceApplication',
-        operatingSystem: 'Linux (x86_64, aarch64)', softwareVersion: RELEASE,
+      { '@type': 'SoftwareSourceCode', '@id': `${url}#software`, name: 'zipherd',
+        codeRepository: REPO, version: RELEASE,
         license: ['https://opensource.org/licenses/MIT', 'https://www.apache.org/licenses/LICENSE-2.0'],
-        url: REPO, downloadUrl: `${REPO}/releases`, isAccessibleForFree: true, description: DESCRIPTION },
+        url: REPO, isAccessibleForFree: true, description: DESCRIPTION },
     ],
   };
 

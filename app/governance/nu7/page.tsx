@@ -61,25 +61,13 @@ export default async function NU7VotePage() {
         url: pageUrl,
         name: 'NU7 Coinholder Vote Results and Verification',
         identifier: { '@type': 'PropertyValue', propertyID: 'zvote-1 round', value: NU7_ROUND_ID },
-        about: { '@id': `${pageUrl}#event` },
+        about: { '@type': 'Thing', name: NU7_VOTE.title },
+        temporalCoverage: `${NU7_VOTE.voteStartTime}/${NU7_VOTE.voteEndTime}`,
+        publisher: { '@id': 'https://zecblock.com/#organization' },
         description:
           'Published Zcash NU7 coinholder vote results, question-by-question participation, and independent tally verification instructions.',
         isPartOf: { '@id': `${baseUrl}/#website` },
         breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
-      },
-      {
-        '@type': 'Event',
-        '@id': `${pageUrl}#event`,
-        name: NU7_VOTE.title,
-        startDate: NU7_VOTE.voteStartTime,
-        endDate: NU7_VOTE.voteEndTime,
-        organizer: [
-          { '@type': 'Organization', name: 'Valar Group' },
-          { '@type': 'Organization', name: 'Project Tachyon' },
-        ],
-        description:
-          'Private coinholder vote on NU7 scope: issuance smoothing, Sprout deprecation, 25-second blocks, and upgrade schedule.',
-        url: pageUrl,
       },
       {
         '@type': 'BreadcrumbList',

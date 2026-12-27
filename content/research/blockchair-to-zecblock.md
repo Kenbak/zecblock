@@ -1,5 +1,5 @@
 ---
-title: "How do I move Zcash API calls from Blockchair to ZecBlock?"
+title: "Migrating Zcash API calls from Blockchair"
 summary: "Most Blockchair Zcash dashboards map to one ZecBlock endpoint. Address dashboards split in two, one for history and one for unspent outputs, and amounts become strings in zatoshis."
 reviewed: "2026-12-23"
 releaseAt: "2026-12-23"

@@ -184,3 +184,97 @@ test("PostgreSQL: bounded pages resume with overlap, preserve snapshots, and req
     await admin.end();
   }
 });
+
+async function serveTrends(t, pool) {
+  // The answer must not depend on the time zone of the Node process.
+  const previousTz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  t.after(() => {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  });
+  const app = require('express')();
+  app.locals.pool = pool;
+  app.use(require('../api/routes/crosschain'));
+  const server = await new Promise(resolve => {
+    const value = app.listen(0, '127.0.0.1', () => resolve(value));
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return async query => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/crosschain/trends?${query}`);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+}
+
+test('trends preserve text dates and serve stale data when a refresh fails', async t => {
+  const query = t.mock.fn(async () => ({ rows: [
+    { period: '2026-03-29', direction: 'inflow', swap_count: 2, volume_usd: 40 },
+    { period: '2026-03-30', direction: 'outflow', swap_count: 1, volume_usd: 50 },
+  ] }));
+  const get = await serveTrends(t, { query });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const result = await get('');
+  assert.deepEqual(result, {
+    success: true, period: '30d', granularity: 'daily', volumeChange: 25,
+    data: [
+      { date: '2026-03-29', inflowVolume: 40, outflowVolume: 0, inflowCount: 2, outflowCount: 0 },
+      { date: '2026-03-30', inflowVolume: 0, outflowVolume: 50, inflowCount: 0, outflowCount: 1 },
+    ],
+  });
+  query.mock.mockImplementation(async () => { throw new Error('database offline'); });
+  t.mock.timers.tick(299_999);
+  assert.deepEqual(await get(''), result);
+  assert.equal(query.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await get(''), result);
+  assert.equal(query.mock.callCount(), 2);
+});
+
+test('PostgreSQL: successful swaps use UTC days, Monday weeks and UTC window bounds', {
+  skip: process.env.CROSSCHAIN_TEST_POSTGRES !== '1',
+}, async t => {
+  const { Client } = require('pg');
+  const db = new Client({ host: '/tmp', database: 'postgres' });
+  await db.connect();
+  t.after(() => db.end());
+  await db.query(`
+    BEGIN;
+    SET LOCAL TIME ZONE 'Europe/Berlin';
+    SET LOCAL search_path TO pg_temp;
+    CREATE TEMP TABLE cross_chain_swaps (
+      swap_created_at timestamptz, direction text, status text, source_amount_usd numeric
+    );
+    INSERT INTO cross_chain_swaps VALUES
+      ('2024-03-31 22:30Z', 'inflow', 'SUCCESS', 10),
+      ('2024-03-31 23:30Z', 'inflow', 'SUCCESS', 20),
+      ('2024-04-01 00:30Z', 'outflow', 'SUCCESS', 5),
+      ('2024-04-01 00:30Z', 'inflow', 'SUCCESS', NULL),
+      ('2024-04-01 00:30Z', 'outflow', 'REFUNDED', 100);
+  `);
+  const get = await serveTrends(t, db);
+  const daily = (await get('period=all')).data;
+  assert.deepEqual(daily, [
+    { date: '2024-03-31', inflowVolume: 30, outflowVolume: 0, inflowCount: 2, outflowCount: 0 },
+    { date: '2024-04-01', inflowVolume: 0, outflowVolume: 5, inflowCount: 1, outflowCount: 1 },
+  ]);
+  assert.deepEqual((await get('period=all&granularity=weekly')).data, [
+    { ...daily[0], date: '2024-03-25' }, daily[1],
+  ]);
+
+  // Use the transaction clock so the fixture and the request agree across midnight.
+  const { rows: [{ today }] } = await db.query("SELECT (now() AT TIME ZONE 'UTC')::date::text AS today");
+  const start = new Date(today);
+  start.setUTCDate(start.getUTCDate() - 7);
+  await db.query(`
+    INSERT INTO cross_chain_swaps VALUES
+      ($1::timestamptz - interval '1 microsecond', 'inflow', 'SUCCESS', 100),
+      ($1, 'inflow', 'SUCCESS', 1),
+      (now(), 'outflow', 'SUCCESS', 2),
+      (now() + interval '1 hour', 'outflow', 'SUCCESS', 100)
+  `, [start.toISOString()]);
+  assert.deepEqual((await get('period=7d')).data, [
+    { date: start.toISOString().slice(0, 10), inflowVolume: 1, outflowVolume: 0, inflowCount: 1, outflowCount: 0 },
+    { date: today, inflowVolume: 0, outflowVolume: 2, inflowCount: 0, outflowCount: 1 },
+  ]);
+});

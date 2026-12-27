@@ -62,8 +62,8 @@ module.exports = {
   '/v1/crosschain/inflows': swapPage,
   '/v1/crosschain/outflows': swapPage,
   '/v1/crosschain/trends': {
-    period: { description: 'Calendar lookback for swap counts and USD volume.' },
-    granularity: { description: 'Group swaps by day or by week starting Monday.' },
+    period: { description: 'Completed UTC days plus today so far (1y = 365 days), or all available history.' },
+    granularity: { description: 'Group swaps by UTC day or by week starting Monday at 00:00 UTC.' },
   },
   '/v1/crosschain/history': {
     chain: { description: 'Match the source or destination chain identifier.' },

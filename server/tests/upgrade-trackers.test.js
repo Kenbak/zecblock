@@ -499,7 +499,7 @@ test('upgrade hub metadata uses self canonicals and mainnet-only indexing withou
         assert.deepEqual(locations, network === 'testnet' ? [`${base}/`] : []);
       }
     }
-    const core = load('lib/sitemaps.ts').getStaticSitemapEntries('core', 'https://zecblock.com', []);
+    const core = require('./load-sitemaps').getStaticSitemapEntries('core', 'https://zecblock.com', []);
     assert.equal(core.filter(entry => entry.url === 'https://zecblock.com/network/upgrades').length, 1);
   } finally {
     if (previous === undefined) delete process.env.NEXT_PUBLIC_NETWORK;

@@ -505,7 +505,7 @@ test('block consumers share one resolver and transaction JSON-LD escapes opening
 });
 
 test('sitemap serializers escape, deduplicate, bound, and omit ignored fields', () => {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const xml = sitemap.serializeUrlSet([
     { url: 'https://zecblock.com/a?x=1&y=<two>', lastModified: '2026-07-15' },
     { url: 'https://zecblock.com/a?x=1&y=<two>' },
@@ -524,7 +524,7 @@ test('sitemap serializers escape, deduplicate, bound, and omit ignored fields', 
 });
 
 test('sitemap cohorts are disjoint and block ranges require aligned explicit configuration', () => {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const ranges = sitemap.getConfiguredBlockSitemapRanges('3350000', '3449999');
   assert.deepEqual(ranges, [
     { start: 3350000, end: 3399999, slug: 'blocks-3350000-3399999' },
@@ -599,7 +599,7 @@ test('legacy migration and swap routes permanently consolidate authority', async
 });
 
 test('root sitemap is a mainnet index, a testnet homepage set, and an empty Crosslink set', async () => {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const cases = [
     { network: 'mainnet', baseUrl: 'https://zecblock.com', root: 'sitemapindex' },
     { network: 'testnet', baseUrl: 'https://testnet.zecblock.com', root: 'urlset' },
@@ -638,7 +638,7 @@ test('root sitemap is a mainnet index, a testnet homepage set, and an empty Cros
 });
 
 test('child sitemap isolates static cohorts and returns explicit 404/503 failures', async (t) => {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const refreshCache = loadTypeScriptModule('lib/refresh-cache.ts');
   const originalFetch = global.fetch;
   t.after(() => { global.fetch = originalFetch; });
@@ -695,7 +695,7 @@ function nameRegistration(name) {
 }
 
 function loadNamesSitemapRoute(listZnsRegistrations, { network = 'mainnet', getZnsStatus = async () => ({ syncedHeight: 3500000, synced: true }) } = {}) {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const refreshCache = loadTypeScriptModule('lib/refresh-cache.ts');
   return loadTypeScriptModule('app/sitemaps/[slug]/route.ts', {
     'next/cache': { unstable_cache: (callback) => callback },
@@ -978,7 +978,7 @@ test('only mainnet permits its exact public announcement and calendar render dep
 });
 
 test('mainnet sitemap index advertises static core/content/tools cohorts by default', () => {
-  const sitemap = loadTypeScriptModule('lib/sitemaps.ts');
+  const sitemap = require('./load-sitemaps');
   const defaultEntries = sitemap.getMainnetSitemapIndexEntries('https://zecblock.com', [], false);
   assert.deepEqual(
     defaultEntries.map((entry) => entry.url),

@@ -419,13 +419,7 @@ test('the TTFB core population covers every core sitemap path', () => {
     path.join(repositoryRoot, 'scripts/perf/ttfb-targets.json'),
     'utf8',
   ));
-  const sitemapSource = fs.readFileSync(path.join(repositoryRoot, 'lib/sitemaps.ts'), 'utf8');
-  const coreLiteral = sitemapSource.match(
-    /export const CORE_PATHS = \[([\s\S]*?)\] as const;/,
-  );
-  assert.ok(coreLiteral, 'Unable to locate CORE_PATHS in lib/sitemaps.ts');
-  const sitemapCorePaths = [...coreLiteral[1].matchAll(/['"]([^'"]+)['"]/g)]
-    .map((match) => match[1]);
+  const { CORE_PATHS: sitemapCorePaths } = require('./load-sitemaps');
   const probedCorePaths = new Set(
     manifest.targets.filter((target) => target.core === true).map((target) => target.path),
   );

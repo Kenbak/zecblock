@@ -467,7 +467,7 @@ test('block-speed metadata keeps canonical and social identity on the selected n
       assert.equal(metadata.twitter.title, metadata.title);
       assert.deepEqual(metadata.twitter.images, metadata.openGraph.images);
     }
-    const entries = load('lib/sitemaps.ts').getStaticSitemapEntries('core', 'https://zecblock.com', []);
+    const entries = require('./load-sitemaps').getStaticSitemapEntries('core', 'https://zecblock.com', []);
     assert.equal(entries.filter(entry => entry.url === 'https://zecblock.com/network/block-speed').length, 1);
     assert.ok(!entries.some(entry => /\/network\/block-speed\//.test(entry.url)), 'the image asset is not a content sitemap URL');
   } finally {

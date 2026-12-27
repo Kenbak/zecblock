@@ -4,9 +4,8 @@ const {CHART_CATALOG}=load('lib/chart-catalog.ts');
 const sharing=load('lib/chart-sharing.ts');const {chartGeometry,chartMarkerIndices}=load('lib/chart-geometry.ts');
 const chart=CHART_CATALOG.find(c=>c.id==='shielded-supply');
 test('every catalog chart has one base sitemap URL and no range variants',()=>{
- const source=fs.readFileSync('lib/sitemaps.ts','utf8');
- for(const chart of CHART_CATALOG) assert.ok(source.includes(`'/charts/${chart.id}'`),chart.id);
- assert.doesNotMatch(source,/['"]\/charts\/[^'"\n]+\?/);
+ const {CORE_PATHS}=require('./load-sitemaps');
+ assert.deepEqual(CORE_PATHS.filter(path=>path.startsWith('/charts/')).sort(),CHART_CATALOG.map(c=>'/charts/'+c.id).sort());
  assert.equal(sharing.findShareChart('../secrets'),undefined);
 });
 test('share selections are allowlisted, canonical path independent of filters',()=>{

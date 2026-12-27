@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { TRUSTED_ENDORSER, selectTrustedRounds, parseRoundVote, parseLiveShares, roundHex, type Catalog, type Proposal, type Round } from './governance';
 import { fetchGovernanceJson, governanceFailureDetails, GovernanceDataError } from './governance-upstream';
 
-const getDirectory = unstable_cache(async function refreshGovernanceDirectory() {
+// Consumers of ballot identity alone do not need to fetch summaries or tallies.
+export const getGovernanceDirectory = unstable_cache(async function refreshGovernanceDirectory() {
   const payloads = await Promise.all([
     fetchGovernanceJson('rounds'), fetchGovernanceJson('endorsers'), fetchGovernanceJson(`endorsed-rounds/${TRUSTED_ENDORSER.id}`),
   ]);
@@ -32,7 +33,7 @@ function getPublishedVote(round: Round) {
 async function assembleCatalog(): Promise<Catalog> {
   // Keep these cache scopes siblings: Next bypasses reads of unstable_cache
   // nested inside another unstable_cache, defeating the finalized-vote TTL.
-  const { rounds, checkedAt: directoryCheckedAt } = await getDirectory();
+  const { rounds, checkedAt: directoryCheckedAt } = await getGovernanceDirectory();
   let checkedAt = directoryCheckedAt;
   const votes: Catalog['votes'] = [];
   // Bounded batches; future directories must not fan out hundreds of requests at once.

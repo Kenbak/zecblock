@@ -31,14 +31,15 @@ export function markdownRouteSegments(markdownPath: string): string[] {
   return markdownPath.replace(/^\//, '').replace(/\.md$/, '').split('/');
 }
 
-/**
- * Whether a page has a Markdown version: every static sitemap page, every
- * chart, newsletter issue and research article, and the shared data page types. CI checks the
- * documents behind this rule exist (server/tests/llms-docs.test.js).
- */
+/** Syntax only. The HTML and Markdown handlers both check directory membership. */
+export function isBallotPath(path: string): boolean {
+  return /^\/governance\/[a-f0-9]{64}$/.test(path);
+}
+
+/** Called for indexable HTML pages after route resolution. */
 export function hasMarkdownVersion(path: string): boolean {
   const clean = path.split(/[?#]/)[0] || '/';
-  if (clean === '/research' || STATIC_PAGES.has(clean)) return true;
+  if (clean === '/research' || STATIC_PAGES.has(clean) || isBallotPath(clean)) return true;
   if (Object.keys(MARKDOWN_TEMPLATES).some(prefix => clean.startsWith(prefix))) return true;
   if (/^\/research\/topic\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clean)) return true;
   return /^\/(charts|newsletter|research)\/[a-z0-9][a-z0-9_-]*$/i.test(clean);

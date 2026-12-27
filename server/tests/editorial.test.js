@@ -42,7 +42,7 @@ function pageImports(articles, network = 'mainnet') {
   });
   return {
     '@/lib/seo': seo,
-    '@/lib/research': { ...research, getAllResearch: () => articles },
+    '@/lib/research': { ...research, getAllResearch: () => articles, getDiscoverableResearch: async () => articles },
     '@/lib/newsletter/inline': inline,
     '@/components/ArticleSchema': load('components/ArticleSchema.tsx', { '@/lib/seo': seo }),
     '@/components/ui/SectionHeader': sectionHeader,
@@ -139,13 +139,14 @@ test('research rejects malformed metadata, invalid dates, empty bodies and reser
   research.getAllResearch(); // Also validate the actual content directory.
 });
 
-test('empty research is noindex, unlisted and absent from the newsletter and navigation', () => {
+test('empty research is noindex, unlisted and absent from the newsletter and navigation', async () => {
   const imports = pageImports([]);
   const index = load('app/research/page.tsx', imports);
-  assert.equal(index.generateMetadata().robots.index, false);
-  assert.equal(index.generateMetadata().robots.follow, true);
-  assert.equal(index.generateMetadata().alternates.types, undefined);
-  assert.match(render(index.default()), /No research articles/);
+  const meta = await index.generateMetadata();
+  assert.equal(meta.robots.index, false);
+  assert.equal(meta.robots.follow, true);
+  assert.equal(meta.alternates.types, undefined);
+  assert.match(render(await index.default()), /No research articles/);
   assert.ok(!sitemap.getStaticSitemapEntries('content', base, []).some(item => item.url.includes('/research')));
   for (const hasArticles of [false, true]) {
     const nav = load('lib/navigation.ts', {}, { NEXT_PUBLIC_HAS_RESEARCH: String(hasArticles) });
@@ -168,7 +169,7 @@ test('published research has network-aware metadata, semantic markup, citations 
     const page = load('app/research/[slug]/page.tsx', imports);
     assert.deepEqual(page.generateStaticParams(), [{ slug }]);
     const metadata = await page.generateMetadata(props);
-    for (const [meta, path] of [[index.generateMetadata(), '/research'], [metadata, '/research/' + slug]]) {
+    for (const [meta, path] of [[await index.generateMetadata(), '/research'], [metadata, '/research/' + slug]]) {
       assert.equal(meta.robots.index, network === 'mainnet');
       assert.equal(meta.robots.follow, true);
       assert.equal(meta.alternates.canonical, origin + path);
@@ -177,7 +178,7 @@ test('published research has network-aware metadata, semantic markup, citations 
       assert.equal(meta.twitter.title, meta.title);
     }
     if (network !== 'mainnet') continue;
-    assert.ok(render(index.default()).includes(article.summary));
+    assert.ok(render(await index.default()).includes(article.summary));
     const html = render(await page.default(props));
     assert.equal(html.match(/<h1\b/g).length, 1);
     for (const tag of ['h2', 'h3', 'table', 'th', 'td', 'ul', 'ol', 'blockquote', 'code']) assert.match(html, new RegExp(`<${tag}\\b`));
@@ -188,7 +189,7 @@ test('published research has network-aware metadata, semantic markup, citations 
     const schema = checkSchema(html, article.published);
     assert.equal(schema.dateModified, new Date(article.updated).toISOString());
     assert.equal(schema.url, metadata.alternates.canonical);
-    const rss = load('app/research/rss/route.ts', imports).GET();
+    const rss = await load('app/research/rss/route.ts', imports).GET();
     assert.ok((await rss.text()).includes('<pubDate>Mon, 21 Dec 2026 11:30:00 GMT</pubDate>'));
   }
   for (const updated of [article.updated, undefined]) {
@@ -293,7 +294,7 @@ test('research index, category pages, article navigation and sitemap use the fix
   const topicPage = load('app/research/topic/[category]/page.tsx', imports);
   const articlePage = load('app/research/[slug]/page.tsx', imports);
 
-  const indexHtml = render(indexPage.default());
+  const indexHtml = render(await indexPage.default());
   assert.equal(indexHtml.match(/<h1\b/g).length, 1);
   assert.match(indexHtml, /START_HERE/);
   assert.match(indexHtml, /LATEST_FINDINGS/);
@@ -371,13 +372,16 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   const topicProps = category => ({ params: Promise.resolve({ category }) });
   const mirror = (...segments) => md.GET(null, { params: Promise.resolve({ path: segments }) });
   const outputs = async () => [
-    render(index.default()), render(await page.default(props('finding'))), await feed.GET().text(),
+    render(await index.default()), render(await page.default(props('finding'))), await (await feed.GET()).text(),
     sitemap.serializeUrlSet(sitemap.getStaticSitemapEntries('content', base, [], research.getAllResearch())),
     docs.renderLlmsTxt(), docs.renderLlmsFull(), docs.findLlmsDoc('/research.md').markdown,
     docs.findLlmsDoc('/research/finding.md').markdown,
   ];
   assert.deepEqual(page.generateStaticParams(), [{ slug: 'finding' }]);
   assert.deepEqual(topic.generateStaticParams(), []);
+  assert.equal(research.isReleasedResearchPath('/research/finding'), true);
+  assert.equal(research.isReleasedResearchPath('/research/guide'), false);
+  assert.equal(research.isReleasedResearchPath('/research/topic/network'), false);
   assert.deepEqual(research.getAllResearch()[0].related, []);
   for (const output of await outputs()) {
     assert.doesNotMatch(output, /\/research\/(guide|later)/);
@@ -395,6 +399,11 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
     await assert.rejects(fn(topicProps('network')), /NEXT_HTTP_ERROR_FALLBACK;404/);
   }
   t.mock.timers.tick(1);
+  assert.equal(research.isReleasedResearchPath('/research/guide'), true);
+  assert.equal(research.isReleasedResearchPath('/research/topic/network'), true);
+  assert.equal(research.isReleasedResearchPath('/research/later'), false);
+  assert.equal(research.isReleasedResearchPath('/research/topic/quantum'), false);
+  assert.equal(research.isReleasedResearchPath('/research/unknown'), false);
   const released = await outputs();
   for (const output of released) {
     assert.match(output, /\/research\/guide/);

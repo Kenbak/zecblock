@@ -1,3 +1,4 @@
+import { getDiscoverableResearch } from '@/lib/research';
 import { getNetwork } from '@/lib/seo';
 import { SITE_URL, findLlmsDoc, getLlmsDocs } from '@/lib/llms/docs';
 import { markdownRouteSegments } from '@/lib/llms/paths';
@@ -16,7 +17,11 @@ export function generateStaticParams() {
 
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
-  const doc = getNetwork() === 'mainnet' ? findLlmsDoc(`/${path.join('/')}.md`) : undefined;
+  if (getNetwork() !== 'mainnet') return new Response('Not found', { status: 404 });
+  const articles = path[0] === 'research'
+    ? await getDiscoverableResearch(path.length === 2 ? path[1] : undefined)
+    : undefined;
+  const doc = findLlmsDoc(`/${path.join('/')}.md`, articles);
   if (!doc) return new Response('Not found', { status: 404 });
   // The HTML page is canonical; shared data page types have no single page.
   const links = [`<${SITE_URL}/llms.txt>; rel="describedby"`];

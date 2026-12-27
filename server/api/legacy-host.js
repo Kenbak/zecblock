@@ -1,6 +1,7 @@
 'use strict';
 
 const { isKnownServiceKey } = require('./service-auth');
+const { LLMS_LINK } = require('./v1/lib/discovery');
 
 // api.mainnet.cipherscan.app still serves the same API as api.zecblock.com.
 // Agents and scripts that find the old host never learn that /v1, the SQL
@@ -22,7 +23,7 @@ const DEPRECATED_AT = 1797292800;
 const LINK = [
   '<https://api.zecblock.com/v1>; rel="successor-version"',
   '<https://zecblock.com/docs/mcp>; rel="deprecation"; type="text/html"',
-  '<https://zecblock.com/llms.txt>; rel="describedby"; type="text/plain"',
+  LLMS_LINK,
 ].join(', ');
 
 const NOTICE = 'This host is deprecated. Use https://api.zecblock.com/v1 (docs: https://zecblock.com/docs.md). '

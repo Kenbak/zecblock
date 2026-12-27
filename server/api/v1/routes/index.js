@@ -17,6 +17,7 @@ const { buildAdapterHandler, buildStubHandler } = require('../lib/build-route');
 const { createRateLimiter } = require('../lib/rate-limit');
 const queryParameters = require('../inventory/query-parameters.json');
 const { sendProblem } = require('../lib/problem');
+const { agentDiscovery } = require('../lib/discovery');
 
 /**
  * Manifest entries declare `v1.path` fully-qualified (e.g. "/v1/blocks") so
@@ -84,6 +85,7 @@ function buildV1Routes(internalClient, config, env = {}) {
       : buildStubHandler(entry);
 
     const middlewares = [];
+    if (entry.classification === 'public') middlewares.push(agentDiscovery);
     middlewares.push((req, res, next) => {
       const allowed = queryParameters[`${entry.method} ${entry.v1.path}`] || [];
       const errors = Object.entries(req.query).flatMap(([field, value]) =>

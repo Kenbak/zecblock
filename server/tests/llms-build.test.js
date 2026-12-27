@@ -189,6 +189,10 @@ test('pages link to their Markdown version and llms.txt', () => {
   const home = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
   assert.match(home, /<link rel="alternate" type="text\/markdown" href="https:\/\/zecblock\.com\/index\.md"\/>/);
   assert.match(home, /<link rel="describedby" href="\/llms\.txt"\/>/);
+  for (const page of [home, body('docs.html'), body('docs/mcp.html')]) {
+    const footer = page.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? '';
+    assert.match(footer, /<a [^>]*href="\/llms\.txt"[^>]*>AI &amp; Agent Documentation<\/a>/);
+  }
   const about = fs.readFileSync(path.join(app, 'about.html'), 'utf8');
   assert.match(about, /<link rel="alternate" type="text\/markdown" href="https:\/\/zecblock\.com\/about\.md"\/>/);
   const config = read('next.config.ts');

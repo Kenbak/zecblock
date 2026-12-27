@@ -42,7 +42,7 @@ const { buildOpenApiDocument } = require('./openapi');
 const { logSafeError } = require('../lib/safe-log');
 const { createMcpRouter } = require('./mcp');
 const { sendSuccess } = require('./lib/envelope');
-const { apiIndex, setIndexHeaders } = require('./lib/discovery');
+const { apiIndex, setIndexHeaders, agentDiscovery } = require('./lib/discovery');
 
 function createV1Router(envOverrides = {}) {
   const env = { ...process.env, ...envOverrides };
@@ -70,11 +70,11 @@ function createV1Router(envOverrides = {}) {
   // MCP shares the public gate/context and existing adapter authority. Mount
   // before the general JSON parser so its smaller request bound is enforced.
   const mcpRouter = createMcpRouter(config, { env });
-  router.use('/mcp', mcpRouter);
+  router.use('/mcp', agentDiscovery, mcpRouter);
   // Ask accepts only a short question and a small recipe, never file uploads.
   // Apply before the general parser on standalone hosts; also check decoded
   // bodies when the parent application already parsed the request.
-  router.use('/ask', express.json({ limit: ASK_BODY_BYTES }), (req, res, next) => {
+  router.use('/ask', agentDiscovery, express.json({ limit: ASK_BODY_BYTES }), (req, res, next) => {
     if (req.body && Buffer.byteLength(JSON.stringify(req.body), 'utf8') > ASK_BODY_BYTES) {
       return sendProblem(res, 'validation-error', { status: 413, detail: 'Ask request body exceeds 16 KiB.' });
     }
@@ -83,7 +83,7 @@ function createV1Router(envOverrides = {}) {
   router.use(express.json({ limit: '1mb' }));
 
   // Machine-readable contract served by the same feature gate as the preview.
-  router.get('/openapi.json', (req, res) => {
+  router.get('/openapi.json', agentDiscovery, (req, res) => {
     res.set('Cache-Control', 'public, max-age=300, must-revalidate');
     res.json(buildOpenApiDocument());
   });

@@ -40,6 +40,8 @@ test('every adapter dispatches its declared method/path, preserves data and uses
         if (entry.method === 'POST') init.body = JSON.stringify({ startHeight: 1, endHeight: 2, rawTx: 'aa', txids: [] });
         const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, init);
         assert.equal(response.status, 200);
+        assert.equal(response.headers.get('link'), entry.classification === 'public'
+          ? '<https://zecblock.com/llms.txt>; rel="describedby"; type="text/plain"' : null);
         const body = await response.json();
         assert.equal(body.meta.network, 'mainnet');
         assert.equal(body.meta.source.observedAt, null, 'request generation must not masquerade as data observation');

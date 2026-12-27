@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { setDataHeader } = require('./lib/data-headers');
+const { addLegacyAgentLink } = require('./v1/lib/discovery');
 const {
   formatRequestTimings,
   runWithRequestTimings,
@@ -35,6 +36,7 @@ function createRequestObservability({
     const originalEnd = res.end;
     res.end = function observedEnd(...args) {
       if (!res.headersSent) {
+        if (!req.v1 && req.route) addLegacyAgentLink(req, res);
         const indexedHeight = finiteNonNegativeInteger(getIndexedHeight());
         const dataAgeBlocks = finiteNonNegativeInteger(getDataAgeBlocks());
         if (indexedHeight !== null) {

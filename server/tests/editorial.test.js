@@ -434,7 +434,11 @@ test('evergreen sitemap dates follow the later of first release and editorial re
 test('newsletter archive uses the live privacy URL and retires the discontinued demo link', () => {
   for (const file of fs.readdirSync('content/newsletter').filter(name => name.endsWith('.md'))) {
     const markdown = fs.readFileSync('content/newsletter/' + file, 'utf8');
-    assert.ok(!markdown.includes('https://zecblock.com/privacy-stats'), file);
-    assert.ok(!markdown.includes('https://zecblock.com/try-post-quantum'), file);
+    for (const [, href] of inline.inlineMarkdown(markdown).matchAll(/<a href="([^"]+)"/g)) {
+      const url = new URL(href, base);
+      if (url.origin !== base) continue;
+      assert.notEqual(url.pathname, '/privacy-stats', file);
+      assert.notEqual(url.pathname, '/try-post-quantum', file);
+    }
   }
 });

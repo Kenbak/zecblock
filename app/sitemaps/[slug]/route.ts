@@ -2,7 +2,7 @@ import { readApiData } from '@/lib/api-client';
 import { grantRedirects, grantRoundOf } from '@/lib/governance';
 import { getGovernanceCatalog } from '@/lib/governance-data';
 import { unstable_cache } from 'next/cache';
-import { getAllResearch } from '@/lib/research';
+import { getDiscoverableResearch } from '@/lib/research';
 import { getAllNewsletters } from '@/lib/newsletter';
 import { createRefreshCache } from '@/lib/refresh-cache';
 import { getApiUrl, getBaseUrl, getNetwork } from '@/lib/seo';
@@ -286,7 +286,7 @@ export async function GET(
     slug,
     baseUrl,
     slug === 'content' ? getAllNewsletters() : [],
-    slug === 'content' ? getAllResearch() : [],
+    slug === 'content' ? await getDiscoverableResearch() : [],
   );
   if (staticEntries) {
     if (slug === 'core') {

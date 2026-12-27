@@ -3,7 +3,7 @@ import { PageHeader, SectionHeader } from '@/components/ui/SectionHeader';
 import {
   CATEGORY_PREVIEW_LIMIT,
   getActiveResearchCategories,
-  getAllResearch,
+  getDiscoverableResearch,
   getFeaturedResearch,
   getResearchCategory,
   researchDate,
@@ -18,11 +18,11 @@ import { ResearchSearch, type SearchableResearchItem } from './ResearchSearch';
 
 export const revalidate = 600;
 
-export function generateMetadata() {
+export async function generateMetadata() {
   return buildPageMetadata({
     ...researchIndex,
     networks: ['mainnet'],
-    index: getAllResearch().length > 0,
+    index: (await getDiscoverableResearch()).length > 0,
     imageAlt: 'Zcash Research on ZecBlock',
   });
 }
@@ -74,8 +74,8 @@ function CompactArticleCard({
   );
 }
 
-export default function ResearchPage() {
-  const articles = getAllResearch();
+export default async function ResearchPage() {
+  const articles = await getDiscoverableResearch();
   const featured = getFeaturedResearch(articles);
   const findings = articles.filter(article => Boolean(article.published));
   const topicGroups = getActiveResearchCategories(articles, { evergreenOnly: true });

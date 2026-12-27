@@ -11,6 +11,7 @@ import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing'
 import {
   getActiveResearchCategories,
   getAllResearch,
+  type ResearchArticle,
   relatedResearch,
   researchIndex,
   researchTopicMetadata,
@@ -353,8 +354,7 @@ function newsletterDocs(): LlmsDoc[] {
   });
 }
 
-function researchDocs(): LlmsDoc[] {
-  const articles = getAllResearch();
+function researchDocs(articles = getAllResearch()): LlmsDoc[] {
   if (!articles.length) return [];
   const activeTopics = getActiveResearchCategories(articles);
   const index = {
@@ -413,11 +413,13 @@ function chartDocs(): LlmsDoc[] {
   return CHART_CATALOG.map(chartDoc);
 }
 
-let cached: { day: string; docs: LlmsDoc[] } | undefined;
+let cached: { key: string; docs: LlmsDoc[] } | undefined;
 
-function staticDocs(): LlmsDoc[] {
+function staticDocs(articles?: ResearchArticle[]): LlmsDoc[] {
+  // A deferred article can become ready later on the same UTC day.
   const day = new Date().toISOString().slice(0, 10);
-  if (cached?.day === day) return cached.docs;
+  const key = articles ? `${day}:${articles.map(article => article.slug).join(',')}` : day;
+  if (cached?.key === key) return cached.docs;
   const pageDocs = PAGES.map(entry => ({
     path: entry.path,
     markdownPath: markdownPathFor(entry.path),
@@ -439,14 +441,14 @@ function staticDocs(): LlmsDoc[] {
     description: entry.description,
     markdown: pageMarkdown(entry, `${SITE_URL}${entry.path}${TEMPLATE_PARAMS[entry.path]}`),
   }));
-  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs()];
-  cached = { day, docs: SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section)) };
+  const docs = [...pageDocs, ...templateDocs, ...chartDocs(), ...newsletterDocs(), ...researchDocs(articles)];
+  cached = { key, docs: SECTION_ORDER.flatMap(section => docs.filter(doc => doc.section === section)) };
   return cached.docs;
 }
 
 /** The directory can change during the UTC day. Keep it outside the editorial cache. */
-export function getLlmsDocs(rounds: readonly Ballot[] = []): LlmsDoc[] {
-  const docs = staticDocs();
+export function getLlmsDocs(articles?: ResearchArticle[], rounds: readonly Ballot[] = []): LlmsDoc[] {
+  const docs = staticDocs(articles);
   if (!rounds.length) return docs;
   const redirects = grantRedirects(rounds);
   const canonical = docs.filter(doc => !redirects.has(doc.path));
@@ -457,13 +459,13 @@ export function getLlmsDocs(rounds: readonly Ballot[] = []): LlmsDoc[] {
   ]);
 }
 
-export function findLlmsDoc(markdownPath: string, rounds?: readonly Ballot[]): LlmsDoc | undefined {
-  return getLlmsDocs(rounds).find(doc => doc.markdownPath === markdownPath);
+export function findLlmsDoc(markdownPath: string, articles?: ResearchArticle[], rounds?: readonly Ballot[]): LlmsDoc | undefined {
+  return getLlmsDocs(articles, rounds).find(doc => doc.markdownPath === markdownPath);
 }
 
 /** /llms.txt in the llms.txt format: H1, summary, details, then H2 file lists. */
-export function renderLlmsTxt(rounds?: readonly Ballot[]): string {
-  const docs = getLlmsDocs(rounds);
+export function renderLlmsTxt(articles?: ResearchArticle[], rounds?: readonly Ballot[]): string {
+  const docs = getLlmsDocs(articles, rounds);
   const lines = [
     '# ZecBlock',
     '',
@@ -503,6 +505,6 @@ export function renderLlmsTxt(rounds?: readonly Ballot[]): string {
 }
 
 /** /llms-full.txt: every document, separated by rules. */
-export function renderLlmsFull(rounds?: readonly Ballot[]): string {
-  return `${getLlmsDocs(rounds).map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
+export function renderLlmsFull(articles?: ResearchArticle[], rounds?: readonly Ballot[]): string {
+  return `${getLlmsDocs(articles, rounds).map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
 }

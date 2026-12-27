@@ -4,6 +4,7 @@ import { ArticleSchema } from '@/components/ArticleSchema';
 import { researchMarkdown } from '@/lib/newsletter/inline';
 import {
   getAllResearch,
+  getDiscoverableResearch,
   getCategoryNeighbors,
   relatedResearch,
   researchDate,
@@ -25,7 +26,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 async function getArticle({ params }: Props) {
   const { slug } = await params;
-  const articles = getAllResearch();
+  const articles = await getDiscoverableResearch(slug);
   const article = articles.find(item => item.slug === slug) ?? notFound();
   return {
     article,

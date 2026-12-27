@@ -1,3 +1,4 @@
+import { getDiscoverableResearch } from '@/lib/research';
 import { getNetwork } from '@/lib/seo';
 import { SITE_URL, findLlmsDoc, getLlmsDocs } from '@/lib/llms/docs';
 import { markdownRouteSegments } from '@/lib/llms/paths';
@@ -13,18 +14,22 @@ export const dynamicParams = true;
 
 export async function generateStaticParams() {
   if (getNetwork() !== 'mainnet') return [];
-  return getLlmsDocs(await getLlmsRounds() ?? reviewedBallots).map(doc => ({ path: markdownRouteSegments(doc.markdownPath) }));
+  const rounds = await getLlmsRounds() ?? reviewedBallots;
+  return getLlmsDocs(undefined, rounds).map(doc => ({ path: markdownRouteSegments(doc.markdownPath) }));
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   if (getNetwork() !== 'mainnet') return new Response('Not found', { status: 404 });
+  const articles = path[0] === 'research'
+    ? await getDiscoverableResearch(path.length === 2 ? path[1] : undefined)
+    : undefined;
   const page = `/${path.join('/')}`;
   const directory = needsBallotDirectory(page) ? await getLlmsRounds() : [];
   const rounds = directory ?? reviewedBallots;
   const redirect = rounds.length && grantRedirects(rounds).get(page);
   if (redirect) return Response.redirect(`${SITE_URL}${redirect}.md`, 308);
-  const doc = findLlmsDoc(`${page}.md`, rounds);
+  const doc = findLlmsDoc(`${page}.md`, articles, rounds);
   if (!doc && !directory) {
     return new Response('Voting directory temporarily unavailable', {
       status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60', 'X-Robots-Tag': 'noindex' },

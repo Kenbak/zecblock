@@ -8,6 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
+const { parse } = require('next/dist/compiled/node-html-parser/index.js');
 
 const root = path.resolve(__dirname, '../..');
 const app = path.join(root, '.next/server/app');
@@ -237,21 +238,24 @@ test('API docs render the captured mainnet examples and share client guidance wi
 
 test('legal Markdown contains all visible sections, paragraphs, list items, links and dates', () => {
   for (const [slug, count] of [['privacy-policy', 9], ['terms', 10]]) {
-    const html = body(`${slug}.html`);
-    const sections = html.split('class="prose-legal')[1].split('</section></div>')[0] + '</section>';
+    const html = parse(body(`${slug}.html`));
+    const sections = html.querySelector('.prose-legal');
     const markdown = body(docFile(`/${slug}.md`));
-    assert.ok(sections.includes('href="https://x.com/zecblock"'));
-    if (slug === 'terms') assert.ok(sections.includes('href="/privacy-policy"'));
+    const links = sections.querySelectorAll('a').map(link => link.getAttribute('href'));
+    assert.ok(links.includes('https://x.com/zecblock'));
+    if (slug === 'terms') assert.ok(links.includes('/privacy-policy'));
     const text = markdown.replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
     assert.equal((markdown.match(/^## /gm) ?? []).length, count);
-    assert.ok(markdown.includes('Last updated: ' + html.match(/Last updated: (?:<!-- -->)?([^<]+)/)[1]));
-    const blocks = [...sections.matchAll(/<(h2|p|li)\b[^>]*>(.*?)<\/\1>/gs)];
+    assert.equal(sections.querySelectorAll('section').length, count);
+    const updated = html.querySelectorAll('span').find(span => span.text.startsWith('Last updated: '));
+    assert.ok(updated && markdown.includes(updated.text));
+    const blocks = sections.querySelectorAll('h2, p, li');
     assert.ok(blocks.length > count * 2);
-    for (const [, tag, contents] of blocks) {
-      const line = decode(contents.replace(/<[^>]*>/g, ''));
-      assert.ok(text.includes((tag === 'h2' ? '## ' : tag === 'li' ? '- ' : '') + line), line);
+    for (const block of blocks) {
+      const prefix = block.tagName === 'H2' ? '## ' : block.tagName === 'LI' ? '- ' : '';
+      assert.ok(text.includes(prefix + block.text), block.text);
     }
-    for (const [, href] of sections.matchAll(/<a [^>]*href="([^"]+)"/g)) {
+    for (const href of links) {
       assert.ok(markdown.includes(`](${new URL(href, 'https://zecblock.com').href})`), href);
     }
     assert.doesNotMatch(markdown, /Live Zcash data/);
@@ -275,7 +279,7 @@ test('chart guides describe actual source fields, availability, display units an
 
 // Exercise the route handlers with the same deterministic trusted directory.
 // CI must catch runtime-only sitemap additions even during an upstream outage.
-function publicationRoutes(rounds, network = 'mainnet') {
+function publicationRoutes(rounds, network = 'mainnet', getDiscoverableResearch = async () => researchArticles) {
   const governance = jiti('../../lib/governance.ts');
   const ballots = jiti('../../lib/llms/governance.ts');
   const site = 'https://zecblock.com';
@@ -293,7 +297,7 @@ function publicationRoutes(rounds, network = 'mainnet') {
       }),
     },
     '@/lib/newsletter': jiti('../../lib/newsletter'),
-    '@/lib/research': jiti('../../lib/research.ts'),
+    '@/lib/research': { getDiscoverableResearch },
     '@/lib/refresh-cache': jiti('../../lib/refresh-cache.ts'),
     '@/lib/api-client': {}, '@/lib/zns': {},
     'next/cache': { unstable_cache: fn => fn },
@@ -370,6 +374,25 @@ test('the actual mainnet sitemap and Markdown outputs agree as grants register a
   const refreshed = await (await more.index()).text();
   assert.ok(refreshed.includes(`/governance/${'d'.repeat(64)}.md`));
   assert.ok(refreshed.includes(`/governance/${split.slug}.md`));
+});
+
+test('a same-day research release updates discovery while the ballot directory stays unchanged', async () => {
+  const id = 'b'.repeat(64);
+  const article = { ...researchArticles[0], slug: 'scheduled-llms-fixture' };
+  let ready = false;
+  const routes = publicationRoutes([ballot(id)], 'mainnet', async () => ready ? [article] : []);
+  for (const published of [false, true]) {
+    ready = published;
+    const index = await (await routes.index()).text();
+    const full = await (await routes.full()).text();
+    const content = await (await routes.child('content')).text();
+    const researchIndex = await routes.mirror('/research.md');
+    assert.ok(index.includes(`/governance/${id}.md`));
+    assert.ok(full.includes(`/governance/${id}`));
+    for (const output of [index, full, content, await researchIndex.text()]) {
+      assert.equal(output.includes(`/research/${article.slug}`), published);
+    }
+  }
 });
 
 test('unknown, unavailable and non-mainnet ballots have distinct responses', async () => {

@@ -2,11 +2,8 @@
 // llms.txt convention (https://llmstxt.org): /llms.txt indexes them, and each
 // page's Markdown lives at its URL with `.md` appended.
 //
-// Each document describes what its page shows, using the page's own title and
-// description. It never contains live chain figures: those change every block
-// and are served by the API and MCP server instead. CI checks that every page
-// has a document and that titles and descriptions match the page metadata
-// (server/tests/llms-docs.test.js).
+// Explorer guides describe the data. Current figures come from the API and
+// MCP server. Ballot documents use only reviewed labels and registration facts.
 
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
@@ -26,6 +23,9 @@ import { webSocketUrl } from '@/lib/websocket-url';
 import { getEndpointsByCategory } from '@/app/docs/endpoints';
 import { getTools } from '@/server/api/v1/mcp/catalog';
 import { markdownPathFor } from './paths';
+import { ballotDocs, type Ballot } from './governance';
+import { legalMarkdown, privacyPolicy, terms } from './legal';
+import { grantRedirects } from '@/lib/governance';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
 import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
 import { learnBuildMarkdown, learnMarkdown } from '@/lib/learn-resources';
@@ -148,8 +148,10 @@ const PAGES: PageEntry[] = [
   { path: '/learn', section: 'About', title: 'Learn Zcash: Wallets, Privacy & Resources | ZecBlock', description: 'Learn how Zcash privacy works, explore wallets and ways to get ZEC, and find resources for running a node or building on the network.', body: learnMarkdown() },
   { path: '/learn/build', section: 'Developers', title: 'Build on Zcash: Nodes, Indexers, SDKs & Tools | ZecBlock', description: 'Developer guide to Zcash: run a local test chain, get testnet ZEC, choose a full node, indexer or wallet server, and find libraries, tools and research.', body: learnBuildMarkdown() },
   { path: '/press', section: 'About', title: 'Press Kit & Brand Assets | ZecBlock', description: 'Download ZecBlock logos, brand colors and media copy. Press resources for the Zcash explorer formerly known as CipherScan.' },
-  { path: '/privacy-policy', section: 'About', title: 'Privacy Policy | ZecBlock', description: 'Read how ZecBlock handles analytics, logs, local browser data, and public Zcash blockchain information while protecting visitor privacy.' },
-  { path: '/terms', section: 'About', title: 'Terms of Service | ZecBlock', description: 'Review the terms for using ZecBlock\'s Zcash explorer, APIs, privacy tools, and blockchain data, including availability and liability limits.' },
+  ...[privacyPolicy, terms].map(doc => ({
+    path: doc.path, section: 'About' as const, title: `${doc.name} | ZecBlock`, description: doc.description,
+    body: legalMarkdown(doc, SITE_URL),
+  })),
 
   { path: '/newsletter', section: 'Newsletter', title: 'Zcash Weekly Newsletter | ZecBlock', description: 'Weekly Zcash intelligence — protocol updates, network stats, and privacy insights. RSS-first, with no email-open tracking.',
     body: 'RSS feed: https://zecblock.com/newsletter/rss' },
@@ -209,7 +211,7 @@ function pageMarkdown(entry: PageEntry, url: string, extra = ''): string {
     ...(entry.body ? ['', entry.body] : []),
     ...(extra ? ['', extra] : []),
     '',
-    liveDataSection(entry.tools),
+    ...(entry.section === 'About' ? [] : [liveDataSection(entry.tools)]),
     '',
   ].join('\n');
 }
@@ -229,8 +231,21 @@ function chartDoc(chart: CatalogChart): LlmsDoc {
     `- Window: ${chart.window}`,
     `- Series: ${chart.series.map(series => series.label).join(', ')}`,
     `- Source: ${chartSource(chart)}`,
-    `- Ranges: ${chartRanges(chart).join(', ')} (add \`?range=\` to the page URL)`,
+    ...(chart.axis ? [`- Horizontal axis: ${chart.axis === 'height' ? 'block height' : 'category'} (fixed window)`]
+      : [`- Ranges: ${chartRanges(chart).join(', ')} (add \`?range=\` to the page URL)`]),
     `- Related page: ${SITE_URL}${chart.href}`,
+    '',
+    '## Reading the data',
+    '',
+    `The chart reads \`${chart.rows}\` from the API data. Missing values appear as gaps. A reported zero remains zero.`,
+    ...(chart.cadence === 'daily' ? ['The chart breaks the series when daily observations are missing.'] : []),
+    ...(chart.requireVerifiedPools ? ['A per-pool breakdown requires verified coverage. Incomplete or inconsistent rows are omitted from the series.'] : []),
+    ...(chart.id === 'sopr' ? ['Only transparent spends contribute. Shielded spending activity is outside this measure.'] : []),
+    ...(chart.id === 'search-interest' ? ['Partial weeks are excluded. The index is relative to the export window.'] : []),
+    ...(chart.id === 'confirmation-waits' ? ['The series appears after seven recorded days. It measures what the explorer nodes observed.'] : []),
+    ...chart.series.filter(series => series.invert).map(series => `${series.label} is drawn below zero. The API and CSV retain the positive amount.`),
+    ...chart.series.filter(series => series.scale !== undefined).map(series =>
+      `${series.label} in ${chart.unit} equals \`${series.field ?? series.key}\` multiplied by ${series.scale}.`),
     '',
     liveDataSection(undefined, [chart.endpoint]),
     '',
@@ -400,8 +415,7 @@ function chartDocs(): LlmsDoc[] {
 
 let cached: { key: string; docs: LlmsDoc[] } | undefined;
 
-/** Every Markdown document, in llms.txt order. */
-export function getLlmsDocs(articles?: ResearchArticle[]): LlmsDoc[] {
+function staticDocs(articles?: ResearchArticle[]): LlmsDoc[] {
   // A deferred article can become ready later on the same UTC day.
   const day = new Date().toISOString().slice(0, 10);
   const key = articles ? `${day}:${articles.map(article => article.slug).join(',')}` : day;
@@ -432,13 +446,26 @@ export function getLlmsDocs(articles?: ResearchArticle[]): LlmsDoc[] {
   return cached.docs;
 }
 
-export function findLlmsDoc(markdownPath: string, articles?: ResearchArticle[]): LlmsDoc | undefined {
-  return getLlmsDocs(articles).find(doc => doc.markdownPath === markdownPath);
+/** The directory can change during the UTC day. Keep it outside the editorial cache. */
+export function getLlmsDocs(articles?: ResearchArticle[], rounds: readonly Ballot[] = []): LlmsDoc[] {
+  const docs = staticDocs(articles);
+  if (!rounds.length) return docs;
+  const redirects = grantRedirects(rounds);
+  const canonical = docs.filter(doc => !redirects.has(doc.path));
+  const ballots = ballotDocs(rounds, SITE_URL);
+  return SECTION_ORDER.flatMap(section => [
+    ...canonical.filter(doc => doc.section === section),
+    ...(section === 'Governance' ? ballots : []),
+  ]);
+}
+
+export function findLlmsDoc(markdownPath: string, articles?: ResearchArticle[], rounds?: readonly Ballot[]): LlmsDoc | undefined {
+  return getLlmsDocs(articles, rounds).find(doc => doc.markdownPath === markdownPath);
 }
 
 /** /llms.txt in the llms.txt format: H1, summary, details, then H2 file lists. */
-export function renderLlmsTxt(articles?: ResearchArticle[]): string {
-  const docs = getLlmsDocs(articles);
+export function renderLlmsTxt(articles?: ResearchArticle[], rounds?: readonly Ballot[]): string {
+  const docs = getLlmsDocs(articles, rounds);
   const lines = [
     '# ZecBlock',
     '',
@@ -450,7 +477,7 @@ export function renderLlmsTxt(articles?: ResearchArticle[]): string {
     '',
     `zecblock.com is the site. The source code is at https://github.com/Kenbak/zecblock and the project posts on X as https://x.com/zecblock.`,
     '',
-    'Every page has a Markdown version at its URL with `.md` appended; the homepage is https://zecblock.com/index.md. Transaction, block, address and name pages share one Markdown description per page type. These files describe what each page shows and contain no live chain figures.',
+    'Listed mainnet pages have Markdown versions at their paths with `.md` appended. The homepage is https://zecblock.com/index.md. Transactions, blocks, addresses and names each share a guide. Explorer guides describe the data. Research and newsletters reflect their publication dates.',
     '',
     `For current data, use the REST API above or the MCP server (setup: ${SITE_URL}/docs/mcp.md). Exact zatoshi fields are decimal strings (1 ZEC = 100,000,000 zatoshis). Other fields use their own units, including amountZec in ZEC. Shielded amounts, addresses and memos are encrypted on chain; unknown or encrypted amounts are not zero.`,
   ];
@@ -459,7 +486,9 @@ export function renderLlmsTxt(articles?: ResearchArticle[]): string {
     if (!sectionDocs.length) continue;
     lines.push('', `## ${section}`, '');
     for (const doc of sectionDocs) {
-      lines.push(`- [${stripSiteSuffix(doc.title)}](${SITE_URL}${doc.markdownPath})${doc.description ? `: ${doc.description}` : ''}`);
+      // The research index already includes each article's full summary.
+      const description = /^\/research\/[^/]+$/.test(doc.path) ? '' : doc.description;
+      lines.push(`- [${stripSiteSuffix(doc.title)}](${SITE_URL}${doc.markdownPath})${description ? `: ${description}` : ''}`);
     }
   }
   lines.push(
@@ -469,13 +498,13 @@ export function renderLlmsTxt(articles?: ResearchArticle[]): string {
     `- [llms-full.txt](${SITE_URL}/llms-full.txt): every Markdown document above in one file.`,
     `- [Newsletter RSS](${SITE_URL}/newsletter/rss): weekly issues as a feed.`,
     ...(docs.some(doc => doc.section === 'Research') ? [`- [Research RSS](${SITE_URL}/research/rss): research articles as a feed.`] : []),
-    `- [Sitemap](${SITE_URL}/sitemap.xml): every indexable HTML page.`,
+    `- [Sitemap](${SITE_URL}/sitemap.xml): mainnet pages selected for search discovery.`,
     '',
   );
   return lines.join('\n');
 }
 
 /** /llms-full.txt: every document, separated by rules. */
-export function renderLlmsFull(articles?: ResearchArticle[]): string {
-  return `${getLlmsDocs(articles).map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
+export function renderLlmsFull(articles?: ResearchArticle[], rounds?: readonly Ballot[]): string {
+  return `${getLlmsDocs(articles, rounds).map(doc => doc.markdown.trim()).join('\n\n---\n\n')}\n`;
 }

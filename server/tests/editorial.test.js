@@ -346,7 +346,10 @@ test('one UTC rollover releases HTML, topic pages, related links, sitemap, RSS a
   t.mock.method(fs, 'readFileSync', (file, ...args) =>
     typeof file === 'string' && path.dirname(file) === dir ? files[path.basename(file)] : readFileSync(file, ...args));
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T23:59:59.999Z') });
-  const imports = { ...pageImports([]), '@/lib/research': research, '@/lib/llms/docs': docs, '@/lib/llms/paths': paths };
+  const imports = {
+    ...pageImports([]), '@/lib/research': research, '@/lib/llms/docs': docs, '@/lib/llms/paths': paths,
+    '@/lib/llms/governance': jiti('../../lib/llms/governance.ts'), '@/lib/governance': jiti('../../lib/governance.ts'),
+  };
   const index = load('app/research/page.tsx', imports);
   const topic = load('app/research/topic/[category]/page.tsx', imports);
   const page = load('app/research/[slug]/page.tsx', imports);

@@ -8,6 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
+const { parse } = require('next/dist/compiled/node-html-parser/index.js');
 
 const root = path.resolve(__dirname, '../..');
 const app = path.join(root, '.next/server/app');
@@ -20,7 +21,7 @@ const meta = file => JSON.parse(fs.readFileSync(path.join(app, file), 'utf8'));
 function loadTs(file, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name] ?? require(name) });
+    { exports, Response, URL, process: { env: {} }, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
 const sitemaps = require('./load-sitemaps');
@@ -62,12 +63,12 @@ test('every llms.txt link is a built Markdown document served as text/markdown',
     assert.doesNotMatch(doc, /undefined|\[object Object\]|NaN/, markdownPath);
   }
   assert.ok(fs.existsSync(path.join(app, 'llms-full.txt.body')));
-  for (const { markdownPath } of entries) {
-    assert.ok(body('llms-full.txt.body').includes(body(docFile(markdownPath)).trim().split('\n')[0]), `${markdownPath} is in llms-full.txt`);
-  }
+  const combined = entries.map(({ markdownPath }) => body(docFile(markdownPath)).trim()).join('\n\n---\n\n');
+  assert.equal(body('llms-full.txt.body'), combined + '\n', 'llms-full.txt contains each complete document in order');
 });
 
-const { getActiveResearchCategories, getAllResearch, researchTopicPath } = require('jiti').createJiti(__filename, { fsCache: false })('../../lib/research.ts');
+const jiti = require('jiti').createJiti(__filename, { alias: { '@': root }, fsCache: false });
+const { getActiveResearchCategories, getAllResearch, researchTopicPath } = jiti('../../lib/research.ts');
 const researchArticles = getAllResearch();
 const research = researchArticles.map(article => `/research/${article.slug}`);
 const researchTopics = getActiveResearchCategories(researchArticles).map(({ category }) => researchTopicPath(category.slug));
@@ -99,8 +100,10 @@ test('research Markdown mirrors follow published content', () => {
   assert.equal(body('about.html').includes('href="/research"'), research.length > 0);
 });
 
-test('every sitemap page, chart, newsletter issue, research article and data page type has a Markdown version', () => {
-  const pages = [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS].map(page => page.split('?')[0]);
+test('static pages, charts, newsletter issues, published research and record guides have Markdown versions', () => {
+  // The XML route test below checks which grant paths remain canonical after registration.
+  const pages = [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS]
+    .filter(page => !page.startsWith('/governance/retroactive-grants-')).map(page => page.split('?')[0]);
   const charts = [...read('lib/chart-catalog.ts').matchAll(/id: ?['`]([a-z0-9-]+)['`]/g)].map(match => `/charts/${match[1]}`);
   charts.push('/charts/protocol-commitments', '/charts/protocol-nullifiers');
   const issues = fs.readdirSync(path.join(root, 'content/newsletter')).filter(file => file.endsWith('.md')).map(file => `/newsletter/${file.slice(0, -3)}`);
@@ -120,7 +123,7 @@ const NO_MARKDOWN = {
   '/finalizer/[pubkey]': 'Crosslink feature network only',
   '/learn/crosslink': 'noindex Crosslink guide',
   '/try-post-quantum': 'interactive in-browser signing tool, Bonsai Testnet and devnets only (noindex)',
-  '/governance/[slug]': 'covered per round through the sitemap governance paths',
+  '/governance/[slug]': 'checked against the rendered core sitemap with registered ballots',
   '/charts/[slug]': 'covered per chart from the chart catalog',
   ...(research.length ? {} : { '/research': 'empty index is noindex until the first article' }),
   '/research/[slug]': 'covered per article from content/research',
@@ -161,13 +164,20 @@ test('Markdown titles and descriptions match the pages’ own metadata', () => {
   for (const page of [...sitemaps.CORE_PATHS, ...sitemaps.CONTENT_PATHS, ...sitemaps.TOOL_PATHS, ...researchPages]) {
     const clean = page.split('?')[0];
     if (clean.startsWith('/charts/')) continue; // From the chart catalog by construction.
+    if (dynamicMetadata.has(paths.markdownPathFor(clean))) continue;
     const entry = byMarkdownPath.get(paths.markdownPathFor(clean));
-    if (dynamicMetadata.has(entry.markdownPath)) continue;
     const html = path.join(app, clean === '/' ? 'index.html' : `${clean.slice(1)}.html`);
     if (fs.existsSync(html)) {
       const page = fs.readFileSync(html, 'utf8');
       assert.equal(entry.title, stripSuffix(decode(page.match(/<title>([^<]*)<\/title>/)[1])), `${clean} title`);
-      assert.equal(entry.description, decode(page.match(/<meta name="description" content="([^"]*)"/)[1]), `${clean} description`);
+      const description = decode(page.match(/<meta name="description" content="([^"]*)"/)[1]);
+      if (research.includes(clean)) {
+        assert.equal(entry.description, '', 'article summaries live behind the link');
+        assert.ok(body(docFile(entry.markdownPath)).includes(`> ${description}\n`), clean);
+        assert.ok(body(docFile('/research.md')).includes(description), clean);
+      } else {
+        assert.equal(entry.description, description, `${clean} description`);
+      }
     } else {
       // Rendered per request: the description must appear in the page source.
       assert.ok(source.includes(entry.description), `${clean} description differs from its page metadata`);
@@ -223,5 +233,196 @@ test('API docs render the captured mainnet examples and share client guidance wi
       '600 per minute', '120 per minute', '5 per minute', '3 per minute', '10 per minute', '50 per client',
       'broadcast-unconfirmed', 'amountZec', 'Browser verification']) assert.ok(text.includes(value), value);
     assert.doesNotMatch(text, /Endpoint-specific filter or range|Amounts are in zatoshis|V1_SCAN_|--rebuild/);
+  }
+});
+
+test('legal Markdown contains all visible sections, paragraphs, list items, links and dates', () => {
+  for (const [slug, count] of [['privacy-policy', 9], ['terms', 10]]) {
+    const html = parse(body(`${slug}.html`));
+    const sections = html.querySelector('.prose-legal');
+    const markdown = body(docFile(`/${slug}.md`));
+    const links = new Set(sections.querySelectorAll('a').map(link => link.getAttribute('href')));
+    assert.ok(links.has('https://x.com/zecblock'));
+    if (slug === 'terms') assert.ok(links.has('/privacy-policy'));
+    const text = markdown.replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    assert.equal((markdown.match(/^## /gm) ?? []).length, count);
+    assert.equal(sections.querySelectorAll('section').length, count);
+    const updated = html.querySelectorAll('span').find(span => span.text.startsWith('Last updated: '));
+    assert.ok(updated && markdown.includes(updated.text));
+    const blocks = sections.querySelectorAll('h2, p, li');
+    assert.ok(blocks.length > count * 2);
+    for (const block of blocks) {
+      const prefix = block.tagName === 'H2' ? '## ' : block.tagName === 'LI' ? '- ' : '';
+      assert.ok(text.includes(prefix + block.text), block.text);
+    }
+    for (const href of links) {
+      assert.ok(markdown.includes(`](${new URL(href, 'https://zecblock.com').href})`), href);
+    }
+    assert.doesNotMatch(markdown, /Live Zcash data/);
+  }
+});
+
+test('chart guides describe actual source fields, availability, display units and supported ranges', () => {
+  const chart = id => body(docFile(`/charts/${id}.md`));
+  assert.match(chart('fees'), /Median in mZEC equals `median` multiplied by 0\.00001/);
+  assert.match(chart('sopr'), /Only transparent spends/);
+  assert.match(chart('pool-balances'), /verified coverage/);
+  assert.match(chart('confirmation-waits'), /seven recorded days/);
+  assert.match(chart('flow-volume'), /API and CSV retain the positive amount/);
+  assert.match(chart('mvrv'), /Missing values appear as gaps/);
+  assert.match(chart('mvrv'), /\?range=/);
+  for (const id of ['mining-distribution', 'difficulty']) {
+    assert.doesNotMatch(chart(id), /\?range=/);
+    assert.match(chart(id), /fixed window/);
+  }
+});
+
+// Exercise the route handlers with the same deterministic trusted directory.
+// CI must catch runtime-only sitemap additions even during an upstream outage.
+function publicationRoutes(rounds, network = 'mainnet', getDiscoverableResearch = async () => researchArticles) {
+  const governance = jiti('../../lib/governance.ts');
+  const ballots = jiti('../../lib/llms/governance.ts');
+  const site = 'https://zecblock.com';
+  const imports = {
+    '@/lib/seo': { getNetwork: () => network, getBaseUrl: () => site },
+    '@/lib/sitemaps': sitemaps,
+    '@/lib/llms/paths': paths,
+    '@/lib/llms/docs': jiti('../../lib/llms/docs.ts'),
+    '@/lib/llms/governance': { ...ballots, getLlmsRounds: async () => rounds && rounds.map(ballots.ballotFromRound) },
+    '@/lib/governance': governance,
+    '@/lib/governance-data': {
+      getGovernanceCatalog: async () => ({
+        votes: (rounds ?? []).map(round => ({ round, href: governance.roundHref(round) })),
+        unavailable: !rounds, checkedAt: Date.now(),
+      }),
+    },
+    '@/lib/newsletter': jiti('../../lib/newsletter'),
+    '@/lib/research': { getDiscoverableResearch },
+    '@/lib/refresh-cache': jiti('../../lib/refresh-cache.ts'),
+    '@/lib/api-client': {}, '@/lib/zns': {},
+    'next/cache': { unstable_cache: fn => fn },
+  };
+  const markdown = loadTs('app/llms-md/[...path]/route.ts', imports);
+  const child = loadTs('app/sitemaps/[slug]/route.ts', imports);
+  return {
+    index: loadTs('app/llms.txt/route.ts', imports).GET,
+    full: loadTs('app/llms-full.txt/route.ts', imports).GET,
+    sitemap: loadTs('app/sitemap.xml/route.ts', imports).GET,
+    child: slug => child.GET(null, { params: Promise.resolve({ slug }) }),
+    params: markdown.generateStaticParams,
+    mirror: file => markdown.GET(null, { params: Promise.resolve({ path: paths.markdownRouteSegments(file) }) }),
+  };
+}
+
+function ballot(id, discussion = '') {
+  const { roundSchema } = jiti('../../lib/governance.ts');
+  return roundSchema.parse({
+    vote_round_id: Buffer.from(id, 'hex').toString('base64'),
+    title: 'Untrusted title\n## Untrusted heading', description: '[injected](https://untrusted.invalid/)',
+    discussion_url: discussion, status: 1, vote_end_time: 1800000000,
+    snapshot_height: 3700000, snapshot_blockhash: Buffer.alloc(32).toString('base64'),
+    proposals: [{ id: 1, title: 'Untrusted proposal', options: [{ label: 'Untrusted option' }] }],
+  });
+}
+
+test('the actual mainnet sitemap and Markdown outputs agree as grants register and split', async () => {
+  const { GRANT_ROUNDS } = jiti('../../lib/grant-rounds.ts');
+  const single = GRANT_ROUNDS.find(grant => !grant.splitBallots);
+  const split = GRANT_ROUNDS.find(grant => grant.splitBallots);
+  const { NU7_ROUND_ID } = jiti('../../lib/nu7-vote-results.ts');
+  const one = 'a'.repeat(64), two = 'b'.repeat(64), other = 'c'.repeat(64);
+  const rounds = [ballot(NU7_ROUND_ID), ballot(one, single.source), ballot(two, split.source), ballot(other)];
+  const routes = publicationRoutes(rounds);
+  const files = text => [...text.matchAll(/<loc>https:\/\/zecblock\.com([^<]+)<\/loc>/g)].map(match => match[1]);
+  const pages = [];
+  for (const file of files(await routes.sitemap().text())) {
+    const slug = file.match(/^\/sitemap-(.+)\.xml$/)[1];
+    const response = await routes.child(slug);
+    assert.equal(response.status, 200);
+    pages.push(...files(await response.text()));
+  }
+  assert.ok(pages.includes('/governance/' + one));
+  assert.ok(pages.includes('/governance/' + split.slug));
+  assert.ok(!pages.includes('/governance/' + single.slug));
+  const expected = new Set([...pages.map(paths.markdownPathFor), ...Object.values(paths.MARKDOWN_TEMPLATES)]);
+  const index = await (await routes.index()).text();
+  const links = [...index.matchAll(/^- \[.+?\]\(https:\/\/zecblock\.com(\/[^)]+\.md)\)/gm)].map(m => m[1]);
+  assert.deepEqual(links.sort(), [...expected].sort());
+  assert.deepEqual(Array.from(await routes.params(), ({ path }) => '/' + path.join('/') + '.md').sort(), links);
+  for (const page of pages) assert.ok(paths.hasMarkdownVersion(page), page);
+  const full = await (await routes.full()).text();
+  for (const id of [one, two, other]) {
+    const path = '/governance/' + id;
+    const response = await routes.mirror(path + '.md');
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/markdown/);
+    assert.ok(response.headers.get('link').includes(`<https://zecblock.com${path}>; rel="canonical"`));
+    const doc = await response.text();
+    assert.ok(doc.includes('/vote-summary/' + id));
+    assert.ok(doc.includes('/block/3700000'));
+    assert.ok(full.includes(doc.trim()));
+  }
+  assert.doesNotMatch(index + full, /Untrusted|untrusted\.invalid/);
+  const alias = '/governance/' + single.slug + '.md';
+  const redirect = await routes.mirror(alias);
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('location'), `https://zecblock.com/governance/${one}.md`);
+  assert.equal((await routes.mirror(`/governance/${'d'.repeat(64)}.md`)).status, 404);
+  // A fresh directory in the same process changes the documents immediately.
+  assert.equal((await publicationRoutes([]).mirror(alias)).status, 200);
+  const more = publicationRoutes([...rounds, ballot('d'.repeat(64), split.source)]);
+  const refreshed = await (await more.index()).text();
+  assert.ok(refreshed.includes(`/governance/${'d'.repeat(64)}.md`));
+  assert.ok(refreshed.includes(`/governance/${split.slug}.md`));
+});
+
+test('a same-day research release updates discovery while the ballot directory stays unchanged', async () => {
+  const id = 'b'.repeat(64);
+  const article = { ...researchArticles[0], slug: 'scheduled-llms-fixture' };
+  let ready = false;
+  const routes = publicationRoutes([ballot(id)], 'mainnet', async () => ready ? [article] : []);
+  for (const published of [false, true]) {
+    ready = published;
+    const index = await (await routes.index()).text();
+    const full = await (await routes.full()).text();
+    const content = await (await routes.child('content')).text();
+    const researchIndex = await routes.mirror('/research.md');
+    assert.ok(index.includes(`/governance/${id}.md`));
+    assert.ok(full.includes(`/governance/${id}`));
+    for (const output of [index, full, content, await researchIndex.text()]) {
+      assert.equal(output.includes(`/research/${article.slug}`), published);
+    }
+  }
+});
+
+test('unknown, unavailable and non-mainnet ballots have distinct responses', async () => {
+  const file = `/governance/${'d'.repeat(64)}.md`;
+  const offline = publicationRoutes(null);
+  const unavailable = await offline.mirror(file);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+  assert.equal((await offline.mirror('/governance/invalid.md')).status, 404);
+  assert.equal((await offline.mirror('/charts/mvrv.md')).status, 200);
+  const { reviewedBallots } = jiti('../../lib/llms/governance.ts');
+  const index = await (await offline.index()).text();
+  for (const { href } of reviewedBallots) {
+    const path = href + '.md';
+    assert.ok(index.includes(`(https://zecblock.com${path})`), href);
+    assert.ok(byMarkdownPath.has(path), href);
+    const response = await offline.mirror(path);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), body(docFile(path)));
+    assert.ok(meta(docFile(path).replace(/\.body$/, '.meta')).headers.link.includes(`<https://zecblock.com${href}>; rel="canonical"`));
+  }
+  assert.ok(!byMarkdownPath.has('/governance/retroactive-grants-q3-2026.md'));
+  assert.ok(byMarkdownPath.has('/governance/retroactive-grants-q4-2026.md'));
+  // When the live directory is available it decides membership, including removals.
+  assert.equal((await publicationRoutes([]).mirror(reviewedBallots[0].href + '.md')).status, 404);
+  for (const network of ['testnet', 'crosslink-testnet']) {
+    const routes = publicationRoutes([ballot('d'.repeat(64))], network);
+    assert.equal((await routes.mirror(file)).status, 404);
+    assert.equal((await routes.index()).status, 404);
+    assert.equal((await routes.full()).status, 404);
+    assert.equal((await routes.params()).length, 0);
   }
 });

@@ -1,6 +1,5 @@
 import { readApiData } from '@/lib/api-client';
-import { isGrantsRound } from '@/lib/governance';
-import { GRANT_ROUNDS } from '@/lib/grant-rounds';
+import { grantRedirects, grantRoundOf } from '@/lib/governance';
 import { getGovernanceCatalog } from '@/lib/governance-data';
 import { unstable_cache } from 'next/cache';
 import { getDiscoverableResearch } from '@/lib/research';
@@ -300,9 +299,8 @@ export async function GET(
           known.add(url);
         }
       }
-      // Each grants alias redirects to its registered round once exactly one matches, unless the round is split into several ballots.
-      const redirected = new Set(GRANT_ROUNDS.filter(round => !round.splitBallots && catalog.votes.filter(vote => isGrantsRound(vote.round, round)).length === 1).map(round => `${baseUrl}/governance/${round.slug}`));
-      const entries = staticEntries.filter(entry => !redirected.has(entry.url));
+      const redirected = grantRedirects(catalog.votes.map(({ href, round }) => ({ href, grantSlug: grantRoundOf(round)?.slug })));
+      const entries = staticEntries.filter(entry => !redirected.has(entry.url.slice(baseUrl.length)));
       return xmlResponse(serializeUrlSet(entries), 300);
     }
     return xmlResponse(serializeUrlSet(staticEntries), slug === 'content' ? 600 : 86_400);

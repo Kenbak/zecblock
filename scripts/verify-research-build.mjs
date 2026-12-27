@@ -152,8 +152,14 @@ if (process.argv[2] === '--serve') {
   // Route the public readiness probes back to this isolated server. Never
   // send synthetic slugs or future release dates to the production host.
   const request = globalThis.fetch;
+  const { GOVERNANCE_API } = createJiti(import.meta.url)('../lib/governance.ts');
   globalThis.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    // Revalidating the Markdown indexes also refreshes the ballot directory.
+    // Exercise its offline fallback without making live calls on the mock clock.
+    if (url.href.startsWith(GOVERNANCE_API + '/')) {
+      return Promise.resolve(new Response(null, { status: 503, headers: { 'Retry-After': '60' } }));
+    }
     if (url.origin !== 'https://zecblock.com' || !url.pathname.startsWith('/research/')) {
       return request(input, init);
     }

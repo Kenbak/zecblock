@@ -646,8 +646,7 @@ test('child sitemap isolates static cohorts and returns explicit 404/503 failure
   const loadRoute = (network = 'mainnet') => loadTypeScriptModule('app/sitemaps/[slug]/route.ts', {
     'next/cache': { unstable_cache: (callback) => callback },
     '@/lib/governance-data': { getGovernanceCatalog: async () => ({ votes: [], checkedAt: 0, unavailable: true }) },
-    '@/lib/governance': { isGrantsRound: () => false },
-    '@/lib/grant-rounds': { GRANT_ROUNDS: [] },
+    '@/lib/governance': { grantRedirects: () => new Map() },
     '@/lib/research': { getDiscoverableResearch: async () => [] },
     '@/lib/newsletter': { getAllNewsletters: () => [] },
     '@/lib/refresh-cache': refreshCache,
@@ -700,8 +699,7 @@ function loadNamesSitemapRoute(listZnsRegistrations, { network = 'mainnet', getZ
   return loadTypeScriptModule('app/sitemaps/[slug]/route.ts', {
     'next/cache': { unstable_cache: (callback) => callback },
     '@/lib/governance-data': { getGovernanceCatalog: async () => ({ votes: [], checkedAt: 0, unavailable: true }) },
-    '@/lib/governance': { isGrantsRound: () => false },
-    '@/lib/grant-rounds': { GRANT_ROUNDS: [] },
+    '@/lib/governance': { grantRedirects: () => new Map() },
     '@/lib/research': { getDiscoverableResearch: async () => [] },
     '@/lib/newsletter': { getAllNewsletters: () => [] },
     '@/lib/refresh-cache': refreshCache,

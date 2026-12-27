@@ -53,7 +53,7 @@ test('launch-facing identity stays consistent in assets, metadata and contact li
   assert.match(press, /#F8BC21/);
   assert.doesNotMatch(press, /#F4B728|terminal dot|Inter —|JetBrains Mono/);
   assert.match(fs.readFileSync('public/brand/zecblock-mark.svg', 'utf8'), /<rect[^>]*fill="#F8BC21"/);
-  for (const file of ['app/layout.tsx','components/Footer.tsx','app/about/page.tsx','app/press/page.tsx','app/privacy-policy/page.tsx','app/terms/page.tsx']) {
+  for (const file of ['app/layout.tsx','components/Footer.tsx','app/about/page.tsx','app/press/page.tsx','lib/llms/legal.ts']) {
     const source = fs.readFileSync(file, 'utf8');
     assert.match(source, /https:\/\/x\.com\/zecblock/, file);
     assert.doesNotMatch(source, /(?:twitter|x)\.com\/cipherscan_app/, file);

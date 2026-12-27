@@ -79,6 +79,17 @@ export function roundHref(round: Round): string {
   return `/governance/${id === NU7_ROUND_ID ? 'nu7' : id}`;
 }
 
+/** A split round keeps its overview even while just one ballot is registered. */
+export function grantRedirects(ballots: readonly { href: string; grantSlug?: string }[]): Map<string, string> {
+  const redirects = new Map<string, string>();
+  for (const grant of GRANT_ROUNDS) {
+    if (grant.splitBallots) continue;
+    const matches = ballots.filter(ballot => ballot.grantSlug === grant.slug);
+    if (matches.length === 1) redirects.set(`/governance/${grant.slug}`, matches[0].href);
+  }
+  return redirects;
+}
+
 export function selectTrustedRounds(raw: unknown, registry: unknown, endorsements: unknown): Round[] {
   const directory = z.object({ rounds: z.array(z.unknown()).max(GOVERNANCE_LIMITS.rounds).default([]) }).parse(raw);
   const identity = z.object({ endorsers: z.array(z.object({ endorser_id: z.string(), address: z.string() })).max(GOVERNANCE_LIMITS.endorsers).default([]) }).parse(registry);

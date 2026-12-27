@@ -77,7 +77,8 @@ test('PostgreSQL pool filters agree with attribution, counts and pagination', {
   assert.deepEqual(bounded.blocks.map(b => Number(b.height)), [3479731,3431985]);
 });
 
-test('Tag-matched pool listings sort, page both ways and count like a plain filter', {
+// Tips that leave the fixtures all recent, half settled and all settled.
+for (const tipOffset of [null, 1018, 5000]) test(`Pool listings sort, page both ways and count like a plain filter (tip +${tipOffset})`, {
   skip: !process.env.MINING_TEST_DATABASE_URL,
 }, async t => {
   const db = new Client({ connectionString: process.env.MINING_TEST_DATABASE_URL });
@@ -108,6 +109,11 @@ test('Tag-matched pool listings sort, page both ways and count like a plain filt
   for (const b of fixtures) {
     await db.query("INSERT INTO blocks VALUES($1::bigint,$1::bigint::text,$2,$3,$7,1,$4,$5,$6)", [b.height, b.time, b.txs, b.address, b.coinbase, b.fees, b.size]);
     await db.query("INSERT INTO block_software VALUES($1,$2,$3)", [b.height, b.time, b.software]);
+  }
+  if (tipOffset !== null) {
+    // Another pool's block, so no listing below changes.
+    await db.query("INSERT INTO blocks VALUES($1::bigint,'tip',1789999999,1,100,1,'t1YSX1LYDGQc64LqS67HhbXVAepDjTZLmxD',NULL,0)", [3600000 + tipOffset]);
+    await db.query("INSERT INTO block_software VALUES($1,1789999999,'zebra')", [3600000 + tipOffset]);
   }
   const times = new Map(fixtures.map(b => [b.height, b.time]));
   const value = {
@@ -147,7 +153,58 @@ test('Tag-matched pool listings sort, page both ways and count like a plain filt
   const mixed = molepool.filter(b => b.software === 'zebra' && b.txs >= 1 && b.height <= 3600030).map(b => b.height);
   assert.ok(mixed.length > 0 && mixed.length < molepool.length);
   assert.deepEqual(await listing({ pool: 'Molepool', software: 'zebra', min_txs: '1', max_height: '3600030', from: '2026-09-11', to: '2026-09-12' }), mixed);
+  // Unattributed blocks with a filter take their own path: page through them too.
+  const loose = fixtures.filter(b => b.height % 3 === 2 && b.txs >= 1).toSorted((a, b) => b.txs - a.txs || b.height - a.height).map(b => b.height);
+  const looseFilters = parseBlockFilters({ pool: 'unattributed', min_txs: '1', order: 'txs_desc' });
+  const loosePage = (cursor, direction) => filteredBlocks(db, looseFilters, { limit: 4, cursor, direction });
+  const [one, two] = [await loosePage(null, 'next'), await loosePage(loose[3], 'next')];
+  assert.deepEqual([...one.blocks, ...two.blocks].map(b => Number(b.height)), loose.slice(0, 8));
+  assert.deepEqual([one.pagination.total, two.pagination.total], [loose.length, loose.length]);
+  assert.deepEqual((await loosePage(loose[4], 'prev')).blocks, one.blocks);
+  const marked = fixtures.filter(b => b.height % 3 === 2 && b.software === 'zebra').map(b => b.height);
+  assert.deepEqual(await listing({ pool: 'unattributed', software: 'zebra', from: '2026-09-11' }), marked);
   await assert.rejects(filteredBlocks(db, parseBlockFilters({ pool: 'Molepool', order: 'txs_asc' }), { limit: 5, cursor: 1, direction: 'next' }), /cursor block/);
+});
+
+test('A new tagged block counts at once, and a failed first load is retried', {
+  skip: !process.env.MINING_TEST_DATABASE_URL,
+}, async t => {
+  const client = new Client({ connectionString: process.env.MINING_TEST_DATABASE_URL });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE block_software_state(version int, ready boolean);
+    INSERT INTO block_software_state VALUES(1,true);
+    CREATE TEMP TABLE blocks(height bigint PRIMARY KEY, hash text, timestamp bigint,
+      transaction_count int, size int, difficulty numeric, miner_address text,
+      coinbase_hex text, total_fees bigint);
+    CREATE TEMP TABLE block_software(height integer PRIMARY KEY, timestamp bigint, software text);
+  `);
+  const add = async (height, marker) => {
+    await client.query("INSERT INTO blocks VALUES($1::bigint,$1::bigint::text,1789134641,1,100,1,NULL,$2,0)", [height, marker && Buffer.from(marker).toString('hex')]);
+    await client.query("INSERT INTO block_software VALUES($1,1789134641,'zebra')", [height]);
+  };
+  await add(1, '/molepool.com/');
+  await add(2, null);
+  await add(3000, '/molepool.com/');
+  let failures = 1;
+  const db = { query: (sql, values) => sql.includes('array_agg') && failures-- > 0 ? Promise.reject(new Error('timeout')) : client.query(sql, values) };
+  const list = async pool => {
+    const { blocks, pagination } = await filteredBlocks(db, parseBlockFilters({ pool }), { limit: 25, cursor: null, direction: 'next' });
+    assert.equal(pagination.total, blocks.length);
+    return blocks.map(b => Number(b.height));
+  };
+  await assert.rejects(list('Molepool'), /timeout/);
+  assert.deepEqual(await list('Molepool'), [3000, 1]);
+  assert.deepEqual(await list('unattributed'), [2]);
+  await add(3001, '/molepool.com/');
+  await add(3002, 'someone else');
+  assert.deepEqual(await list('Molepool'), [3001, 3000, 1]);
+  assert.deepEqual(await list('unattributed'), [3002, 2]);
+  // A reorg swaps the tip block.
+  await client.query("UPDATE blocks SET coinbase_hex=NULL WHERE height=3001");
+  assert.deepEqual(await list('Molepool'), [3000, 1]);
+  assert.deepEqual(await list('unattributed'), [3002, 3001, 2]);
 });
 
 test('Tag SQL checks for the marker before the slower pattern', () => {

@@ -52,14 +52,15 @@ Every pool credited with at least one block between November 22 and December 21,
 | [Kryptex](https://zecblock.com/blocks?pool=Kryptex&from=2026-11-22&to=2026-12-21) | 867 | 0.84% |
 | [NiceHash](https://zecblock.com/blocks?pool=NiceHash&from=2026-11-22&to=2026-12-21) | 513 | 0.49% |
 | [Print Crypto](https://zecblock.com/blocks?pool=Print%20Crypto&from=2026-11-22&to=2026-12-21) | 425 | 0.41% |
+| [ZEC-UAE](https://zecblock.com/blocks?pool=ZEC-UAE&from=2026-11-22&to=2026-12-21) | 34 | 0.03% |
 | [Mining Dutch](https://zecblock.com/blocks?pool=Mining%20Dutch&from=2026-11-22&to=2026-12-21) | 33 | 0.03% |
 | [Molepool](https://zecblock.com/blocks?pool=Molepool&from=2026-11-22&to=2026-12-21) | 6 | 0.01% |
 | [SupaPool](https://zecblock.com/blocks?pool=SupaPool&from=2026-11-22&to=2026-12-21) | 5 | <0.01% |
 | [PointSixPool](https://zecblock.com/blocks?pool=PointSixPool&from=2026-11-22&to=2026-12-21) | 2 | <0.01% |
-| [No known pool](https://zecblock.com/blocks?pool=unattributed&from=2026-11-22&to=2026-12-21) | 739 | 0.71% |
+| [No known pool](https://zecblock.com/blocks?pool=unattributed&from=2026-11-22&to=2026-12-21) | 705 | 0.68% |
 | **Total** | **103,656** | **100%** |
 
-The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period. About 6% of all blocks (6,577) are named only by the note the miner wrote: every Sluicey Pool and ZEC Mining Pool block, 128 of NiceHash's and 3 of SupaPool's.
+The counts were taken from ZecBlock's API on December 23, 2026, and they add up to every block in the period. About 6% of all blocks (6,611) are named only by the note the miner wrote: every Sluicey Pool, ZEC Mining Pool and ZEC-UAE block, 128 of NiceHash's and 3 of SupaPool's.
 
 NiceHash is a hashrate marketplace rather than a pool, so its row is hashrate rented out by its customers. 385 of its blocks pay NiceHash's known address. The other 128 pay shielded addresses and are named only by their /NiceHash/ note.
 
@@ -89,7 +90,7 @@ The first is where the block reward goes. Most large pools collect rewards at tr
 
 The second is the note the miner writes into the block. Some pools pay rewards into shielded addresses, and some solo services pay each miner directly, so the address tells you nothing. Many of them sign their blocks instead. [Block 3,701,771](https://zecblock.com/block/3701771) has a shielded payout and the note "Get Sluicey Yall sluicey.xyz", so it goes to Sluicey Pool. Anyone can write anything in that note, so a block named this way is taking the miner's word for it. ZecBlock marks those blocks "(coinbase tag)" on the block page.
 
-When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address ZecBlock has not matched to any pool and carries no note. Of the 739 such blocks, 441 pay that same address and 151 have no transparent payout address (34 of those carry a /ZEC-UAE/ note that ZecBlock does not map to a pool). Another 29 carry a /solo/ note and pay other addresses. How many miners are behind them is unknown. When a new address or note is identified, the older blocks are relabelled on the site and in the API.
+When neither clue fits, the block is listed under no known pool. [Block 3,701,486](https://zecblock.com/block/3701486) pays an address ZecBlock has not matched to any pool and carries no note. Of the 705 such blocks, 441 pay that same address and 117 have no transparent payout address. Another 29 carry a /solo/ note and pay other addresses. How many miners are behind them is unknown. When a new address or note is identified, the older blocks are relabelled on the site and in the API.
 
 ## Checking the numbers with SQL
 

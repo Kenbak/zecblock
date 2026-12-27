@@ -42,6 +42,11 @@ const fixtures = [
   // address of another pool still wins over it.
   [null, '2f4e696365486173682f', 'NiceHash'],
   ['t1Y2tYgDJnH4m1uQPDXxvXQSh1Jbun3AP22', '2f4e696365486173682f', 'KuPool'],
+  // ZEC-UAE signs shielded payouts (block 3664810); the complete marker is
+  // required and a known address still wins.
+  [null, '0ff09fa6933a202f5a45432d5541452f', 'ZEC-UAE'],
+  [null, '5a45432d554145', null],
+  ['t1Y2tYgDJnH4m1uQPDXxvXQSh1Jbun3AP22', '0ff09fa6933a202f5a45432d5541452f', 'KuPool'],
   // A bare CTRL tag (block 3597677) is not yet an established pool identity.
   ['t1QEksYGWyTaPVL3oV2hpW8PYnVu2ZdqySA', '0af09fa6933a204354524c', null],
 ];

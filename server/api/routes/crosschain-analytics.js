@@ -1,9 +1,11 @@
 "use strict";
 const express = require("express");
-const { readAnalytics, readSwaps } = require("../../lib/crosschain/analytics");
+const { createAnalyticsCache } = require("../lib/crosschain-analytics-cache");
+const { readSwaps } = require("../../lib/crosschain/analytics");
 const { readShielding } = require("../../lib/crosschain/shielding");
 const { logSafeError } = require("../lib/safe-log");
 const router = express.Router();
+const analytics = createAnalyticsCache({ maxEntries: 24 });
 const caches = new WeakMap();
 function cacheFor(pool) {
   if (!caches.has(pool)) caches.set(pool, new Map());
@@ -21,6 +23,7 @@ function fail(res, err) {
   });
 }
 router.get("/api/crosschain/analytics", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   // Keep explicit property reads for generated v1 query inventory.
   const q = { period: req.query.period, granularity: req.query.granularity };
   const pool = req.app.locals.pool;
@@ -29,20 +32,8 @@ router.get("/api/crosschain/analytics", async (req, res) => {
       .status(503)
       .json({ success: false, error: "Database unavailable" });
   const v2 = process.env.CROSSCHAIN_V2_READ_ENABLED === "1";
-  const cache = cacheFor(pool),
-    key = JSON.stringify([v2, q]);
   try {
-    let entry = cache.get(key);
-    if (!entry || Date.now() - entry.at > 60000) {
-      if (cache.size >= 24) cache.delete(cache.keys().next().value);
-      entry = { at: Date.now(), promise: readAnalytics(pool, q, { v2 }) };
-      cache.set(key, entry);
-      entry.promise.catch(() => {
-        if (cache.get(key) === entry) cache.delete(key);
-      });
-    }
-    res.set("Cache-Control", "no-store");
-    res.json(await entry.promise);
+    res.json(await analytics(pool, q, { v2 }));
   } catch (err) {
     fail(res, err);
   }

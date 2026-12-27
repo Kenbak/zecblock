@@ -69,7 +69,6 @@ const categoryConfig: Record<string, { color: string; bg: string }> = {
 
 export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarProps) {
   const [query, setQuery] = useState('');
-  const [isFocused, setIsFocused] = useState(false);
   const [suggestions, setSuggestions] = useState<LabelSuggestion[]>([]);
   // Pages, page sections and charts that match the words typed.
   const [siteResults, setSiteResults] = useState<SiteMatch[]>([]);
@@ -344,8 +343,9 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     }
   };
 
-  // Suggestions dropdown component
-  const SuggestionsDropdown = () => {
+  // Keep the same buttons mounted across input blur and result updates.
+  // Nested component definitions would replace the tap target before click.
+  const renderSuggestions = () => {
     if (!showSuggestions || optionCount === 0) return null;
     const groupLabel = 'px-4 pt-3 pb-1 text-caption text-muted font-mono uppercase tracking-wider';
     const rowClass = (index: number) => `w-full px-4 py-3 text-left flex items-center gap-3 transition duration-150 ${
@@ -503,7 +503,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     );
   };
 
-  const IdSearchDropdown = () => {
+  const renderIdResults = () => {
     if (idSearch.status === 'idle' || showSuggestions) return null;
     return (
       <div
@@ -563,8 +563,8 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
             placeholder="Page, address, transaction or block"
             className="w-full pl-7 pr-3 py-2 text-xs font-mono search-input"
           />
-          <SuggestionsDropdown />
-          <IdSearchDropdown />
+          {renderSuggestions()}
+          {renderIdResults()}
         </div>
       </form>
     );
@@ -590,20 +590,14 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             onFocus={() => {
-              setIsFocused(true);
               void loadSiteSearch();
               if (query.length >= 2 && optionCount > 0) setShowSuggestions(true);
             }}
-            onBlur={() => setIsFocused(false)}
             placeholder="Search a page, address, tx hash or block..."
-            className={`w-full pl-10 sm:pl-12 pr-14 lg:pr-24 py-3 sm:py-3.5 text-data sm:text-sm font-mono
+            className="w-full pl-10 sm:pl-12 pr-14 lg:pr-24 py-3 sm:py-3.5 text-data sm:text-sm font-mono
               search-input-hero border rounded-md text-primary
               placeholder:text-muted transition duration-300
-              ${isFocused
-                ? 'border-cipher-gold'
-                : 'border-cipher-border hover:border-cipher-gold/50'
-              }
-              focus:outline-none`}
+              border-cipher-border hover:border-cipher-gold/50 focus:border-cipher-gold focus:outline-none"
           />
 
           {/* Keyboard shortcut hint — real now: a global listener above
@@ -631,8 +625,8 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
             </svg>
           </button>
 
-          <SuggestionsDropdown />
-          <IdSearchDropdown />
+          {renderSuggestions()}
+          {renderIdResults()}
         </div>
       </div>
 

@@ -50,6 +50,20 @@ test('homepage uses ISR with on-demand revalidation and rich-list retains ISR', 
   assert.equal(manifest.routes?.['/rich-list']?.initialRevalidateSeconds, 60);
 });
 
+test('the mainnet homepage does not preload fonts or optional feed scripts', () => {
+  const readBuild = file => fs.readFileSync(path.join(repositoryRoot, '.next', file), 'utf8');
+  const html = readBuild('server/app/index.html');
+  assert.doesNotMatch(html, /<link\b(?=[^>]*\brel="preload")[^>]*\bas="font"/);
+
+  // Shared dependencies may also be used by the default feeds. Each optional
+  // feed must still have its own code outside the initial page scripts.
+  const chunks = JSON.parse(readBuild('react-loadable-manifest.json'));
+  for (const feed of ['RecentTransactions', 'RecentReorgs', 'TopMiners', 'IronwoodProgressCard', 'RecentPostQuantumTxs']) {
+    const entry = chunks[`components/HomeFeedCard.tsx -> @/components/${feed}`];
+    assert.ok(entry?.files.some(file => file.endsWith('.js') && !html.includes(file)), `${feed} must load on demand`);
+  }
+});
+
 test('detail routes retain on-demand static fallbacks for runtime ISR', () => {
   for (const route of ['/block/[height]', '/tx/[txid]']) {
     const entry = manifest.dynamicRoutes?.[route];

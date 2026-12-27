@@ -101,7 +101,7 @@ export function GovernanceBanner() {
       : null;
   return <span role="region" aria-label={label} className="flex shrink-0 items-center gap-3 sm:gap-4">
     <span className="flex items-center gap-1 whitespace-nowrap font-mono text-xs sm:text-data">
-      <Link href={displayed.href} prefetch={false} className="text-brand-gold hover:underline">
+      <Link href={displayed.href} prefetch={false} className="text-gold-ink hover:underline">
         {displayed.text}{detail ? <span className="text-secondary"> · {detail}</span> : null}
         {rich?.hint ? <span className="hidden text-muted lg:inline"> · {rich.hint}</span> : null} →
       </Link>

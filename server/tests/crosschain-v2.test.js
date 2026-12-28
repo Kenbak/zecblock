@@ -16,7 +16,9 @@ const {
   readAnalytics,
   readSwaps,
   parseFilters,
+  source,
 } = require("../lib/crosschain/analytics");
+const { createAnalyticsCache } = require("../api/lib/crosschain-analytics-cache");
 const tokens = new Map([
   ["zec", { blockchain: "zec", symbol: "ZEC" }],
   ["eth", { blockchain: "eth", symbol: "ETH" }],
@@ -40,6 +42,112 @@ const tx = (id, extra = {}) => ({
   senders: ["same"],
   nearTxHashes: ["near-" + id],
   ...extra,
+});
+
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+const snapshot = (at, fields = {}) => ({
+  end: new Date(at).toISOString(),
+  coverage: { syncedThrough: new Date(at).toISOString(), stale: false, ...fields },
+});
+
+test("analytics cache validates before reading, bounds results per pool and shares cold reads", async () => {
+  const pool = {};
+  let calls = 0;
+  const get = createAnalyticsCache({ maxEntries: 2, now: () => 0, read: () => snapshot(++calls) });
+  await assert.rejects(get(pool, { period: ["7d"] }), { status: 400 });
+  await assert.rejects(get(pool, { period: "all", granularity: "hour" }), { status: 400 });
+  const [first, same] = await Promise.all([get(pool, {}), get(pool, { period: "30d" })]);
+  assert.equal(calls, 1);
+  assert.equal(first, same);
+  assert.notEqual(await get({}, {}), first);
+  const v2 = await get(pool, {}, { v2: true });
+  assert.notEqual(v2, first);
+  await get(pool, { period: "all" });
+  assert.equal(await get(pool, {}, { v2: true }), v2);
+  assert.notEqual(await get(pool, {}), first);
+  assert.equal(calls, 5);
+});
+
+test("analytics refreshes serialize across routes while expired and missing keys bypass the queue", async () => {
+  let at = 0, release;
+  const pool = {}, calls = [];
+  const options = {
+    maxEntries: 4, now: () => at,
+    read: async (db, query, { venue, now }) => {
+      calls.push(venue);
+      if (venue === "near" && at) await new Promise(resolve => { release = resolve; });
+      return snapshot(now.getTime(), { providerObservedAt: now.toISOString() });
+    },
+  };
+  const near = createAnalyticsCache(options);
+  const venues = createAnalyticsCache(options);
+  const maya = () => venues(pool, {}, { venue: "maya" });
+  const thor = () => venues(pool, {}, { venue: "thorchain" });
+  const original = await near(pool, {});
+  const oldMaya = await maya();
+  at = 59_999;
+  assert.equal(await near(pool, {}), original);
+  assert.deepEqual(calls, ["near", "maya"]);
+  at = 60_000;
+  assert.equal(await near(pool, {}), original);
+  assert.equal(await near(pool, {}), original);
+  assert.equal(await maya(), oldMaya);
+  assert.equal(await maya(), oldMaya);
+  await thor(); // cold
+  at = 120_000;
+  await thor(); // queued
+  await nextTurn();
+  assert.deepEqual(calls, ["near", "maya", "near", "thorchain"]);
+  at = 600_000;
+  const waiting = near(pool, {}); // join the running refresh
+  const [a, b] = await Promise.all([maya(), maya()]); // promote the queued refresh
+  assert.equal(a, b);
+  assert.notEqual(a, oldMaya);
+  assert.equal(calls.length, 5);
+  release();
+  assert.notEqual(await waiting, original);
+  await nextTurn();
+  assert.deepEqual(calls, ["near", "maya", "near", "thorchain", "maya", "thorchain"]);
+  assert.equal((await thor()).end, snapshot(at).end);
+});
+
+test("failed refresh keeps the last success until expiry and only retries on demand", async () => {
+  let at = 0, calls = 0;
+  const pool = {};
+  const get = createAnalyticsCache({ maxEntries: 1, now: () => at, read: async () => {
+    if (++calls > 1) throw new Error("read failed");
+    return snapshot(at);
+  } });
+  const original = await get(pool, {});
+  at = 60_000;
+  assert.equal(await get(pool, {}), original);
+  await nextTurn(); // an unhandled rejection fails the test
+  assert.equal(calls, 2);
+  at = 599_999;
+  assert.equal(await get(pool, {}), original);
+  await nextTurn();
+  assert.equal(calls, 3);
+  at = 600_000;
+  await assert.rejects(get(pool, {}), /read failed/);
+  assert.equal(calls, 4);
+});
+
+test("serving a snapshot ages its own coverage watermark without changing the stored result", async () => {
+  for (const venue of ["near", "maya"]) {
+    let at = 0;
+    const pool = {};
+    const watermark = new Date(1 - 20 * 60_000).toISOString();
+    const original = snapshot(at, venue === "near" ? { syncedThrough: watermark } : { providerObservedAt: watermark });
+    const get = createAnalyticsCache({ maxEntries: 1, now: () => at, read: () => original });
+    await get(pool, {}, { venue });
+    at = 1;
+    assert.equal((await get(pool, {}, { venue })).coverage.stale, false);
+    at = 2;
+    assert.deepEqual(await get(pool, {}, { venue }), {
+      ...original, coverage: { ...original.coverage, stale: true },
+    });
+    assert.equal(original.coverage.stale, false);
+  }
 });
 
 test("strict statuses, exact amounts and hidden in-flight values", () => {
@@ -260,6 +368,26 @@ test(
       await db.query(
         "CREATE TABLE transactions(txid text PRIMARY KEY,block_time bigint)",
       );
+      // Shadow the fixture table to include a SQL NULL payload as well as JSON null.
+      const cases = [null, {}, { hashes: null }, { hashes: [] }, { hashes: [null, "second"] }, { hashes: ["first", "second"] }];
+      const rows = ["zec", "eth"].flatMap(dest_chain => cases.map((item, i) => ({
+        deposit_address: String(i), dest_chain, status: "SUCCESS",
+        payload: item && {
+          destinationChainTxHashes: dest_chain === "zec" ? item.hashes : ["other"],
+          originChainTxHashes: dest_chain === "zec" ? ["other"] : item.hashes,
+        },
+      })));
+      const hashes = await db.query(`WITH crosschain_swaps_v2 AS (
+        SELECT * FROM jsonb_populate_recordset(NULL::crosschain_swaps_v2, $1::jsonb)
+      ) SELECT * FROM (${source(true)}
+        SELECT deposit_address, zec_txid,
+          CASE WHEN dest_chain='zec' THEN dest_tx_hashes[1] ELSE source_tx_hashes[1] END AS previous
+        FROM swaps) compared`, [JSON.stringify(rows)]);
+      assert.equal(hashes.rowCount, rows.length);
+      for (const row of hashes.rows) {
+        assert.equal(row.zec_txid, row.previous);
+        assert.equal(row.zec_txid, cases[row.deposit_address]?.hashes?.[0] ?? null);
+      }
       const client = await db.connect();
       try {
         await upsert(client, tx("same", { depositMemo: "1" }), tokens);
@@ -421,6 +549,7 @@ test(
         await upsert(
           client,
           tx("out", {
+            originChainTxHashes: ["source-out", "later-out"],
             originAsset: "zec",
             destinationAsset: "eth",
             amountInFormatted: "3",
@@ -452,12 +581,10 @@ test(
           ).rows[0].status,
           "FAILED",
         );
-        await client.query(
-          "INSERT INTO transactions VALUES ('zec-same',179? )".replace(
-            "179?",
-            "" + Math.floor(new Date("2026-09-20T12:10:00Z").getTime() / 1000),
-          ),
-        );
+        await client.query(`INSERT INTO transactions VALUES
+          ('zec-same',extract(epoch FROM timestamptz '2026-09-20T12:10:00Z')),
+          ('source-out',extract(epoch FROM timestamptz '2026-09-20T12:05:00Z')),
+          ('later-out',extract(epoch FROM timestamptz '2026-09-20T12:30:00Z'))`);
       } finally {
         client.release();
       }
@@ -537,7 +664,12 @@ test(
         data.trends.find((x) => x.bucket === "2026-09-21T00:00:00.000Z").swaps,
         null,
       );
-      assert.equal(data.latency[0].median_minutes, 10);
+      assert.deepEqual(data.latency, [
+        { direction: "inflow", chain: "eth", samples: 2, median_minutes: 10, p90_minutes: 10 },
+        { direction: "outflow", chain: "eth", samples: 1, median_minutes: 5, p90_minutes: 5 },
+      ]);
+      const later = await readSwaps(db, { period: "all", search: "later-out" }, { v2: true, now });
+      assert.deepEqual(later.swaps.map(s => s.sourceTxHashes), [["source-out", "later-out"]]);
       assert.equal(data.statuses.find((s) => s.status === "FAILED").count, 1);
       const first = await readSwaps(
         db,
@@ -694,12 +826,15 @@ test(
             throw new Error("postgres://secret:password@private-host/db");
           },
         };
-        const unavailable = await fetch(root + "/api/crosschain/swaps");
-        assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), {
-          success: false,
-          error: "Cross-chain index temporarily unavailable",
-        });
+        for (const path of ["swaps", "analytics?period=all"]) {
+          const unavailable = await fetch(root + "/api/crosschain/" + path);
+          assert.equal(unavailable.status, 503);
+          assert.equal(unavailable.headers.get("cache-control"), "no-store");
+          assert.deepEqual(await unavailable.json(), {
+            success: false,
+            error: "Cross-chain index temporarily unavailable",
+          });
+        }
       } finally {
         v1.__stopRateLimiters?.();
         server.closeAllConnections();

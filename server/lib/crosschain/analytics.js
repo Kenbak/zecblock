@@ -79,10 +79,14 @@ function source(v2, venue = 'near') {
     NULLIF(source_amount_usd,0) AS source_amount_usd,NULLIF(dest_amount_usd,0) AS dest_amount_usd,source_tx_hashes,dest_tx_hashes,senders,
     jsonb_build_object('originAsset',raw_origin_asset,'destinationAsset',raw_dest_asset,'nearTxHashes',near_tx_hashes,'recipient',recipient) AS payload,
     NULL::timestamptz AS first_seen_at,NULL::timestamptz AS last_seen_at,NULL::timestamptz AS status_observed_at FROM cross_chain_swaps`;
+  // Only swap listings need the full arrays. Keep them out of the latency join.
+  const zecTxid = v2
+    ? "CASE WHEN dest_chain='zec' THEN payload->'destinationChainTxHashes'->>0 ELSE payload->'originChainTxHashes'->>0 END"
+    : "CASE WHEN dest_chain='zec' THEN dest_tx_hashes[1] ELSE source_tx_hashes[1] END";
   return `WITH raw AS (${raw}), swaps AS (SELECT *,
     CASE WHEN source_chain='zec' AND dest_chain='zec' THEN 'internal' WHEN dest_chain='zec' THEN 'inflow' ELSE 'outflow' END AS direction,
     CASE WHEN dest_chain='zec' THEN dest_amount ELSE source_amount END AS zec_amount,
-    CASE WHEN dest_chain='zec' THEN dest_tx_hashes[1] ELSE source_tx_hashes[1] END AS zec_txid
+    ${zecTxid} AS zec_txid
     FROM raw)`;
 }
 const count = (value) => Number(value || 0);
@@ -200,7 +204,10 @@ async function readAnalytics(pool, q, { v2 = false, now = new Date(), venue = 'n
     // Keep projection pruning through the shared query template: status/count
     // queries must not materialize every payload and hash array just because
     // the template also declares the successful subset.
-    const base = `${source(v2, venue)}, selected AS NOT MATERIALIZED (SELECT * FROM swaps WHERE ${window}), successful AS NOT MATERIALIZED (SELECT * FROM selected WHERE status='SUCCESS')`;
+    // OFFSET 0 keeps venue direction in the projection instead of inlining
+    // its JSON lookup into every aggregate filter.
+    const offset = venue === 'near' ? "" : " OFFSET 0";
+    const base = `${source(v2, venue)}, selected AS NOT MATERIALIZED (SELECT * FROM swaps WHERE ${window}${offset}), successful AS NOT MATERIALIZED (SELECT * FROM selected WHERE status='SUCCESS')`;
     const summary = (
       await db.query(
         `${base} SELECT count(*)::int AS swaps,

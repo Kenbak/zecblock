@@ -57,7 +57,10 @@ test("PostgreSQL: page transactions resume exactly, roll back failures, exhaust 
     await admin.query(`CREATE DATABASE ${name}`);
     db = new Pool({ host: "/tmp", database: name, max: 3, statement_timeout: 3000 });
     const schema = fs.readFileSync(require.resolve("../scripts/create-crosschain-venues.sql"), "utf8");
-    await db.query(schema); await db.query(schema);
+    // Exercise idempotence with each concurrent index in its own transaction.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const sql of schema.split(/(?=^CREATE INDEX CONCURRENTLY)/m)) await db.query(sql);
+    }
     const first = await traverseVenue(db, { readPage: async (p) => {
       assert.equal(p.cursor, null); return page(rows.slice(0, 2), "cursor-a");
     } }, { venue: "maya", maxPages: 1, pageSize: 2, delayMs: 300 });

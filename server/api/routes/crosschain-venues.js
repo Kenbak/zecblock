@@ -4,7 +4,8 @@ const express = require('express');
 const { mainnetOnly } = require('../lib/network-features');
 const { setDataHeader } = require('../lib/data-headers');
 const { createVenueClient } = require('../../lib/crosschain/venue-providers');
-const { readAnalytics, readSwaps } = require('../../lib/crosschain/analytics');
+const { createAnalyticsCache } = require('../lib/crosschain-analytics-cache');
+const { readSwaps } = require('../../lib/crosschain/analytics');
 
 const CACHE_MS = 60_000;
 const MAX_STALE_MS = 5 * 60_000;
@@ -18,7 +19,7 @@ function createCrosschainVenuesRouter({ createClient = createVenueClient, now = 
   const clients = new Map();
   router.use('/api/crosschain/venues', mainnetOnly('Native ZEC cross-chain venues'));
 
-  const indexedCache = new Map();
+  const analytics = createAnalyticsCache({ maxEntries: 32, now });
   async function indexed(req, res, venue, query, collection) {
     res.set('Cache-Control', 'no-store');
     if (!['maya', 'thorchain'].includes(venue)) return res.status(400).json({ success: false, error: 'Choose venue=maya|thorchain.' });
@@ -27,15 +28,7 @@ function createCrosschainVenuesRouter({ createClient = createVenueClient, now = 
     if (!enabled || !pool) return res.status(503).json({ success: false, error: 'Indexed venue history is not available on this deployment.' });
     try {
       if (collection) return res.json(await readSwaps(pool, query, { venue, now: new Date(now()) }));
-      const key = JSON.stringify([venue, query]);
-      let cached = indexedCache.get(key);
-      if (!cached || now() - cached.at > CACHE_MS) {
-        if (indexedCache.size >= 32) indexedCache.delete(indexedCache.keys().next().value);
-        cached = { at: now(), work: readAnalytics(pool, query, { venue, now: new Date(now()) }) };
-        indexedCache.set(key, cached);
-        cached.work.catch(() => { if (indexedCache.get(key) === cached) indexedCache.delete(key); });
-      }
-      return res.json(await cached.work);
+      return res.json(await analytics(pool, query, { venue }));
     } catch (error) {
       return res.status(error.status === 400 ? 400 : 503).json({ success: false, error: error.status === 400 ? 'Invalid venue filters or cursor.' : 'The indexed venue dataset is temporarily unavailable.' });
     }

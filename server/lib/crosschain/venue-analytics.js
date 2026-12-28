@@ -9,16 +9,16 @@ function venueSource(venue) {
   return `WITH raw AS (SELECT id AS deposit_address,''::text AS deposit_memo,
     status,swap_created_at,source_chain,source_token,dest_chain,dest_token,
     source_amount,dest_amount,source_amount_usd,dest_amount_usd,
-    source_tx_hashes,dest_tx_hashes,
+    source_tx_hashes,dest_tx_hashes,payload->>'direction' AS direction,
     CASE WHEN payload->>'sourceAddress' IS NULL THEN ARRAY[]::text[] ELSE ARRAY[payload->>'sourceAddress'] END AS senders,
     payload || jsonb_build_object('originAsset',source_asset,'destinationAsset',dest_asset,
       'amountIn',payload->>'sourceAmountBaseUnits','amountOut',payload->>'destAmountBaseUnits',
       'refundType',payload->>'refundKind') AS payload,
     first_seen_at,last_seen_at,status_observed_at,zec_amount_zat
     FROM crosschain_venue_actions WHERE venue='${venue}'),
-    swaps AS (SELECT *,payload->>'direction' AS direction,
+    swaps AS (SELECT *,
       zec_amount_zat/100000000::numeric AS zec_amount,
-      CASE WHEN payload->>'direction'='inflow' THEN dest_tx_hashes[1] ELSE source_tx_hashes[1] END AS zec_txid FROM raw)`;
+      CASE WHEN direction='inflow' THEN dest_tx_hashes[1] ELSE source_tx_hashes[1] END AS zec_txid FROM raw)`;
 }
 
 async function readVenueCoverage(db, venue, now) {

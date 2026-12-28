@@ -7,7 +7,7 @@ const { Pool } = require("pg");
 const express = require("express");
 const { normalizeMidgardAction } = require("../lib/crosschain/venue-providers");
 const { upsertAction } = require("../lib/crosschain/venue-store");
-const { readAnalytics, readSwaps } = require("../lib/crosschain/analytics");
+const { readAnalytics, readSwaps, source } = require("../lib/crosschain/analytics");
 const { upsert } = require("../lib/crosschain/ingest");
 const { createCrosschainVenuesRouter } = require("../api/routes/crosschain-venues");
 const fixtures = require("./fixtures/crosschain-venues/maya-actions.json");
@@ -66,6 +66,15 @@ async function serve(t, pool, enabled) {
   };
 }
 
+test("venue direction comes from the stored payload before the swap projection", () => {
+  for (const venue of ["maya", "thorchain"]) {
+    const [raw, swaps] = source(false, venue).split("swaps AS");
+    assert.match(raw, /payload->>'direction' AS direction/);
+    assert.doesNotMatch(swaps, /payload->>'direction'/);
+    assert.match(swaps, /CASE WHEN direction='inflow' THEN dest_tx_hashes\[1\]/);
+  }
+});
+
 test("PostgreSQL: indexed venue analytics, charts and cursors preserve their source scope", {
   skip: process.env.CROSSCHAIN_TEST_POSTGRES !== "1",
 }, async t => {
@@ -75,11 +84,18 @@ test("PostgreSQL: indexed venue analytics, charts and cursors preserve their sou
   try {
     await admin.query(`CREATE DATABASE ${name}`);
     pool = new Pool({ host: "/tmp", database: name, max: 2 });
-    await pool.query(fs.readFileSync(require.resolve("../scripts/create-crosschain-venues.sql"), "utf8"));
+    const schema = fs.readFileSync(require.resolve("../scripts/create-crosschain-venues.sql"), "utf8");
+    // Each concurrent index needs its own transaction.
+    for (const sql of schema.split(/(?=^CREATE INDEX CONCURRENTLY)/m)) await pool.query(sql);
 
     await t.test("unobserved indexes and disabled indexed routes are unavailable, not empty measurements", async t => {
       await assert.rejects(readAnalytics(pool, { period: "24h" }, { venue: "maya", now: NOW }), { status: 503 });
       await assert.rejects(readSwaps(pool, { period: "24h" }, { venue: "maya", now: NOW }), { status: 503 });
+      const enabled = await serve(t, pool, true);
+      const unavailable = await enabled("/analytics?venue=maya");
+      assert.equal(unavailable.status, 503);
+      assert.equal(unavailable.headers.get("cache-control"), "no-store");
+      assert.deepEqual(unavailable.body, { success: false, error: "The indexed venue dataset is temporarily unavailable." });
       const get = await serve(t, pool, false);
       for (const path of ["/analytics?venue=maya", "/swaps?venue=maya"]) {
         const response = await get(path);
@@ -235,6 +251,31 @@ test("PostgreSQL: indexed venue analytics, charts and cursors preserve their sou
       const nearSwaps = await readSwaps(pool, { period: "24h" }, { now: NOW, venue: "near" });
       assert.deepEqual(defaultSwaps, nearSwaps);
       assert.equal(defaultSwaps.swaps[0].venue, undefined);
+    });
+
+    await t.test("internal successes stay out of volume and refunds without destinations remain visible", async () => {
+      const opts = { venue: "maya", now: NOW };
+      const before = await readAnalytics(pool, { period: "all" }, opts);
+      await pool.query(`INSERT INTO crosschain_venue_actions
+        (venue,id,action_type,status,swap_created_at,created_at_ns,source_chain,dest_chain,
+         zec_amount_zat,source_tx_hashes,dest_tx_hashes,payload) VALUES
+        ('maya','internal','swap','SUCCESS','2026-10-28T18:00Z',0,'zec','eth',100000000,
+          ARRAY['source'],ARRAY['dest'],'{"direction":"internal","zecLegs":[{"txid":"source"}]}'),
+        ('maya','refund','refund','REFUNDED','2026-10-28T19:00Z',0,'zec',NULL,NULL,
+          ARRAY[NULL]::text[],'{}','{"direction":"outflow","zecLegs":[{"txid":null}]}')`);
+      const after = await readAnalytics(pool, { period: "all" }, opts);
+      assert.equal(after.coverage.internalSwaps, before.coverage.internalSwaps + 1);
+      assert.equal(after.coverage.missingZecHash, before.coverage.missingZecHash + 1);
+      assert.deepEqual(after.summary, before.summary);
+      assert.deepEqual(after.flows, before.flows);
+      assert.deepEqual(after.statuses, before.statuses.map(row =>
+        row.status === "REFUNDED" ? { ...row, count: row.count + 1 } : row));
+      const internal = await readSwaps(pool, { period: "all", direction: "internal", search: "source" }, opts);
+      assert.equal(internal.swaps.length, 1);
+      assert.equal(internal.swaps[0].destChain, "eth");
+      const result = await pool.query(`${source(false, "maya")}
+        SELECT direction,zec_txid FROM swaps WHERE deposit_address IN ('internal','refund') ORDER BY deposit_address`);
+      assert.deepEqual(result.rows, [{ direction: "internal", zec_txid: "source" }, { direction: "outflow", zec_txid: null }]);
     });
 
     await t.test("provider medians interpolate numeric amounts exactly instead of introducing binary-float artifacts", async () => {

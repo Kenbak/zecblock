@@ -28,6 +28,7 @@ async function startApi(t) {
   app.use(require('../../routes/transactions/tx-detail'));
   app.use(require('../../routes/blocks'));
   app.use(require('../../routes/mining'));
+  app.use(require('../../routes/transparent'));
   return async (path, status = 400) => {
     const res = await fetch(base + path);
     assert.equal(res.status, status);
@@ -53,6 +54,12 @@ test('generic schema issues include the allowed choices', async t => {
   assert.equal(problem.errors[0].field, 'type');
   assert.match(problem.errors[0].issue, /fully-shielded.*partial/);
   assert.doesNotMatch(problem.errors[0].issue, /untrusted/);
+});
+
+test('a rule about several parameters is reported without a field', async t => {
+  const get = await startApi(t);
+  const problem = await get('/v1/transparent/exposed?cursor=t1abc');
+  assert.deepEqual(problem.errors, [{ issue: 'cursor pagination requires sort=address' }]);
 });
 
 test('block filters identify the invalid date and the first field of a reversed range', async t => {

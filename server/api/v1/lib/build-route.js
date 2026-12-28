@@ -57,7 +57,8 @@ function validationErrors(details) {
   for (const item of details) {
     if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) continue;
     if (typeof item.field !== 'string' || typeof item.message !== 'string') continue;
-    errors.push({ field: item.field.slice(0, 128), issue: item.message.slice(0, 256) });
+    // A rule about several parameters has no single field.
+    errors.push({ ...(item.field && { field: item.field.slice(0, 128) }), issue: item.message.slice(0, 256) });
     if (errors.length === 20) break;
   }
   return errors;

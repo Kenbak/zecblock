@@ -7452,7 +7452,7 @@
   {
     "method": "GET",
     "path": "/v1/transactions/:txid",
-    "description": "Full transaction detail (inputs, outputs, cross-chain bridge match).",
+    "description": "Full transaction detail (inputs, outputs with spent_txid, cross-chain bridge match).",
     "category": "transactions",
     "query": [],
     "listKey": null,
@@ -7466,7 +7466,7 @@
       "valueBalanceIronwoodZat",
       "stakingAction.amountZat"
     ],
-    "note": "Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display.",
+    "note": "Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display. On the canonical chain, outputs[].spent_txid identifies the indexed spending transaction. It is null for unspent outputs or when unavailable. Outputs with script_type nulldata cannot be spent.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [

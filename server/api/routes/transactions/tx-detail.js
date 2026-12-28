@@ -197,8 +197,11 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
           address,
           value,
           vout_index,
-          spent
-        FROM transaction_outputs
+          spent,
+          -- Older network schemas may lack these optional columns.
+          CASE WHEN spent THEN to_jsonb(o)->>'spent_txid' END AS spent_txid,
+          to_jsonb(o)->>'script_type' AS script_type
+        FROM transaction_outputs o
         WHERE txid = $1
         ORDER BY vout_index`,
         [txid]
@@ -421,14 +424,19 @@ router.get('/api/tx/:txid', validate('txById'), async (req, res) => {
     //    to key a reorg-safe revalidation on.
     //  - 'stale' (orphaned) blocks rarely change again but can be corrected
     //    by a later reorg-monitor pass; cache briefly.
-    //  - 'confirmed' with few confirmations still carries reorg risk; once a
-    //    tx is buried deep it is safe to cache aggressively.
+    //  - Even a deep transaction can gain a new spender at the next block.
+    //    OP_RETURN outputs never spend. On older schemas, assume an
+    //    addressless zero-value output with no script type is data-only.
+    const hasUnspentOutput = outputsResult.rows.some(output =>
+      !output.spent && output.script_type !== 'nulldata' &&
+      (output.script_type || output.address || Number(output.value) !== 0)
+    );
     let cacheControl;
     if (status === 'unknown') {
       cacheControl = 'no-store';
     } else if (status === 'stale') {
       cacheControl = 'public, s-maxage=30, stale-while-revalidate=300';
-    } else if (confirmations >= 100) {
+    } else if (confirmations >= 100 && !hasUnspentOutput) {
       // Confirmed transactions can still become stale after an exceptional
       // deep reorg. Cache them for a long time, but never mark them immutable.
       cacheControl = 'public, s-maxage=3600, stale-while-revalidate=86400';

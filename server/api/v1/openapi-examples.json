@@ -297,7 +297,9 @@
             "address": "tu14e7wplnfr4f6p5gag0rcyk5nsxqj308f5mjkm384jram5mtq8lla5h5say4u3aru4hvvvy6pdvxvqjqvzgh6qfsp",
             "value": "300495000",
             "vout_index": 0,
-            "spent": false
+            "spent": false,
+            "spent_txid": null,
+            "script_type": "pq_bonsai"
           }
         ],
         "inputCount": 0,

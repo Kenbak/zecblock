@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 
-function load(file) {
+function load(file, imports = {}) {
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  new Function('module', 'exports', code)(module, module.exports);
+  new Function('module', 'exports', 'require', code)(module, module.exports, name => imports[name] ?? require(name));
   return module.exports;
 }
 
@@ -22,6 +22,67 @@ test('ZEC amounts keep every significant digit', () => {
   assert.equal(formatZatoshisAsZec(2100000000000001n), '21000000.00000001');
   assert.equal(parseZec('1,234.5'), 123450000000n);
   for (const bad of ['', '.', '1abc', '1.2.3', '1e309', '-1', '0.000000005']) assert.equal(parseZec(bad), null, bad);
+});
+
+test('ZEC distinguishes thousands groups from a single decimal comma', () => {
+  const { parseZec } = load('lib/exact-zec.ts');
+  for (const [text, expected] of [
+    ['1,234', 123400000000n], ['1,234.5', 123450000000n], ['1,234,567', 123456700000000n],
+    ['1,5', 150000000n], ['0,00000001', 1n], ['1234,567', 123456700000n], [',5', 50000000n],
+    ['0,123', 12300000n], ['00,123', 12300000n], [' 5. ', 500000000n], ['.5', 50000000n],
+    ['1,2,3', null], ['1,23.4', null], ['1.234,5', null], ['1,234,56', null], ['1,234.5,678', null], ['1,000000001', null],
+    [',', null], ['1,', 100000000n], ['1,234,', null],
+  ]) assert.equal(parseZec(text), expected, text);
+});
+
+test('zatoshis accept whole digits and grouped thousands only', () => {
+  const { parseZatoshi } = load('lib/exact-zec.ts');
+  assert.equal(parseZatoshi(' 0015 '), 15n);
+  assert.equal(parseZatoshi('1,234,567'), 1234567n);
+  for (const text of ['1,5', '1,', '1,2,3', '0,123', '1.5']) assert.equal(parseZatoshi(text), null, text);
+});
+
+function renderTool(file, states) {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { default: Page } = load(file, {
+    react: { ...React, useState: initial => [states.length ? states.shift() : initial, () => {}] },
+    '@/lib/exact-zec': load('lib/exact-zec.ts'),
+    '@/lib/api-config': {}, '@/lib/api-client': {},
+    '@/components/ui/Card': { Card: 'section', CardHeader: 'header', CardBody: 'div' },
+    '@/components/ui/Badge': { Badge: 'span' },
+    'next/link': { default: 'a' },
+  });
+  return renderToStaticMarkup(React.createElement(Page));
+}
+
+test('unit converter disables copying a fractional zatoshi without changing the input', () => {
+  const html = renderTool('app/tools/unit-converter/UnitConverterClient.tsx', ['', '1,5']);
+  assert.match(html, /value="1,5"/);
+  assert.match(html, /role="alert"/);
+  assert.match(html, /<button[^>]*disabled[^>]*aria-label="Copy zatoshi value"/);
+});
+
+test('Blend Check shows the interpreted amount alongside the original input', () => {
+  const html = renderTool('app/tools/blend-check/page.tsx', ['1,5']);
+  assert.match(html, /value="1,5"/);
+  assert.match(html, /1\.5 ZEC/);
+  assert.doesNotMatch(html, /role="alert"/);
+  assert.match(renderTool('app/tools/blend-check/page.tsx', ['1.234,5']), /role="alert"/);
+});
+
+test('anchor search labels both chains by pool, shortened address or Unknown', () => {
+  const blocks = [
+    { minerPool: 'Pool A', minerAddress: 't1Other' },
+    { minerPool: null, minerAddress: 't1abcdefghijklmno' },
+    { minerPool: null, minerAddress: null },
+  ].map((miner, height) => ({ ...miner, height, hash: String(height), matchedField: 'orchard', timestamp: 1700000000 }));
+  const result = { root: 'a'.repeat(64), found: true, canonical: blocks, orphaned: blocks };
+  const html = renderTool('app/tools/anchor-search/AnchorSearchClient.tsx', [result.root, false, result]);
+  assert.doesNotMatch(html, /undefined|t1Other/);
+  assert.equal(html.match(/Pool A/g)?.length, 2);
+  assert.equal(html.match(/t1abcdefghij\.\.\./g)?.length, 2);
+  assert.equal(html.match(/Unknown/g)?.length, 2);
 });
 
 test('broadcast calls only the node\'s own answer a rejection', () => {

@@ -83,7 +83,11 @@ function createFakePool() {
   };
 }
 
-async function requestOrphanBlock(pool) {
+function requestOrphanBlock(pool) {
+  return requestBlockRoute(pool, `/api/block/${ORPHAN_HASH}`);
+}
+
+async function requestBlockRoute(pool, path) {
   const app = express();
   app.locals.pool = pool;
   app.locals.redisClient = null;
@@ -96,7 +100,7 @@ async function requestOrphanBlock(pool) {
 
   try {
     const { port } = server.address();
-    const response = await fetch(`http://127.0.0.1:${port}/api/block/${ORPHAN_HASH}`);
+    const response = await fetch(`http://127.0.0.1:${port}${path}`);
     return { status: response.status, headers: response.headers, body: await response.json() };
   } finally {
     await new Promise((resolve, reject) => {
@@ -104,6 +108,34 @@ async function requestOrphanBlock(pool) {
     });
   }
 }
+
+test('anchor search uses the coinbase tag on both chains without exposing it', async () => {
+  const root = 'b'.repeat(64);
+  const queries = [];
+  const pool = {
+    async query(sql, params) {
+      queries.push(sql);
+      assert.deepEqual(params, [root]);
+      return { rows: [{
+        height: 3721238, hash: 'a'.repeat(64), timestamp: 1700000000, final_orchard_root: root,
+        miner_address: null, coinbase_hex: 'f09f8cb83a207a65636d696e696e67706f6f6c2e636f6d',
+      }] };
+    },
+  };
+  const { status, body } = await requestBlockRoute(pool, `/api/search/anchor/${root}`);
+  assert.equal(status, 200);
+  assert.equal(queries.length, 2);
+  for (const sql of queries) {
+    const projections = [...sql.matchAll(/SELECT (.*?)\s+FROM /gis)];
+    assert.equal(projections.length, 3);
+    for (const [, columns] of projections) assert.match(columns, /\bcoinbase_hex\b/);
+  }
+  for (const [block] of [body.canonical, body.orphaned]) {
+    assert.equal(block.minerAddress, null);
+    assert.equal(block.minerPool, 'ZEC Mining Pool');
+    assert.ok(!('coinbase_hex' in block) && !('coinbaseHex' in block));
+  }
+});
 
 test('orphaned block detail batches input/output I/O into one query each, regardless of tx count', async () => {
   const pool = createFakePool();

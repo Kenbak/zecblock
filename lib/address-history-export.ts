@@ -8,6 +8,7 @@ interface HistoryPage {
     blockHeight: number;
     blockTime: string;
     netChange: number | string;
+    txIndex?: number;
     counterparty?: string | null;
     hasOrchard?: boolean;
     hasSapling?: boolean;
@@ -43,13 +44,14 @@ function wait(ms: number, signal: AbortSignal) {
   });
 }
 
+// Strictly inside each period, so a clock slightly behind the API still gets the oldest day.
 function pricePeriod(oldest: string, now: number) {
   const days = Math.floor(now / 86_400_000) - Date.parse(oldest) / 86_400_000;
-  if (days <= 30) return '30d';
-  if (days <= 90) return '90d';
-  if (days <= 180) return '180d';
-  if (days <= 365) return '1y';
-  if (days <= 730) return '2y';
+  if (days < 30) return '30d';
+  if (days < 90) return '90d';
+  if (days < 180) return '180d';
+  if (days < 365) return '1y';
+  if (days < 730) return '2y';
   return 'all';
 }
 
@@ -118,7 +120,7 @@ export async function exportAddressHistory({
       const amount = parseSafeZatoshi(tx.netChange);
       const shielded = tx.hasOrchard || tx.hasSapling || tx.hasIronwood;
       rows.push([timestamp, amount > 0 ? 'received' : 'sent', zatToZecString(String(amount)), '',
-        tx.counterparty || (shielded && amount ? 'shielded' : ''), String(tx.blockHeight), tx.txid]);
+        tx.counterparty || (tx.txIndex === 0 ? 'coinbase' : shielded && amount ? 'shielded' : ''), String(tx.blockHeight), tx.txid]);
     }
     progress(seen.size, total);
     if (pastStart || !hasNext) break;

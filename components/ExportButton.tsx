@@ -191,13 +191,15 @@ export function ExportButton({
             className={`dropdown-menu fixed ${onExportHistory ? 'w-52' : 'w-40'} border rounded-lg shadow-xl z-[9999] overflow-hidden`}
             style={{ top: dropdownPos.top, right: dropdownPos.right }}
             onKeyDown={event => {
-              if (event.key === 'Escape') {
+              const items = event.currentTarget.querySelectorAll('button');
+              const leaving = event.key === 'Tab'
+                && document.activeElement === items[event.shiftKey ? 0 : items.length - 1];
+              if (event.key === 'Escape' || leaving) {
+                // The menu sits at the end of the page: return to its button.
+                event.preventDefault();
                 setIsOpen(false);
                 triggerRef.current?.focus();
               }
-            }}
-            onBlur={event => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
             }}
           >
             <button

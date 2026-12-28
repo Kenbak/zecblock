@@ -86,6 +86,26 @@ test('a block time slightly out of order at the From boundary does not end the e
   assert.equal(result.count, 100);
 });
 
+test('newly mined coins are labelled coinbase, other shielded counterparties shielded', async () => {
+  const result = await run(async () => page([
+    { ...tx(1), txIndex: 0, hasOrchard: true }, { ...tx(2), txIndex: 3, hasOrchard: true },
+    { ...tx(3), txIndex: 4, counterparty: 't1other' },
+  ]), { currency: 'TAZ' });
+  assert.deepEqual(result.csv.trim().split('\r\n').slice(1).map(line => line.split(',')[4]),
+    ['"coinbase"', '"shielded"', '"t1other"']);
+});
+
+test('the price period always reaches past the oldest day', async () => {
+  for (const [age, period] of [[29, '30d'], [30, '90d'], [90, '180d'], [730, 'all']]) {
+    const calls = [];
+    await run(async url => {
+      calls.push(url);
+      return url.includes('valuation') ? ok({ points: [] }) : page([tx(1, (1 - age) * 86400)]);
+    });
+    assert.match(calls[1], new RegExp(`period=${period}$`));
+  }
+});
+
 test('10,000 rows read marks a truncated file even when all rows are outside the requested dates', async () => {
   for (const total of [10000, 10001]) {
     let calls = 0;

@@ -3475,7 +3475,7 @@
   {
     "method": "GET",
     "path": "/v1/stats/shielded-count",
-    "description": "Running count of shielded transactions.",
+    "description": "Count of transactions using Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses.",
     "category": "stats",
     "query": [
       "detailed",
@@ -3499,7 +3499,7 @@
           ],
           "default": "false"
         },
-        "description": "Include Sapling and Orchard counts and a fully versus partially shielded breakdown."
+        "description": "Include Sapling, Orchard and Ironwood counts and totals for fully and partially shielded transactions. bothPools counts Sapling and Orchard without Ironwood. ironwoodMixed counts Ironwood with Sapling, Orchard or both. Shielded mining rewards count as partially shielded."
       },
       {
         "name": "since",
@@ -3517,7 +3517,7 @@
   {
     "method": "GET",
     "path": "/v1/stats/shielded-daily",
-    "description": "Daily shielded transaction counts.",
+    "description": "Transaction counts by UTC day for Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses. Each transaction counts once.",
     "category": "stats",
     "query": [
       "since",

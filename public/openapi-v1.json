@@ -14756,7 +14756,7 @@
     "/v1/stats/shielded-count": {
       "get": {
         "operationId": "get_stats_Shielded-count",
-        "summary": "Running count of shielded transactions.",
+        "summary": "Count of transactions using Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses.",
         "tags": [
           "stats"
         ],
@@ -14773,7 +14773,7 @@
               ],
               "default": "false"
             },
-            "description": "Include Sapling and Orchard counts and a fully versus partially shielded breakdown."
+            "description": "Include Sapling, Orchard and Ironwood counts and totals for fully and partially shielded transactions. bothPools counts Sapling and Orchard without Ironwood. ironwoodMixed counts Ironwood with Sapling, Orchard or both. Shielded mining rewards count as partially shielded."
           },
           {
             "name": "since",
@@ -14792,7 +14792,7 @@
         "x-cipherscan-v1-status": "adapter",
         "responses": {
           "200": {
-            "description": "Running count of shielded transactions.",
+            "description": "Count of transactions using Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14937,7 +14937,7 @@
     "/v1/stats/shielded-daily": {
       "get": {
         "operationId": "get_stats_Shielded-daily",
-        "summary": "Daily shielded transaction counts.",
+        "summary": "Transaction counts by UTC day for Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses. Each transaction counts once.",
         "tags": [
           "stats"
         ],
@@ -14969,7 +14969,7 @@
         "x-cipherscan-v1-status": "adapter",
         "responses": {
           "200": {
-            "description": "Daily shielded transaction counts.",
+            "description": "Transaction counts by UTC day for Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses. Each transaction counts once.",
             "content": {
               "application/json": {
                 "schema": {

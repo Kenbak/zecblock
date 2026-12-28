@@ -53,6 +53,24 @@ describe('shielded transaction counts', { skip: !connectionString }, () => {
         SELECT txid FROM transactions WHERE vin_count > 0 AND NOT is_coinbase;
       CREATE TEMP TABLE transaction_outputs AS
         SELECT txid FROM transactions WHERE vout_count > 0;
+      -- Post-quantum entries are stored as rows but not counted in vin_count or vout_count.
+      ALTER TABLE transactions ADD COLUMN version int DEFAULT 6;
+      INSERT INTO blocks VALUES (4, 'd', EXTRACT(EPOCH FROM TIMESTAMPTZ '2026-07-05 12:00Z'));
+      INSERT INTO transactions (txid, block_time, block_height, block_hash, sapling_spend_count,
+          sapling_output_count, orchard_actions, ironwood_actions, vin_count, vout_count, is_coinbase,
+          has_sapling, has_orchard, has_ironwood, version)
+        SELECT v.txid, b.block_time, 4, 'd', 0, 0, v.orchard, v.ironwood, 0, 0, v.coinbase,
+          false, v.orchard > 0, v.has_ironwood, 7
+        FROM blocks b, (VALUES
+          (101, 0, 2, false, true),
+          (102, 0, 2, false, true),
+          (103, 0, 2, false, true),
+          (104, 0, 2, true, true),
+          (105, 2, 0, false, NULL)
+        ) AS v(txid, orchard, ironwood, coinbase, has_ironwood)
+        WHERE b.height = 4;
+      INSERT INTO transaction_inputs VALUES (101);
+      INSERT INTO transaction_outputs VALUES (102);
     `);
   });
 
@@ -62,28 +80,37 @@ describe('shielded transaction counts', { skip: !connectionString }, () => {
   });
 
   test('simple count includes Ironwood and counts each canonical transaction once', async () => {
-    assert.deepEqual(await getShieldedCountSimple(client, since), { since, totalShielded: 12 });
+    assert.deepEqual(await getShieldedCountSimple(client, since), { since, totalShielded: 17 });
   });
 
   test('detailed counts partition every combination of the three pools', async () => {
     const result = await getShieldedCountSince(client, since);
     assert.deepEqual(result.breakdown, {
-      saplingOnly: 3, orchardOnly: 3, ironwoodOnly: 2, bothPools: 1, ironwoodMixed: 3,
+      saplingOnly: 3, orchardOnly: 4, ironwoodOnly: 6, bothPools: 1, ironwoodMixed: 3,
     });
     assert.equal(Object.values(result.breakdown).reduce((sum, count) => sum + count, 0), result.totalShielded);
-    assert.equal(result.fullyShielded, 7);
-    assert.equal(result.partiallyShielded, 5);
+    assert.equal(result.fullyShielded, 9);
+    assert.equal(result.partiallyShielded, 8);
     assert.deepEqual(result.timeRange, {
       firstTx: '2026-07-01T23:30:00.000Z',
-      lastTx: '2026-07-03T00:00:00.000Z',
+      lastTx: '2026-07-05T12:00:00.000Z',
     });
   });
 
   test('a shielded mining reward counts toward the total but cannot be fully shielded', async () => {
-    const result = await getShieldedCountSince(client, '2026-07-03');
-    assert.equal(result.totalShielded, 1);
-    assert.equal(result.fullyShielded, 0);
-    assert.equal(result.partiallyShielded, 1);
+    const later = await getShieldedCountSince(client, '2026-07-04');
+    const all = await getShieldedCountSince(client, '2026-07-03');
+    assert.equal(all.totalShielded - later.totalShielded, 1);
+    assert.equal(all.fullyShielded - later.fullyShielded, 0);
+  });
+
+  test('post-quantum inputs or outputs make a transaction partially shielded', async () => {
+    const result = await getShieldedCountSince(client, '2026-07-04');
+    // Five version 7 transactions: one post-quantum input, one post-quantum
+    // output, one coinbase, and two with no public side.
+    assert.equal(result.totalShielded, 5);
+    assert.equal(result.fullyShielded, 2);
+    assert.equal(Object.values(result.breakdown).reduce((sum, count) => sum + count, 0), 5);
   });
 
   test('daily counts use UTC dates and exclude the upper bound', async () => {

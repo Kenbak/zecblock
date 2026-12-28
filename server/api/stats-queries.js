@@ -5,6 +5,14 @@
 
 const SHIELDED_TX = '(t.has_sapling OR t.has_orchard OR t.has_ironwood)';
 
+// vin_count and vout_count leave out post-quantum (Bonsai) entries, which only
+// version 7 and later can carry, so those versions also check the stored rows.
+const NO_PUBLIC_SIDE = `t.vin_count = 0 AND t.vout_count = 0
+          AND (COALESCE(t.version, 0) < 7 OR (
+            NOT EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = t.txid)
+            AND NOT EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = t.txid)
+          ))`;
+
 /**
  * Get shielded transaction count since a specific date
  * @param {Object} pool - PostgreSQL pool
@@ -27,11 +35,11 @@ async function getShieldedCountSince(pool, since, options = {}) {
     WITH shielded_txs AS (
       SELECT
         t.block_time,
-        t.has_sapling,
-        t.has_orchard,
-        t.has_ironwood,
-        NOT t.is_coinbase
-          AND t.vin_count = 0 AND t.vout_count = 0
+        COALESCE(t.has_sapling, false) AS has_sapling,
+        COALESCE(t.has_orchard, false) AS has_orchard,
+        COALESCE(t.has_ironwood, false) AS has_ironwood,
+        t.is_coinbase IS NOT TRUE
+          AND ${NO_PUBLIC_SIDE}
           AND (
             (t.sapling_spend_count > 0 AND t.sapling_output_count > 0)
             OR t.orchard_actions > 0

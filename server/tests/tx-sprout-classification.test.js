@@ -40,7 +40,6 @@ const { OutputsSection } = load('OutputsSection.tsx', {
   },
   '@/lib/config': { CURRENCY: 'ZEC' },
   '@/lib/zcash': zcash,
-  '@/lib/seo': { truncateHash: (hash, start, end) => hash.slice(0, start) + '...' + hash.slice(-end) },
   '@/components/ui/Card': { Card: container, CardHeader: container, CardBody: container },
   '@/components/ui/Badge': { Badge: container },
   '@/components/ui/TxTypeBadge': { TxTypeBadge: () => null },
@@ -61,7 +60,7 @@ test('transparent outputs link to the spender and show unspent addressless outpu
   assert.match(html, /Spent in /);
   assert.ok(html.includes(`href="/tx/${spender}"`));
   assert.ok(html.includes(`aria-label="Spent in transaction ${spender}"`));
-  assert.match(html, />1234ab\.\.\.abcd<\/a>/);
+  assert.match(html, />1234abcd\.\.\.abcd<\/a>/);
   assert.match(html, /No address.*Unspent/);
 });
 

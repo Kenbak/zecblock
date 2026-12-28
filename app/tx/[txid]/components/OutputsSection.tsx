@@ -3,7 +3,6 @@
 import { isBonsaiAddress } from '@/lib/zcash';
 import Link from 'next/link';
 import { CURRENCY } from '@/lib/config';
-import { truncateHash } from '@/lib/seo';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { TxTypeBadge } from '@/components/ui/TxTypeBadge';
@@ -31,7 +30,7 @@ function OutputSpend({ spent, spentTxid }: { spent?: boolean; spentTxid?: string
         aria-label={`Spent in transaction ${spentTxid}`}
         className="font-mono underline underline-offset-2"
       >
-        {truncateHash(spentTxid, 6, 4)}
+        {`${spentTxid.slice(0, 8)}...${spentTxid.slice(-4)}`}
       </Link>
     </div>
   );

@@ -9244,7 +9244,7 @@ paths:
             enum:
               - daily
               - weekly
-          description: Group swaps by day or by week starting Monday.
+          description: Group swaps by UTC day or by week starting Monday at 00:00 UTC.
         - name: period
           in: query
           required: false
@@ -9257,7 +9257,7 @@ paths:
               - 90d
               - 1y
               - all
-          description: Calendar lookback for swap counts and USD volume.
+          description: Completed UTC days plus today so far (1y = 365 days), or all available history.
       x-cipherscan-legacy-path: /api/crosschain/trends
       x-cipherscan-legacy-method: GET
       x-cipherscan-classification: public

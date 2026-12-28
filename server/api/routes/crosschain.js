@@ -235,40 +235,42 @@ router.get('/api/crosschain/db-stats', async (req, res) => {
 /**
  * GET /api/crosschain/trends
  * Historical volume trends from stored swap data
- * ?period=7d|30d|90d  &granularity=daily|weekly
+ * ?period=7d|30d|90d|1y|all  &granularity=daily|weekly
  */
 router.get('/api/crosschain/trends', validate('crosschainTrends'), async (req, res) => {
+  const period = req.query.period || '30d';
+  const granularity = req.query.granularity || 'daily';
+  const cacheKey = `trends-${period}-${granularity}`;
   try {
-    const period = req.query.period || '30d';
-    const granularity = req.query.granularity || 'daily';
-    const cacheKey = `trends-${period}-${granularity}`;
     const cached = getCached(cacheKey, 300_000);
     if (cached) return res.json(cached);
 
     const pool = req.app.locals.pool;
 
     const days = period === 'all' ? null : period === '1y' ? 365 : period === '7d' ? 7 : period === '90d' ? 90 : 30;
-    const granIsWeekly = granularity === 'weekly';
+    const unit = granularity === 'weekly' ? 'week' : 'day';
 
-    const { rows } = granIsWeekly
-      ? await pool.query(`
-          SELECT DATE_TRUNC('week', day) as period, direction,
-            SUM(swap_count)::int as swap_count, SUM(volume_usd)::float as volume_usd
-          FROM mv_crosschain_trends
-          WHERE ($1::int IS NULL OR day >= CURRENT_DATE - $1::int)
-          GROUP BY period, direction ORDER BY period
-        `, [days])
-      : await pool.query(`
-          SELECT day as period, direction, swap_count, volume_usd
-          FROM mv_crosschain_trends
-          WHERE ($1::int IS NULL OR day >= CURRENT_DATE - $1::int)
-          ORDER BY day
-        `, [days]);
+    // Bucket the original instants in UTC and return calendar labels as text
+    // so the driver never interprets a date as local midnight.
+    const { rows } = await pool.query(`
+      SELECT to_char(date_trunc($1, swap_created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS period,
+             direction, COUNT(*)::int AS swap_count,
+             COALESCE(SUM(source_amount_usd), 0)::float AS volume_usd
+      FROM cross_chain_swaps
+      WHERE status = 'SUCCESS'
+        AND swap_created_at >= COALESCE(
+          ((now() AT TIME ZONE 'UTC')::date - $2::int)::timestamp AT TIME ZONE 'UTC',
+          '-infinity'::timestamptz
+        )
+        AND swap_created_at <= now()
+      GROUP BY period, direction
+      ORDER BY period
+    `, [unit, days]);
 
     // Pivot into { period, inflow_volume, outflow_volume, inflow_count, outflow_count }
     const byPeriod = {};
     for (const r of rows) {
-      const key = r.period.toISOString().slice(0, 10);
+      const key = r.period;
       if (!byPeriod[key]) byPeriod[key] = { date: key, inflowVolume: 0, outflowVolume: 0, inflowCount: 0, outflowCount: 0 };
       if (r.direction === 'inflow') {
         byPeriod[key].inflowVolume = parseFloat(r.volume_usd);

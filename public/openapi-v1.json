@@ -13401,7 +13401,7 @@
                 "weekly"
               ]
             },
-            "description": "Group swaps by day or by week starting Monday."
+            "description": "Group swaps by UTC day or by week starting Monday at 00:00 UTC."
           },
           {
             "name": "period",
@@ -13418,7 +13418,7 @@
                 "all"
               ]
             },
-            "description": "Calendar lookback for swap counts and USD volume."
+            "description": "Completed UTC days plus today so far (1y = 365 days), or all available history."
           }
         ],
         "x-cipherscan-legacy-path": "/api/crosschain/trends",

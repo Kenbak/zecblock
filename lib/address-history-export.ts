@@ -110,8 +110,9 @@ export async function exportAddressHistory({
       seen.add(tx.txid);
       const timestamp = new Date(Number(tx.blockTime) * 1000).toISOString().replace('.000Z', 'Z');
       const day = timestamp.slice(0, 10);
-      // Pages are ordered by height. Finish the page even if block times vary.
-      if (day < from) pastStart = true;
+      // Pages are ordered by height, and block times can run up to about two
+      // hours out of order: stop only once rows are clearly older than From.
+      if (from && Number(tx.blockTime) * 1000 < Date.parse(from) - 3 * 3_600_000) pastStart = true;
       if (day < from || (to && day > to)) continue;
       if (!oldest || day < oldest) oldest = day;
       const amount = parseSafeZatoshi(tx.netChange);

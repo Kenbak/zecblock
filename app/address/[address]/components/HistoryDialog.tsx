@@ -41,7 +41,7 @@ export function HistoryDialog({ address, onClose }: { address: string; onClose: 
       });
       signal.throwIfAborted();
       if (result.count || result.partial) downloadFile(result.csv, result.filename, 'text/csv;charset=utf-8');
-      const summary = result.count ? `Downloaded ${result.count.toLocaleString()} transactions.` : 'No matching transactions in the rows checked.';
+      const summary = result.count ? `Downloaded ${result.count.toLocaleString()} transaction${result.count === 1 ? '' : 's'}.` : 'No matching transactions in the rows checked.';
       setStatus([result.partial && partialNotice, summary, result.pricesUnavailable && 'Prices unavailable.'].filter(Boolean).join(' '));
     } catch {
       if (!signal.aborted) setStatus('Couldn’t download history. Try again.');

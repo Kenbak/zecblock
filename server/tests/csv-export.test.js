@@ -62,7 +62,7 @@ test('history follows opaque cursors serially and includes both UTC boundaries, 
     if (calls.length === 1) return page(Array.from({ length: 100 }, (_, i) => tx(i, 86400)), 300, 'abc+d=');
     if (calls.length === 2) return page([
       tx(100, 86399, '2100000000000000'), tx(101, 0, -1), tx(102, 0, 0),
-      ...Array.from({ length: 97 }, (_, i) => tx(103 + i, -1)),
+      ...Array.from({ length: 97 }, (_, i) => tx(103 + i, -4 * 3600)),
     ], 300, 'older');
     return ok({ points: [{ date: day, priceUsd: 12.34 }] });
   }, { from: day, to: day, progress: (...args) => progress.push(args), sleep: async ms => waits.push(ms) });
@@ -75,6 +75,15 @@ test('history follows opaque cursors serially and includes both UTC boundaries, 
   assert.match(result.csv, /2026-01-05T00:00:00Z","sent","-0.00000001","12.34"/);
   assert.match(result.csv, /"sent","0","12.34"/);
   assert.equal(result.partial, false);
+});
+
+test('a block time slightly out of order at the From boundary does not end the export early', async () => {
+  let calls = 0;
+  const result = await run(async () => ++calls === 1
+    ? page(Array.from({ length: 100 }, (_, i) => tx(i, i ? 60 : -30)), 101, 'older')
+    : page([tx(100, 30)], 101), { from: day, currency: 'TAZ' });
+  assert.equal(calls, 2);
+  assert.equal(result.count, 100);
 });
 
 test('10,000 rows read marks a truncated file even when all rows are outside the requested dates', async () => {

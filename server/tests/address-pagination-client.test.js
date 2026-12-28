@@ -177,6 +177,29 @@ test('optional price enrichment cannot crash address rendering and preserves val
   }
 });
 
+test('history CSV is available for active transparent and post-quantum addresses with page exports preserved', () => {
+  const { AddressHeader } = loadAddressComponent('components/AddressHeader.tsx', 'TAZ', {
+    './HistoryDialog': { HistoryDialog: () => null },
+    '@/components/ui/TxTypeBadge': { TxTypeBadge: () => null },
+    '@/components/ui/Badge': { Badge: () => null },
+    '@/components/AddressLabel': { AddressLabel: () => null },
+    './icons': { Icons: { Shield: () => null } },
+    '@/components/ExportButton': { ExportButton: props => React.createElement('button', {
+      'data-history': Boolean(props.onExportHistory),
+    }, props.csvHeaders.join(',')) },
+  });
+  for (const [type, color, transactionCount, enabled] of [
+    ['transparent', 'gold', 1, true], ['transparent', 'pq', 5, true],
+    ['transparent', 'gold', 0, false], ['shielded', 'purple', 1, false], ['unified', 'purple', 1, false],
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(AddressHeader, {
+      address: 'fixture', typeInfo: { color }, data: { type, transactionCount, transactions: [] },
+    }));
+    assert.ok(html.includes(`data-history="${enabled}"`));
+    assert.ok(html.includes('TXID,Block,Timestamp,Type,Amount (TAZ)'));
+  }
+});
+
 test('address server/loading/empty/overview amounts and metadata use the configured network currency', async () => {
   const meta = { balance: 1.5, txCount: 1, type: 'transparent', isShielded: false };
   for (const currency of ['ZEC', 'TAZ', 'CTAZ']) {

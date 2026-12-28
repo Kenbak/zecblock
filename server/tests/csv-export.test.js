@@ -27,3 +27,143 @@ test('zatoshi strings convert to exact decimal ZEC', () => {
   assert.equal(csv.zatToZecString('-81090248'), '-0.81090248');
   assert.equal(csv.zatToZecString('2100000000000000'), '21000000');
 });
+
+function load(name, imports = {}) {
+  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../lib', name + '.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  new Function('require', 'exports', code)(key => imports[key], exports);
+  return exports;
+}
+const { exportAddressHistory, partialNotice } = load('address-history-export', {
+  './csv': csv, './api-client': load('api-client'), './format-numbers': load('format-numbers'),
+});
+const day = '2026-01-05';
+const midnight = Date.parse(day) / 1000;
+const tx = (id, seconds = 0, netChange = 1) => ({
+  txid: String(id), blockTime: String(midnight + seconds), netChange, blockHeight: 500,
+});
+const ok = data => Response.json({ data, meta: { requestId: 'fixture', network: 'mainnet' } });
+function page(transactions, total = transactions.length, nextCursor = null) {
+  return ok({ transactions, pagination: { total, hasNext: !!nextCursor, nextCursor, snapshotHeight: 999 } });
+}
+function run(fetch, options = {}) {
+  return exportAddressHistory({
+    address: 't1example', currency: 'ZEC', apiUrl: '', signal: new AbortController().signal,
+    fetch, now: () => Date.parse('2026-01-06'), sleep: async () => {}, progress: () => {}, ...options,
+  });
+}
+
+test('history follows opaque cursors serially and includes both UTC boundaries, stopping below From', async () => {
+  const calls = [], waits = [], progress = [];
+  const result = await run(async url => {
+    calls.push(url);
+    if (calls.length === 1) return page(Array.from({ length: 100 }, (_, i) => tx(i, 86400)), 300, 'abc+d=');
+    if (calls.length === 2) return page([
+      tx(100, 86399, '2100000000000000'), tx(101, 0, -1), tx(102, 0, 0),
+      ...Array.from({ length: 97 }, (_, i) => tx(103 + i, -1)),
+    ], 300, 'older');
+    return ok({ points: [{ date: day, priceUsd: 12.34 }] });
+  }, { from: day, to: day, progress: (...args) => progress.push(args), sleep: async ms => waits.push(ms) });
+  assert.deepEqual(calls, ['/v1/addresses/t1example?limit=100', '/v1/addresses/t1example?limit=100&page=2&cursor=abc%2Bd%3D',
+    '/v1/valuation/history?period=30d']);
+  assert.deepEqual(waits, [700, 700]);
+  assert.deepEqual(progress, [[100, 300], [200, 300]]);
+  assert.equal(result.count, 3);
+  assert.match(result.csv, /2026-01-05T23:59:59Z","received","21000000","12.34"/);
+  assert.match(result.csv, /2026-01-05T00:00:00Z","sent","-0.00000001","12.34"/);
+  assert.match(result.csv, /"sent","0","12.34"/);
+  assert.equal(result.partial, false);
+});
+
+test('10,000 rows read marks a truncated file even when all rows are outside the requested dates', async () => {
+  for (const total of [10000, 10001]) {
+    let calls = 0;
+    const result = await run(async () => {
+      const start = calls++ * 100;
+      return page(Array.from({ length: 100 }, (_, i) => tx(start + i)), total, start + 100 < total ? 'next' : null);
+    }, { to: total > 10000 ? '2025-01-01' : '', currency: 'TAZ' });
+    assert.equal(calls, 100);
+    assert.match(result.csv, /Amount \(TAZ\)/);
+    assert.equal(result.partial, total > 10000);
+    if (result.partial) {
+      assert.equal(result.count, 0);
+      assert.match(result.filename, /-partial\.csv$/);
+      assert.ok(result.csv.trimEnd().split('\r\n').at(-1).startsWith(`"${partialNotice}"`));
+    } else {
+      assert.equal(result.count, 10000);
+      assert.equal(result.filename, 'address-t1example-history.csv');
+    }
+  }
+});
+
+test('rate limits, network errors and 5xx retry the same request with bounded waits', async () => {
+  for (const [retry, expected] of [['3', 3000], ['600', 60000]]) {
+    const waits = [], calls = [];
+    await run(async url => {
+      calls.push(url);
+      if (calls.length === 1) return new Response(null, { status: 429, headers: { 'Retry-After': retry } });
+      if (calls.length === 2) throw new TypeError('offline');
+      return page([tx(1)]);
+    }, { sleep: async ms => waits.push(ms), currency: 'TAZ' });
+    assert.deepEqual(waits, [expected, 700]);
+    assert.equal(new Set(calls).size, 1);
+  }
+  let attempts = 0;
+  await assert.rejects(run(async () => {
+    if (!attempts++) return page(Array.from({ length: 100 }, (_, i) => tx(i)), 101, 'next');
+    return new Response(null, { status: 503 });
+  }), /Retries exhausted/);
+  assert.equal(attempts, 4);
+});
+
+test('abort cancels waiting and cannot turn an aborted price request into a download', async () => {
+  for (const duringPrice of [true, false]) {
+    const controller = new AbortController();
+    await assert.rejects(run(async (url, { signal }) => {
+      assert.equal(signal, controller.signal);
+      if (!duringPrice) return new Response(null, { status: 429 });
+      if (url.includes('valuation')) controller.abort();
+      return page([tx(1)]);
+    }, { signal: controller.signal, sleep: async () => { if (!duringPrice) controller.abort(); } }), { name: 'AbortError' });
+  }
+});
+
+test('unsafe amounts, duplicates and missing continuation fail without a file', async () => {
+  for (const invalid of [
+    () => page([tx(1, 0, '9007199254740993')]), () => page([tx(1), tx(1)]), () => page([tx(1)], 101),
+  ]) await assert.rejects(run(async () => invalid()));
+});
+
+test('today and gaps stay blank, testnet skips valuation, price failure preserves exact history', async () => {
+  for (const currency of ['ZEC', 'TAZ']) {
+    const calls = [];
+    const result = await run(async url => {
+      calls.push(url);
+      if (url.includes('valuation')) return ok({ points: [{ date: day, priceUsd: 0 }, { date: '2026-01-06', priceUsd: 42 }] });
+      return page([tx(1, 86400), tx(2), tx(3, -35 * 86400)]);
+    }, { currency });
+    assert.equal(calls.length, currency === 'ZEC' ? 2 : 1);
+    if (currency === 'ZEC') assert.match(calls[1], /period=90d/);
+    assert.equal(result.csv.match(/"0.00000001","",""/g).length, 3);
+  }
+  const result = await run(async url => url.includes('valuation') ? new Response(null, { status: 404 }) : page([tx(1)]));
+  assert.equal(result.pricesUnavailable, true);
+  assert.match(result.csv, /"0.00000001","",""/);
+});
+
+test('cursor expiry, snapshot changes and a missing cursor reject the whole export', async () => {
+  for (const failure of ['expired', 'changed', 'absent']) {
+    let calls = 0;
+    await assert.rejects(run(async () => {
+      if (!calls++) return page(Array.from({ length: 100 }, (_, i) => tx(i)), 101, failure === 'absent' ? null : 'next');
+      if (failure === 'expired') return new Response(null, { status: 409 });
+      return ok({ transactions: [tx(100)], pagination: {
+        total: 101, hasNext: false,
+        nextCursor: null, snapshotHeight: 123,
+      } });
+    }));
+    assert.equal(calls, failure === 'absent' ? 1 : 2);
+  }
+});

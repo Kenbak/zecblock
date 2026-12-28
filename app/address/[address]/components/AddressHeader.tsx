@@ -1,5 +1,7 @@
 'use client';
 import { TxTypeBadge } from '@/components/ui/TxTypeBadge';
+import { useState } from 'react';
+import { HistoryDialog } from './HistoryDialog';
 
 import { ExportButton } from '@/components/ExportButton';
 import { AddressLabel } from '@/components/AddressLabel';
@@ -23,6 +25,8 @@ export function AddressHeader({
   data,
   typeInfo,
 }: AddressHeaderProps) {
+  const [showHistory, setShowHistory] = useState(false);
+  const hasHistory = data.type === 'transparent' && (data.transactionCount ?? data.transactions.length) > 0;
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -56,6 +60,7 @@ export function AddressHeader({
           csvData={data.transactions}
           filename={`address-${address.slice(0, 12)}`}
           type="both"
+          onExportHistory={hasHistory ? () => setShowHistory(true) : undefined}
           label="Export"
           csvHeaders={['TXID', 'Block', 'Timestamp', 'Type', `Amount (${CURRENCY})`]}
           csvMapper={(tx: Transaction) => [
@@ -66,6 +71,7 @@ export function AddressHeader({
             tx.amount.toFixed(8),
           ]}
         />
+        {showHistory && <HistoryDialog address={address} onClose={() => setShowHistory(false)} />}
     </div>
   );
 }

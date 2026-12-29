@@ -8,7 +8,7 @@ const {createAnalyticsClient}=require('../../v1/lib/ask-analytics-client');
 const VERIFIED='verified canonical records',UNVERIFIED='source-defined coverage; independent historical completeness unverified';
 
 test('only canonical chain datasets are labelled verified; everything else defaults to unverified',()=>{
- assert.deepEqual([...canonicalIds].sort(),['activity_daily','blocks','issuance','issuance_daily','transactions']);
+ assert.deepEqual([...canonicalIds].sort(),['activity_daily','blocks','issuance','issuance_daily','transactions','transparent_inputs','transparent_outputs']);
  for(const id of canonicalIds)assert.ok(researchIds.includes(id),id);
  for(const id of researchIds)assert.equal(resultNotes([id]).coverage,canonicalIds.includes(id)?VERIFIED:UNVERIFIED,id);
  // Provider, observer, node-reported, registry-attributed and price-based datasets.

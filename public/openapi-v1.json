@@ -1028,6 +1028,8 @@
                             "swaps",
                             "addresses",
                             "address_activity",
+                            "transparent_outputs",
+                            "transparent_inputs",
                             "activity_daily",
                             "address_daily",
                             "flow_daily",

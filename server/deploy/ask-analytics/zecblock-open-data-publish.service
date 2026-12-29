@@ -19,5 +19,5 @@ InaccessiblePaths=-/run/ask-public-db
 PrivateTmp=yes
 PrivateDevices=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-MemoryMax=4G
+MemoryMax=8G
 TasksMax=64

@@ -49,6 +49,8 @@ CREATE TABLE fixture_private.utxo_daily(date date PRIMARY KEY,utxos bigint,unspe
 CREATE TABLE fixture_private.post_quantum_blocks(height bigint PRIMARY KEY,timestamp bigint,bonsai_transactions bigint,bonsai_bytes bigint,bonsai_fees bigint,from_shielded bigint,from_legacy bigint,from_exposed bigint,from_mining bigint,to_shielded bigint,to_legacy bigint,to_fee bigint);
 CREATE TABLE fixture_private.quantum_exposure_daily(date date PRIMARY KEY,height bigint,exposed bigint,addresses bigint,outputs bigint,exchange bigint,exchange_addresses bigint,mining bigint,other_labelled bigint,unlabelled bigint,idle_lt_1y bigint,idle_1_3y bigint,idle_3_5y bigint,idle_5y_plus bigint);
 CREATE TABLE fixture_private.post_quantum_sources(height bigint,timestamp bigint,address text,amount bigint,key_was_exposed boolean,PRIMARY KEY(height,address));
+CREATE TABLE fixture_private.transparent_outputs(txid text,output_index integer,height integer,timestamp bigint,address text,value bigint,script_type text,coinbase boolean,PRIMARY KEY(txid,output_index));
+CREATE TABLE fixture_private.transparent_inputs(txid text,input_index integer,height integer,timestamp bigint,prev_txid text,prev_output_index integer,address text,value bigint,PRIMARY KEY(txid,input_index));
 CREATE TABLE fixture_private.post_quantum_transactions(txid text PRIMARY KEY,height bigint,timestamp bigint,tx_index integer,flow text,with_shielded boolean);
 CREATE TABLE fixture_private.value_pools_daily(date date PRIMARY KEY,height bigint,hash text,observed_blocks bigint,day_blocks bigint,transparent bigint,sprout bigint,sapling bigint,orchard bigint,ironwood bigint,lockbox bigint,nsm bigint,chain_supply bigint);
 CREATE TABLE fixture_private.swap_daily(date date,venue text,direction text,chain text,token text,swaps bigint,zec bigint,usd bigint,missing_zec bigint,missing_usd bigint,PRIMARY KEY(date,venue,direction,chain,token));
@@ -78,6 +80,8 @@ CREATE VIEW analytics_public.utxo_daily_query WITH(security_barrier=true) AS SEL
 CREATE VIEW analytics_public.post_quantum_blocks_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.post_quantum_blocks;
 CREATE VIEW analytics_public.quantum_exposure_daily_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.quantum_exposure_daily;
 CREATE VIEW analytics_public.post_quantum_sources_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.post_quantum_sources;
+CREATE VIEW analytics_public.transparent_outputs_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.transparent_outputs;
+CREATE VIEW analytics_public.transparent_inputs_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.transparent_inputs;
 CREATE VIEW analytics_public.post_quantum_transactions_query WITH(security_barrier=true) AS SELECT * FROM fixture_private.post_quantum_transactions;
 REVOKE ALL ON ALL TABLES IN SCHEMA fixture_private,analytics_public FROM PUBLIC;
 GRANT USAGE ON SCHEMA analytics_public TO ask_eval_reader;
@@ -113,6 +117,8 @@ INSERT INTO fixture_private.utxo_daily SELECT d,27000000+i,u,u*20/100,u*15/100,u
 INSERT INTO fixture_private.post_quantum_blocks SELECT 3684999+i,1797465600+25*i,i%3,500*(i%3),1000*(i%3),0,CASE WHEN i%10=0 THEN 2000000 ELSE 0 END,CASE WHEN i%20=0 THEN 1000000 ELSE 0 END,0,0,0,1000*(i%3) FROM generate_series(1,200) i;
 INSERT INTO fixture_private.quantum_exposure_daily VALUES('2026-12-16',3684503,702081316536522,289000,97,410712500000000,147,525700000000,7136200000000,283707000000000,677510500000000,6502100000000,7843400000000,10225300000000),('2026-12-17',3685417,708756279365070,289322,97,411888403399814,148,491280627845,7136211408921,289240383928490,684184020269122,6503534228183,7842621427300,10226103440465);
 INSERT INTO fixture_private.post_quantum_sources SELECT 3685000+i,1797465600+25*i,'t1src'||(i%7),1000*i,i%3<>0 FROM generate_series(1,40) i;
+INSERT INTO fixture_private.transparent_outputs SELECT 'outtx'||i,0,3700000+i,1797840600+25*i,'t1fixture'||i,(i+1)*100000000::bigint,'pubkeyhash',i%5=0 FROM generate_series(0,60) i;
+INSERT INTO fixture_private.transparent_inputs SELECT 'intx'||i,0,3700100+i,1797843100+25*i,'outtx'||i,0,'t1fixture'||i,(i+1)*100000000::bigint FROM generate_series(0,60) i WHERE i%3=0;
 INSERT INTO fixture_private.post_quantum_transactions SELECT 'pqtx'||i,3685000+i,1797465600+25*i,1,CASE i%3 WHEN 0 THEN 'into' WHEN 1 THEN 'out' ELSE 'within' END,i%2=0 FROM generate_series(1,60) i;
 -- Node pool snapshots from 2026-09-28: transparent shrinks 10 ZEC a day, the lockbox grows 216 ZEC a day, NSM stays zero before NU7.
 INSERT INTO fixture_private.value_pools_daily SELECT d,3498000+i*1150,'fixture_pools_'||i,1145,1150,t,1300000000000,42000000000000,34000000000000,419000000000000,l,0,t+1300000000000+42000000000000+34000000000000+419000000000000+l FROM (SELECT d::date,row_number() OVER(ORDER BY d) AS i FROM generate_series(DATE '2026-09-28',DATE '2026-11-15','1 day') d) x,LATERAL (SELECT 119700000000000000/100-i*1000000000 AS t,7000000000000+i*21600000000 AS l) v;

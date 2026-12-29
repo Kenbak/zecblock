@@ -13,9 +13,9 @@ GROUP BY 1 ORDER BY 1`;
 test('the core transactions dataset lists both action counts in every catalogue',()=>{
  for(const extended of [false,true]){
   const transactions=catalogueFor(extended).find(d=>d.id==='transactions');
-  assert.deepEqual(transactions.columns.split(', ').slice(-2),['orchard_actions','ironwood_actions']);
+  assert.ok(transactions.columns.includes(', orchard_actions, ironwood_actions,'));
   assert.match(transactions.description,/reveal no amounts/);
-  assert.match(instructionsFor(extended),/transactions\([^)]*,orchard_actions,ironwood_actions\)/);
+  assert.match(instructionsFor(extended),/transactions\([^)]*,orchard_actions,ironwood_actions[,)]/);
   assert.match(instructionsFor(extended),/never present actions as payments/);
  }
 });

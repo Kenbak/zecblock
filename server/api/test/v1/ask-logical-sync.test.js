@@ -885,6 +885,20 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    assert.deepEqual((await reader.query("SELECT dataset,ready FROM analytics_public.dataset_coverage WHERE dataset LIKE 'transparent%' ORDER BY dataset")).rows,[{dataset:'transparent_inputs',ready:true},{dataset:'transparent_outputs',ready:true}]);
    assert.deepEqual((await reader.query("SELECT output_index,address,value::text,script_type,coinbase FROM analytics_public.transparent_outputs_query WHERE txid='b1-tx' ORDER BY output_index")).rows,[{output_index:0,address:'t1fixture',value:'1000',script_type:'pubkeyhash',coinbase:false},{output_index:1,address:null,value:'1001',script_type:'nulldata',coinbase:false}]);
    assert.deepEqual((await reader.query("SELECT input_index,prev_txid,prev_output_index,value::text FROM analytics_public.transparent_inputs_query WHERE txid='b1-tx'")).rows,[{input_index:0,prev_txid:'previous',prev_output_index:3,value:'9007199254740993'}]);
+   // Lookup index and plain-join view: same rows, spent lookups by index, and back.
+   const spend="SELECT txid,input_index,prev_output_index FROM analytics_public.transparent_inputs_query WHERE prev_txid='previous' ORDER BY 1,2";
+   const spends=(await reader.query(spend)).rows;assert.ok(spends.some(r=>r.txid==='b1-tx'));
+   await refuse(target,read('transparent-inputs-view-v1.sql'),/transparent-index-v1\.sql required/);
+   // CREATE INDEX CONCURRENTLY needs one statement per query.
+   const steps=read('transparent-index-v1.sql').replace(/^--.*$/gm,'').match(/\s*DO \$\$[\s\S]*?END\$\$;|[^;]+;/g).map(s=>s.trim());
+   assert.ok(steps.some(s=>s.startsWith('CREATE INDEX CONCURRENTLY'))&&steps.at(-1)==='RESET ROLE;');
+   for(const step of steps)await target.query(step);
+   await target.query('RESET lock_timeout;RESET statement_timeout;RESET maintenance_work_mem;RESET temp_file_limit');
+   await target.query(read('transparent-inputs-view-v1.sql'));
+   assert.deepEqual((await reader.query(spend)).rows,spends);
+   await target.query(read('transparent-inputs-view-v1-rollback.sql'));
+   assert.deepEqual((await reader.query(spend)).rows,spends);
+   await target.query(read('transparent-inputs-view-v1.sql'));
    const totals=(await reader.query('SELECT (SELECT count(*) FROM analytics_public.transparent_outputs_query)::int AS o,(SELECT count(*) FROM analytics_public.transparent_inputs_query)::int AS i,sum(outputs)::int AS co,sum(inputs)::int AS ci FROM analytics_public.transparent_counts_query')).rows[0];
    assert.ok(totals.o>0&&totals.i>0);assert.deepEqual([totals.o,totals.i],[totals.co,totals.ci]);
    for(const sql of ['SELECT * FROM public.transaction_outputs','SELECT * FROM public.transaction_inputs','SELECT spent FROM analytics_public.transparent_outputs_query'])await refuse(reader,sql,/permission|does not exist/);

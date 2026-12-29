@@ -29,6 +29,57 @@ const { generateTxSummary } = load('tx-summary.tsx', {
 const base = { inputs: [], outputs: [], saplingSpendCount: 0, saplingOutputCount: 0, orchardActions: 0, ironwoodActions: 0, hasShieldedData: true };
 const summary = (data) => renderToStaticMarkup(React.createElement(React.Fragment, null, generateTxSummary(data, classifyTransaction(data))));
 
+const { transformExpressTxData } = load('transform-tx-data.ts', {
+  '@/lib/format-numbers': { zatToZec: value => Number(value) / 1e8 },
+});
+const container = ({ children }) => children;
+const { OutputsSection } = load('OutputsSection.tsx', {
+  'next/link': ({ href, children, prefetch, ...props }) => {
+    assert.equal(prefetch, false);
+    return React.createElement('a', { href, ...props }, children);
+  },
+  '@/lib/config': { CURRENCY: 'ZEC' },
+  '@/lib/zcash': zcash,
+  '@/components/ui/Card': { Card: container, CardHeader: container, CardBody: container },
+  '@/components/ui/Badge': { Badge: container },
+  '@/components/ui/TxTypeBadge': { TxTypeBadge: () => null },
+  '@/components/ui/RedactedAmount': { RedactedAmount: () => null },
+  '@/components/CopyButton': { CopyButton: () => null },
+});
+function renderOutputs(outputs, overrides = {}) {
+  const data = transformExpressTxData({ status: 'confirmed', isCanonical: true, outputs, ...overrides });
+  return renderToStaticMarkup(React.createElement(OutputsSection, { data, classification: classifyTransaction(data) }));
+}
+
+test('transparent outputs link to the spender and show unspent addressless outputs', () => {
+  const spender = '1234abcd'.repeat(8);
+  const html = renderOutputs([
+    { address: 't1Out', value: '123', spent: true, spent_txid: spender },
+    { address: null, value: '400', spent: false, spent_txid: null },
+  ]);
+  assert.match(html, /Spent in /);
+  assert.ok(html.includes(`href="/tx/${spender}"`));
+  assert.ok(html.includes(`aria-label="Spent in transaction ${spender}"`));
+  assert.match(html, />1234abcd\.\.\.abcd<\/a>/);
+  assert.match(html, /No address.*Unspent/);
+});
+
+test('data outputs, older responses and noncanonical transactions have no spend label', () => {
+  const output = { value: '100', spent: false, spent_txid: null };
+  const hidden = /Unspent|Spent in|href="\/tx\//;
+  assert.doesNotMatch(renderOutputs([
+    { ...output, script_type: 'nulldata' },
+    { ...output, address: null, value: '0' },
+    { value: '10', spent: false },
+    { value: '10', spent: true },
+    { value: '10', spent_txid: null },
+    { ...output, spent: true },
+  ]), hidden);
+  for (const status of ['stale', 'pending']) {
+    assert.doesNotMatch(renderOutputs([output], { status, isCanonical: false }), hidden);
+  }
+});
+
 // Mainnet c0174bcd…7e1a (block 3,537,885): one JoinSplit releasing
 // 9,093.61122623 ZEC from Sprout into two Sapling outputs.
 const sproutToSapling = { ...base, hasSprout: true, saplingOutputCount: 2, valueBalanceSapling: -9093.61102623, valueBalanceSprout: 9093.61122623 };

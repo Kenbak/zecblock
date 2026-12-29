@@ -504,7 +504,7 @@ const MANIFEST = [
   },
   {
     method: 'GET', legacyPath: '/api/tx/:txid', file: 'server/api/routes/transactions/tx-detail.js',
-    classification: 'public', domain: 'transactions', auth: 'none', description: 'Full transaction detail (inputs, outputs, cross-chain bridge match).',
+    classification: 'public', domain: 'transactions', auth: 'none', description: 'Full transaction detail (inputs, outputs with spent_txid, cross-chain bridge match).',
     v1: {
       path: '/v1/transactions/:txid', status: 'adapter', shape: 'passthrough',
       zatoshiFields: [

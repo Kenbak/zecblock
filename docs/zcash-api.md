@@ -80,7 +80,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 ### Transactions
 
 - `GET /v1/transactions`: Cursor-paginated transaction list with type filter. fee, total_input and total_output use zatoshis.
-- `GET /v1/transactions/:txid`: Full transaction detail (inputs, outputs, cross-chain bridge match). Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display.
+- `GET /v1/transactions/:txid`: Full transaction detail (inputs, outputs with spent_txid, cross-chain bridge match). Use fields ending in Zat or Zats for exact decimal-string zatoshis. ZEC numbers are for display. On the canonical chain, outputs[].spent_txid identifies the indexed spending transaction. It is null for unspent outputs or when unavailable. Outputs with script_type nulldata cannot be spent.
 - `GET /v1/transactions/:txid/linkability`: Linkability analysis for one transaction.
 - `GET /v1/transactions/:txid/raw`: Raw transaction hex.
 - `GET /v1/transactions/:txid/verbose`: Verbose decoded transaction (zebra getrawtransaction verbose=1).

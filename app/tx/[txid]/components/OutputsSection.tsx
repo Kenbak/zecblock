@@ -17,6 +17,25 @@ interface OutputsSectionProps {
   onCopy: (text: string, label: string) => void;
 }
 
+function OutputSpend({ spent, spentTxid }: { spent?: boolean; spentTxid?: string | null }) {
+  if (spent === false && spentTxid === null) return <div className="text-xs text-muted">Unspent</div>;
+  if (spent !== true || !spentTxid) return null;
+
+  return (
+    <div className="text-xs text-muted">
+      <span aria-hidden="true">Spent in </span>
+      <Link
+        href={`/tx/${spentTxid}`}
+        prefetch={false}
+        aria-label={`Spent in transaction ${spentTxid}`}
+        className="font-mono underline underline-offset-2"
+      >
+        {`${spentTxid.slice(0, 8)}...${spentTxid.slice(-4)}`}
+      </Link>
+    </div>
+  );
+}
+
 export function OutputsSection({
   data,
   classification,
@@ -128,6 +147,9 @@ export function OutputsSection({
                     </div>
                   ) : (
                     <span className="text-xs text-muted font-mono italic">No address</span>
+                  )}
+                  {data.isCanonical && data.status === 'confirmed' && !output.isDataOnly && (
+                    <OutputSpend spent={output.spent} spentTxid={output.spentTxid} />
                   )}
                 </div>
                 <span className="text-caption font-mono text-primary shrink-0 tabular-nums">

@@ -7,7 +7,7 @@ const txDetailRouter = require('../api/routes/transactions/tx-detail');
 
 const TXID = 'c'.repeat(64);
 
-function createFakePool({ txRow, bridgeThrows = false, venueRows = [], venueThrows = false }) {
+function createFakePool({ txRow, outputs = [], bridgeThrows = false, venueRows = [], venueThrows = false }) {
   const calls = { tx: 0, inputs: 0, outputs: 0, height: 0, bridge: 0, venue: 0, staking: 0 };
   return {
     calls,
@@ -26,7 +26,8 @@ function createFakePool({ txRow, bridgeThrows = false, venueRows = [], venueThro
       }
       if (sql.includes('FROM transaction_outputs')) {
         calls.outputs++;
-        return { rows: [{ address: 'addrOut', value: 490000, vout_index: 0, spent: false }] };
+        assert.match(sql, /CASE WHEN spent THEN .* AS spent_txid/);
+        return { rows: outputs };
       }
       if (sql.includes('SELECT MAX(height) as max_height FROM blocks')) {
         calls.height++;
@@ -101,8 +102,11 @@ const baseTxRow = {
   is_canonical: true,
 };
 
+const spentOutput = { address: 'addrOut', value: 490000, vout_index: 0, spent: true, spent_txid: 'd'.repeat(64) };
+const unspentOutput = { address: null, value: 10000, vout_index: 1, spent: false, spent_txid: null };
+
 test('runs the independent tx-detail lookups exactly once each (parallel batch, not N sequential retries)', async () => {
-  const pool = createFakePool({ txRow: baseTxRow });
+  const pool = createFakePool({ txRow: baseTxRow, outputs: [spentOutput] });
   const result = await requestTx(pool);
 
   assert.equal(result.status, 200);
@@ -163,8 +167,9 @@ test('does not invent zero-valued exact fields when indexed values are unavailab
   assert.equal(result.body.valueBalanceZat, null);
 });
 
-test('deep-confirmed transaction gets a long-lived but reorg-safe Cache-Control header', async () => {
-  const pool = createFakePool({ txRow: { ...baseTxRow, block_height: 999900 } });
+test('deep-confirmed transaction with only spent and data outputs gets a long-lived cache header', async () => {
+  const dataOutput = { address: null, value: '0', spent: false, spent_txid: null, script_type: 'nulldata' };
+  const pool = createFakePool({ txRow: { ...baseTxRow, block_height: 999900 }, outputs: [spentOutput, dataOutput] });
   const result = await requestTx(pool);
 
   assert.equal(result.status, 200);
@@ -172,14 +177,20 @@ test('deep-confirmed transaction gets a long-lived but reorg-safe Cache-Control 
   assert.equal(result.headers.get('cache-control'), 'public, s-maxage=3600, stale-while-revalidate=86400');
 });
 
-test('recently-confirmed transaction gets a short, revalidating Cache-Control header', async () => {
-  const pool = createFakePool({ txRow: { ...baseTxRow, block_height: 999999 } });
-  const result = await requestTx(pool);
-
-  assert.equal(result.status, 200);
-  assert.equal(result.body.confirmations, 2); // 1000000 - 999999 + 1
-  assert.equal(result.headers.get('cache-control'), 'public, s-maxage=15, stale-while-revalidate=120');
-});
+for (const [confirmations, outputs] of [
+  [100, [spentOutput, unspentOutput]],
+  [99, [spentOutput]],
+  [99, [spentOutput, unspentOutput]],
+]) {
+  test(`tx detail returns spender ids and revalidates quickly at ${confirmations} confirmations with ${outputs.length - 1} unspent`, async () => {
+    const pool = createFakePool({ txRow: { ...baseTxRow, block_height: 1000001 - confirmations }, outputs });
+    const result = await requestTx(pool);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.confirmations, confirmations);
+    assert.deepEqual(result.body.outputs, outputs);
+    assert.equal(result.headers.get('cache-control'), 'public, s-maxage=15, stale-while-revalidate=120');
+  });
+}
 
 test('a transaction with no recorded block (unknown status) is never cached', async () => {
   const pool = createFakePool({

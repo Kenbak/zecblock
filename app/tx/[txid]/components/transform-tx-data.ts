@@ -12,7 +12,10 @@ export function transformExpressTxData(txData: any): TransactionData {
   const transformedOutputs = (txData.outputs || []).map((output: any) => ({
     value: output.value ? zatToZec(output.value) : 0,
     n: output.vout_index,
-    spent: output.spent || false,
+    spent: output.spent,
+    spentTxid: output.spent_txid,
+    isDataOnly: output.script_type === 'nulldata' ||
+      (!output.script_type && !output.address && Number(output.value) === 0),
     scriptPubKey: {
       hex: output.script_pubkey || '',
       addresses: output.address ? [output.address] : [],

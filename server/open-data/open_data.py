@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export ZecBlock public datasets as Parquet and publish them to Hugging Face.
 
-`export` reads only reviewed views over local sockets and needs no network or token.
+`export` reads only the analytics_public views and needs no network or token.
 `publish` needs a token and no database. Keeping them apart lets each run with
 only the access it needs.
 
@@ -53,8 +53,9 @@ class Options:
     ready_wait_seconds: float = 300
     retry_seconds: float = 15
     attempts: int = 3
-    # Test hook: smaller buckets exercise partitioning without millions of rows.
+    # Test hooks: smaller buckets and reads exercise both without millions of rows.
     bucket_override: Optional[int] = None
+    read_override: Optional[int] = None
 
 
 def arrow_type(code):
@@ -143,13 +144,6 @@ def is_ready(conn, coverage_key):
     return bool(row and row[0])
 
 
-def check_chain(chain, snapshot):
-    """The chain database must hold the snapshot's own block, not merely its height."""
-    row = one(chain, 'SELECT hash FROM open_data.blocks WHERE height=%s', (snapshot['through_height'],))
-    if row is None or row[0] != snapshot['through_block_hash']:
-        raise ExportError('chain database does not hold the snapshot block')
-
-
 def wait_ready(conn, coverage_key, options):
     deadline = time.monotonic() + options.ready_wait_seconds
     while not is_ready(conn, coverage_key):
@@ -229,7 +223,7 @@ def fetch_table(conn, ds, windows):
     batches = []
     codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
     for where, params in windows:
-        sql = f'SELECT {columns} FROM {ds.relation} WHERE {where}'
+        sql = f'SELECT {columns} FROM analytics_public.{ds.view} WHERE {where}'
         try:
             with conn.cursor(name='open_data_export') as cur:
                 cur.itersize = FETCH_SIZE
@@ -247,9 +241,10 @@ def fetch_table(conn, ds, windows):
 def count_rows(conn, ds, windows):
     if ds.count_column:
         # Counts recorded with each transaction, so a missing row cannot hide.
-        return sum(int(one(conn, f'SELECT coalesce(sum({ds.count_column}),0) FROM open_data.transaction_counts '
-                                 f'WHERE {where}', params)[0]) for where, params in windows)
-    return sum(one(conn, f'SELECT count(*) FROM {ds.relation} WHERE {where}', params)[0]
+        return sum(int(one(conn, f'SELECT coalesce(sum({ds.count_column}),0) '
+                                 f'FROM analytics_public.transparent_counts_query WHERE {where}', params)[0])
+                   for where, params in windows)
+    return sum(one(conn, f'SELECT count(*) FROM analytics_public.{ds.view} WHERE {where}', params)[0]
                for where, params in windows)
 
 
@@ -279,25 +274,55 @@ def write_parquet(table, path):
                    row_group_size=100_000, write_statistics=True)
 
 
-def export_part(conn, ds, windows, path, span, options):
-    """Read, validate and write one file. Returns its row count."""
+def read_part(conn, ds, windows, span, options):
+    """Read, validate and sort one part, retrying reads that do not reconcile."""
     last_error = None
     for attempt in range(options.attempts):
         if attempt:
             time.sleep(options.retry_seconds)
-        if ds.source == 'analytics':
-            wait_ready(conn, ds.coverage, options)
+        wait_ready(conn, ds.coverage, options)
         table = fetch_table(conn, ds, windows)
         try:
             validate_table(table, ds, windows, conn, span)
         except Inconsistent as error:
             last_error = error
             continue
-        if table.num_rows:
-            # Sorted client-side: the reader role has tiny sort memory by design.
-            write_parquet(table.sort_by([(name, 'ascending') for name in ds.key]), path)
-        return table.num_rows
+        # Sorted client-side: the reader role has tiny sort memory by design.
+        return table.sort_by([(name, 'ascending') for name in ds.key]) if table.num_rows else table
     raise last_error
+
+
+def export_part(conn, ds, windows, path, span, options):
+    """Write one file from one read. Returns its row count."""
+    table = read_part(conn, ds, windows, span, options)
+    if table.num_rows:
+        write_parquet(table, path)
+    return table.num_rows
+
+
+def export_in_slices(conn, ds, path, start, end, options):
+    """Write one file from consecutive block ranges, holding one range in memory.
+
+    The key starts with height, so sorted ranges stay sorted and unique end to end.
+    """
+    size = options.read_override or ds.read_blocks
+    rows, writer = 0, None
+    try:
+        for low in range(start, end + 1, size):
+            span = (low, min(low + size - 1, end))
+            table = read_part(conn, ds, [('height BETWEEN %s AND %s', span)], span, options)
+            if not table.num_rows:
+                continue
+            if writer is None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                writer = pq.ParquetWriter(path, table.schema, compression='zstd', compression_level=9,
+                                          write_statistics=True)
+            writer.write_table(table, row_group_size=100_000)
+            rows += table.num_rows
+    finally:
+        if writer:
+            writer.close()
+    return rows
 
 
 def file_entry(root, path, rows, through):
@@ -329,10 +354,7 @@ def reusable(prior, ds, relative, full_end, current_dir, options):
 
 
 def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
-    if ds.source == 'chain':
-        check_chain(conn, snapshot)
-    else:
-        wait_ready(conn, ds.coverage, options)
+    wait_ready(conn, ds.coverage, options)
     files = []
     if ds.bucket:
         for start, end, full_end, relative in bucket_paths(ds, height_bounds(ds, snapshot), options):
@@ -346,7 +368,10 @@ def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
                 os.link(current_dir / relative, path)
                 files.append(entry)
                 continue
-            rows = export_part(conn, ds, windows, path, (start, end), options)
+            if ds.read_blocks:
+                rows = export_in_slices(conn, ds, path, start, end, options)
+            else:
+                rows = export_part(conn, ds, windows, path, (start, end), options)
             if rows:
                 files.append(file_entry(staging, path, rows, end))
     else:
@@ -355,9 +380,7 @@ def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
         if not rows:
             raise ExportError(f'{ds.id}: no rows in the snapshot')
         files.append(file_entry(staging, path, rows, None))
-    if ds.source == 'chain':
-        check_chain(conn, snapshot)
-    elif not is_ready(conn, ds.coverage):
+    if not is_ready(conn, ds.coverage):
         raise ExportError(f'coverage changed during export: {ds.id}')
     print(f'{ds.id}: {sum(item["rows"] for item in files)} rows in {len(files)} files', file=sys.stderr, flush=True)
     return {'version': ds.version, 'title': ds.title, 'rows': sum(item['rows'] for item in files), 'files': files}
@@ -468,7 +491,7 @@ def verify_bundle(folder):
     return manifest
 
 
-def run_export(conn, chain, out, options):
+def run_export(conn, out, options):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     current_dir = out / 'current'
@@ -480,8 +503,7 @@ def run_export(conn, chain, out, options):
         raise ExportError('snapshot would move backwards')
     staging = pathlib.Path(tempfile.mkdtemp(prefix='.staging-', dir=out))
     try:
-        datasets = {ds.id: export_dataset(chain if ds.source == 'chain' else conn, ds, staging, current_dir,
-                                          prior, snapshot, options)
+        datasets = {ds.id: export_dataset(conn, ds, staging, current_dir, prior, snapshot, options)
                     for ds in DATASETS}
         manifest = {
             'schema_version': 1, 'publisher': 'ZecBlock', 'source': SITE, 'network': 'mainnet',
@@ -569,19 +591,12 @@ def main(argv=None):
             dsn = os.environ.get('OPEN_DATA_DATABASE_URL')
             if not dsn:
                 raise ExportError('set OPEN_DATA_DATABASE_URL')
-            chain_dsn = os.environ.get('OPEN_DATA_CHAIN_DATABASE_URL')
-            if not chain_dsn:
-                raise ExportError('set OPEN_DATA_CHAIN_DATABASE_URL')
             conn = connect(dsn)
-            chain = None
             try:
-                chain = connect(chain_dsn)
-                manifest = run_export(conn, chain, args.out, Options(delay_days=args.delay_days, full=args.full,
+                manifest = run_export(conn, args.out, Options(delay_days=args.delay_days, full=args.full,
                                                               source_commit=args.source_commit))
             finally:
                 conn.close()
-                if chain:
-                    chain.close()
             print(json.dumps({'content_id': manifest['content_id'], 'snapshot': manifest['snapshot']}))
         else:
             from huggingface_hub import HfApi

@@ -1,18 +1,14 @@
 [Unit]
 Description=Export ZecBlock open data as Parquet
-After=postgresql.service zecblock-open-data-chain.service
-Wants=zecblock-open-data-chain.service
+After=postgresql.service
 OnSuccess=zecblock-open-data-publish.service
 [Service]
 Type=oneshot
 User=ask_query
 Group=ask_db_socket
-SupplementaryGroups=open_data_chain
-LoadCredential=chain_pgpass:/etc/zecblock/open-data-chain-pgpass
 UMask=0022
 WorkingDirectory=/opt/zecblock-open-data/server/open-data
 Environment="OPEN_DATA_DATABASE_URL=host=/run/ask-public-db dbname=ask_analytics user=ask_public_reader"
-Environment="OPEN_DATA_CHAIN_DATABASE_URL=host=/run/open-data-chain port=15433 dbname=zcash_explorer_mainnet user=open_data_reader passfile=%d/chain_pgpass"
 ExecStart=/opt/zecblock-open-data/venv/bin/python open_data.py export --out /srv/open-data
 TimeoutStartSec=6h
 Nice=15

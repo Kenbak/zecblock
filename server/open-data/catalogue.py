@@ -1,10 +1,9 @@
 """Published open-data tables, read from reviewed views.
 
-Most come from analytics_public on the analytics store. Transparent inputs and
-outputs come from the open_data views on the explorer database (chain-source.sql)
-and carry the addresses written in the scripts. Per-address summaries, venue-level
-swap records, reviewed labels and privacy linkage output are deliberately absent. Add a table here only after deciding it
-should be downloadable in bulk.
+Transparent inputs and outputs carry the public addresses written in their
+scripts. Per-address summaries, venue-level swap records, reviewed labels and
+privacy linkage output are deliberately absent. Add a table here only after
+deciding it should be downloadable in bulk.
 
 Bump a table's `version` whenever its definition or column meaning changes; that
 forces its partitions to be rebuilt and tells consumers the meaning moved.
@@ -51,22 +50,18 @@ class Dataset:
     # Rows can be revised without changing their count, so finished buckets are
     # read again on every run instead of being reused.
     revisable: bool = False
-    # Database the view lives in: the analytics store, or the explorer's chain
-    # database for tables too large to replicate into it.
-    source: str = 'analytics'
-    # open_data.transaction_counts column every bucket must match exactly. It also
+    # transparent_counts_query column that every read must match exactly. It also
     # replaces the full recount when deciding whether a finished bucket is reused.
     count_column: Optional[str] = None
+    # Read and write a bucket this many blocks at a time, for tables whose busiest
+    # buckets hold millions of rows. The key must start with height.
+    read_blocks: Optional[int] = None
     # Key columns allowed to be NULL (still part of the uniqueness check).
     nullable_keys: tuple = ()
 
     @property
     def names(self):
         return [column[0] for column in self.columns]
-
-    @property
-    def relation(self):
-        return f"{'open_data' if self.source == 'chain' else 'analytics_public'}.{self.view}"
 
 
 DATASETS = (
@@ -77,27 +72,32 @@ DATASETS = (
             ('height',), bucket=50_000, one_per_height=True),
     Dataset('transactions', 'transactions_query', 'Transactions',
             'Confirmed non-coinbase transactions. Component flags do not reveal private payments. orchard_actions and '
-            'ironwood_actions count shielded actions; an action can be padding, so never read them as payments.',
+            'ironwood_actions count shielded actions; an action can be padding, so never read them as payments. inputs '
+            'and outputs count transparent inputs and outputs. expiry_height is NULL before Overwinter (height 347500).',
             (('txid', 'str', HASH), ('height', 'i64', 'block'), ('timestamp', 'i64', UNIX), ('miner', 'str', ADDR),
              ('shielded', 'bool', 'flag'), ('orchard', 'bool', 'flag'), ('ironwood', 'bool', 'flag'),
              ('sapling', 'bool', 'flag'), ('bytes', 'i64', 'bytes'), ('fees', 'i64', ZAT),
-             ('orchard_actions', 'i64', COUNT), ('ironwood_actions', 'i64', COUNT)),
-            ('txid',), version=2, bucket=50_000, reconcile_transactions=True),
-    Dataset('transparent_outputs', 'transparent_outputs', 'Transparent outputs',
+             ('orchard_actions', 'i64', COUNT), ('ironwood_actions', 'i64', COUNT), ('version', 'i64', 'enum'),
+             ('expiry_height', 'i64', 'block'), ('inputs', 'i64', COUNT), ('outputs', 'i64', COUNT),
+             ('sapling_spends', 'i64', COUNT), ('sapling_outputs', 'i64', COUNT), ('sprout_joinsplits', 'i64', COUNT)),
+            ('txid',), version=3, bucket=50_000, reconcile_transactions=True),
+    Dataset('transparent_outputs', 'transparent_outputs_query', 'Transparent outputs',
             'Every transparent output, coinbase included. address is NULL when the script has no address, such as '
             'pay-to-public-key and data outputs. An output is spent when transparent_inputs has a row whose prev_txid '
             'and prev_output_index name it.',
             (('txid', 'str', HASH), ('output_index', 'i64', 'index'), ('height', 'i64', 'block'),
              ('timestamp', 'i64', UNIX), ('address', 'str', 'address'), ('value', 'i64', ZAT),
              ('script_type', 'str', 'enum'), ('coinbase', 'bool', 'flag')),
-            ('height', 'txid', 'output_index'), bucket=10_000, source='chain', count_column='outputs'),
-    Dataset('transparent_inputs', 'transparent_inputs', 'Transparent inputs',
+            ('height', 'txid', 'output_index'), bucket=10_000, read_blocks=1_000,
+            coverage='transparent_outputs', count_column='outputs'),
+    Dataset('transparent_inputs', 'transparent_inputs_query', 'Transparent inputs',
             'Every transparent input, with the output it spends. value and address are those of the spent output. '
             'Coinbase inputs are absent because they spend nothing.',
             (('txid', 'str', HASH), ('input_index', 'i64', 'index'), ('height', 'i64', 'block'),
              ('timestamp', 'i64', UNIX), ('prev_txid', 'str', HASH), ('prev_output_index', 'i64', 'index'),
              ('address', 'str', 'address'), ('value', 'i64', ZAT)),
-            ('height', 'txid', 'input_index'), bucket=10_000, source='chain', count_column='inputs'),
+            ('height', 'txid', 'input_index'), bucket=10_000, read_blocks=1_000,
+            coverage='transparent_inputs', count_column='inputs'),
     Dataset('flows', 'flows_query', 'Public pool flows',
             'Public shielding and deshielding boundary observations. direction is shield or deshield; pool is sprout, '
             'sapling, orchard, ironwood or mixed. Historical completeness is unverified.',

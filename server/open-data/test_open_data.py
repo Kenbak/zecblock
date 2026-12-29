@@ -27,7 +27,7 @@ T0 = int(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc).timestamp())
 TIP = 7_000
 DAY = 86_400
 BUCKET = 1_000
-OPTIONS = open_data.Options(delay_days=2, ready_wait_seconds=0, retry_seconds=0, attempts=2, bucket_override=BUCKET)
+OPTIONS = open_data.Options(delay_days=2, ready_wait_seconds=0, retry_seconds=0, attempts=2, bucket_override=BUCKET, read_override=300)
 
 
 def pg_type(code):
@@ -85,23 +85,23 @@ class ExportTest(unittest.TestCase):
         columns = ','.join(f'"{name}"' for name in ds.names)
         holders = ','.join(['%s'] * len(ds.names))
         with self.admin.cursor() as cur:
-            cur.executemany(f'INSERT INTO {ds.relation}({columns}) VALUES({holders})', rows)
+            cur.executemany(f'INSERT INTO analytics_public.{ds.view}({columns}) VALUES({holders})', rows)
 
     def setUp(self):
-        self.sql('DROP SCHEMA IF EXISTS analytics_public CASCADE; CREATE SCHEMA analytics_public;'
-                 'DROP SCHEMA IF EXISTS open_data CASCADE; CREATE SCHEMA open_data')
+        self.sql('DROP SCHEMA IF EXISTS analytics_public CASCADE; CREATE SCHEMA analytics_public')
         self.sql('CREATE TABLE analytics_public.coverage(ready boolean,covered_from bigint,covered_through bigint,'
                  'tip_hash text,flow_completeness text)')
         self.sql("INSERT INTO analytics_public.coverage VALUES(true,0,%s,'tip','fixture')", (TIP,))
         self.sql('CREATE TABLE analytics_public.dataset_coverage(dataset text,ready boolean)')
         for ds in DATASETS:
             columns = ','.join(f'"{name}" {pg_type(code)}' for name, code, _ in ds.columns)
-            self.sql(f'CREATE TABLE {ds.relation}({columns})')
+            self.sql(f'CREATE TABLE analytics_public.{ds.view}({columns})')
             if ds.coverage:
                 self.sql('INSERT INTO analytics_public.dataset_coverage VALUES(%s,true)', (ds.coverage,))
         heights = range(TIP + 1)
         self.many(BY_ID['blocks'], [(h, f'b{h}', block_time(h), 't1', 2, 100, 1000) for h in heights])
-        self.many(BY_ID['transactions'], [(f'tx{h}', h, block_time(h), 't1', True, True, False, False, 10, None if h == 5 else 7, 2, 0)
+        self.many(BY_ID['transactions'], [(f'tx{h}', h, block_time(h), 't1', True, True, False, False, 10, None if h == 5 else 7, 2, 0,
+                                           5, None, 1, 2, 0, 0, 0)
                                           for h in heights])
         self.many(BY_ID['flows'], [(f'tx{h}', h, block_time(h), 'shield', 'orchard', 2_100_000_000_000_000)
                                    for h in range(0, TIP, 10)])
@@ -112,10 +112,8 @@ class ExportTest(unittest.TestCase):
         self.many(BY_ID['post_quantum_blocks'], [(h, block_time(h), 1, 100, 1000, 5, 7, None if h == 5 else 3, 0, 0, 0, 0)
                                                  for h in heights])
         self.many(BY_ID['post_quantum_transactions'], [(f'tx{h}', h, block_time(h), 1, 'into', True) for h in heights])
-        self.sql('CREATE TABLE open_data.blocks(height bigint,hash text);'
-                 'CREATE TABLE open_data.transaction_counts(height bigint,outputs bigint,inputs bigint)')
-        self.sql("INSERT INTO open_data.blocks SELECT h,'b'||h FROM generate_series(0,%s) h", (TIP,))
-        self.sql('INSERT INTO open_data.transaction_counts SELECT h,2,1 FROM generate_series(0,%s) h', (TIP,))
+        self.sql('CREATE TABLE analytics_public.transparent_counts_query(height bigint,outputs bigint,inputs bigint)')
+        self.sql('INSERT INTO analytics_public.transparent_counts_query SELECT h,2,1 FROM generate_series(0,%s) h', (TIP,))
         self.many(BY_ID['transparent_outputs'], [(f'tx{h}', n, h, block_time(h), None if n else 't1', 7, 'pubkeyhash', False)
                                                  for h in heights for n in (0, 1)])
         self.many(BY_ID['transparent_inputs'], [(f'tx{h}', 0, h, block_time(h), 'prev', h, 't1', 7) for h in heights])
@@ -127,7 +125,7 @@ class ExportTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.out, True)
 
     def export(self, options=OPTIONS):
-        return open_data.run_export(self.conn, self.conn, self.out, options)
+        return open_data.run_export(self.conn, self.out, options)
 
     def read(self, table):
         return pq.read_table(self.out / 'current' / 'data' / table).to_pydict()
@@ -248,8 +246,8 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(open_data.coerce(decimal.Decimal('21000000'), 'i64', 'x'), 21_000_000)
 
     def test_transparent_tables_must_match_the_transaction_counts(self):
-        self.sql('DELETE FROM open_data.transparent_inputs WHERE height=3')
-        with self.assertRaisesRegex(open_data.ExportError, 'transparent_inputs: read 999 rows, count says 1000'):
+        self.sql('DELETE FROM analytics_public.transparent_inputs_query WHERE height=3')
+        with self.assertRaisesRegex(open_data.ExportError, 'transparent_inputs: read 299 rows, count says 300'):
             self.export()
 
     def test_transparent_outputs_keep_missing_addresses_and_order(self):
@@ -257,11 +255,12 @@ class ExportTest(unittest.TestCase):
         outputs = self.read('transparent_outputs')
         self.assertEqual(outputs['output_index'][:2], [0, 1])
         self.assertEqual(outputs['address'][:2], ['t1', None])
-
-    def test_chain_database_on_another_branch_is_refused(self):
-        self.export()
-        self.sql("UPDATE open_data.blocks SET hash='other' WHERE height=%s", (5 * DAY // 75 - 1,))
-        self.assert_failure_keeps_previous('does not hold the snapshot block')
+        # Several reads per file: still complete, ordered and split into row groups.
+        self.assertEqual(outputs['height'], sorted(outputs['height']))
+        self.assertEqual(len(set(zip(outputs['txid'], outputs['output_index']))), len(outputs['txid']))
+        first = self.out / 'current' / 'data' / 'transparent_outputs' / 'height-00000000-00000999.parquet'
+        self.assertEqual(pq.ParquetFile(first).metadata.num_rows, 2 * BUCKET)
+        self.assertEqual(pq.ParquetFile(first).metadata.num_row_groups, 4)
 
     def test_revisable_tables_pick_up_changes_that_keep_the_row_count(self):
         self.export()

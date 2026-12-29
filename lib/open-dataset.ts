@@ -9,7 +9,7 @@ const FILES = `hf://datasets/${DATASET_ID}/data`;
 export const DATASET_TABLES: ReadonlyArray<{ group: string; tables: ReadonlyArray<readonly [id: string, summary: string]> }> = [
   { group: 'Blocks and transactions', tables: [
     ['blocks', 'Every canonical block: hash, time, payout address, transactions, size and fees'],
-    ['transactions', 'Every non-coinbase transaction, the pools it touches, size, fee and shielded action counts'],
+    ['transactions', 'Every non-coinbase transaction, the pools it touches, size, fee, version and input, output and shielded action counts'],
     ['transparent_outputs', 'Every transparent output: address, amount and script type'],
     ['transparent_inputs', 'Every transparent input and the output it spends'],
     ['activity_daily', 'Transactions, shielded transactions, bytes and fees per day'],

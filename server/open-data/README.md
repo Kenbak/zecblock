@@ -9,15 +9,13 @@ definition version. Bump a table's `version` when its meaning changes.
 
 ## How a snapshot is built
 
-1. Read from the reviewed `analytics_public` views as `ask_public_reader`, and
-   transparent inputs and outputs from the `open_data` views on the standby as
-   `open_data_reader`. The standby must hold the snapshot's own block hash.
+1. Read from the reviewed `analytics_public` views as `ask_public_reader`.
 2. Select the last completed UTC date whose blocks are all at least 100 blocks deep.
 3. Hold observation tables (`block_timing`, `reorgs`, `orphaned_blocks`) 30 days
    behind that date.
 4. Reconcile every partition: row counts against the view, one row per height for
-   `blocks` and `issuance`, `transactions` against block totals minus coinbase, and transparent inputs and
-   outputs against the counts recorded for each transaction.
+   `blocks` and `issuance`, `transactions` against block totals minus coinbase, and transparent inputs
+   and outputs against the counts parsed from each transaction.
 5. Stage the bundle, verify every file, then swap it in. A failed run keeps the
    previous bundle and publishes nothing.
 
@@ -44,26 +42,6 @@ python3 -m venv /opt/zecblock-open-data/venv
 cp server/deploy/ask-analytics/zecblock-open-data-*.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 ```
-
-### Transparent inputs and outputs
-
-These tables are too large to replicate, so the exporter reads the standby
-through a dedicated SSH tunnel. Set it up once:
-
-1. Apply `chain-source.sql` on the mainnet primary and set the password of
-   `open_data_reader` with `\password`.
-2. On the standby, create the shell-less account `open_data_tunnel`, allow one
-   dedicated key from the analytics host only, and install
-   `open-data-tunnel.conf`. Follow `private-transport.md` for the key options and
-   for checking `sshd` before a reload.
-3. On the analytics host, create the user `open_data_transport` and the group
-   `open_data_chain`, put the key and pinned host key in
-   `/etc/zecblock-open-data-chain`, set `SOURCE_HOST` in
-   `zecblock-open-data-chain.service` and enable it.
-4. Store the password in `/etc/zecblock/open-data-chain-pgpass` (libpq format),
-   owned by root with mode 0600.
-
-The Ask worker is not in `open_data_chain`, so it cannot reach the socket.
 
 Store a fine-grained Hugging Face token with write access to the
 `zecblock/zcash-mainnet` dataset in `/etc/zecblock/open-data-hf-token`, owned by

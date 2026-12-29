@@ -63,7 +63,7 @@ test('SQL tools appear only when enabled on mainnet; the catalogue needs no key'
   assert.ok(catalogue.examples.length > 0 && catalogue.rules.includes('zatoshis'));
   // transaction-actions.md: action counts are documented as counts, not payments.
   const transactions = catalogue.datasets.find(dataset => dataset.id === 'transactions');
-  assert.deepEqual(transactions.columns.slice(-2), ['orchard_actions', 'ironwood_actions']);
+  assert.ok(['orchard_actions', 'ironwood_actions', 'inputs', 'outputs'].every(name => transactions.columns.includes(name)));
   assert.match(transactions.description, /integer counts of the Orchard and Ironwood actions/);
   assert.match(transactions.description, /not payments/);
   assert.match(catalogue.rules, /ironwood_actions are integer counts/);

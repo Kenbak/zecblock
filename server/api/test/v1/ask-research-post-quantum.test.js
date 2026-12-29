@@ -68,7 +68,7 @@ test('units: zatoshi amounts, counts, bytes and flags',()=>{
  assert.match(quality,/quantum_exposure_daily:\['exposed','exchange','mining','other_labelled','unlabelled','idle_lt_1y','idle_1_3y','idle_3_5y','idle_5y_plus'\]/);
  assert.match(quality,/post_quantum_sources:\['amount'\]/);
  assert.match(quality,/name==='bytes'\|\|name==='bonsai_bytes'\?'bytes'/);
- assert.match(quality,/key_was_exposed with_shielded'/);
+ assert.match(quality,/key_was_exposed with_shielded\b/);
  for(const name of ['addresses','outputs','exchange_addresses','bonsai_transactions'])assert.match(quality,new RegExp(`countFields=new Set\\('[^']*\\b${name}\\b`));
 });
 

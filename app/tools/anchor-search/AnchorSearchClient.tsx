@@ -16,6 +16,11 @@ interface AnchorResult {
   detectedAt?: string;
 }
 
+function blockCount(count: number) {
+  if (count === 10) return 'newest 10 blocks';
+  return count === 1 ? '1 block' : `${count} blocks`;
+}
+
 function minerLabel({ minerPool, minerAddress }: AnchorResult) {
   return minerPool || (minerAddress ? minerAddress.slice(0, 12) + '...' : 'Unknown');
 }
@@ -134,7 +139,7 @@ export default function AnchorSearchClient() {
             <div>
               <h3 className="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-cipher-green" />
-                Canonical Chain ({result.canonical.length} blocks)
+                Canonical Chain ({blockCount(result.canonical.length)})
               </h3>
               <div className="space-y-2">
                 {result.canonical.map((block) => (
@@ -160,7 +165,7 @@ export default function AnchorSearchClient() {
             <div>
               <h3 className="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-danger" />
-                Orphaned / Reorg'd Blocks ({result.orphaned.length})
+                Orphaned / Reorg'd Blocks ({blockCount(result.orphaned.length)})
               </h3>
               <div className="space-y-2">
                 {result.orphaned.map((block) => (

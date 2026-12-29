@@ -1,7 +1,7 @@
 'use client';
 
 import { formatZatoshisAsZec, formatZecNumber, parseZec } from '@/lib/exact-zec';
-import { readApiData } from '@/lib/api-client';
+import { ApiError, readApiData } from '@/lib/api-client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getApiUrl } from '@/lib/api-config';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
@@ -65,6 +65,7 @@ function formatNumber(n: number | undefined): string {
 
 /** Exact to the zatoshi: these amounts are copied and sent. */
 const formatZec = formatZecNumber;
+const MAX_AMOUNT_ZAT = BigInt(21_000_000) * BigInt(100_000_000);
 
 function getScoreColor(score: number): string {
   if (score >= 70) return 'text-cipher-green';
@@ -111,7 +112,9 @@ export default function BlendCheckPage() {
   const abortRef = useRef<AbortController>(null);
 
   const zatoshis = parseZec(amount);
-  const checkedAmount = zatoshis !== null && zatoshis > BigInt(0) ? formatZatoshisAsZec(zatoshis) : '';
+  const aboveLimit = zatoshis !== null && zatoshis > MAX_AMOUNT_ZAT;
+  const checkedAmount = zatoshis !== null && zatoshis > BigInt(0) && !aboveLimit
+    ? formatZatoshisAsZec(zatoshis) : '';
 
   const fetchCheck = useCallback(async (zec: string) => {
     const controller = new AbortController();
@@ -132,7 +135,6 @@ export default function BlendCheckPage() {
         ),
       ]);
 
-      if (!blendRes.ok) throw new Error(`API error: ${blendRes.status}`);
       const blendData = await readApiData(blendRes);
       // A late answer must not appear under a newer amount.
       if (controller.signal.aborted) return;
@@ -148,7 +150,7 @@ export default function BlendCheckPage() {
       }
     } catch (e: unknown) {
       if (!controller.signal.aborted && e instanceof Error) {
-        setError('Failed to check amount');
+        setError(e instanceof ApiError && e.status === 400 ? e.message : 'Failed to check amount');
         console.error(e);
       }
     } finally {
@@ -231,6 +233,9 @@ export default function BlendCheckPage() {
               </div>
               {checkedAmount && amount.includes(',') && (
                 <p className="mt-2 text-xs font-mono text-secondary break-all">Amount: {checkedAmount} ZEC</p>
+              )}
+              {aboveLimit && (
+                <p role="alert" className="mt-2 text-xs text-danger">That is more than the 21 million ZEC that can ever exist.</p>
               )}
               {zatoshis === null && /\d/.test(amount) && (
                 <p role="alert" className="mt-2 text-xs text-danger">Enter a plain amount with up to 8 decimals, such as 1.5 or 1,5.</p>

@@ -1567,7 +1567,7 @@
   {
     "method": "GET",
     "path": "/v1/search/anchors/:root",
-    "description": "Look up the block containing a given Sapling, Orchard or Ironwood anchor root.",
+    "description": "Look up blocks containing a given Sapling, Orchard or Ironwood anchor root. Returns up to 10 blocks per chain, newest first.",
     "category": "search",
     "query": [],
     "listKey": null,

@@ -109,6 +109,25 @@ async function requestBlockRoute(pool, path) {
   }
 }
 
+test('anchor search takes the newest matches per pool before limiting each chain', async () => {
+  const queries = [];
+  const pool = { async query(sql) { queries.push(sql); return { rows: [] }; } };
+  const { status } = await requestBlockRoute(pool, `/api/search/anchor/${'a'.repeat(64)}`);
+  assert.equal(status, 200);
+  assert.equal(queries.length, 2);
+  for (const sql of queries) {
+    const branches = sql.split(/UNION ALL/i);
+    assert.equal(branches.length, 3);
+    for (const branch of branches) {
+      const order = branch.includes('FROM blocks ')
+        ? /ORDER BY height \+ 0 DESC LIMIT 10\)/i
+        : /ORDER BY height DESC LIMIT 10\)/i;
+      assert.match(branch, order);
+    }
+    assert.match(sql, /\)\s+ORDER BY height DESC LIMIT 10$/i);
+  }
+});
+
 test('anchor search uses the coinbase tag on both chains without exposing it', async () => {
   const root = 'b'.repeat(64);
   const queries = [];

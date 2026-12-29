@@ -3411,7 +3411,9 @@ paths:
   /v1/search/anchors/{root}:
     get:
       operationId: get_search_Anchors_Root
-      summary: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
+      summary: >-
+        Look up blocks containing a given Sapling, Orchard or Ironwood anchor root. Returns up to 10
+        blocks per chain, newest first.
       tags:
         - search
       parameters:
@@ -3426,7 +3428,9 @@ paths:
       x-cipherscan-v1-status: adapter
       responses:
         '200':
-          description: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
+          description: >-
+            Look up blocks containing a given Sapling, Orchard or Ironwood anchor root. Returns up
+            to 10 blocks per chain, newest first.
           content:
             application/json:
               schema:

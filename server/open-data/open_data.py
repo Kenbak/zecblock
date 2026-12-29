@@ -304,7 +304,7 @@ def bucket_paths(ds, limit, options):
 
 
 def reusable(prior, ds, relative, full_end, current_dir, options):
-    if options.full or not prior:
+    if options.full or not prior or ds.revisable:
         return None
     prior_ds = prior['datasets'].get(ds.id)
     if not prior_ds or prior_ds['version'] != ds.version:
@@ -345,6 +345,10 @@ def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
     return {'version': ds.version, 'title': ds.title, 'rows': sum(item['rows'] for item in files), 'files': files}
 
 
+# Opened first in the Hub viewer and loaded when no table is named.
+DEFAULT_CONFIG = 'daily'
+
+
 def content_id(manifest):
     pairs = sorted((item['path'], item['sha256'])
                    for ds in manifest['datasets'].values() for item in ds['files'])
@@ -354,12 +358,19 @@ def content_id(manifest):
 
 def render_card(manifest):
     snapshot = manifest['snapshot']
-    lines = ['---', f'license: {HF_LICENSE}', 'pretty_name: ZecBlock Zcash Mainnet', 'tags:',
-             '  - zcash', '  - blockchain', '  - cryptocurrency', '  - privacy', '  - time-series', 'configs:']
+    lines = ['---', f'license: {HF_LICENSE}', 'pretty_name: ZecBlock Zcash Mainnet', 'language:', '  - en',
+             'task_categories:', '  - time-series-forecasting', 'tags:']
+    lines += [f'  - {tag}' for tag in ('zcash', 'zec', 'blockchain', 'cryptocurrency', 'on-chain-data', 'finance',
+                                       'privacy', 'time-series', 'parquet', 'duckdb')]
+    lines.append('configs:')
     for ds in DATASETS:
         lines += [f'  - config_name: {ds.id}', f'    data_files: "data/{ds.id}/*.parquet"']
+        if ds.id == DEFAULT_CONFIG:
+            lines.append('    default: true')
     lines += ['---', '', '# ZecBlock Zcash Mainnet', '',
-              f'Canonical Zcash mainnet data published by [ZecBlock]({SITE}), as Parquet.', '',
+              f'Zcash blockchain data as Parquet, updated daily by [ZecBlock]({SITE}): every block and non-coinbase '
+              'transaction since 2016, shielded pool balances and flows, supply, mining, cross-chain swaps and post-quantum activity. '
+              'Free to download, with no account or API key.', '',
               '## Snapshot', '', '| | |', '|---|---|',
               f"| Complete through UTC date | {snapshot['through_date']} |",
               f"| Through block height | {snapshot['through_height']} |",
@@ -367,9 +378,29 @@ def render_card(manifest):
               f"| Finality depth | {snapshot['finality_depth']} blocks |",
               f"| Observation tables through | {snapshot['delayed_through_date']} |", '',
               '`manifest.json` lists the SHA-256, size and row count of every file.', '',
-              '## Load it', '', '```python', 'from datasets import load_dataset', '',
+              '## Load it', '', 'DuckDB reads the files in place and fetches only the columns a query needs:', '',
+              '```sql', '-- ZEC held in the shielded pools at the end of each day',
+              'SELECT date, (sprout + sapling + orchard + ironwood) / 1e8 AS shielded_zec',
+              "FROM 'hf://datasets/zecblock/zcash-mainnet/data/daily/*.parquet'", 'ORDER BY date;', '```', '',
+              'Python, with pandas or the `datasets` library:', '', '```python', 'import pandas as pd', '',
+              'daily = pd.read_parquet("hf://datasets/zecblock/zcash-mainnet/data/daily/daily.parquet")', '```', '',
+              '```python', 'from datasets import load_dataset', '',
               'blocks = load_dataset("zecblock/zcash-mainnet", "blocks", split="train")', '```', '',
-              '```sql', "SELECT * FROM 'hf://datasets/zecblock/zcash-mainnet/data/daily/*.parquet';", '```', '',
+              'To keep a local copy of one table:', '', '```bash',
+              'hf download zecblock/zcash-mainnet --repo-type dataset --include "data/transactions/*" --local-dir zcash',
+              '```', '',
+              '## Example queries', '', 'Share of transactions that use a shielded pool, by month:', '',
+              '```sql', "SELECT date_trunc('month', date) AS month,",
+              '       round(100.0 * sum(shielded_transactions) / sum(transactions), 1) AS shielded_percent',
+              "FROM 'hf://datasets/zecblock/zcash-mainnet/data/activity_daily/*.parquet'",
+              'GROUP BY month ORDER BY month;', '```', '',
+              'Blocks found by each mining pool over the last 30 days:', '',
+              '```sql', 'SELECT pool, sum(blocks) AS blocks',
+              "FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet'",
+              "WHERE date > (SELECT max(date) FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet') - 30",
+              'GROUP BY pool ORDER BY blocks DESC;', '```', '',
+              f'For live data, use the free [ZecBlock API]({SITE}/docs) or its [MCP server]({SITE}/docs/mcp). '
+              f'Table guide: [{SITE.split("//")[1]}/docs/dataset]({SITE}/docs/dataset).', '',
               '## Conventions', '',
               '- Amounts are integer zatoshis unless a column says otherwise. 100,000,000 zatoshis is 1 ZEC.',
               '- NULL means unknown or unavailable. It never means zero.',

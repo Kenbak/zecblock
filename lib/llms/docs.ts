@@ -5,6 +5,7 @@
 // Explorer guides describe the data. Current figures come from the API and
 // MCP server. Ballot documents use only reviewed labels and registration facts.
 
+import { DATASET_URL, openDatasetMarkdown } from '@/lib/open-dataset';
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
@@ -142,6 +143,7 @@ const PAGES: PageEntry[] = [
   { path: '/docs', section: 'Developers', title: 'Zcash API Documentation | ZecBlock', description: 'Free Zcash REST API with no key: blocks, transactions, addresses, the mempool and shielded pools. Endpoint reference, curl examples, pagination and OpenAPI 3.1.' },
   { path: '/zipherd', section: 'Developers', title: 'zipherd: the Shielded Zcash Wallet Server | ZecBlock', description: 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Coinholder voting, benchmarks and install.' },
   { path: '/docs/zcash-apis', section: 'Developers', title: 'Zcash APIs Compared: Keys, Limits, Shielded Data | ZecBlock', description: 'Compare Zcash block explorer APIs: ZecBlock, Blockchair, Trezor Blockbook, SoChain and Zebra RPC. API keys, rate limits, shielded data, testnet and OpenAPI or MCP.', body: apiComparisonMarkdown() },
+  { path: '/docs/dataset', section: 'Developers', title: 'Zcash Blockchain Dataset: Free Parquet Download | ZecBlock', description: 'Download Zcash blockchain data as Parquet, updated daily: blocks, transactions, shielded pool balances, supply, mining and swaps. Query it with DuckDB or Python.', body: openDatasetMarkdown() },
   { path: '/docs/mcp', section: 'Developers', title: 'Zcash MCP Server for AI Assistants | ZecBlock', description: 'Connect an AI assistant to ZecBlock’s read-only Zcash MCP server. Query public blocks, transactions, shielded pools and network data with exact amounts and coverage.' },
 
   { path: '/about', section: 'About', title: 'About ZecBlock', description: 'Explore the story behind ZecBlock, formerly CipherScan: a Zcash blockchain explorer for public network data, shielded pool analytics and developer tools.' },
@@ -285,6 +287,7 @@ export function apiReferenceMarkdown(): string {
     '- Units vary by field. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). On `/v1/transactions/shielded`, `amountZec` is in ZEC. Unknown or encrypted amounts are not zero.',
     '- Shielded amounts, recipients and memos are encrypted on chain and stay private. A Unified Address does not reveal shielded history.',
     `- OpenAPI 3.1 description: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL} (no authentication).`,
+    `- Bulk data as Parquet, updated daily: ${DATASET_URL} (guide: ${SITE_URL}/docs/dataset).`,
     '',
     '## Default rate limits',
     '',
@@ -471,7 +474,7 @@ export function renderLlmsTxt(articles?: ResearchArticle[], rounds?: readonly Ba
     '',
     '> ZecBlock is an open-source Zcash blockchain explorer and analytics site, formerly CipherScan, with a free public Zcash REST API (no key needed). It shows public Zcash mainnet data: blocks, transactions, addresses, shielded pools, mining, network health, privacy analytics, cross-chain swaps and governance votes.',
     '',
-    `Zcash API: ${PUBLIC_API_URL}/v1 (testnet: https://api.testnet.zecblock.com/v1). Public reads need no API key and no account. Start with ${API_QUICKSTART.slice(0, 3).map(({ path }) => `${PUBLIC_API_URL}${path}`).join(', ')}. Endpoint reference with examples: ${SITE_URL}/docs.md. OpenAPI 3.1: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL}.`,
+    `Zcash API: ${PUBLIC_API_URL}/v1 (testnet: https://api.testnet.zecblock.com/v1). Public reads need no API key and no account. Start with ${API_QUICKSTART.slice(0, 3).map(({ path }) => `${PUBLIC_API_URL}${path}`).join(', ')}. Endpoint reference with examples: ${SITE_URL}/docs.md. OpenAPI 3.1: ${SITE_URL}/openapi-v1.json. Read-only MCP server for AI assistants: ${MCP_URL}. Bulk data as Parquet files, updated daily: ${DATASET_URL}.`,
     '',
     `Blocks by mining pool: ${PUBLIC_API_URL}/v1/blocks?pool=F2Pool&limit=5 (each block includes miner_pool), or on the site ${SITE_URL}/blocks?pool=F2Pool. Use the exact pool name, such as Foundry USA, ViaBTC or Luxor; pool shares and per-pool pages are at ${SITE_URL}/mining.`,
     '',

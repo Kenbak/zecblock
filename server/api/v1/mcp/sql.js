@@ -76,7 +76,7 @@ function catalogue(extended) {
     datasets: catalogueFor(extended).map(({ id, title, columns, description }) => ({ id, title, columns: columns.split(', '), description })),
     rules: instructionsFor(extended).replace(/^Write one PostgreSQL 16 SELECT[^.]*\.\s*/, ''),
     examples: examplesFor(extended).map(({ title, description, sql }) => ({ title, description, sql })),
-    limits: { rowsPerQuery: 200, defaultRows: 100, shared: 'no key needed; all keyless MCP queries share a site-wide allowance per minute and per UTC day', withKey: `${KEY_LIMITS.minute} per minute and ${KEY_LIMITS.day} per day per optional API key`, statement: 'one read-only SELECT (CTEs, joins and window functions allowed)' },
+    limits: { rowsPerQuery: 200, defaultRows: 100, shared: 'no key needed; all keyless MCP queries share a site-wide allowance per minute and per UTC day', fullTables: 'daily Parquet files of most tables, free to download: https://huggingface.co/datasets/zecblock/zcash-mainnet', withKey: `${KEY_LIMITS.minute} per minute and ${KEY_LIMITS.day} per day per optional API key`, statement: 'one read-only SELECT (CTEs, joins and window functions allowed)' },
     units: 'fees, amount and balances are integer zatoshis (100000000 = 1 ZEC) unless a dataset says otherwise; timestamp is Unix seconds UTC; missing values are unknown, never zero.',
   };
 }

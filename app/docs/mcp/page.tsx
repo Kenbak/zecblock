@@ -57,6 +57,7 @@ export default function McpPage() {
       </ul>
       <p>No key is needed: the setup commands above are enough. All MCP queries share a site-wide allowance per minute and per UTC day, so Zift stays available; nothing that identifies you or your IP address is stored. Queries are read-only and limited to 200 rows.</p>
       <p>Need more? ZecBlock can issue an API key with higher limits. Send it as <code>Authorization: Bearer &lt;key&gt;</code>; in Claude Code add <code>--header &quot;Authorization: Bearer &lt;key&gt;&quot;</code> to the command above, and in Codex set <code>bearer_token_env_var</code> in <code>~/.codex/config.toml</code> so the key stays in an environment variable.</p>
+      <p>Want more than 200 rows? The same kind of tables are free to download as Parquet in the <Link href="/docs/dataset">Zcash dataset</Link>, updated daily.</p>
       <p>Try asking “Using sql_query, how did the Orchard pool balance change over the last 30 days?” or “Which miners found the most blocks this week?”.</p>
     </section>}
     <section className={styles.guide}>

@@ -100,7 +100,7 @@ class ExportTest(unittest.TestCase):
                 self.sql('INSERT INTO analytics_public.dataset_coverage VALUES(%s,true)', (ds.coverage,))
         heights = range(TIP + 1)
         self.many(BY_ID['blocks'], [(h, f'b{h}', block_time(h), 't1', 2, 100, 1000) for h in heights])
-        self.many(BY_ID['transactions'], [(f'tx{h}', h, block_time(h), 't1', True, True, False, False, 10, None if h == 5 else 7)
+        self.many(BY_ID['transactions'], [(f'tx{h}', h, block_time(h), 't1', True, True, False, False, 10, None if h == 5 else 7, 2, 0)
                                           for h in heights])
         self.many(BY_ID['flows'], [(f'tx{h}', h, block_time(h), 'shield', 'orchard', 2_100_000_000_000_000)
                                    for h in range(0, TIP, 10)])
@@ -108,6 +108,9 @@ class ExportTest(unittest.TestCase):
                                       for h in heights])
         self.many(BY_ID['block_timing'], [(h, f'b{h}', block_time(h), 't1', decimal.Decimal(block_time(h)) + decimal.Decimal('1.234'),
                                            decimal.Decimal('1.234'), 'node-block-stream') for h in heights])
+        self.many(BY_ID['post_quantum_blocks'], [(h, block_time(h), 1, 100, 1000, 5, 7, None if h == 5 else 3, 0, 0, 0, 0)
+                                                 for h in heights])
+        self.many(BY_ID['post_quantum_transactions'], [(f'tx{h}', h, block_time(h), 1, 'into', True) for h in heights])
         for ds in DATASETS:
             if ds.bucket is None:
                 self.many(ds, [tuple(generic_value(code, name, index) for name, code, _ in ds.columns)
@@ -151,7 +154,7 @@ class ExportTest(unittest.TestCase):
         self.export()
         names = {path.name for path in (self.out / 'current' / 'data').iterdir()}
         self.assertEqual(names, set(BY_ID))
-        self.assertTrue(names.isdisjoint({'addresses', 'address_activity', 'labels', 'swaps'}))
+        self.assertTrue(names.isdisjoint({'addresses', 'address_activity', 'labels', 'swaps', 'post_quantum_sources'}))
 
     def test_card_declares_every_config_and_license(self):
         manifest = self.export()
@@ -164,6 +167,7 @@ class ExportTest(unittest.TestCase):
         parsed = DatasetCard(card).data.to_dict()
         self.assertEqual(parsed['license'], 'cc-by-4.0')
         self.assertEqual([item['config_name'] for item in parsed['configs']], [ds.id for ds in DATASETS])
+        self.assertEqual([item['config_name'] for item in parsed['configs'] if item.get('default')], ['daily'])
 
     def assert_failure_keeps_previous(self, message):
         before = (self.out / 'current' / 'manifest.json').read_bytes()
@@ -234,6 +238,14 @@ class ExportTest(unittest.TestCase):
         with self.assertRaisesRegex(open_data.ExportError, 'decimal places'):
             open_data.coerce(decimal.Decimal('1.2345'), 'dec:3', 'x')
         self.assertEqual(open_data.coerce(decimal.Decimal('21000000'), 'i64', 'x'), 21_000_000)
+
+    def test_revisable_tables_pick_up_changes_that_keep_the_row_count(self):
+        self.export()
+        self.sql('UPDATE analytics_public.post_quantum_blocks_query SET from_legacy=99 WHERE height=3')
+        self.export()
+        table = self.read('post_quantum_blocks')
+        self.assertEqual(table['from_legacy'][table['height'].index(3)], 99)
+        self.assertIsNone(table['from_exposed'][table['height'].index(5)])
 
     def test_second_run_reuses_complete_buckets_and_rebuilds_repaired_ones(self):
         self.export()

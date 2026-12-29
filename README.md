@@ -235,6 +235,7 @@ print(r.json()["data"]["blockHeight"])
 | **Full API reference** | [`docs/zcash-api.md`](docs/zcash-api.md) · [zecblock.com/docs](https://zecblock.com/docs) |
 | **OpenAPI 3.1** | [zecblock.com/openapi-v1.json](https://zecblock.com/openapi-v1.json) |
 | **MCP server** (for AI assistants, no auth) | `https://api.zecblock.com/v1/mcp` · [setup](https://zecblock.com/docs/mcp) |
+| **Dataset** (Parquet, updated daily) | [`zecblock/zcash-mainnet`](https://huggingface.co/datasets/zecblock/zcash-mainnet) on Hugging Face · [guide](https://zecblock.com/docs/dataset) |
 | **llms.txt** | [zecblock.com/llms.txt](https://zecblock.com/llms.txt) |
 
 ### Light client server (gRPC)

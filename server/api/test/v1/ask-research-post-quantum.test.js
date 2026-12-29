@@ -107,7 +107,7 @@ test('migrations are guarded, keep bookkeeping private and order destination bef
  const admission=fs.readFileSync(path.join(__dirname,'../../scripts/ask-core-admission.js'),'utf8');
  assert.match(admission,/WHEN 'post_quantum_blocks' THEN ARRAY\['public\.post_quantum_flow_blocks','public\.post_quantum_flow_amounts','public\.post_quantum_legacy_sources'\]/);
  assert.match(admission,/WHEN 'quantum_exposure_daily' THEN ARRAY\['public\.quantum_exposure_daily'\]/);
- assert.match(admission,/'utxo_daily','quantum_exposure_daily','post_quantum_blocks','post_quantum_sources','post_quantum_transactions'\)/);
+ assert.match(admission,/'utxo_daily','quantum_exposure_daily','post_quantum_blocks','post_quantum_sources','post_quantum_transactions'[,)]/);
 });
 
 test('value-pools v4 only appends fdldf; its rollback restores v3 with the grant',()=>{

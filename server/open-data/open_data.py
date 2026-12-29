@@ -53,8 +53,9 @@ class Options:
     ready_wait_seconds: float = 300
     retry_seconds: float = 15
     attempts: int = 3
-    # Test hook: smaller buckets exercise partitioning without millions of rows.
+    # Test hooks: smaller buckets and reads exercise both without millions of rows.
     bucket_override: Optional[int] = None
+    read_override: Optional[int] = None
 
 
 def arrow_type(code):
@@ -218,7 +219,8 @@ def build_windows(ds, snapshot):
 
 def fetch_table(conn, ds, windows):
     columns = ','.join(f'"{name}"' for name in ds.names)
-    values = [[] for _ in ds.columns]
+    schema = schema_for(ds)
+    batches = []
     codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
     for where, params in windows:
         sql = f'SELECT {columns} FROM analytics_public.{ds.view} WHERE {where}'
@@ -226,17 +228,22 @@ def fetch_table(conn, ds, windows):
             with conn.cursor(name='open_data_export') as cur:
                 cur.itersize = FETCH_SIZE
                 cur.execute(sql, params)
-                for row in cur:
-                    for index, cell in enumerate(row):
-                        code, label = codes[index]
-                        values[index].append(coerce(cell, code, label))
+                # Converted batch by batch: the largest buckets hold millions of rows.
+                while rows := cur.fetchmany(FETCH_SIZE):
+                    batches.append(pa.record_batch(
+                        [pa.array([coerce(row[index], code, label) for row in rows], type=schema.field(index).type)
+                         for index, (code, label) in enumerate(codes)], schema=schema))
         finally:
             conn.rollback()
-    schema = schema_for(ds)
-    return pa.table([pa.array(column, type=schema.field(i).type) for i, column in enumerate(values)], schema=schema)
+    return pa.Table.from_batches(batches, schema=schema)
 
 
 def count_rows(conn, ds, windows):
+    if ds.count_column:
+        # Counts recorded with each transaction, so a missing row cannot hide.
+        return sum(int(one(conn, f'SELECT coalesce(sum({ds.count_column}),0) '
+                                 f'FROM analytics_public.transparent_counts_query WHERE {where}', params)[0])
+                   for where, params in windows)
     return sum(one(conn, f'SELECT count(*) FROM analytics_public.{ds.view} WHERE {where}', params)[0]
                for where, params in windows)
 
@@ -267,8 +274,8 @@ def write_parquet(table, path):
                    row_group_size=100_000, write_statistics=True)
 
 
-def export_part(conn, ds, windows, path, span, options):
-    """Read, validate and write one file. Returns its row count."""
+def read_part(conn, ds, windows, span, options):
+    """Read, validate and sort one part, retrying reads that do not reconcile."""
     last_error = None
     for attempt in range(options.attempts):
         if attempt:
@@ -280,11 +287,42 @@ def export_part(conn, ds, windows, path, span, options):
         except Inconsistent as error:
             last_error = error
             continue
-        if table.num_rows:
-            # Sorted client-side: the reader role has tiny sort memory by design.
-            write_parquet(table.sort_by([(name, 'ascending') for name in ds.key]), path)
-        return table.num_rows
+        # Sorted client-side: the reader role has tiny sort memory by design.
+        return table.sort_by([(name, 'ascending') for name in ds.key]) if table.num_rows else table
     raise last_error
+
+
+def export_part(conn, ds, windows, path, span, options):
+    """Write one file from one read. Returns its row count."""
+    table = read_part(conn, ds, windows, span, options)
+    if table.num_rows:
+        write_parquet(table, path)
+    return table.num_rows
+
+
+def export_in_slices(conn, ds, path, start, end, options):
+    """Write one file from consecutive block ranges, holding one range in memory.
+
+    The key starts with height, so sorted ranges stay sorted and unique end to end.
+    """
+    size = options.read_override or ds.read_blocks
+    rows, writer = 0, None
+    try:
+        for low in range(start, end + 1, size):
+            span = (low, min(low + size - 1, end))
+            table = read_part(conn, ds, [('height BETWEEN %s AND %s', span)], span, options)
+            if not table.num_rows:
+                continue
+            if writer is None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                writer = pq.ParquetWriter(path, table.schema, compression='zstd', compression_level=9,
+                                          write_statistics=True)
+            writer.write_table(table, row_group_size=100_000)
+            rows += table.num_rows
+    finally:
+        if writer:
+            writer.close()
+    return rows
 
 
 def file_entry(root, path, rows, through):
@@ -330,7 +368,10 @@ def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
                 os.link(current_dir / relative, path)
                 files.append(entry)
                 continue
-            rows = export_part(conn, ds, windows, path, (start, end), options)
+            if ds.read_blocks:
+                rows = export_in_slices(conn, ds, path, start, end, options)
+            else:
+                rows = export_part(conn, ds, windows, path, (start, end), options)
             if rows:
                 files.append(file_entry(staging, path, rows, end))
     else:
@@ -399,6 +440,10 @@ def render_card(manifest):
               "FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet'",
               "WHERE date > (SELECT max(date) FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet') - 30",
               'GROUP BY pool ORDER BY blocks DESC;', '```', '',
+              'Transparent ZEC received in blocks 3,700,000 to 3,709,999, by script type:', '',
+              '```sql', 'SELECT script_type, count(*) AS outputs, sum(value) / 1e8 AS zec',
+              "FROM 'hf://datasets/zecblock/zcash-mainnet/data/transparent_outputs/height-03700000-*.parquet'",
+              'GROUP BY script_type ORDER BY outputs DESC;', '```', '',
               f'For live data, use the free [ZecBlock API]({SITE}/docs) or its [MCP server]({SITE}/docs/mcp). '
               f'Table guide: [{SITE.split("//")[1]}/docs/dataset]({SITE}/docs/dataset).', '',
               '## Conventions', '',

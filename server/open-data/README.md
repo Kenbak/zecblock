@@ -14,7 +14,8 @@ definition version. Bump a table's `version` when its meaning changes.
 3. Hold observation tables (`block_timing`, `reorgs`, `orphaned_blocks`) 30 days
    behind that date.
 4. Reconcile every partition: row counts against the view, one row per height for
-   `blocks` and `issuance`, and `transactions` against block totals minus coinbase.
+   `blocks` and `issuance`, `transactions` against block totals minus coinbase, and transparent inputs
+   and outputs against the counts parsed from each transaction.
 5. Stage the bundle, verify every file, then swap it in. A failed run keeps the
    previous bundle and publishes nothing.
 

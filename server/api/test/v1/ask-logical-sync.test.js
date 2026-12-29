@@ -823,6 +823,100 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
   await acknowledge('a');
   assert.equal((await release()).state,'stale','v1 alone: a released quarantine cannot run its baseline');
   await target.query(operator('replication-recovery-v2.sql'));
+  await admission.test('transaction details and transparent tables replicate reviewed columns, reconcile and roll back in order',async()=>{
+   const strip=text=>text.replace(/^\\set.*$/gm,''),read=name=>strip(fs.readFileSync(path.join(__dirname,'../../../deploy/ask-analytics',name),'utf8'));
+   const fixtureSource=name=>read(name).replaceAll("'zcash_explorer_mainnet'","'ask_logical_fixture'").replaceAll('ask_core_replicator','ask_fixture_replicator');
+   const errors=async()=>(await target.query("SELECT apply_error_count::int+sync_error_count::int AS n FROM pg_stat_subscription_stats WHERE subname='ask_public_core_v1'")).rows[0].n;
+   const subscribed=async()=>(await target.query("SELECT count(*)::int AS n FROM pg_subscription_rel WHERE srsubstate='r'")).rows[0].n;
+   const fresh=async()=>{await signal();await wait(async()=>(await target.query("SELECT sampled_at>clock_timestamp()-interval '120 seconds' AS fresh FROM analytics_feed_meta.signal")).rows[0].fresh);};
+   const refreshed=async()=>{await fresh();assert.equal((await refreshAdmission(target)).state,'verified');};
+   const caughtUp=async()=>{const lsn=(await source.query('SELECT pg_current_wal_lsn()::text AS lsn')).rows[0].lsn;await fresh();await wait(async()=>(await target.query("SELECT bool_or(o.remote_lsn>=$1::pg_lsn) AS done FROM pg_subscription s JOIN pg_replication_origin_status o ON o.external_id='pg_'||s.oid WHERE s.subname='ask_public_core_v1'",[lsn])).rows[0].done);return lsn;};
+   const columns=async name=>(await target.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum",[name])).rows.map(r=>r.attname);
+   const withSetting=async(name,lsn,file)=>{const c=await target.connect();try{if(lsn)await c.query('SELECT set_config($1,$2,false)',[name,lsn]);await c.query(read(file));}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release(true);}};
+   const refuse=async(db,sql,re)=>{const c=await db.connect();try{await assert.rejects(c.query(sql),re);}finally{c.release(true);}};
+   const relation=async()=>(await target.query("SELECT srsubstate,srsublsn::text AS lsn FROM pg_subscription_rel WHERE srrelid='public.transactions'::regclass")).rows[0];
+   // Same starting point as production: action counts already published.
+   await target.query(read('transaction-actions-v1.sql'));await source.query(fixtureSource('transaction-actions-source-v1.sql'));
+   const base=await columns('analytics_public.transactions_query');
+   // The explorer's columns and tables, private columns included. Coinbase inputs are not stored.
+   await source.query(`ALTER TABLE transactions ADD COLUMN version integer,ADD COLUMN expiry_height integer,ADD COLUMN vin_count integer,ADD COLUMN vout_count integer,ADD COLUMN sapling_spend_count integer,ADD COLUMN sapling_output_count integer,ADD COLUMN sprout_joinsplit_count integer;
+    UPDATE transactions SET version=5,vin_count=1,vout_count=CASE WHEN is_coinbase THEN 1 ELSE 2 END,sapling_spend_count=0,sapling_output_count=3,sprout_joinsplit_count=0;
+    CREATE TABLE transaction_outputs(txid text NOT NULL REFERENCES transactions(txid) ON DELETE CASCADE,vout_index integer NOT NULL,value bigint,script_pubkey text,address text,spent boolean,spent_txid text,spent_at timestamp,created_at timestamp,script_type text,PRIMARY KEY(txid,vout_index));
+    CREATE TABLE transaction_inputs(txid text NOT NULL REFERENCES transactions(txid) ON DELETE CASCADE,vout_index integer NOT NULL,prev_txid text,prev_vout integer,script_sig text,sequence bigint,address text,value bigint,created_at timestamp,coinbase text,PRIMARY KEY(txid,vout_index));
+    INSERT INTO transaction_outputs SELECT txid,n,1000+n,'secret-script',CASE WHEN n=0 THEN 't1fixture' END,false,NULL,NULL,now(),CASE WHEN n=0 THEN 'pubkeyhash' ELSE 'nulldata' END FROM transactions CROSS JOIN generate_series(0,1) n WHERE n<vout_count;
+    INSERT INTO transaction_inputs SELECT txid,0,'previous',3,'secret-sig',1,'t1fixture',9007199254740993,now(),NULL FROM transactions WHERE NOT is_coinbase`);
+   await caughtUp();await refreshed();
+   const errorsBefore=await errors(),relations=await subscribed(),before=await relation();
+   // Out of order is refused on both sides.
+   await refuse(target,read('transparent-v1.sql'),/transaction details/);
+   await refuse(source,fixtureSource('transparent-source-v1.sql'),/transaction details required/);
+   await target.query(read('transaction-details-v1.sql'));
+   await refuse(target,read('transaction-details-v1.sql'),/no transaction details required/);
+   assert.deepEqual(await columns('analytics_public.transactions_query'),[...base,'version','expiry_height','inputs','outputs','sapling_spends','sapling_outputs','sprout_joinsplits']);
+   await source.query(fixtureSource('transaction-details-source-v1.sql'));
+   await refuse(source,fixtureSource('transaction-details-source-v1.sql'),/no details required/);
+   // A live value arrives and wins over a stale export; other rows wait for the backfill.
+   await source.query("UPDATE transactions SET expiry_height=77 WHERE txid='parent-tx'");
+   await caughtUp();
+   assert.deepEqual(await relation(),before,'not re-copied');
+   await target.query('CREATE UNLOGGED TABLE analytics_meta.transaction_details_backfill(txid text PRIMARY KEY,block_height bigint NOT NULL,version integer,expiry_height integer,vin_count integer,vout_count integer,sapling_spend_count integer,sapling_output_count integer,sprout_joinsplit_count integer)');
+   for(const r of (await source.query('SELECT * FROM transactions')).rows)await target.query('INSERT INTO analytics_meta.transaction_details_backfill VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[r.txid,r.block_height,r.version,r.txid==='parent-tx'?1:r.expiry_height,r.vin_count,r.vout_count,r.sapling_spend_count,r.sapling_output_count,r.sprout_joinsplit_count]);
+   await refreshed();
+   const marks=async()=>(await target.query("SELECT (SELECT count(*) FROM analytics_meta.dirty_heights)::int AS heights,(SELECT coalesce(sum(revision),0) FROM analytics_meta.summary_dirty_days)::int AS days,(SELECT string_agg(tgname||':'||tgenabled::text,',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid='public.transactions'::regclass AND NOT tgisinternal) AS triggers")).rows[0];
+   const marked=await marks();
+   for(let i=0;i<2;i++)await target.query(read('transaction-details-backfill-v1.sql').replace(':lo','0').replace(':hi','1000'));
+   assert.deepEqual(await marks(),marked,'no dirty height or summary day; triggers back to ALWAYS');
+   await target.query('DROP TABLE analytics_meta.transaction_details_backfill');
+   assert.deepEqual((await reader.query("SELECT expiry_height,inputs,outputs,sapling_outputs FROM analytics_public.transactions_query WHERE txid='parent-tx'")).rows,[{expiry_height:77,inputs:1,outputs:2,sapling_outputs:3}]);
+   assert.equal((await target.query('SELECT count(*)::int AS n FROM public.transactions WHERE vin_count IS NULL OR vout_count IS NULL')).rows[0].n,0);
+   // Transparent tables: destination, source, copy.
+   await target.query(read('transparent-v1.sql'));
+   await source.query(fixtureSource('transparent-source-v1.sql'));
+   await target.query('ALTER SUBSCRIPTION ask_public_core_v1 REFRESH PUBLICATION WITH(copy_data=true)');
+   await wait(async()=>await subscribed()===relations+2);
+   // The indexer marks an output spent: the update applies and stays private.
+   await source.query("UPDATE transaction_outputs SET spent=true,spent_txid='later' WHERE txid='b1-tx'");
+   await caughtUp();await refreshed();
+   assert.equal(await errors(),errorsBefore);
+   assert.deepEqual(await columns('public.transaction_outputs'),['txid','vout_index','value','address','script_type']);
+   assert.deepEqual(await columns('public.transaction_inputs'),['txid','vout_index','prev_txid','prev_vout','address','value']);
+   await refuse(reader,'SELECT * FROM analytics_public.transparent_outputs_query',/permission/);
+   await target.query(read('transparent-grant-v1.sql'));
+   assert.deepEqual((await reader.query("SELECT dataset,ready FROM analytics_public.dataset_coverage WHERE dataset LIKE 'transparent%' ORDER BY dataset")).rows,[{dataset:'transparent_inputs',ready:true},{dataset:'transparent_outputs',ready:true}]);
+   assert.deepEqual((await reader.query("SELECT output_index,address,value::text,script_type,coinbase FROM analytics_public.transparent_outputs_query WHERE txid='b1-tx' ORDER BY output_index")).rows,[{output_index:0,address:'t1fixture',value:'1000',script_type:'pubkeyhash',coinbase:false},{output_index:1,address:null,value:'1001',script_type:'nulldata',coinbase:false}]);
+   assert.deepEqual((await reader.query("SELECT input_index,prev_txid,prev_output_index,value::text FROM analytics_public.transparent_inputs_query WHERE txid='b1-tx'")).rows,[{input_index:0,prev_txid:'previous',prev_output_index:3,value:'9007199254740993'}]);
+   const totals=(await reader.query('SELECT (SELECT count(*) FROM analytics_public.transparent_outputs_query)::int AS o,(SELECT count(*) FROM analytics_public.transparent_inputs_query)::int AS i,sum(outputs)::int AS co,sum(inputs)::int AS ci FROM analytics_public.transparent_counts_query')).rows[0];
+   assert.ok(totals.o>0&&totals.i>0);assert.deepEqual([totals.o,totals.i],[totals.co,totals.ci]);
+   for(const sql of ['SELECT * FROM public.transaction_outputs','SELECT * FROM public.transaction_inputs','SELECT spent FROM analytics_public.transparent_outputs_query'])await refuse(reader,sql,/permission|does not exist/);
+   // The verification query is equal on both sides and sees a single changed value.
+   const verify=async c=>{const results=await c.query(read('transparent-verify.sql').replaceAll(':lo','0').replaceAll(':hi','1000'));return [...[].concat(results)].find(r=>r.rows?.[0]?.output_checksum!==undefined).rows[0];};
+   const checked=await verify(source);
+   assert.deepEqual([checked.missing_counts,checked.output_gap,checked.input_gap],['0','0','0']);assert.deepEqual(await verify(target),checked);
+   await target.query("UPDATE public.transaction_outputs SET address='t1other' WHERE txid='b1-tx' AND vout_index=0");
+   assert.notEqual((await verify(target)).output_checksum,checked.output_checksum);
+   await target.query("UPDATE public.transaction_outputs SET address='t1fixture' WHERE txid='b1-tx' AND vout_index=0");
+   // A reorged transaction takes its rows with it (foreign-key cascade on the source).
+   await source.query("BEGIN;CREATE TEMP TABLE kept ON COMMIT DROP AS SELECT * FROM transactions WHERE txid='replacement-b2-tx';DELETE FROM transactions WHERE txid='replacement-b2-tx';INSERT INTO transactions SELECT * FROM kept;COMMIT");
+   await caughtUp();await refreshed();
+   assert.equal((await target.query("SELECT (SELECT count(*) FROM public.transaction_outputs WHERE txid='replacement-b2-tx')::int+(SELECT count(*) FROM public.transaction_inputs WHERE txid='replacement-b2-tx')::int AS n")).rows[0].n,0);
+   // Rollback in order; every early step is refused.
+   await refuse(target,read('transparent-v1-rollback.sql'),/removed from the subscription/);
+   await source.query(fixtureSource('transparent-source-v1-rollback.sql'));
+   await target.query('ALTER SUBSCRIPTION ask_public_core_v1 REFRESH PUBLICATION WITH(copy_data=false)');
+   await assert.rejects(withSetting('zecblock.details_source_rollback_lsn','0/1','transaction-details-v1-rollback.sql'),/no transparent views required/);
+   await target.query(read('transparent-v1-rollback.sql'));
+   await source.query(fixtureSource('transaction-details-source-v1-rollback.sql'));
+   await assert.rejects(withSetting('zecblock.details_source_rollback_lsn',null,'transaction-details-v1-rollback.sql'),/Source rollback LSN required/);
+   await assert.rejects(withSetting('zecblock.details_source_rollback_lsn','FFFFFFFF/0','transaction-details-v1-rollback.sql'),/not passed the source rollback LSN/);
+   await withSetting('zecblock.details_source_rollback_lsn',await caughtUp(),'transaction-details-v1-rollback.sql');
+   assert.deepEqual(await columns('analytics_public.transactions_query'),base);
+   await source.query(fixtureSource('transaction-actions-source-v1-rollback.sql'));
+   await withSetting('zecblock.actions_source_rollback_lsn',await caughtUp(),'transaction-actions-v1-rollback.sql');
+   await refreshed();
+   assert.equal((await reader.query('SELECT count(*)::int AS n FROM analytics_public.transactions_query')).rows[0].n,3);
+   assert.equal(await subscribed(),relations);assert.equal(await errors(),errorsBefore);
+   assert.equal((await target.query("SELECT bool_and(subenabled) AS enabled FROM pg_subscription")).rows[0].enabled,true);
+  });
   await source.query('UPDATE blocks SET transaction_count=3 WHERE height=1');
   await wait(async()=>(await target.query('SELECT transaction_count FROM blocks WHERE height=1')).rows[0].transaction_count===3);
   assert.equal((await release()).state,'quarantined','the baseline re-quarantines history that is still broken');

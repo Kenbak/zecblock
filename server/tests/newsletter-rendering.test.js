@@ -34,7 +34,9 @@ const { extractSections } = load(path.join(root, 'lib/newsletter/index.ts'));
 
 const render = (content) => renderToStaticMarkup(React.createElement(NewsletterContent, { content }));
 const decode = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const visible = (html) => decode(html.replace(/<(?:p|div|li|h\d|td|th|br|blockquote|tr)\b[^>]*>/g, '\n').replace(/<[^>]+>/g, ''));
+const BLOCK_TAG = /^(?:p|div|li|h\d|td|th|br|blockquote|tr)\b/;
+// Splitting on tags leaves text at even positions and tag contents at odd ones.
+const visible = (html) => decode(html.split(/<([^>]+)>/).map((part, i) => (i % 2 === 0 ? part : BLOCK_TAG.test(part) ? '\n' : '')).join(''));
 const squash = (s) => s.replace(/[*`\\\s]+/g, '').toLowerCase();
 const count = (text, needle) => text.split(needle).length - 1;
 

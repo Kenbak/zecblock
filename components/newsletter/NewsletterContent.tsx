@@ -24,29 +24,27 @@ function renderSection(section: ParsedSection) {
         return <LongformArticle markdown={section.prose} />;
       }
       return (
-        <div className="nl-story-grid">
-          {section.subsections.map((sub, i) => (
-            <StoryCard key={i} title={sub.title} body={sub.body} featured={i === 0} />
-          ))}
-        </div>
+        <>
+          {section.prose && <ProseHtml markdown={section.prose} />}
+          <div className="nl-story-grid">
+            {section.subsections.map((sub, i) => (
+              <StoryCard key={i} title={sub.title} body={sub.body} featured={i === 0} />
+            ))}
+          </div>
+        </>
       );
 
     case 'ecosystem':
-      return (
-        <div className="nl-ecosystem-grid">
-          {section.subsections.map((sub, i) => (
-            <StoryCard key={i} title={sub.title} body={sub.body} />
-          ))}
-        </div>
-      );
-
     case 'forum-highlights':
       return (
-        <div className="nl-ecosystem-grid">
-          {section.subsections.map((sub, i) => (
-            <StoryCard key={i} title={sub.title} body={sub.body} />
-          ))}
-        </div>
+        <>
+          {section.prose && <ProseHtml markdown={section.prose} />}
+          <div className="nl-ecosystem-grid">
+            {section.subsections.map((sub, i) => (
+              <StoryCard key={i} title={sub.title} body={sub.body} />
+            ))}
+          </div>
+        </>
       );
 
     case 'governance':
@@ -61,12 +59,10 @@ function renderSection(section: ParsedSection) {
     case 'protocol':
       return (
         <div className="nl-protocol">
+          {section.prose && <ProseHtml markdown={section.prose} />}
           {section.subsections.map((sub, i) => (
             <StoryCard key={i} title={sub.title} body={sub.body} />
           ))}
-          {section.prose && section.subsections.length === 0 && (
-            <ProseHtml markdown={section.prose} />
-          )}
         </div>
       );
 
@@ -106,10 +102,10 @@ function renderSection(section: ParsedSection) {
     default:
       return (
         <>
+          {section.prose && <ProseHtml markdown={section.prose} />}
           {section.subsections.map((sub, i) => (
             <StoryCard key={i} title={sub.title} body={sub.body} />
           ))}
-          {section.prose && <ProseHtml markdown={section.prose} />}
         </>
       );
   }

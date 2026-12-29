@@ -11,7 +11,6 @@ import type {
 import {
   extractMarkdownTables,
   getLeadingProse,
-  removeAllSubsections,
 } from './tables';
 import { findGrantGroups, stripGrantGroupsFromBody } from './grant-utils';
 
@@ -42,7 +41,7 @@ function classifySection(title: string): { kind: SectionKind; privacyCornerTitle
 }
 
 function normalizePrivacyIndexBody(body: string): string {
-  return body.replace(/^\*\*(?!Editorial)(.+?)\*\*\s*$/gm, (_, title) => `### ${title.trim()}`);
+  return body.replace(/^\*\*(?!Editorial)([^*\n]+)\*\*\s*$/gm, (_, title) => `### ${title.trim()}`);
 }
 
 function parseSubsections(body: string): ParsedSubsection[] {
@@ -131,8 +130,10 @@ function parseTimeline(body: string): ParsedTimelineItem[] {
 
 function parseTimelineFromTable(body: string): ParsedTimelineItem[] {
   for (const table of extractMarkdownTables(body)) {
-    const dateCol = table.headers.findIndex((h) => /date/i.test(h.replace(/\*\*/g, '')));
-    const eventCol = table.headers.findIndex((h) => /event/i.test(h.replace(/\*\*/g, '')));
+    // Without a header row, the columns are date then event.
+    const headerless = table.headers.length === 0;
+    const dateCol = headerless ? 0 : table.headers.findIndex((h) => /date/i.test(h.replace(/\*\*/g, '')));
+    const eventCol = headerless ? 1 : table.headers.findIndex((h) => /event/i.test(h.replace(/\*\*/g, '')));
     if (dateCol >= 0 && eventCol >= 0) {
       return table.rows.map((row) => ({
         date: row[dateCol]?.replace(/\*\*/g, '').trim() ?? '',
@@ -231,11 +232,10 @@ function stripTables(body: string): string {
   return body.replace(/((?:^\|.+\|$\n?)+)/gm, '').trim();
 }
 
-function stripBulletSubsections(body: string): string {
-  return body
-    .replace(/^[\-\*] \*\*.+?\*\*[.\s—\-–]*\s*.+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+/** Text before the first bullet subsection; each later paragraph belongs to the bullet above it. */
+function getProseBeforeBullets(body: string): string {
+  const idx = body.search(/^[\-\*] \*\*/m);
+  return (idx === -1 ? body : body.slice(0, idx)).trim();
 }
 
 function stripBlockquotes(body: string): string {
@@ -310,22 +310,16 @@ function resolveProse(
       kind === 'protocol' ||
       kind === 'top-stories' ||
       kind === 'ecosystem' ||
-      kind === 'forum-highlights'
+      kind === 'forum-highlights' ||
+      kind === 'generic'
     ) {
       prose = getLeadingProse(body);
       if (
         (kind === 'protocol' || kind === 'ecosystem' || kind === 'forum-highlights') &&
         !/^### /m.test(body)
       ) {
-        prose = stripBulletSubsections(prose);
+        prose = getProseBeforeBullets(prose);
       }
-    } else if (kind === 'privacy-index') {
-      prose = removeAllSubsections(
-        body,
-        subsections.map((s) => s.title)
-      );
-      prose = stripTables(prose);
-      prose = cleanPrivacyIndexProse(prose);
     } else if (kind === 'tool-updates') {
       prose = getLeadingProse(body);
     }
@@ -385,8 +379,11 @@ export function parseNewsletterContent(content: string): ParsedSection[] {
     const grantGroups = kind === 'governance' ? parseGrantGroups(body) : [];
     let prose = resolveProse(body, kind, subsections, tables, grantGroups);
 
+    let lead: string | undefined;
     if (kind === 'privacy-index') {
-      const intro = prose.match(/^\*Powered by[\s\S]*?\*\s*$/m)?.[0]?.trim() ?? '';
+      lead = getLeadingProse(body);
+      const intro = lead.match(/^\*Powered by[\s\S]*?\*\s*$/m)?.[0]?.trim() ?? '';
+      lead = lead.replace(intro, '').trim();
       prose = [intro, privacyEditorial].filter(Boolean).join('\n\n');
     }
 
@@ -403,6 +400,7 @@ export function parseNewsletterContent(content: string): ParsedSection[] {
       toolUpdates,
       grantGroups,
       prose,
+      lead,
     };
   });
 }

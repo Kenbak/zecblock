@@ -1,12 +1,22 @@
 import type { ParsedSection } from '@/lib/newsletter';
-import { parseMarkdownTableBlock } from '@/lib/newsletter';
-import { inlineMarkdown } from '@/lib/newsletter';
+import { inlineMarkdown, splitMarkdownTables } from '@/lib/newsletter';
 import { ProseHtml } from './ProseHtml';
 import { StatGrid } from './StatGrid';
 
+/** Tables as stat cards and everything else as prose, in source order. */
+function IndexBlocks({ markdown }: { markdown: string }) {
+  return splitMarkdownTables(markdown).map((block, i) =>
+    'table' in block ? (
+      <StatGrid key={i} tables={[block.table]} />
+    ) : (
+      <ProseHtml key={i} markdown={block.prose} className="nl-prose nl-prose--compact" />
+    )
+  );
+}
+
 export function PrivacyIndexSection({ section }: { section: ParsedSection }) {
   const proseParts = section.prose.split(/\n\n+/).filter(Boolean);
-  const intro = proseParts.find((p) => /powered by/i.test(p)) ?? '';
+  const intro = proseParts.find((p) => p.startsWith('*Powered by')) ?? '';
   const editorial = proseParts.filter((p) => p !== intro).join('\n\n');
 
   return (
@@ -17,22 +27,17 @@ export function PrivacyIndexSection({ section }: { section: ParsedSection }) {
           dangerouslySetInnerHTML={{ __html: inlineMarkdown(intro.replace(/^\*|\*$/g, '')) }}
         />
       )}
-      {section.tables.length > 0 && <StatGrid tables={[section.tables[0]]} />}
-      {section.subsections.map((sub, i) => {
-        const tableMatch = sub.body.match(/((?:^\|.+\|$\n?)+)/m);
-        const table = tableMatch ? parseMarkdownTableBlock(tableMatch[0]) : null;
-        const subProse = tableMatch ? sub.body.replace(tableMatch[0], '').trim() : sub.body;
-
-        return (
-          <div key={i} className="nl-privacy-index-group">
-            <h4 className="nl-subsection-title">{sub.title}</h4>
-            {table && table.rows.length > 0 && <StatGrid tables={[table]} />}
-            {subProse && !subProse.startsWith('|') && (
-              <ProseHtml markdown={subProse} className="nl-prose nl-prose--compact" />
-            )}
-          </div>
-        );
-      })}
+      {section.lead && (
+        <div className="nl-privacy-index-lead">
+          <IndexBlocks markdown={section.lead} />
+        </div>
+      )}
+      {section.subsections.map((sub, i) => (
+        <div key={i} className="nl-privacy-index-group">
+          <h4 className="nl-subsection-title">{sub.title}</h4>
+          <IndexBlocks markdown={sub.body} />
+        </div>
+      ))}
       {editorial && (
         <div className="nl-editorial">
           <ProseHtml markdown={editorial} className="nl-prose nl-prose--compact" />

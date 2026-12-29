@@ -49,6 +49,9 @@ export function extractFirstLink(md: string): MarkdownLink | null {
 export function proseMarkdown(md: string): string {
   const blocks = md
     .replace(/^---$/gm, '')
+    // Tables and lists often follow a label line directly; give each its own block.
+    .replace(/((?:^\|.+\|[ \t]*(?:\n|$))+)/gm, '\n$1\n')
+    .replace(/^(?![-*] |\s)(.+)\n(?=[-*] )/gm, '$1\n\n')
     .split(/\n\n+/)
     .map((b) => b.trim())
     .filter(Boolean);
@@ -70,14 +73,13 @@ export function proseMarkdown(md: string): string {
 
       if (/^[\-\*] /.test(block)) {
         const items = block
-          .split('\n')
-          .filter((l) => /^[\-\*] /.test(l))
-          .map((l) => `<li>${inlineMarkdown(l.replace(/^[\-\*] /, ''))}</li>`)
+          .split(/\n(?=[-*] )/)
+          .map((l) => `<li>${inlineMarkdown(l.replace(/^[-*] /, '').replace(/\s*\n\s*/g, ' '))}</li>`)
           .join('');
         return `<ul class="nl-list">${items}</ul>`;
       }
 
-      if (/^\|.+\|$/.test(block)) {
+      if (block.split('\n').every((l) => /^\|.+\|\s*$/.test(l))) {
         return renderTable(block);
       }
 

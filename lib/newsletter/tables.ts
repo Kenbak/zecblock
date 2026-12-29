@@ -1,58 +1,37 @@
 import type { ParsedTable } from './types';
 
-export function removeSubsectionBlock(body: string, title: string): string {
-  const parts = body.split(/^### /gm);
-  if (parts.length <= 1) return body.trim();
-
-  const kept: string[] = [parts[0]];
-  for (let i = 1; i < parts.length; i++) {
-    const nl = parts[i].indexOf('\n');
-    const subTitle = nl === -1 ? parts[i].trim() : parts[i].slice(0, nl).trim();
-    if (subTitle !== title) {
-      kept.push(`### ${parts[i]}`);
-    }
-  }
-  return kept.join('').trim();
-}
-
-export function removeAllSubsections(body: string, titles: string[]): string {
-  let remaining = body;
-  for (const title of titles) {
-    remaining = removeSubsectionBlock(remaining, title);
-  }
-  return remaining.trim();
-}
-
 export function getLeadingProse(body: string): string {
   const idx = body.search(/^### /m);
   if (idx === -1) return body.trim();
   return body.slice(0, idx).trim();
 }
 
-const HEADER_LABELS = new Set(['metric', 'crate', 'date', 'event', 'direction', 'volume', 'swaps']);
+export function parseMarkdownTableBlock(block: string): ParsedTable | null {
+  const lines = block.trim().split('\n').filter((r) => r.trim());
+  if (lines.length < 2) return null;
 
-function isHeaderRow(cells: string[]): boolean {
-  const label = cells[0]?.replace(/\*\*/g, '').trim().toLowerCase() ?? '';
-  return HEADER_LABELS.has(label);
+  const parseRow = (row: string) => row.trim().split('|').slice(1, -1).map((c) => c.trim());
+  const isSeparator = (row: string) => /^\|[\s\-:|]+\|$/.test(row.trim());
+  // Only position decides what is a header: a data row may be labelled "Swaps" or "Volume".
+  // Some issues open a table with the separator and have no header row at all.
+  const headers = isSeparator(lines[0]) ? [] : parseRow(lines[0]);
+  const dataStart = isSeparator(lines[0]) ? 1 : isSeparator(lines[1]) ? 2 : 1;
+
+  return { headers, rows: lines.slice(dataStart).map(parseRow) };
 }
 
-export function parseMarkdownTableBlock(block: string): ParsedTable | null {
-  const rows = block.trim().split('\n').filter((r) => r.trim());
-  if (rows.length < 2) return null;
+export type MarkdownBlock = { table: ParsedTable } | { prose: string };
 
-  const parseRow = (row: string) => row.split('|').slice(1, -1).map((c) => c.trim());
-  const isSeparator = (row: string) => /^\|[\s\-:|]+\|$/.test(row.trim());
-  const headers = parseRow(rows[0]);
-  const dataStart = isSeparator(rows[1]) ? 2 : 1;
-  const dataRows: string[][] = [];
-
-  for (let i = dataStart; i < rows.length; i++) {
-    const cells = parseRow(rows[i]);
-    if (isHeaderRow(cells)) continue;
-    dataRows.push(cells);
-  }
-
-  return { headers, rows: dataRows };
+/** Split markdown into tables and the prose around them, in source order, dropping nothing. */
+export function splitMarkdownTables(text: string): MarkdownBlock[] {
+  return text
+    .split(/((?:^\|.+\|[ \t]*$\n?)+)/m)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const table = part.startsWith('|') ? parseMarkdownTableBlock(part) : null;
+      return table && table.rows.length > 0 ? { table } : { prose: part };
+    });
 }
 
 export function extractMarkdownTables(text: string): ParsedTable[] {

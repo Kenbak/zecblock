@@ -17,7 +17,7 @@ export type {
 export { extractSections, parseNewsletterContent, parseNewsletterFooter } from './parser';
 export { inlineMarkdown, proseMarkdown, extractFirstLink } from './inline';
 export type { MarkdownLink } from './inline';
-export { extractMarkdownTables, parseMarkdownTableBlock } from './tables';
+export { extractMarkdownTables, splitMarkdownTables } from './tables';
 
 const NEWSLETTER_DIR = path.join(process.cwd(), 'content', 'newsletter');
 // Slugs are one filename segment, never filesystem paths or encoded paths.

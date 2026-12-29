@@ -66,7 +66,7 @@ test('every search destination is a real page and a real section', () => {
     '/mining#metrics': 'app/mining/MiningPageClient.tsx',
     '/mining#distribution': 'components/mining/MiningSummaries.tsx',
     '/mining#orphans': 'components/mining/MiningSummaries.tsx',
-    '/pools#flows': 'app/pools/page.tsx',
+    '/pools#flows': 'app/pools/PoolsClient.tsx',
   };
   for (const section of SITE_SECTIONS) {
     const url = new URL(section.href, 'https://example.test');

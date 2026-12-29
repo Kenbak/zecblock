@@ -1,6 +1,6 @@
 # Transparent inputs and outputs, and transaction details
 
-Proposal, not applied. The owner approves each host step.
+Applied on 2026-12-29. The owner approves each host step of any further change.
 
 Adds to the analytics store, through the existing `ask_public_core_v1` feed:
 
@@ -9,8 +9,7 @@ Adds to the analytics store, through the existing `ask_public_core_v1` feed:
 - Seven columns on `transactions`: `version, expiry_height, inputs, outputs,
   sapling_spends, sapling_outputs, sprout_joinsplits`.
 
-The first consumer is the open data export. Zift and MCP do not list the tables
-or columns yet: the worker only has to know that the views exist.
+Consumers: the open data export, then Zift and MCP (last section).
 
 ## Rollback (written first; reverse order, each step safe on its own)
 
@@ -62,7 +61,9 @@ between two real clusters.
   `transactions` needs for its rewritten rows.
 - Admission checks only the core tables, so existing datasets stay available
   while the new tables copy. A failed copy would disable the subscription.
-- Not yet measured: copy time, backfill time, final size.
+- Measured: backfill 20 minutes, copy about 30 minutes, whole-chain verification
+  11 minutes (all columns equal), full export 75 minutes with a 12 GB peak that
+  includes file cache, 12 GB published. The publish job needed more than 4 GB.
 
 ## Rollout (owner approval at each host step)
 
@@ -102,6 +103,23 @@ Use the reviewed PR commit on both hosts, with CI's PG16 jobs green. Start after
     and memory, publish, then enable the timer.
 11. **Merge the PR.** It adds the tables to the dataset page, so it goes last.
 
-Listing the tables in Zift and MCP is a separate change. It needs an index on
-`transaction_inputs(prev_txid, prev_vout)` for spent lookups, and limits so one
-question cannot scan either table.
+## Zift and MCP
+
+Applied on the store after step 10, additive, no source change:
+
+1. `transparent-index-v1.sql`: index on `transaction_inputs(prev_txid,prev_vout)`
+   and corrected row statistics. It builds without blocking replication and
+   raises the temporary file limit for its own session.
+2. `transparent-inputs-view-v1.sql`: the same rows and columns through a plain
+   join, so a `prev_txid` filter uses that index.
+3. Worker build that lists both datasets, then a live `sql_query` on each.
+
+Rollback: previous worker build, `transparent-inputs-view-v1-rollback.sql`, then
+`transparent-index-v1-rollback.sql`. The export works with either view.
+
+Measured on the store on 2026-12-29 under the reader's 1 MB sort memory: one
+output's spend 5 ms, one day of outputs 0.9 s, one day of inputs 0.2 s, seven
+days of outputs 3.3 s, one 1,000-block export slice 0.2 s. The 3 s interactive
+and 30 s background limits bound every longer question. A bound written as a
+subquery is not passed into the view and scans the table, so the guidance asks
+for numbers or dates.

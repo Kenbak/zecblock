@@ -34,9 +34,10 @@ test('catalogue columns are the view columns; the export-only counts view stays 
 });
 test('meaning and size limits are stated where SQL is written',()=>{
  assert.match(entry('transparent_outputs').description,/change returns to the sender, so summed value is not payment volume/);
- assert.match(entry('transparent_outputs').description,/bound by height to at most a few days/);
+ assert.match(entry('transparent_outputs').description,/bound by timestamp or height to at most a few days/);
  assert.match(entry('transparent_inputs').description,/unspent at the covered height/);
  assert.match(instructionsFor(true),/transparent_inputs WHERE prev_txid equals its txid/);
+ assert.match(instructionsFor(true),/a subquery bound scans the whole table and times out/);
  assert.doesNotMatch(instructionsFor(false),/transparent_outputs/);
 });
 test('values are zatoshis; positions and transaction details are counts',async()=>{

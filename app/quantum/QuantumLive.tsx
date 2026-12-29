@@ -198,9 +198,9 @@ export function QuantumHero({ initial, bonsaiPhase = isBonsaiTestnet() ? 'bonsai
                 ? { value: `${countdown.blocksToGo.toLocaleString('en-US')} blocks`, caption: `Until NU8 at block #${countdown.height.toLocaleString('en-US')}` }
                 : { value: `${BONSAI.securityBits}-bit`, caption: 'SPHINCS-style, built on BLAKE2' })} />
           )}
-          <Stage step="03" name="Ironwood PQ" status={`Target ${IRONWOOD_PQ.soundTarget}`} statusColor="gold" href="#ironwood-pq"
-            title="Post-quantum soundness for Ironwood, in place"
-            value="No move" caption="Holders would keep their coins where they are" />
+          <Stage step="03" name="Hinoki" status={`Target ${IRONWOOD_PQ.soundTarget.replace('January', 'Jan')}`} statusColor="gold" href="#ironwood-pq"
+            title="Post-quantum proofs for Ironwood"
+            value="Same pool" caption="ZEC in Ironwood stays in Ironwood" />
         </div>
       </div>
     </section>

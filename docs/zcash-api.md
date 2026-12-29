@@ -39,6 +39,7 @@ curl 'https://api.zecblock.com/v1/blocks?pool=F2Pool&limit=5'
 - Units vary by field. Exact zatoshi amounts are decimal strings (1 ZEC = 100,000,000 zatoshis). On `/v1/transactions/shielded`, `amountZec` is in ZEC. Unknown or encrypted amounts are not zero.
 - Shielded amounts, recipients and memos are encrypted on chain and stay private. A Unified Address does not reveal shielded history.
 - OpenAPI 3.1 description: https://zecblock.com/openapi-v1.json. Read-only MCP server for AI assistants: https://api.zecblock.com/v1/mcp (no authentication).
+- Bulk data as Parquet, updated daily: https://huggingface.co/datasets/zecblock/zcash-mainnet (guide: https://zecblock.com/docs/dataset).
 
 ## Default rate limits
 

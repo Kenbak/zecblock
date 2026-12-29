@@ -46,6 +46,9 @@ class Dataset:
     # Row count must equal the block transaction totals minus coinbase.
     reconcile_transactions: bool = False
     unique: bool = True
+    # Rows can be revised without changing their count, so finished buckets are
+    # read again on every run instead of being reused.
+    revisable: bool = False
     # Key columns allowed to be NULL (still part of the uniqueness check).
     nullable_keys: tuple = ()
 
@@ -61,11 +64,13 @@ DATASETS = (
              ('miner', 'str', ADDR), ('transactions', 'i64', COUNT), ('bytes', 'i64', 'bytes'), ('fees', 'i64', ZAT)),
             ('height',), bucket=50_000, one_per_height=True),
     Dataset('transactions', 'transactions_query', 'Transactions',
-            'Confirmed non-coinbase transactions. Component flags do not reveal private payments.',
+            'Confirmed non-coinbase transactions. Component flags do not reveal private payments. orchard_actions and '
+            'ironwood_actions count shielded actions; an action can be padding, so never read them as payments.',
             (('txid', 'str', HASH), ('height', 'i64', 'block'), ('timestamp', 'i64', UNIX), ('miner', 'str', ADDR),
              ('shielded', 'bool', 'flag'), ('orchard', 'bool', 'flag'), ('ironwood', 'bool', 'flag'),
-             ('sapling', 'bool', 'flag'), ('bytes', 'i64', 'bytes'), ('fees', 'i64', ZAT)),
-            ('txid',), bucket=50_000, reconcile_transactions=True),
+             ('sapling', 'bool', 'flag'), ('bytes', 'i64', 'bytes'), ('fees', 'i64', ZAT),
+             ('orchard_actions', 'i64', COUNT), ('ironwood_actions', 'i64', COUNT)),
+            ('txid',), version=2, bucket=50_000, reconcile_transactions=True),
     Dataset('flows', 'flows_query', 'Public pool flows',
             'Public shielding and deshielding boundary observations. direction is shield or deshield; pool is sprout, '
             'sapling, orchard, ironwood or mixed. Historical completeness is unverified.',
@@ -146,6 +151,32 @@ DATASETS = (
              ('missing_zec', 'i64', COUNT), ('missing_usd', 'i64', COUNT)),
             ('date', 'venue', 'direction', 'chain', 'token'), coverage='swap_daily', date_column='date',
             date_window_start='2025-01-01', date_window_days=90, nullable_keys=('chain', 'token')),
+    Dataset('quantum_exposure_daily', 'quantum_exposure_daily_query', 'Daily quantum exposure',
+            'One snapshot per UTC date from 2026-12-16 of transparent ZEC whose public key is already on-chain, split by '
+            'holder label and by idle time. Balances are stocks: never sum them across dates. addresses, outputs and '
+            'exchange_addresses are counts.',
+            (('date', 'date', DAY), ('height', 'i64', 'block'), ('exposed', 'i64', ZAT), ('addresses', 'i64', COUNT),
+             ('outputs', 'i64', COUNT), ('exchange', 'i64', ZAT), ('exchange_addresses', 'i64', COUNT),
+             ('mining', 'i64', ZAT), ('other_labelled', 'i64', ZAT), ('unlabelled', 'i64', ZAT),
+             ('idle_lt_1y', 'i64', ZAT), ('idle_1_3y', 'i64', ZAT), ('idle_3_5y', 'i64', ZAT),
+             ('idle_5y_plus', 'i64', ZAT)),
+            ('date',), coverage='quantum_exposure_daily', date_column='date'),
+    Dataset('post_quantum_blocks', 'post_quantum_blocks_query', 'Post-quantum activity per block',
+            'Bonsai post-quantum activity per canonical block from height 3,684,900, just before NU8. from_ columns are '
+            'ZEC entering Bonsai coins and to_ columns are ZEC leaving them. from_exposed is the part of from_legacy '
+            'whose public key was already on-chain, NULL when unknown.',
+            (('height', 'i64', 'block'), ('timestamp', 'i64', UNIX), ('bonsai_transactions', 'i64', COUNT),
+             ('bonsai_bytes', 'i64', 'bytes'), ('bonsai_fees', 'i64', ZAT), ('from_shielded', 'i64', ZAT),
+             ('from_legacy', 'i64', ZAT), ('from_exposed', 'i64', ZAT), ('from_mining', 'i64', ZAT),
+             ('to_shielded', 'i64', ZAT), ('to_legacy', 'i64', ZAT), ('to_fee', 'i64', ZAT)),
+            ('height',), bucket=50_000, coverage='post_quantum_blocks', revisable=True),
+    Dataset('post_quantum_transactions', 'post_quantum_transactions_query', 'Post-quantum transactions',
+            'Each canonical transaction from NU8 (height 3,685,000) that creates or spends a Bonsai post-quantum coin, '
+            'block rewards included. flow is into, out or within; with_shielded is true when it also moves value into '
+            'or out of a shielded pool.',
+            (('txid', 'str', HASH), ('height', 'i64', 'block'), ('timestamp', 'i64', UNIX), ('tx_index', 'i64', 'index'),
+             ('flow', 'str', 'enum'), ('with_shielded', 'bool', 'flag')),
+            ('txid',), bucket=50_000, coverage='post_quantum_transactions', revisable=True),
     Dataset('block_timing', 'block_timing_query', 'Block first-seen timing',
             'Earliest ZecBlock receipt of each canonical block its collectors received. lag_seconds is first_seen minus '
             'the miner-written header time, so it mixes miner clock offset with propagation to ZecBlock. Blocks neither '

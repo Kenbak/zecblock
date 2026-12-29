@@ -56,6 +56,7 @@ const EXEMPT = {
     '/txs/latest': REWRITE,
     '/docs/mcp': 'linked from /docs',
     '/docs/zcash-apis': 'linked from /docs',
+    '/docs/dataset': 'linked from /docs',
     '/governance/nu7': 'linked from /governance',
     '/governance/nu7-1-miner-poll': 'linked from /governance',
     '/governance/sapling-pause-miner-poll': 'linked from /governance',

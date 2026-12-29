@@ -7,7 +7,12 @@ const sites = {
   testnet: new URL(TESTNET_URL),
   crosslink: new URL(CROSSLINK_URL),
 };
-const mainnetAliases = ['www.zecblock.com', 'cipherscan.app', 'www.cipherscan.app'];
+const aliases: Record<string, URL> = {
+  'www.zecblock.com': sites.mainnet,
+  'cipherscan.app': sites.mainnet,
+  'www.cipherscan.app': sites.mainnet,
+  'crosslink.cipherscan.app': sites.crosslink,
+};
 
 function explorerHref(input: string, network: NavigationNetwork): string | null {
   const link = /^https?:\/\//i.test(input) ? input : 'https://' + input;
@@ -16,8 +21,8 @@ function explorerHref(input: string, network: NavigationNetwork): string | null 
   try {
     const url = new URL(link);
     if (url.port || url.pathname.startsWith('//')) return null;
-    const site = mainnetAliases.includes(url.hostname) ? sites.mainnet
-      : Object.values(sites).find(candidate => candidate.hostname === url.hostname);
+    const site = Object.values(sites).find(candidate => candidate.hostname === url.hostname)
+      ?? (Object.hasOwn(aliases, url.hostname) ? aliases[url.hostname] : null);
     if (!site) return null;
     const path = url.pathname + url.search + url.hash;
     return site === sites[network] ? path : site.origin + path;
@@ -36,9 +41,11 @@ export function parseSearchInput(query: string, network: NavigationNetwork): { v
   }
 
   if (/^zcash:/i.test(value)) {
-    const [recipient, params] = value.slice(6).split('?');
-    const address = recipient || new URLSearchParams(params).get('address');
-    if (address && /^[a-z0-9]+$/i.test(address) && detectAddressType(address) !== 'invalid') return { value: address };
+    const [recipient] = value.slice(6).split('?');
+    let address = recipient || new URLSearchParams(value.slice(7)).get('address') || '';
+    // QR codes carry Bech32 addresses in capitals; Base58 (t1, t3) is case-sensitive.
+    if (/^(?:U|ZS|ZTESTSAPLING|TEX|TU)[A-Z0-9]+$/.test(address)) address = address.toLowerCase();
+    if (/^[a-z0-9]+$/i.test(address) && detectAddressType(address) !== 'invalid') return { value: address };
   }
 
   const href = explorerHref(value, network);

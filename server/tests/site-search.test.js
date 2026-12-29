@@ -162,6 +162,10 @@ test('pasted heights use complete groups and a consistent separator', () => {
 test('Zcash URIs pass only a recognized address to search', () => {
   for (const query of ['zcash:' + address, 'ZCash:' + address + '?amount=1&memo=demo', 'ZCASH:?memo=demo&address=' + address + '&amount=2'])
     assert.deepEqual(parse(query), { value: address });
+  assert.deepEqual(parse('zcash:?message=Coffee?&address=' + address), { value: address });
+  // QR codes carry Bech32 addresses in capitals.
+  for (const upper of ['U1ABC234', 'ZS1ABC234', 'TEX1ABC234', 'TU1ABC234'])
+    assert.deepEqual(parse('ZCASH:' + upper + '?amount=1'), { value: upper.toLowerCase() });
   for (const query of ['zcash', 'zcash:unknown?amount=1', 'zcash:?address=wrong', 'zcash:?amount=2'])
     assert.deepEqual(parse(query), { value: query });
 });
@@ -176,6 +180,7 @@ test('explorer links retain the path, query and fragment on the intended network
     ['testnet.zecblock.com/network', 'testnet', '/network'],
     ['crosslink.zecblock.com/finalizers', 'mainnet', 'https://crosslink.zecblock.com/finalizers'],
     ['https://crosslink.zecblock.com/finalizers', 'crosslink', '/finalizers'],
+    ['crosslink.cipherscan.app/finalizers', 'mainnet', 'https://crosslink.zecblock.com/finalizers'],
   ]) assert.equal(parse(query, network).href, href, query);
 });
 
@@ -201,7 +206,8 @@ test('ordinary ids, addresses, labels, names and page words keep their spelling'
 test('the search box parses both suggestions and submissions', () => {
   const source = fs.readFileSync('components/SearchBar.tsx', 'utf8');
   assert.match(source.slice(source.indexOf('// Suggest pages'), source.indexOf('const nameOption')), /parseSearchInput\(query, NETWORK\)/);
-  assert.match(source.slice(source.indexOf('const handleSearch'), source.indexOf('const renderSuggestions')), /parseSearchInput\(query, NETWORK\)/);
+  assert.match(source.slice(source.indexOf('const handleSearch'), source.indexOf('const renderSuggestions')),
+    /parseSearchInput\(query, NETWORK\);\s+if \(href\) \{[\s\S]+?navigate\(href\)[\s\S]+?const trimmedQuery = value\b/);
 });
 
 test('the search box loads the index on demand and offers pages before the name fallback', () => {

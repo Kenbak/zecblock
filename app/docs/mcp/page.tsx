@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/SectionHeader';
 import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
 import { getApiUrl } from '@/lib/api-config';
 import { getTools } from '@/server/api/v1/mcp/catalog';
+import { MCP_EXAMPLES } from '@/lib/mcp-examples';
 import styles from '../docs.module.css';
 
 export const metadata = buildPageMetadata({
@@ -43,6 +44,16 @@ export default function McpPage() {
       <p>Also listed in the <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=com.zecblock/zcash" rel="noopener">MCP Registry</a> as <code>com.zecblock/zcash</code> and on <a href="https://glama.ai/mcp/connectors/com.zecblock/zcash" rel="noopener">Glama</a>, where you can browse the tools and their quality score.</p>
       <p>Try asking “What is the latest indexed Zcash block?”, “Show the public pool balances” or “Look up this transaction” with its complete hash. Answers come from your chosen assistant; inspect the returned source URL and metadata.</p>
     </section>
+    {network === 'mainnet' && <section className={styles.guide}>
+      <h2>Example questions</h2>
+      {MCP_EXAMPLES.map(({ question, tool, args, result, answer }) => <div key={question}>
+        <h3>{question}</h3>
+        <p>The assistant calls <code>{tool}</code>{Object.keys(args).length ? ' with:' : ' and gets back:'}</p>
+        {'sql' in args && <><pre className={styles.code}><code>{args.sql}</code></pre><p>It gets back:</p></>}
+        <pre className={styles.code}><code>{result}</code></pre>
+        <p>{answer}</p>
+      </div>)}
+    </section>}
     <section className={styles.guide}>
       <h2>{tools.length} public read tools</h2>
       <p>The connector uses the same validated responses as the <Link href="/docs">REST API</Link>. Availability varies by network and source. Mainnet cross-chain tools distinguish indexed NEAR history from recent Maya and THORChain observations.</p>

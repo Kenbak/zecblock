@@ -2,7 +2,7 @@ import DecryptPageClient from '@/components/DecryptPageClient';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata = buildPageMetadata({
-  title: 'Decrypt Zcash Transaction Memos | ZecBlock',
+  title: 'Decrypt Zcash Transaction Memos in Your Browser | ZecBlock',
   description: 'Decrypt Orchard and Ironwood transaction memos in your browser using a Zcash viewing key. Your key never leaves your device.',
   keywords: [
     'zcash decrypt memo',

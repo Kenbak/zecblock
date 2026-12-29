@@ -5,8 +5,6 @@
 // Explorer guides describe the data. Current figures come from the API and
 // MCP server. Ballot documents use only reviewed labels and registration facts.
 
-import { ziftExampleMarkdown } from '@/lib/zift-example';
-import { MCP_EXAMPLES } from '@/lib/mcp-examples';
 import { apiComparisonMarkdown } from '@/lib/zcash-api-comparison';
 import { CHART_CATALOG, type CatalogChart } from '@/lib/chart-catalog';
 import { chartPublicTitle, chartRanges, chartSource } from '@/lib/chart-sharing';
@@ -31,7 +29,9 @@ import { grantRedirects } from '@/lib/governance';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
 import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
 import { learnBuildMarkdown, learnMarkdown } from '@/lib/learn-resources';
+import { MCP_EXAMPLES } from '@/lib/mcp-examples';
 import { PAGE_ABOUT } from '@/lib/page-about';
+import { ziftExampleMarkdown } from '@/lib/zift-example';
 import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle } from '@/lib/zcashmining';
 
 export const SITE_URL = 'https://zecblock.com';

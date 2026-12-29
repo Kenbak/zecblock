@@ -83,13 +83,13 @@ export const community: Resource[] = [
 
 /**
  * Post-quantum state on /learn. Keep in step with /quantum. Sources: ZIP 2005 (Ironwood recoverability),
- * NU8 activation (mainnet block 3,685,000), Zcash Labs' January 2027 target for the in-place Ironwood upgrade.
+ * NU8 activation (mainnet block 3,685,000), Hinoki (zakura.com/pq/hinoki, planned for NU9; Zcash Labs targets January 2027).
  */
 export const quantumIntro = 'Privacy and quantum safety are separate. A large enough quantum computer could forge the signatures most crypto uses today. Zcash is upgrading in steps.';
 export const quantumStates = [
   { name: 'Transparent', prefix: 't1 / t3', status: 'Not protected', text: 'These addresses cannot be upgraded. ZEC held here has to move to gain protection.' },
   { name: 'Post-quantum transparent', prefix: 'tu1', status: 'Live', text: 'Uses Bonsai signatures, live since December 17, 2026. Addresses and amounts stay public.' },
-  { name: 'Shielded in Ironwood', prefix: 'u1', status: 'Planned', text: 'Built to be recoverable through a future protocol. Zcash Labs targets January 2027 to make Ironwood post-quantum, with no need to move your ZEC.' },
+  { name: 'Shielded in Ironwood', prefix: 'u1', status: 'Planned', text: 'Built to be recoverable through a future protocol. Hinoki, planned for NU9 with a January 2027 target, brings post-quantum proofs to the same pool.' },
 ];
 export const quantumNote = 'Post-quantum privacy for shielded payments is still being designed and may need a new receive address.';
 

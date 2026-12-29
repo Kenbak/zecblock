@@ -94,8 +94,8 @@ export function calendarSources(options: { nu7Height?: number | null; nu8Height?
     { id: 'devfund-poll-close', kind: 'vote', title: 'Dev Fund poll: voting closes', detail: 'Polls close at 23:59 UTC; results follow shortly after.', anchor: { at: '2026-11-30T23:59:00Z' }, href: devFund, external: true },
     // ZCG December 2026 election: ZCAP SIV poll for the three seats whose terms end in December.
     { id: 'zcg-election-2026-12-open', kind: 'vote', title: 'ZCG election: voting opens', detail: 'The Zcash Community Advisory Panel votes on three Zcash Community Grants committee seats.', anchor: { at: '2026-12-03' }, href: zcgElection, external: true },
-    // Zcash Labs (2026-12-15): Ironwood becomes post-quantum sound in January with an in-place upgrade. Month only; no height yet.
-    { id: 'ironwood-pq-sound', kind: 'upgrade', title: 'Ironwood becomes post-quantum sound', detail: 'Announced target: an in-place upgrade so Ironwood holders don’t need to move their coins. No activation block is set yet.', anchor: { at: '2027-01' }, href: '/quantum#ironwood-pq' },
+    // Zcash Labs (2026-12-15) targets January; Zakura (2026-12-29) announced Hinoki for NU9. Month only; no height yet.
+    { id: 'ironwood-pq-sound', kind: 'upgrade', title: 'Ironwood becomes post-quantum sound', detail: 'Announced target for Hinoki, the hash-based proofs planned for NU9. ZEC stays in the same pool. No activation block is set yet.', anchor: { at: '2027-01' }, href: '/quantum#ironwood-pq' },
     { id: 'zcg-election-2026-12-close', kind: 'vote', title: 'ZCG election: voting closes', detail: 'Panel voting ends at 20:00 UTC; results are announced shortly after.', anchor: { at: '2026-12-17T20:00:00Z' }, href: zcgElection, external: true },
     // NU7.1 miner sentiment poll (Zcash Foundation pilot). Heights are authoritative.
     { id: 'miner-poll-open', kind: 'poll', title: 'NU7.1 miner poll: voting opens', detail: 'Miners signal on the five NU7.1 questions with a ballot in each block they mine.', anchor: { height: 3_591_200 }, href: '/governance/nu7-1-miner-poll' },

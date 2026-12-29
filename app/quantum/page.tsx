@@ -24,7 +24,7 @@ const tryHref = tryPostQuantumHref();
 export const revalidate = 300;
 
 const TITLE = 'Zcash Quantum Readiness: Post-Quantum Progress | ZecBlock';
-const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Ironwood’s in-place post-quantum upgrade planned for January.';
+const DESCRIPTION = 'Track Zcash’s post-quantum progress: recoverable ZEC in Ironwood, Bonsai hash-based signatures for transparent ZEC, and Hinoki, the post-quantum proofs planned for Ironwood in NU9.';
 
 export function generateMetadata() {
   return buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/quantum', index: true, networks: ['mainnet', 'testnet'] });
@@ -169,14 +169,20 @@ export default async function QuantumPage() {
               </svg>
               <Badge color="gold" variant="subtle">Target: {IRONWOOD_PQ.soundTarget}</Badge>
             </div>
-            <h3 className="type-section text-primary font-sans mb-3">Ironwood: post-quantum soundness</h3>
+            <h3 className="type-section text-primary font-sans mb-3">Hinoki: post-quantum proofs for Ironwood</h3>
             <p className="type-prose text-secondary">
-              Zcash Labs plans an in-place upgrade that makes Ironwood post-quantum sound: a quantum computer could not counterfeit shielded ZEC. There is no new pool, so Ironwood holders would not need to move their coins.
+              Hinoki is Zakura’s hash-based proof system, announced for NU9. It replaces Zcash’s elliptic-curve proofs, so a quantum computer could not counterfeit shielded ZEC. There is no new pool: ZEC in Ironwood stays in Ironwood and remains spendable.
             </p>
+            <div className="grid grid-cols-2 gap-3 mt-5">
+              <Fact value={`~${IRONWOOD_PQ.hinokiProofKb} KB`} label="Proof for a standard payment" />
+              <Fact value={`${IRONWOOD_PQ.hinokiProvingMs} ms`} label="Proving on an iPhone 16e" />
+              <Fact value={`${IRONWOOD_PQ.hinokiVerifyMs} ms`} label="Verification" />
+              <Fact value="BLAKE2" label="Hash function it relies on" />
+            </div>
             <ul className="mt-5 space-y-3">
               {[
-                'No activation block is set yet. ZecBlock will count down once nodes carry the height.',
-                'Soundness does not hide payments from a quantum computer. That is the separate privacy proposal below.',
+                'Existing notes get a one-time “key switch” inside Ironwood. It ties them to a post-quantum key, and hardware wallets can approve it without exposing the spending key.',
+                'No activation block is set yet. Hinoki protects the supply; hiding payments from a quantum computer is the separate privacy proposal below.',
               ].map(text => (
                 <li key={text} className="flex gap-3 rounded-lg border border-cipher-border p-4 text-caption text-secondary font-sans">
                   <span aria-hidden="true" className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ironwood }} />
@@ -184,6 +190,12 @@ export default async function QuantumPage() {
                 </li>
               ))}
             </ul>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-auto pt-5 text-caption">
+              <a href={IRONWOOD_PQ.hinokiUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">How Hinoki works ↗</a>
+              <a href={IRONWOOD_PQ.hinokiAnnouncementUrl} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Announcement ↗</a>
+              <a href={IRONWOOD_PQ.hinokiCodeUrl} target="_blank" rel="noopener noreferrer" className="text-secondary hover:text-primary">Code ↗</a>
+              <span className="text-muted">Zakura’s figures as of {IRONWOOD_PQ.hinokiAsOf}</span>
+            </div>
           </section>
 
           <section id="ironwood-privacy" className="card card-static scroll-mt-28 lg:col-span-2">
@@ -224,7 +236,7 @@ export default async function QuantumPage() {
             {[
               { n: '1', title: 'Move ZEC into Ironwood', body: 'ZIP 2005 asks wallets to move funds, transparent included, into recoverable Ironwood notes.', href: '/ironwood', cta: 'Ironwood tracker' },
               { n: '2', title: 'Avoid reusing transparent addresses', body: 'Spending puts an address’s public key on-chain. Receiving payments and change on fresh addresses keeps more coins behind a hash.', href: '/learn', cta: 'Learn Zcash' },
-              { n: '3', title: 'Follow the network upgrades', body: 'Bonsai and Ironwood’s post-quantum soundness ship through network upgrades. Track activation heights and node readiness.', href: '/network/upgrades', cta: 'Network upgrades' },
+              { n: '3', title: 'Follow the network upgrades', body: 'Bonsai shipped with NU8 and Hinoki is planned for NU9. Track activation heights and node readiness.', href: '/network/upgrades', cta: 'Network upgrades' },
             ].map(step => (
               <li key={step.n} className="card card-compact card-static flex flex-col">
                 <span className="w-7 h-7 rounded-full grid place-items-center font-mono text-sm mb-4"

@@ -152,6 +152,14 @@ export const BONSAI = {
  */
 export const IRONWOOD_PQ = {
   soundTarget: 'January 2027',
+  /** Hinoki, the hash-based proof system announced for NU9 on 2026-12-29. Figures are Zakura's, for a standard payment. */
+  hinokiUrl: 'https://zakura.com/pq/hinoki/',
+  hinokiAnnouncementUrl: 'https://x.com/ZakuraZcash/status/2137919477241217114',
+  hinokiCodeUrl: 'https://github.com/zakura-core/common/tree/main/crates/hinoki',
+  hinokiProofKb: 68,
+  hinokiProvingMs: 529,
+  hinokiVerifyMs: 42,
+  hinokiAsOf: 'December 29, 2026',
   privacyProposalUrl: 'https://x.com/ZcashLabs/status/2136137636498788453',
   payloadDraftZipUrl: 'https://github.com/zcash/zips/pull/1605',
   xiphosDraftZipUrl: 'https://github.com/zcash/zips/pull/1499',

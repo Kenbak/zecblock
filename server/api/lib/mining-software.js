@@ -9,20 +9,34 @@ const pools = [
   ),
 ].sort();
 class SoftwareQueryError extends Error {
-  constructor(message, status = 400) {
+  constructor(message, status = 400, field) {
     super(message);
     this.status = status;
+    this.field = field;
+  }
+
+  response(summary) {
+    if (this.status !== 400) return { success: false, error: 'Mining data temporarily unavailable' };
+    const body = { success: false, error: summary };
+    if (this.field) body.details = [{ field: this.field, message: this.message }];
+    return body;
   }
 }
+
+// Only fixed parameter names and validation messages are safe to return.
+function invalidFilter(field, message) {
+  return new SoftwareQueryError(message, 400, field);
+}
+
 function dateDay(value, name) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    throw new SoftwareQueryError(`${name} must be a UTC date (YYYY-MM-DD)`);
+    throw invalidFilter(name, `${name} must be a UTC date (YYYY-MM-DD)`);
   const time = Date.parse(`${value}T00:00:00Z`);
   if (
     !Number.isFinite(time) ||
     new Date(time).toISOString().slice(0, 10) !== value
   )
-    throw new SoftwareQueryError(`${name} is not a valid date`);
+    throw invalidFilter(name, `${name} is not a valid date`);
   return time / 86400000;
 }
 function integer(value, name) {
@@ -32,7 +46,7 @@ function integer(value, name) {
     !Number.isSafeInteger(Number(value)) ||
     Number(value) > 2147483647
   )
-    throw new SoftwareQueryError(`${name} must be a non-negative block height`);
+    throw invalidFilter(name, `${name} must be a non-negative block height`);
   return Number(value);
 }
 const metricColumns = {
@@ -43,15 +57,15 @@ const metricColumns = {
 };
 function metricValue(value, name, fees) {
   if (typeof value !== 'string' || !(fees ? /^\d{1,8}(?:\.\d{1,8})?$/ : /^\d{1,10}$/).test(value))
-    throw new SoftwareQueryError(`${name} must be a non-negative ${fees ? 'ZEC amount with at most 8 decimals' : 'integer'}`);
+    throw invalidFilter(name, `${name} must be a non-negative ${fees ? 'ZEC amount with at most 8 decimals' : 'integer'}`);
   if (fees) {
     const [whole, fraction = ''] = value.split('.');
     const zats = BigInt(whole) * 100000000n + BigInt(fraction.padEnd(8, '0'));
-    if (zats > 2100000000000000n) throw new SoftwareQueryError(`${name} exceeds 21 million ZEC`);
+    if (zats > 2100000000000000n) throw invalidFilter(name, `${name} exceeds 21 million ZEC`);
     return zats.toString();
   }
   const n = Number(value);
-  if (n > 2147483647) throw new SoftwareQueryError(`${name} is too large`);
+  if (n > 2147483647) throw invalidFilter(name, `${name} is too large`);
   return n;
 }
 function parseBlockFilters(query) {
@@ -65,15 +79,15 @@ function parseBlockFilters(query) {
     max_height,
   } = query;
   if (software !== "all" && !Object.hasOwn(SOFTWARE_LABELS, software))
-    throw new SoftwareQueryError("Invalid software filter");
+    throw invalidFilter("software", "Invalid software filter");
   if (
     poolName !== "all" &&
     poolName !== "unattributed" &&
     !pools.includes(poolName)
   )
-    throw new SoftwareQueryError("Invalid pool filter");
+    throw invalidFilter("pool", "Invalid pool filter");
   if (!["newest", "oldest", ...Object.keys(metricColumns).flatMap(key => [`${key}_asc`, `${key}_desc`])].includes(order))
-    throw new SoftwareQueryError("Invalid block sort order");
+    throw invalidFilter("order", "Invalid block sort order");
   const start = from ? dateDay(from, "from") * 86400 : null;
   const end = to ? (dateDay(to, "to") + 1) * 86400 : null;
   const min =
@@ -85,9 +99,9 @@ function parseBlockFilters(query) {
       ? integer(max_height, "max_height")
       : null;
   if (start !== null && end !== null && start >= end)
-    throw new SoftwareQueryError("from must not be after to");
+    throw invalidFilter("from", "from must not be after to");
   if (min !== null && max !== null && min > max)
-    throw new SoftwareQueryError("min_height must not exceed max_height");
+    throw invalidFilter("min_height", "min_height must not exceed max_height");
   const metrics = {};
   for (const metric of Object.keys(metricColumns)) {
     for (const bound of ['min', 'max']) {
@@ -95,7 +109,7 @@ function parseBlockFilters(query) {
       if (query[key] !== undefined && query[key] !== '') metrics[key] = metricValue(query[key], key, metric === 'fees');
     }
     if (metrics[`min_${metric}`] !== undefined && metrics[`max_${metric}`] !== undefined && BigInt(metrics[`min_${metric}`]) > BigInt(metrics[`max_${metric}`]))
-      throw new SoftwareQueryError(`min_${metric} must not exceed max_${metric}`);
+      throw invalidFilter(`min_${metric}`, `min_${metric} must not exceed max_${metric}`);
   }
   return { software, poolName, order, start, end, min, max, metrics };
 }
@@ -279,7 +293,7 @@ async function filteredBlocks(pool, filters, { limit, cursor, direction }) {
   ) SELECT ${anchorCheck} AS anchor_available,total.count, COALESCE((SELECT json_agg(page ORDER BY ${displayOrder}) FROM page),'[]'::json) AS blocks FROM total`,
     [...values, limit],
   );
-  if (!result.rows[0].anchor_available) throw new SoftwareQueryError('The cursor block is no longer available; restart pagination.');
+  if (!result.rows[0].anchor_available) throw invalidFilter('cursor', 'The cursor block is no longer available; restart pagination.');
   const rows = result.rows[0].blocks.map(({_sort, ...block}) => block);
   return {
     success: true,
@@ -309,15 +323,15 @@ async function softwareHistory(pool, query, now = Date.now()) {
       "since-zakura",
     ].includes(period)
   )
-    throw new SoftwareQueryError("Invalid period");
+    throw invalidFilter("period", "Invalid period");
   if (!["auto", "day", "week"].includes(bucket))
-    throw new SoftwareQueryError("bucket must be auto, day or week");
+    throw invalidFilter("bucket", "bucket must be auto, day or week");
   if (period !== "custom" && (from !== undefined || to !== undefined))
-    throw new SoftwareQueryError("from and to require period=custom");
+    throw invalidFilter("from", "from and to require period=custom");
   const customStart = period === "custom" ? dateDay(from, "from") : null;
   const customEnd = period === "custom" ? dateDay(to, "to") : null;
   if (customStart !== null && customStart > customEnd)
-    throw new SoftwareQueryError("from must not be after to");
+    throw invalidFilter("from", "from must not be after to");
   await requireReady(pool);
   const firsts = await pool.query(
     `SELECT software, (SELECT min(timestamp) FROM block_software s WHERE s.software=categories.software) AS timestamp
@@ -349,9 +363,7 @@ async function softwareHistory(pool, query, now = Date.now()) {
   const resolution =
     bucket === "auto" ? (end - start > 120 ? "week" : "day") : bucket;
   if ((end - start) / (resolution === "week" ? 7 : 1) > 6000)
-    throw new SoftwareQueryError(
-      "Requested range exceeds 6000 chart buckets; use weekly buckets",
-    );
+    throw invalidFilter("from", "Requested range exceeds 6000 chart buckets; use weekly buckets");
   const grouped = await pool.query(
     `SELECT day,software,blocks FROM block_software_daily WHERE day >= $1 AND day <= $2 AND blocks>0 ORDER BY day,software`,
     [start, end],

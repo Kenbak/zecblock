@@ -50,6 +50,20 @@ function isErrorBody(status, body) {
   return false;
 }
 
+// Legacy validators use the same path and query names as the public adapters.
+function validationErrors(details) {
+  if (!Array.isArray(details)) return;
+  const errors = [];
+  for (const item of details) {
+    if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) continue;
+    if (typeof item.field !== 'string' || typeof item.message !== 'string') continue;
+    // A rule about several parameters has no single field.
+    errors.push({ ...(item.field && { field: item.field.slice(0, 128) }), issue: item.message.slice(0, 256) });
+    if (errors.length === 20) break;
+  }
+  return errors;
+}
+
 function relayLegacyError(res, req, status, body, dispatchResult, errorCodes = []) {
   applyRelayedHeaders(res, dispatchResult?.headers);
   addServerTiming(res, dispatchResult?.timingMs);
@@ -60,7 +74,11 @@ function relayLegacyError(res, req, status, body, dispatchResult, errorCodes = [
   // Only codes the manifest declares are part of the v1 contract.
   const code = body?.status === 'building' ? 'building' : errorCodes.includes(body?.code) ? body.code : null;
   const typeSlug = code && status === 409 ? 'conflict' : status === 402 ? 'payment-required' : status === 401 ? 'authentication-required' : status === 403 ? 'access-denied' : status === 404 ? 'not-found' : status === 429 ? 'rate-limited' : status >= 400 && status < 500 ? 'validation-error' : 'upstream-error';
-  sendProblem(res, typeSlug, { status, detail, instance: req.originalUrl, extra: status === 402 ? { paymentRequired: body } : code ? { code } : undefined });
+  sendProblem(res, typeSlug, {
+    status, detail, instance: req.originalUrl,
+    errors: status === 400 ? validationErrors(body?.details) : undefined,
+    extra: status === 402 ? { paymentRequired: body } : code ? { code } : undefined,
+  });
 }
 
 function handleDispatchError(res, req, err, errorCodes = []) {

@@ -121,7 +121,7 @@ test('major-change tools use existing routes and stable supporting sections', ()
     const sectionSources = {
       '/network': ['app/network/NetworkClient.tsx', 'components/network/MiningIssuance.tsx', 'components/network/NetworkAccounting.tsx'],
       '/mining': ['app/mining/MiningPageClient.tsx', 'components/mining/MiningSummaries.tsx', 'components/network/DifficultyStabilityChart.tsx'],
-      '/pools': ['app/pools/page.tsx'],
+      '/pools': ['app/pools/PoolsClient.tsx'],
       '/ironwood': ['MigrationActivity', 'PrivacyScore', 'MigrationTiers', 'WalletReadiness', 'SupplyVerification'].map(name => `app/ironwood/components/${name}.tsx`),
     };
     for (const href of changes.flatMap(change => change.links.map(link => link.href))) {

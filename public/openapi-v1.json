@@ -25627,7 +25627,7 @@
               "type": "string",
               "pattern": "^t[a-zA-Z0-9]+$"
             },
-            "description": "Last address on the previous page. With sort=address, starts strictly after it and ignores offset."
+            "description": "Requires sort=address. Pass next_cursor from the previous page to start strictly after its last address and ignore offset."
           },
           {
             "name": "limit",
@@ -25677,7 +25677,7 @@
                 "address"
               ]
             },
-            "description": "Descending balance unless both address order and a cursor are supplied, then ascending address."
+            "description": "Sort by descending balance (default) or use sort=address for ascending address order from the first page. Continue with cursor."
           }
         ],
         "x-cipherscan-legacy-path": "/api/transparent/exposed",

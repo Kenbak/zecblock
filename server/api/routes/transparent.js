@@ -61,10 +61,9 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
       maxOffset: MAX_EXPOSED_OFFSET,
     });
 
-    // The address-sorted cursor path never issues an OFFSET, so it has no
-    // depth limit to enforce here — only the balance-sorted (default) path
-    // needs the cap, and it gets a pointer to the cursor alternative.
-    if (offsetExceeded && !(sort === 'address' && cursor)) {
+    // Both sorts use bounded offsets unless an address cursor is supplied.
+    const useCursor = sort === 'address' && cursor !== null;
+    if (offsetExceeded && !useCursor) {
       return res.status(400).json(offsetExceededError({
         requestedOffset,
         maxOffset: MAX_EXPOSED_OFFSET,
@@ -80,9 +79,6 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
       cacheable: true, // validate() already normalised every key part to an integer
       shouldCache: (value) => value?.success === true,
       load: async ({ measure }) => {
-        let listResult;
-        let countResult;
-
         // A reusable address is exposed either by spending one of its own
         // outputs or because the same public key appeared directly in a P2PK
         // or bare-multisig script. The latter is an analytical relationship;
@@ -106,54 +102,30 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
                 ELSE 'pubkeyhash'
               END`;
 
-        if (sort === 'address' && cursor) {
-          [listResult, countResult] = await measure('db_exposed', () => Promise.all([
-            pool.query(
-              `SELECT a.address, a.balance, a.total_sent, a.last_seen,
-                ${exposureExpr} AS exposure_reason,
-                ${scriptTypeExpr} AS script_type,
-                l.label, l.category, l.logo_url
-              FROM addresses a
-              LEFT JOIN address_labels l ON l.address = a.address
-              WHERE a.balance > $1
-                AND a.address > $2
-                AND ${canonicalExposureFilter}
-              ORDER BY a.address ASC
-              LIMIT $3`,
-              [minBalance, cursor, limit]
-            ),
-            pool.query(
-              `SELECT COUNT(*)
-               FROM addresses a
-               WHERE a.balance > $1
-                 AND ${canonicalExposureFilter}`,
-              [minBalance]
-            ),
-          ]));
-        } else {
-          [listResult, countResult] = await measure('db_exposed', () => Promise.all([
-            pool.query(
-              `SELECT a.address, a.balance, a.total_sent, a.last_seen,
-                ${exposureExpr} AS exposure_reason,
-                ${scriptTypeExpr} AS script_type,
-                l.label, l.category, l.logo_url
-              FROM addresses a
-              LEFT JOIN address_labels l ON l.address = a.address
-              WHERE a.balance > $1
-                AND ${canonicalExposureFilter}
-              ORDER BY a.balance DESC
-              LIMIT $2 OFFSET $3`,
-              [minBalance, limit, offset]
-            ),
-            pool.query(
-              `SELECT COUNT(*)
-               FROM addresses a
-               WHERE a.balance > $1
-                 AND ${canonicalExposureFilter}`,
-              [minBalance]
-            ),
-          ]));
-        }
+        const orderBy = sort === 'address' ? 'a.address ASC' : 'a.balance DESC';
+        const [listResult, countResult] = await measure('db_exposed', () => Promise.all([
+          pool.query(
+            `SELECT a.address, a.balance, a.total_sent, a.last_seen,
+              ${exposureExpr} AS exposure_reason,
+              ${scriptTypeExpr} AS script_type,
+              l.label, l.category, l.logo_url
+            FROM addresses a
+            LEFT JOIN address_labels l ON l.address = a.address
+            WHERE a.balance > $1
+              ${useCursor ? 'AND a.address > $2' : ''}
+              AND ${canonicalExposureFilter}
+            ORDER BY ${orderBy}
+            ${useCursor ? 'LIMIT $3' : 'LIMIT $2 OFFSET $3'}`,
+            useCursor ? [minBalance, cursor, limit] : [minBalance, limit, offset]
+          ),
+          pool.query(
+            `SELECT COUNT(*)
+             FROM addresses a
+             WHERE a.balance > $1
+               AND ${canonicalExposureFilter}`,
+            [minBalance]
+          ),
+        ]));
 
         const total = parseInt(countResult.rows[0].count);
         const rows = listResult.rows;
@@ -176,13 +148,11 @@ router.get('/api/transparent/exposed', validate('exposedAddresses'), async (req,
           pagination: {
             total,
             limit,
-            offset: sort === 'address' && cursor ? null : offset,
-            hasNext: sort === 'address' && cursor
+            offset: useCursor ? null : offset,
+            hasNext: useCursor
               ? rows.length === limit
               : offset + limit < total,
-            hasPrev: sort === 'address' && cursor
-              ? true
-              : offset > 0,
+            hasPrev: useCursor || offset > 0,
             next_cursor: lastAddress,
           },
           coverage: {

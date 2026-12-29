@@ -131,10 +131,10 @@ module.exports = {
     severity: choice('Event severity. Omit for all levels.', ['extreme', 'strong', 'mild']),
   },
   '/v1/transparent/exposed': {
-    cursor: { description: 'Last address on the previous page. With sort=address, starts strictly after it and ignores offset.' },
+    cursor: { description: 'Requires sort=address. Pass next_cursor from the previous page to start strictly after its last address and ignore offset.' },
     limit: { description: 'Exposed addresses per page.' }, offset: offset(100000),
     min_balance: { description: 'Return balances strictly above this many zatoshis.' },
-    sort: { description: 'Descending balance unless both address order and a cursor are supplied, then ascending address.' },
+    sort: { description: 'Sort by descending balance (default) or use sort=address for ascending address order from the first page. Continue with cursor.' },
   },
   '/v1/addresses/rich-list': { limit: count('Addresses per page.', 100, 500), offset: offset(100000) },
   '/v1/addresses/:address': {

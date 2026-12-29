@@ -140,6 +140,73 @@ test('exposed address list links disclosed keys without adding direct output val
   assert.equal(statements.length, 2);
 });
 
+test('exposed addresses paginate in ascending address order from the first page', async () => {
+  const addresses = Array.from('ABCDEFGHIJKL', letter => `t1${letter}`);
+  const records = addresses.map((address, i) => ({ address, balance: i + 1 }));
+  const pool = {
+    async query(sql, params) {
+      if (/SELECT COUNT\(\*\)/.test(sql)) return { rows: [{ count: records.length }] };
+      const rows = [...records];
+      if (/ORDER BY a\.address ASC/.test(sql)) {
+        rows.sort((a, b) => a.address.localeCompare(b.address));
+      } else {
+        assert.match(sql, /ORDER BY a\.balance DESC/);
+        rows.sort((a, b) => b.balance - a.balance);
+      }
+      if (/a\.address > \$2/.test(sql)) {
+        const [, cursor, limit] = params;
+        assert.match(sql, /LIMIT \$3/);
+        assert.doesNotMatch(sql, /OFFSET/);
+        return { rows: rows.filter(row => row.address > cursor).slice(0, limit) };
+      }
+      assert.match(sql, /LIMIT \$2 OFFSET \$3/);
+      const [, limit, offset] = params;
+      return { rows: rows.slice(offset, offset + limit) };
+    },
+  };
+
+  const path = '/api/transparent/exposed?sort=address&limit=5';
+  let cursor = null;
+  for (let page = 0; page < 3; page++) {
+    const url = cursor ? `${path}&cursor=${cursor}&offset=100001` : path;
+    const result = await request(transparentRouter, pool, url);
+    assert.equal(result.status, 200);
+    const { addresses: rows, pagination } = result.body;
+    const pageAddresses = rows.map(row => row.address);
+    assert.deepEqual(pageAddresses, addresses.slice(page * 5, page * 5 + 5));
+    assert.equal(pagination.offset, page === 0 ? 0 : null);
+    assert.equal(pagination.hasPrev, page > 0);
+    assert.equal(pagination.hasNext, page < 2);
+    assert.equal(pagination.next_cursor, rows.at(-1).address);
+    cursor = pagination.next_cursor;
+  }
+
+  const last = await request(transparentRouter, pool, `${path}&offset=7`);
+  assert.equal(last.status, 200);
+  assert.deepEqual(last.body.addresses.map(row => row.address), addresses.slice(7));
+  assert.deepEqual(last.body.pagination, {
+    total: 12, limit: 5, offset: 7, hasNext: false, hasPrev: true, next_cursor: addresses.at(-1),
+  });
+
+  const tooDeep = await request(transparentRouter, pool, `${path}&offset=100001`);
+  assert.equal(tooDeep.status, 400);
+});
+
+test('exposed addresses default to descending balance with limit and offset parameters', async () => {
+  const result = await request(transparentRouter, {
+    async query(sql, params) {
+      if (/SELECT COUNT\(\*\)/.test(sql)) {
+        assert.deepEqual(params, [10]);
+        return { rows: [{ count: '12' }] };
+      }
+      assert.match(sql, /ORDER BY a\.balance DESC\s+LIMIT \$2 OFFSET \$3/);
+      assert.deepEqual(params, [10, 5, 2]);
+      return { rows: [{ address: validAddress, balance: '100' }] };
+    },
+  }, '/api/transparent/exposed?min_balance=10&limit=5&offset=2');
+  assert.equal(result.status, 200);
+});
+
 test('unspent reusable address can be exposed by a matching direct public key', async () => {
   const result = await request(transparentRouter, {
     async query(sql) {

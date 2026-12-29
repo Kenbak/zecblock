@@ -3,6 +3,7 @@ import { buildPageMetadata } from "@/lib/seo";
 import { PageHeader } from "@/components/ui/SectionHeader";
 import { isMainnet } from "@/lib/config";
 import { CrosschainDashboard } from "@/components/crosschain/CrosschainDashboard";
+import { loadSwapSummary } from "@/lib/swap-summary-server";
 import { notFound } from "next/navigation";
 import type { CrosschainVenue } from "@/components/crosschain/VenueContext";
 
@@ -22,6 +23,28 @@ export async function generateMetadata({
     index: Object.keys(query).length === 0,
   });
 }
+async function SwapSummarySection() {
+  const summary = await loadSwapSummary();
+  if (!summary) return null;
+  return (
+    <section aria-labelledby="swap-summary" data-testid="crosschain-summary" className="max-w-3xl text-sm text-secondary">
+      <h2 id="swap-summary" className="text-base font-medium text-primary">Last 30 days by venue</h2>
+      <ul className="mt-2 space-y-1.5">
+        {summary.venues.map((venue) => (
+          <li key={venue.venue}>
+            <strong className="font-medium text-primary">{venue.label}:</strong> {venue.text}
+            {venue.note && <span className="text-muted"> {venue.note}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-caption text-muted">
+        {summary.unavailable.length > 0 && `No current figures for ${summary.unavailable.join(" or ")}. `}
+        The same swap can appear at more than one venue, so these are not added together. Updated {summary.asOf}.
+      </p>
+    </section>
+  );
+}
+
 export default async function CrosschainPage({
   searchParams,
 }: {
@@ -106,6 +129,7 @@ export default async function CrosschainPage({
           }
         />
 
+        <SwapSummarySection />
 
         <CrosschainDashboard key={`${venue}-${params.period || "30d"}`} params={params} venue={venue} venueTabs={<nav className="filter-group inline-flex flex-wrap" aria-label="Cross-chain venue">
           {([["near", "NEAR Intents"], ["maya", "Maya"], ["thorchain", "THORChain"]] as const).map(([key, label]) => {

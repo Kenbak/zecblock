@@ -30,7 +30,9 @@ import { grantRedirects } from '@/lib/governance';
 import { getHomeAbout, homeAboutMarkdown } from '@/lib/home-about';
 import { LIGHT_CLIENT_SERVERS } from '@/lib/light-client-servers';
 import { learnBuildMarkdown, learnMarkdown } from '@/lib/learn-resources';
+import { MCP_EXAMPLES } from '@/lib/mcp-examples';
 import { PAGE_ABOUT } from '@/lib/page-about';
+import { ziftExampleMarkdown } from '@/lib/zift-example';
 import { NOINDEX_POOL_SLUGS, POOL_PAGE_NAMES, poolPageDescription, poolPageTitle } from '@/lib/zcashmining';
 
 export const SITE_URL = 'https://zecblock.com';
@@ -122,7 +124,7 @@ const PAGES: PageEntry[] = [
   { path: '/charts', section: 'Charts and valuation', title: 'Zcash Charts & On-Chain Analytics | ZecBlock', description: 'Explore and share Zcash charts for shielded supply, transaction activity, mining, fees, valuation and cross-chain swaps, with clear units and data sources.' },
   { path: '/cards', section: 'Charts and valuation', title: 'Live Zcash Data Cards to Share | ZecBlock', description: 'Branded, always-current images of Zcash privacy, supply, valuation, network, mining and cross-chain swap data. Search by topic, then post, download or embed.' },
   { path: '/valuation', section: 'Charts and valuation', title: 'Zcash Valuation & Market Context | ZecBlock', description: 'Track ZEC price in USD and as a percentage of Bitcoin, with ZEC/BTC history, modeled cost basis, transparent spending and shielded supply.' },
-  { path: '/zift', section: 'Charts and valuation', title: 'Zift by ZecBlock: Zcash Data, SQL and Dashboards', description: 'Ask questions about Zcash mainnet, write SQL against public chain data, and save charts and dashboards. Every result links to its source data.' },
+  { path: '/zift', section: 'Charts and valuation', title: 'Zift: Zcash AI Assistant for Chain Data and SQL | ZecBlock', description: 'Zift is ZecBlock’s Zcash AI assistant. Ask about blocks, transactions, shielded pools or swaps in plain words, or write SQL. Every result links to its source data.', body: ziftExampleMarkdown() },
 
   { path: '/governance', section: 'Governance', title: 'Zcash Governance: Votes & Results | ZecBlock', description: 'Follow Zcash coinholder votes and retroactive grant rounds, review proposals, learn how to vote with shielded ZEC, and verify past results.' },
   { path: '/governance/nu7', section: 'Governance', title: 'NU7 Coinholder Vote Results & Verification | ZecBlock', description: 'See published Zcash NU7 coinholder vote results, ZEC participation by question, and instructions to independently verify the tally with your own voting-chain node.' },
@@ -132,7 +134,7 @@ const PAGES: PageEntry[] = [
   { path: '/governance/retroactive-grants-q3-2026', section: 'Governance', title: 'Coinholder Retroactive Grants Q3 | ZecBlock', description: 'The Q3 2026 Zcash coinholder retroactive grants vote.' },
 
   { path: '/tools', section: 'Tools', title: 'Zcash Tools | ZecBlock', description: 'Zcash tools to decode and broadcast transactions, decrypt shielded memos, compare public flow amounts, simulate block times, convert ZEC units and search anchor roots.' },
-  { path: '/decrypt', section: 'Tools', title: 'Decrypt Zcash Transaction Memos | ZecBlock', description: 'Decrypt Orchard and Ironwood transaction memos in your browser using a Zcash viewing key. Your key never leaves your device.' },
+  { path: '/decrypt', section: 'Tools', title: 'Decrypt Zcash Transaction Memos in Your Browser | ZecBlock', description: 'Decrypt Orchard and Ironwood transaction memos in your browser using a Zcash viewing key. Your key never leaves your device.' },
   { path: '/tools/decode', section: 'Tools', title: 'Decode a Raw Zcash Transaction | ZecBlock', description: 'Free tool to decode raw Zcash transaction hex into human-readable fields. View inputs, outputs, shielded data, and more without broadcasting.' },
   { path: '/tools/broadcast', section: 'Tools', title: 'Broadcast a Zcash Transaction | ZecBlock', description: 'Broadcast a fully signed raw Zcash transaction through ZecBlock\'s node. No private key is required or submitted.' },
   { path: '/tools/blend-check', section: 'Tools', title: 'Zcash Amount Frequency — Blend Check | ZecBlock', description: 'Compare a ZEC amount with observed public shielding and deshielding flows. Amount frequency is a heuristic, not a privacy guarantee.' },
@@ -335,6 +337,9 @@ function mcpMarkdown(entry: PageEntry): string {
     `codex mcp add zecblock --url ${MCP_URL}`,
     '```',
     '',
+    '## Example questions',
+    '',
+    ...MCP_EXAMPLES.flatMap(({ question, tool, args, result, answer }) => [`### ${question}`, '', `Call: \`${tool}\` with \`${JSON.stringify(args)}\``, '', '```json', result, '```', '', answer, '']),
     '## Tools',
     '',
     ...tools.map(tool => `- \`${tool.name}\`: ${tool.description}`),

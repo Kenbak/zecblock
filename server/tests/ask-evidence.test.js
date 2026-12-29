@@ -138,7 +138,7 @@ test('Ask server rendering and metadata enforce the mainnet-only page policy', (
     const page = load('app/zift/page.tsx', {
       '@/lib/seo': seo, '../ask/ask.module.css': { page: 'ask-page' },
       '../ask/AskExperience': { AskExperience: () => React.createElement('div', null, 'Interactive workspace') },
-      '@/components/ask/ZiftMark': { ZiftMark: () => null },
+      '@/components/ask/ZiftMark': { ZiftMark: () => null }, '@/lib/zift-example': load('lib/zift-example.ts'),
       'next/link': ({ children, ...props }) => React.createElement('a', props, children),
     });
     assert.equal(page.metadata.robots.index, network === 'mainnet');
@@ -146,7 +146,8 @@ test('Ask server rendering and metadata enforce the mainnet-only page policy', (
     assert.equal(page.metadata.alternates.canonical, `${seo.getBaseUrl()}/zift`);
     const html = renderToStaticMarkup(React.createElement(page.default));
     assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
-    assert.ok(html.includes('Explore Zcash mainnet data'));
+    assert.ok(html.includes('A Zcash AI assistant for mainnet data'));
+    assert.equal(html.includes('Example: '), network === 'mainnet');
     assert.equal(html.includes('Interactive workspace'), network === 'mainnet');
     assert.equal(html.includes('Zift is available on mainnet'), network !== 'mainnet');
     assert.ok(html.includes('application/ld+json'));

@@ -187,7 +187,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
   useEffect(() => {
     const { value, href } = parseSearchInput(query, NETWORK);
     if (value.length > 0 && !siteSearch.current) void loadSiteSearch();
-    const isId = href !== undefined || detectAddressType(value) !== 'invalid'
+    const isId = !!href || detectAddressType(value) !== 'invalid'
       || (isCrosslink && isFinalizerAddress(value))
       || !isNaN(Number(value))
       // Eight hex characters can start a hash; a shorter run can be a word ("fee").
@@ -263,8 +263,6 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     }
   };
 
-  const noMatch = () => setIdSearch({ status: 'message', message: 'No matching page, address, transaction, block, label or name.' });
-
   // Words, not an id: a label typed in full, then a page, then the looser lookups.
   const resolveWords = async (value: string) => {
     const lower = value.toLowerCase();
@@ -279,7 +277,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     if (isValidName(lower)) return navigate(`/name/${encodeURIComponent(lower)}`);
     const loose = site?.searchSite(value, NETWORK, 1)[0];
     if (loose) return openSite(loose);
-    noMatch();
+    setIdSearch({ status: 'message', message: 'No matching page, address, transaction, block, label or name.' });
   };
 
   // A short run of hex letters is too short for an id, but it can be a word a page is named for.
@@ -314,8 +312,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     if (!query.trim()) return;
 
     const { value, href } = parseSearchInput(query, NETWORK);
-    if (href !== undefined) {
-      if (!href) return noMatch();
+    if (href) {
       setQuery('');
       if (href.startsWith('/')) navigate(href);
       else window.location.assign(href);

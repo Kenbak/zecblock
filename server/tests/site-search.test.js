@@ -179,13 +179,15 @@ test('explorer links retain the path, query and fragment on the intended network
   ]) assert.equal(parse(query, network).href, href, query);
 });
 
-test('other links show no match and never become page suggestions', () => {
+test('links to other sites are not followed and stay plain text', () => {
   for (const query of [
     'https://zecblock.com.evil.test', 'evil.test/zecblock.com', 'https://user@zecblock.com',
     'zecblock.com@evil.test', 'https://zecblock.com:8443/block/1', 'api.zecblock.com/blocks',
     'api.testnet.zecblock.com', 'https://zecblock.com//other.test', 'zecblock.com/..//other.test',
     'https://zecblock.com/\\other.test', 'javascript:alert(1)', 'ftp://zecblock.com/mining',
-  ]) assert.equal(parse(query).href, null, query);
+    // Labels can look like a domain.
+    'Gate.io', 'gate.io', 'Crypto.com deposit',
+  ]) assert.deepEqual(parse(query), { value: query }, query);
 });
 
 test('ordinary ids, addresses, labels, names and page words keep their spelling', () => {

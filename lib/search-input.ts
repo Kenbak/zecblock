@@ -26,8 +26,8 @@ function explorerHref(input: string, network: NavigationNetwork): string | null 
   }
 }
 
-// An explicit null href means a pasted link with no explorer destination.
-export function parseSearchInput(query: string, network: NavigationNetwork): { value: string; href?: string | null } {
+/** The text the search rules already understand, plus the page to open when the visitor pasted one of our links. */
+export function parseSearchInput(query: string, network: NavigationNetwork): { value: string; href?: string } {
   const value = query.trim();
   const height = value.replace(/^#[ \u00a0\u202f]*/, '');
   if (/^\d+$/.test(height)) return { value: height };
@@ -41,9 +41,6 @@ export function parseSearchInput(query: string, network: NavigationNetwork): { v
     if (address && /^[a-z0-9]+$/i.test(address) && detectAddressType(address) !== 'invalid') return { value: address };
   }
 
-  const bareDomain = /^(?:[^\s./?#]+\.)+[a-z]+(?:[/:?#]|$)/i;
-  if (bareDomain.test(value) || /^(?:[a-z][\w+.-]*:\/\/|javascript:|\/\/)/i.test(value)) {
-    return { value, href: explorerHref(value, network) };
-  }
-  return { value };
+  const href = explorerHref(value, network);
+  return href ? { value, href } : { value };
 }

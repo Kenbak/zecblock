@@ -72,7 +72,7 @@ module.exports = {
     page: swapPage.page,
   },
   '/v1/crosschain/volume-by-chain': { period: { description: 'Trailing window by successful swap creation time.' } },
-  '/v1/stats/shielded-count': { detailed: choice('Include Sapling and Orchard counts and a fully versus partially shielded breakdown.', ['true', 'false'], 'false') },
+  '/v1/stats/shielded-count': { detailed: choice('Include Sapling, Orchard and Ironwood counts and totals for fully and partially shielded transactions. bothPools counts Sapling and Orchard without Ironwood. ironwoodMixed counts Ironwood with Sapling, Orchard or both. Shielded mining rewards count as partially shielded.', ['true', 'false'], 'false') },
   '/v1/stats/shielded-daily': { until: { description: 'Exclusive end date at midnight UTC. Defaults to now.', type: 'string', format: 'date' } },
   '/v1/privacy/risks': edges,
   '/v1/privacy/linkage-edges': {

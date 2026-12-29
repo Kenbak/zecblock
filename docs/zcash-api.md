@@ -236,8 +236,8 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 
 ### Statistics
 
-- `GET /v1/stats/shielded-count`: Running count of shielded transactions.
-- `GET /v1/stats/shielded-daily`: Daily shielded transaction counts.
+- `GET /v1/stats/shielded-count`: Count of transactions using Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses.
+- `GET /v1/stats/shielded-daily`: Transaction counts by UTC day for Sapling, Orchard or Ironwood, including mining rewards paid to shielded addresses. Each transaction counts once.
 
 ### Pool migration
 

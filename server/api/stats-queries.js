@@ -3,6 +3,16 @@
  * Handles complex statistical queries for the Zcash Explorer API
  */
 
+const SHIELDED_TX = '(t.has_sapling OR t.has_orchard OR t.has_ironwood)';
+
+// vin_count and vout_count leave out post-quantum (Bonsai) entries, which only
+// version 7 and later can carry, so those versions also check the stored rows.
+const NO_PUBLIC_SIDE = `t.vin_count = 0 AND t.vout_count = 0
+          AND (COALESCE(t.version, 0) < 7 OR (
+            NOT EXISTS (SELECT 1 FROM transaction_inputs i WHERE i.txid = t.txid)
+            AND NOT EXISTS (SELECT 1 FROM transaction_outputs o WHERE o.txid = t.txid)
+          ))`;
+
 /**
  * Get shielded transaction count since a specific date
  * @param {Object} pool - PostgreSQL pool
@@ -24,42 +34,30 @@ async function getShieldedCountSince(pool, since, options = {}) {
   const query = `
     WITH shielded_txs AS (
       SELECT
-        t.txid,
         t.block_time,
-        t.has_sapling,
-        t.has_orchard,
-        COALESCE(t.sapling_spend_count, 0) as sapling_spend_count,
-        COALESCE(t.sapling_output_count, 0) as sapling_output_count,
-        COALESCE(t.orchard_actions, 0) as orchard_actions,
-        CASE
-          WHEN (COALESCE(sapling_spend_count, 0) > 0 OR COALESCE(orchard_actions, 0) > 0)
-           AND (COALESCE(sapling_output_count, 0) > 0 OR COALESCE(orchard_actions, 0) > 0)
-           AND NOT EXISTS (
-             SELECT 1 FROM transaction_outputs o WHERE o.txid = t.txid
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM transaction_inputs i WHERE i.txid = t.txid
-           )
-          THEN true
-          ELSE false
-        END as is_fully_shielded
+        COALESCE(t.has_sapling, false) AS has_sapling,
+        COALESCE(t.has_orchard, false) AS has_orchard,
+        COALESCE(t.has_ironwood, false) AS has_ironwood,
+        t.is_coinbase IS NOT TRUE
+          AND ${NO_PUBLIC_SIDE}
+          AND (
+            (t.sapling_spend_count > 0 AND t.sapling_output_count > 0)
+            OR t.orchard_actions > 0
+            OR t.ironwood_actions > 0
+          ) AS is_fully_shielded
       FROM transactions t
       JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
       WHERE t.block_time >= $1
-        AND (
-          t.has_sapling = true
-          OR t.has_orchard = true
-          OR COALESCE(t.sapling_spend_count, 0) > 0
-          OR COALESCE(t.sapling_output_count, 0) > 0
-          OR COALESCE(t.orchard_actions, 0) > 0
-        )
+        AND ${SHIELDED_TX}
     )
     SELECT
       COUNT(*) as total_shielded,
-      COUNT(*) FILTER (WHERE has_sapling = true AND has_orchard = false) as sapling_only,
-      COUNT(*) FILTER (WHERE has_orchard = true AND has_sapling = false) as orchard_only,
-      COUNT(*) FILTER (WHERE has_sapling = true AND has_orchard = true) as both_pools,
-      COUNT(*) FILTER (WHERE is_fully_shielded = true) as fully_shielded,
+      COUNT(*) FILTER (WHERE has_sapling AND NOT has_orchard AND NOT has_ironwood) as sapling_only,
+      COUNT(*) FILTER (WHERE has_orchard AND NOT has_sapling AND NOT has_ironwood) as orchard_only,
+      COUNT(*) FILTER (WHERE has_ironwood AND NOT has_sapling AND NOT has_orchard) as ironwood_only,
+      COUNT(*) FILTER (WHERE has_sapling AND has_orchard AND NOT has_ironwood) as both_pools,
+      COUNT(*) FILTER (WHERE has_ironwood AND (has_sapling OR has_orchard)) as ironwood_mixed,
+      COUNT(*) FILTER (WHERE is_fully_shielded) as fully_shielded,
       MIN(block_time) as first_tx_time,
       MAX(block_time) as last_tx_time
     FROM shielded_txs
@@ -75,7 +73,9 @@ async function getShieldedCountSince(pool, since, options = {}) {
     breakdown: {
       saplingOnly: parseInt(row.sapling_only) || 0,
       orchardOnly: parseInt(row.orchard_only) || 0,
+      ironwoodOnly: parseInt(row.ironwood_only) || 0,
       bothPools: parseInt(row.both_pools) || 0,
+      ironwoodMixed: parseInt(row.ironwood_mixed) || 0,
     },
     fullyShielded: parseInt(row.fully_shielded) || 0,
     partiallyShielded: (parseInt(row.total_shielded) || 0) - (parseInt(row.fully_shielded) || 0),
@@ -107,13 +107,7 @@ async function getShieldedCountSimple(pool, since) {
     FROM transactions t
     JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
     WHERE t.block_time >= $1
-      AND (
-        t.has_sapling = true
-        OR t.has_orchard = true
-        OR COALESCE(t.sapling_spend_count, 0) > 0
-        OR COALESCE(t.sapling_output_count, 0) > 0
-        OR COALESCE(t.orchard_actions, 0) > 0
-      )
+      AND ${SHIELDED_TX}
   `;
 
   const result = await pool.query(query, [sinceTimestamp]);
@@ -145,20 +139,14 @@ async function getShieldedCountDaily(pool, since, until = null) {
 
   const query = `
     SELECT
-      DATE(TO_TIMESTAMP(t.block_time)) as date,
+      TO_CHAR(TO_TIMESTAMP(t.block_time) AT TIME ZONE 'UTC', 'YYYY-MM-DD') as date,
       COUNT(*) as count
     FROM transactions t
     JOIN blocks b ON b.height = t.block_height AND b.hash = t.block_hash
     WHERE t.block_time >= $1
       AND t.block_time < $2
-      AND (
-        t.has_sapling = true
-        OR t.has_orchard = true
-        OR COALESCE(t.sapling_spend_count, 0) > 0
-        OR COALESCE(t.sapling_output_count, 0) > 0
-        OR COALESCE(t.orchard_actions, 0) > 0
-      )
-    GROUP BY DATE(TO_TIMESTAMP(t.block_time))
+      AND ${SHIELDED_TX}
+    GROUP BY date
     ORDER BY date ASC
   `;
 
@@ -170,7 +158,7 @@ async function getShieldedCountDaily(pool, since, until = null) {
     totalDays: result.rows.length,
     totalShielded: result.rows.reduce((sum, r) => sum + parseInt(r.count), 0),
     daily: result.rows.map(r => ({
-      date: r.date.toISOString().split('T')[0],
+      date: r.date,
       count: parseInt(r.count),
     })),
   };

@@ -12,6 +12,18 @@ interface ExportButtonProps {
   csvHeaders?: string[];
   csvMapper?: (item: any) => string[];
   label?: string;
+  onExportHistory?: () => void;
+}
+
+export function downloadFile(content: string, filename: string, mimeType: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function ExportButton({
@@ -21,6 +33,7 @@ export function ExportButton({
   type,
   csvHeaders,
   csvMapper,
+  onExportHistory,
   label = 'Export'
 }: ExportButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -38,8 +51,10 @@ export function ExportButton({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    setDropdownPos({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
-  }, []);
+    const width = onExportHistory ? 208 : 160;
+    const right = Math.min(window.innerWidth - rect.right, window.innerWidth - width - 8);
+    setDropdownPos({ top: rect.bottom + 8, right: Math.max(8, right) });
+  }, [onExportHistory]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,24 +68,15 @@ export function ExportButton({
     };
   }, [isOpen, computeDropdownPos]);
 
-  const downloadFile = (content: string, ext: string, mimeType: string) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${filename}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
+  const downloadPage = (content: string, ext: string, mimeType: string) => {
+    downloadFile(content, `${filename}.${ext}`, mimeType);
     setExported(ext.toUpperCase());
     setTimeout(() => setExported(null), 2000);
   };
 
   const exportAsJson = () => {
     const json = JSON.stringify(data, null, 2);
-    downloadFile(json, 'json', 'application/json');
+    downloadPage(json, 'json', 'application/json');
     setIsOpen(false);
   };
 
@@ -85,7 +91,7 @@ export function ExportButton({
     const items = Array.isArray(sourceData) ? sourceData : [sourceData];
     const csvContent = toCsv(csvHeaders, items.map(csvMapper));
 
-    downloadFile(csvContent, 'csv', 'text/csv');
+    downloadPage(csvContent, 'csv', 'text/csv');
     setIsOpen(false);
   };
 
@@ -147,6 +153,8 @@ export function ExportButton({
     <div className="relative">
       <button
         ref={triggerRef}
+        aria-label={label}
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-secondary hover:text-primary border border-cipher-border hover:bg-cipher-hover rounded-md transition"
       >
@@ -180,17 +188,29 @@ export function ExportButton({
 
           {/* Dropdown */}
           <div
-            className="dropdown-menu fixed w-40 border rounded-lg shadow-xl z-[9999] overflow-hidden"
+            className={`dropdown-menu fixed ${onExportHistory ? 'w-52' : 'w-40'} border rounded-lg shadow-xl z-[9999] overflow-hidden`}
             style={{ top: dropdownPos.top, right: dropdownPos.right }}
+            onKeyDown={event => {
+              const items = event.currentTarget.querySelectorAll('button');
+              const leaving = event.key === 'Tab'
+                && document.activeElement === items[event.shiftKey ? 0 : items.length - 1];
+              if (event.key === 'Escape' || leaving) {
+                // The menu sits at the end of the page: return to its button.
+                event.preventDefault();
+                setIsOpen(false);
+                triggerRef.current?.focus();
+              }
+            }}
           >
             <button
+              autoFocus
               onClick={exportAsJson}
               className="dropdown-item w-full px-4 py-2 text-left text-sm transition-colors flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
               </svg>
-              JSON
+              {onExportHistory ? 'This page (JSON)' : 'JSON'}
             </button>
             {csvHeaders && csvMapper && (
               <button
@@ -200,7 +220,23 @@ export function ExportButton({
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                CSV
+                {onExportHistory ? 'This page (CSV)' : 'CSV'}
+              </button>
+            )}
+            {onExportHistory && (
+              <button
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setIsOpen(false);
+                  triggerRef.current?.focus();
+                  onExportHistory();
+                }}
+                className="dropdown-item w-full px-4 py-2 text-left text-sm transition-colors flex items-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Full history (CSV)
               </button>
             )}
           </div>

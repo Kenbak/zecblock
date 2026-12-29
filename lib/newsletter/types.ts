@@ -71,4 +71,6 @@ export interface ParsedSection {
   toolUpdates: ParsedToolUpdate[];
   grantGroups: ParsedGrantGroup[];
   prose: string;
+  /** Privacy index only: tables and prose before the first subsection. */
+  lead?: string;
 }

@@ -35,12 +35,7 @@ export function GrantPipeline({ groups, footer }: GrantPipelineProps) {
           </ul>
         </div>
       ))}
-      {footer && (
-        <p
-          className="nl-grant-footer"
-          dangerouslySetInnerHTML={{ __html: inlineMarkdown(footer) }}
-        />
-      )}
+      {footer && <ProseHtml markdown={footer} className="nl-grant-footer" />}
     </div>
   );
 }

@@ -17,7 +17,10 @@ function parseChange(value: string): { value: string; direction: 'up' | 'down' |
   return { value, direction: null };
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+/** First-column headers that say nothing the cards do not already show. */
+const PLAIN_HEADERS = new Set(['', 'metric', 'direction']);
+
+function StatCard({ label, value, detail }: { label: string; value: string; detail?: string }) {
   const { direction } = parseChange(value);
   const changeClass =
     direction === 'up'
@@ -36,6 +39,9 @@ function StatCard({ label, value }: { label: string; value: string }) {
         className={`nl-stat-value ${direction ? changeClass : ''}`}
         dangerouslySetInnerHTML={{ __html: inlineMarkdown(value) }}
       />
+      {detail && (
+        <p className="nl-stat-detail" dangerouslySetInnerHTML={{ __html: inlineMarkdown(detail) }} />
+      )}
     </div>
   );
 }
@@ -43,23 +49,35 @@ function StatCard({ label, value }: { label: string; value: string }) {
 export function StatGrid({ tables, editorial }: StatGridProps) {
   return (
     <div className="nl-stat-grid-wrap">
-      {tables.map((table, ti) => (
-        <div key={ti} className="nl-stat-grid">
-          {table.rows.map((row, ri) => {
-            const label = row[0] ?? '';
-            const value = row[1] ?? row.slice(1).join(' · ');
-            const change = row[2];
+      {tables.map((table, ti) => {
+        const caption = table.headers[0] ?? '';
+        return (
+          <div key={ti}>
+            {!PLAIN_HEADERS.has(caption.toLowerCase()) && (
+              <p className="nl-stat-caption">{caption}</p>
+            )}
+            <div className="nl-stat-grid">
+              {table.rows.map((row, ri) => {
+                const [label = '', value = '', ...rest] = row;
+                // One extra column is the change. With more, each needs its column name.
+                const detail =
+                  rest.length > 1
+                    ? rest.map((cell, i) => `${table.headers[i + 2] ?? ''} ${cell}`.trim()).join(' · ')
+                    : undefined;
 
-            return (
-              <StatCard
-                key={ri}
-                label={label}
-                value={change ? `${value} · ${change}` : value}
-              />
-            );
-          })}
-        </div>
-      ))}
+                return (
+                  <StatCard
+                    key={ri}
+                    label={label}
+                    value={rest.length === 1 && rest[0] ? `${value} · ${rest[0]}` : value}
+                    detail={detail}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
       {editorial && (
         <p
           className="nl-editorial"

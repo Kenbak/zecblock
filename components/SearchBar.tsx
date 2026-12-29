@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { detectAddressType } from '@/lib/zcash';
+import { parseSearchInput } from '@/lib/search-input';
 import { finalizerAddressMap, finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
 import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import { findAddressByLabel, searchAddressesByLabel, fetchOfficialLabels } from '@/lib/address-labels';
@@ -184,9 +185,9 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
 
   // Suggest pages and labelled addresses as the visitor types words.
   useEffect(() => {
-    const value = query.trim();
+    const { value, href } = parseSearchInput(query, NETWORK);
     if (value.length > 0 && !siteSearch.current) void loadSiteSearch();
-    const isId = detectAddressType(value) !== 'invalid'
+    const isId = href !== undefined || detectAddressType(value) !== 'invalid'
       || (isCrosslink && isFinalizerAddress(value))
       || !isNaN(Number(value))
       // Eight hex characters can start a hash; a shorter run can be a word ("fee").
@@ -262,6 +263,8 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     }
   };
 
+  const noMatch = () => setIdSearch({ status: 'message', message: 'No matching page, address, transaction, block, label or name.' });
+
   // Words, not an id: a label typed in full, then a page, then the looser lookups.
   const resolveWords = async (value: string) => {
     const lower = value.toLowerCase();
@@ -276,7 +279,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     if (isValidName(lower)) return navigate(`/name/${encodeURIComponent(lower)}`);
     const loose = site?.searchSite(value, NETWORK, 1)[0];
     if (loose) return openSite(loose);
-    setIdSearch({ status: 'message', message: 'No matching page, address, transaction, block, label or name.' });
+    noMatch();
   };
 
   // A short run of hex letters is too short for an id, but it can be a word a page is named for.
@@ -310,7 +313,16 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
 
     if (!query.trim()) return;
 
-    const trimmedQuery = query.trim()
+    const { value, href } = parseSearchInput(query, NETWORK);
+    if (href !== undefined) {
+      if (!href) return noMatch();
+      setQuery('');
+      if (href.startsWith('/')) navigate(href);
+      else window.location.assign(href);
+      return;
+    }
+
+    const trimmedQuery = value
       .replace(/[<>\"']/g, '')
       .replace(/javascript:/gi, '')
       .replace(/on\w+=/gi, '');

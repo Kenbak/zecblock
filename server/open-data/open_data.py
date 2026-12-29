@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export ZecBlock public datasets as Parquet and publish them to Hugging Face.
 
-`export` reads only the analytics_public views and needs no network or token.
+`export` reads only reviewed views over local sockets and needs no network or token.
 `publish` needs a token and no database. Keeping them apart lets each run with
 only the access it needs.
 
@@ -143,6 +143,13 @@ def is_ready(conn, coverage_key):
     return bool(row and row[0])
 
 
+def check_chain(chain, snapshot):
+    """The chain database must hold the snapshot's own block, not merely its height."""
+    row = one(chain, 'SELECT hash FROM open_data.blocks WHERE height=%s', (snapshot['through_height'],))
+    if row is None or row[0] != snapshot['through_block_hash']:
+        raise ExportError('chain database does not hold the snapshot block')
+
+
 def wait_ready(conn, coverage_key, options):
     deadline = time.monotonic() + options.ready_wait_seconds
     while not is_ready(conn, coverage_key):
@@ -218,26 +225,31 @@ def build_windows(ds, snapshot):
 
 def fetch_table(conn, ds, windows):
     columns = ','.join(f'"{name}"' for name in ds.names)
-    values = [[] for _ in ds.columns]
+    schema = schema_for(ds)
+    batches = []
     codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
     for where, params in windows:
-        sql = f'SELECT {columns} FROM analytics_public.{ds.view} WHERE {where}'
+        sql = f'SELECT {columns} FROM {ds.relation} WHERE {where}'
         try:
             with conn.cursor(name='open_data_export') as cur:
                 cur.itersize = FETCH_SIZE
                 cur.execute(sql, params)
-                for row in cur:
-                    for index, cell in enumerate(row):
-                        code, label = codes[index]
-                        values[index].append(coerce(cell, code, label))
+                # Converted batch by batch: the largest buckets hold millions of rows.
+                while rows := cur.fetchmany(FETCH_SIZE):
+                    batches.append(pa.record_batch(
+                        [pa.array([coerce(row[index], code, label) for row in rows], type=schema.field(index).type)
+                         for index, (code, label) in enumerate(codes)], schema=schema))
         finally:
             conn.rollback()
-    schema = schema_for(ds)
-    return pa.table([pa.array(column, type=schema.field(i).type) for i, column in enumerate(values)], schema=schema)
+    return pa.Table.from_batches(batches, schema=schema)
 
 
 def count_rows(conn, ds, windows):
-    return sum(one(conn, f'SELECT count(*) FROM analytics_public.{ds.view} WHERE {where}', params)[0]
+    if ds.count_column:
+        # Counts recorded with each transaction, so a missing row cannot hide.
+        return sum(int(one(conn, f'SELECT coalesce(sum({ds.count_column}),0) FROM open_data.transaction_counts '
+                                 f'WHERE {where}', params)[0]) for where, params in windows)
+    return sum(one(conn, f'SELECT count(*) FROM {ds.relation} WHERE {where}', params)[0]
                for where, params in windows)
 
 
@@ -273,7 +285,8 @@ def export_part(conn, ds, windows, path, span, options):
     for attempt in range(options.attempts):
         if attempt:
             time.sleep(options.retry_seconds)
-        wait_ready(conn, ds.coverage, options)
+        if ds.source == 'analytics':
+            wait_ready(conn, ds.coverage, options)
         table = fetch_table(conn, ds, windows)
         try:
             validate_table(table, ds, windows, conn, span)
@@ -316,7 +329,10 @@ def reusable(prior, ds, relative, full_end, current_dir, options):
 
 
 def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
-    wait_ready(conn, ds.coverage, options)
+    if ds.source == 'chain':
+        check_chain(conn, snapshot)
+    else:
+        wait_ready(conn, ds.coverage, options)
     files = []
     if ds.bucket:
         for start, end, full_end, relative in bucket_paths(ds, height_bounds(ds, snapshot), options):
@@ -339,7 +355,9 @@ def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
         if not rows:
             raise ExportError(f'{ds.id}: no rows in the snapshot')
         files.append(file_entry(staging, path, rows, None))
-    if not is_ready(conn, ds.coverage):
+    if ds.source == 'chain':
+        check_chain(conn, snapshot)
+    elif not is_ready(conn, ds.coverage):
         raise ExportError(f'coverage changed during export: {ds.id}')
     print(f'{ds.id}: {sum(item["rows"] for item in files)} rows in {len(files)} files', file=sys.stderr, flush=True)
     return {'version': ds.version, 'title': ds.title, 'rows': sum(item['rows'] for item in files), 'files': files}
@@ -399,6 +417,10 @@ def render_card(manifest):
               "FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet'",
               "WHERE date > (SELECT max(date) FROM 'hf://datasets/zecblock/zcash-mainnet/data/mining_daily/*.parquet') - 30",
               'GROUP BY pool ORDER BY blocks DESC;', '```', '',
+              'Transparent ZEC received in blocks 3,700,000 to 3,709,999, by script type:', '',
+              '```sql', 'SELECT script_type, count(*) AS outputs, sum(value) / 1e8 AS zec',
+              "FROM 'hf://datasets/zecblock/zcash-mainnet/data/transparent_outputs/height-03700000-*.parquet'",
+              'GROUP BY script_type ORDER BY outputs DESC;', '```', '',
               f'For live data, use the free [ZecBlock API]({SITE}/docs) or its [MCP server]({SITE}/docs/mcp). '
               f'Table guide: [{SITE.split("//")[1]}/docs/dataset]({SITE}/docs/dataset).', '',
               '## Conventions', '',
@@ -446,7 +468,7 @@ def verify_bundle(folder):
     return manifest
 
 
-def run_export(conn, out, options):
+def run_export(conn, chain, out, options):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     current_dir = out / 'current'
@@ -458,7 +480,8 @@ def run_export(conn, out, options):
         raise ExportError('snapshot would move backwards')
     staging = pathlib.Path(tempfile.mkdtemp(prefix='.staging-', dir=out))
     try:
-        datasets = {ds.id: export_dataset(conn, ds, staging, current_dir, prior, snapshot, options)
+        datasets = {ds.id: export_dataset(chain if ds.source == 'chain' else conn, ds, staging, current_dir,
+                                          prior, snapshot, options)
                     for ds in DATASETS}
         manifest = {
             'schema_version': 1, 'publisher': 'ZecBlock', 'source': SITE, 'network': 'mainnet',
@@ -546,12 +569,19 @@ def main(argv=None):
             dsn = os.environ.get('OPEN_DATA_DATABASE_URL')
             if not dsn:
                 raise ExportError('set OPEN_DATA_DATABASE_URL')
+            chain_dsn = os.environ.get('OPEN_DATA_CHAIN_DATABASE_URL')
+            if not chain_dsn:
+                raise ExportError('set OPEN_DATA_CHAIN_DATABASE_URL')
             conn = connect(dsn)
+            chain = None
             try:
-                manifest = run_export(conn, args.out, Options(delay_days=args.delay_days, full=args.full,
+                chain = connect(chain_dsn)
+                manifest = run_export(conn, chain, args.out, Options(delay_days=args.delay_days, full=args.full,
                                                               source_commit=args.source_commit))
             finally:
                 conn.close()
+                if chain:
+                    chain.close()
             print(json.dumps({'content_id': manifest['content_id'], 'snapshot': manifest['snapshot']}))
         else:
             from huggingface_hub import HfApi

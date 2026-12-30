@@ -46,7 +46,7 @@ const bundled = await build({
         if (/^@\/lib\/api-|useTransactionPage/.test(args.path)) throw new Error(`Ordinary data fetching cannot enter the private UI: ${args.path} from ${args.importer}`);
         if (args.path.startsWith('@/')) return plugin.resolve(resolve(ROOT, args.path.slice(2)), { kind: args.kind, resolveDir: args.resolveDir });
       });
-      plugin.onResolve({ filter: /^\.\/(BridgeExplorerLinks|IconTooltip)$/ }, () => ({ path: localAdapter }));
+      plugin.onResolve({ filter: /^\.\/(BridgeExplorerLinks|IconTooltip|HistoryDialog)$/ }, () => ({ path: localAdapter }));
       // Resolve source aliases using esbuild's extension handling instead of
       // assuming every repository import is TSX.
     },

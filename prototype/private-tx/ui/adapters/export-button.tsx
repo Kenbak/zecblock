@@ -7,5 +7,6 @@ export function ExportButton(props: ComponentProps<typeof SharedExportButton>) {
   const record = useContext(PrivateRecordContext);
   // Explicit local exports retain the captured exact/null facts and snapshot,
   // rather than the public presentation transform's abbreviated numeric data.
-  return <SharedExportButton {...props} data={record ?? props.data} />;
+  // The full-history export would ask the ordinary API, so it is not offered.
+  return <SharedExportButton {...props} data={record ?? props.data} onExportHistory={undefined} />;
 }

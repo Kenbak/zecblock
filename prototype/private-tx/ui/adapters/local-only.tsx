@@ -65,6 +65,12 @@ export function AddressLabel(props?: { address?: string }) {
   return null;
 }
 
+// The full-history CSV reads the ordinary API with the address in its URL.
+export function HistoryDialog(props?: { address?: string; onClose?: () => void }) {
+  void props;
+  return null;
+}
+
 export function LocalImage({ src, alt, width, height, className }: { src: string; alt: string; width?: number; height?: number; className?: string; [key: string]: unknown }) {
   return <img src={src} alt={alt} width={width} height={height} className={className} />;
 }

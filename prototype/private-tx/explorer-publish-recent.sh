@@ -54,8 +54,10 @@ trap 'rm -rf "$work"' EXIT
 
 # A tx run also reads, in the export's own snapshot, the expiry heights of
 # transactions our node received that no block holds, so a miss can say that one
-# expired. Optional: if that read fails, the savepoint is rolled back and the
-# table is published without them. 499999999 is the consensus maximum.
+# expired. Only the last 30 days are checked, which bounds this read's cost on
+# every new tip. Optional: if the read fails, the savepoint is rolled back and
+# the table is published with the expiries already received (each is true on its
+# own) or none. 499999999 is the consensus maximum.
 expiries=()
 export_sql() { sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL"; }
 if [[ "$KIND" == tx ]]; then
@@ -69,12 +71,13 @@ SAVEPOINT expiries;
 SET LOCAL statement_timeout = '10s';
 COPY (
   SELECT 'expiry', e.txid, e.expiry_height FROM mempool_expiries e
-  WHERE e.expiry_height BETWEEN 1 AND 499999999
+  WHERE e.received_at > now() - interval '30 days'
+    AND e.expiry_height BETWEEN 1 AND 499999999
     AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid)
   ORDER BY e.received_at DESC LIMIT 50000
 ) TO STDOUT;
 \if :ERROR
-  \warn '{"warning":"expiries unavailable"}'
+  \warn '{"warning":"expiries unavailable or incomplete"}'
   ROLLBACK TO SAVEPOINT expiries;
 \endif
 \set ON_ERROR_STOP on

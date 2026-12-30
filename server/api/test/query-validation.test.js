@@ -22,7 +22,7 @@ for (const [path, field] of [
   for (const route of ['network', 'pools', 'stats']) app.use(require(`../routes/${route}`));
   await withServer(app, async base => {
     const url = base + path + (path.includes('?') ? '&' : '?') + field + '=';
-    const invalid = ['', '2026-02-31', 'garbage', '2026-13-01', `2026-01-01&${field}=2026-01-02`];
+    const invalid = ['2026-02-31', 'garbage', '2026-13-01', `2026-01-01&${field}=2026-01-02`];
     if (path.includes('/stats/')) invalid.push('2026-02-31T00:00:00Z', '2026-01-01T90:00:00Z');
     else invalid.push('2026-12-20T00:00:00Z', '0000-01-01');
     for (const value of invalid) {
@@ -30,7 +30,7 @@ for (const [path, field] of [
       assert.equal(response.status, 400, value);
       const body = await response.json();
       assert.ok(body.error.includes(field));
-      if (value) assert.ok(!body.error.includes(value));
+      assert.ok(!body.error.includes(value));
       if (path.includes('/stats/')) assert.equal(body.success, false);
       assert.deepEqual(calls, []);
     }
@@ -52,6 +52,8 @@ test('calendar days and shielded timestamps retain their query boundaries', asyn
       return response.json();
     };
     assert.equal((await get('pools/turnstile')).since, '2020-01-01');
+    assert.equal((await get('pools/turnstile?since=')).since, '2020-01-01');
+    await get('stats/shielded-daily?since=2026-12-20&until=');
     assert.equal((await get('pools/turnstile?since=2024-02-29')).since, '2024-02-29');
     assert.equal((await get('price/at?date=2024-02-29')).date, '2024-02-29');
     const since = '2026-12-20T00:00:00Z';

@@ -243,7 +243,7 @@ router.get('/api/stats/shielded-daily', validateSince, async (req, res) => {
   try {
     const { since, until } = req.query;
 
-    if (until !== undefined && !validStatsDate(until)) {
+    if (until && !validStatsDate(until)) {
       return res.status(400).json({ success: false, error: 'until must be a calendar date (YYYY-MM-DD) or ISO timestamp.' });
     }
 

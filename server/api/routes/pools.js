@@ -334,7 +334,7 @@ async function isTurnstileViewReady(pg) {
 
 router.get('/api/pools/turnstile', async (req, res) => {
   try {
-    const { since = '2020-01-01' } = req.query;
+    const since = req.query.since || '2020-01-01';
     if (!validDate(since) || since.startsWith('0000-')) {
       return res.status(400).json({ error: 'since must be a calendar date (YYYY-MM-DD).' });
     }

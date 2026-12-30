@@ -220,6 +220,25 @@ restarted.
 - **Not re-run:** the disposable crash proof and the bounded-load acceptance
   below. The hard cap still bounds the whole service.
 
+## Guard counts all clean file cache (2026-12-30)
+
+After a one-off export read whole tables, 16.6 GB of file cache was active and
+8.1 GB inactive. Memory pressure was 0, but the guard counted only inactive
+cache as reclaimable. That was below its 25% floor, so each `high` event could
+refuse every query for 30 seconds.
+
+- **Guard:** clean file cache is active plus inactive, minus dirty and writeback
+  pages. Shared buffers and query memory still count as used. The 85% limit, the
+  pressure limit and the `max`/`oom` holds are unchanged.
+- **Alert:** the worker's loopback `GET /health` runs one fixed query on the
+  visitors' connection path, without their allowance. `analytics-availability.py`
+  reports `queries_refused_memory` or `queries_failing` when it does not succeed.
+- **Rollout:** worker build first, then `analytics-availability.py`: an older
+  worker has no `/health`, and the alert would report `queries_failing`.
+- **Rollback:** the reverse order.
+- **To free cache by hand:** write `1G` to `memory.reclaim` in the PostgreSQL
+  cgroup, a step at a time, and stop if `memory.swap.current` grows.
+
 Authoritative behavior references:
 [systemd resource controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html),
 [service restart/OOM policy](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),

@@ -113,3 +113,28 @@ test('ranked narrative uses localized periods, preserves full results and cannot
   assert.equal(reply.analytics.rows.length,3); assert.match(reply.answer,/sept\./); assert.doesNotMatch(reply.answer,/2026-09/);
   assert.match(reply.answer,/La période en tête compte 2\.7% de transactions de plus que la suivante\./);
 });
+
+test('health probe checks the reader guard, reuses no failed connection and spends no quota', async () => {
+  const core = { ...env, ASK_ANALYTICS_STORE: 'logical_public_core', ASK_ANALYTICS_DATABASE_URL: 'peer-only', ASK_ANALYTICS_SOCKET: '/run/ask-public-db', ASK_ANALYTICS_CONCURRENCY: '1' };
+  const run = async (overrides = {}) => {
+    const releases = [];
+    const client = { release: error => releases.push(error || false), query: async (text, values) => {
+      if (text.includes('AS dedicated')) return { rows: [{ ...guard, dedicated: true, ...overrides.guard }] };
+      if (text.includes('analytics_public.coverage')) return { rows: [{ ready: overrides.ready ?? true, covered_through: '10' }] };
+      if (text.includes('blocks_query')) { assert.deepEqual(values, ['10']); if (overrides.hang) return new Promise(() => {}); return { rows: overrides.rows || [{ height: '10' }] }; }
+      return { rows: [] };
+    } };
+    const service = createAnalytics(core, { pool: { on: () => {}, connect: async () => client } });
+    const redis = { isReady: overrides.redis ?? true, eval: async () => assert.fail('no quota') };
+    // A referenced timer: AbortSignal.timeout alone would not keep the test alive.
+    const probe = () => { const stop = new AbortController(), timer = setTimeout(() => stop.abort(Error('timeout')), 100); return service.probe({ redis, signal: stop.signal }).finally(() => clearTimeout(timer)); };
+    return { probe, releases };
+  };
+  const healthy = await run(); assert.equal(await healthy.probe(), true); assert.deepEqual(healthy.releases, [false]);
+  for (const overrides of [{ guard: { only_public_view: false } }, { ready: false }, { rows: [] }, { hang: true }]) {
+    const failing = await run(overrides); await assert.rejects(failing.probe()); assert.deepEqual(failing.releases, [true]);
+    if (!overrides.hang) await assert.rejects(failing.probe(), 'the slot is free again');
+  }
+  await assert.rejects((await run({ redis: false })).probe());
+  const full = await run({ hang: true }); const first = assert.rejects(full.probe()); assert.equal(await full.probe(), false); await first;
+});

@@ -143,6 +143,29 @@ function createAnalytics(env, dependencies = {}) {
   pool.on?.('error', () => {}); // Never log connection strings or raw SQL errors.
   let active = 0;
   return {
+    // One small fixed query on the same connection path, reader guard and
+    // admission as a visitor's, without their quota. False means every slot is in use.
+    async probe({ redis, signal }) {
+      if (config.profile !== 'logical_public_core') throw askError('source');
+      if (!redis?.isReady) throw askError('unavailable');
+      if (active >= concurrency) return false;
+      active++;
+      let client;
+      try {
+        client = await bounded(pool.connect().then(connection => { if (signal.aborted) { connection.release(true); throw signal.reason; } return connection; }), signal);
+        const run = (text, values) => bounded(client.query(text, values), signal);
+        await run('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        await run("SET LOCAL statement_timeout='1s'; SET LOCAL lock_timeout='500ms'; SET LOCAL search_path=pg_catalog");
+        checkCoreGuard((await run(CORE_GUARD)).rows[0]);
+        const verified = (await run('SELECT ready,covered_through FROM analytics_public.coverage')).rows;
+        if (verified.length !== 1 || verified[0].ready !== true) throw askError('source');
+        // By height: ordering the view reads every block and takes about a second.
+        if ((await run('SELECT height FROM analytics_public.blocks_query WHERE height=$1', [verified[0].covered_through])).rows.length !== 1) throw askError('source');
+        await run('ROLLBACK');
+        client.release(); client = null;
+        return true;
+      } finally { client?.release(true); active--; }
+    },
     async execute(input, { redis, signal, now = Date.now(), execution = 'interactive' } = {}) {
       const research=input?.version===3;
       const background=research&&execution==='background'&&env.ASK_RESEARCH_JOBS_ENABLED==='true';

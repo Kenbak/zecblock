@@ -106,7 +106,8 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 ### Mempool
 
 - `GET /v1/mempool`: Current mempool transaction summaries.
-- `GET /v1/mempool/:txid`: Single mempool transaction detail.
+- `GET /v1/mempool/:txid`: Single mempool transaction detail. Whether our node holds the transaction in its mempool now, with its details.
+  - When inMempool is false, expiry gives the expiry height our node saved on arrival. expired is true once the indexed chain is past that height without a record of the transaction. expiry is null when our node never received it, it has no expiry height, or the index holds a record of it. Null does not mean the transaction is valid or still pending.
 - `GET /v1/hub/queue/:txid`: Whether a zero-indexer hub holds this transaction for its next batch flush.
 - `GET /v1/mempool/waits`: Historical confirmation waits: how long mined transactions waited between first reaching our observer nodes and our nodes receiving their block, by fee per action, transaction kind, logical actions and mempool depth. Waits measure first observed mempool receipt to first canonical block receipt in seconds. Only covered blocks count. A recorded day needs 80% block coverage. ready requires seven such completed days. Percentiles are null below 20 measurements, or 100 for p99. totals.byFeePerActionZip2009 groups estimated zatoshis per logical action into under400PerAction, from400To999PerAction, atLeast1000PerAction and unknown. Zakura v1.11 uses 400. The mainnet wallet standard fell from 5,000 to 1,000 at block 3,590,000 before recording began. The legacy totals.byFeePerAction groups the same measurements into under400PerAction, from400To4999PerAction, atLeast5000PerAction and unknown. Use one breakdown at a time.
 

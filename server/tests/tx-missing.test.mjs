@@ -26,6 +26,7 @@ function load(file, mocks = {}) {
 const { indexAnswer, nextPendingStep, LEFT_MEMPOOL_GRACE_MS } = load('app/tx/[txid]/components/pending-lifecycle.ts');
 const link = { __esModule: true, default: ({ href, children, className }) => React.createElement('a', { href, className }, children) };
 const missing = load('app/tx/[txid]/components/MissingTransaction.tsx', { 'next/link': link });
+let expiry = null; // what the API answers for the 404 page
 const text = (html) => html.replaceAll('&#x27;', "'").replace(/<[^>]+>/g, ' ');
 
 test('only a confirmed index record counts as a confirmation', () => {
@@ -66,16 +67,38 @@ test('the 404 page shows one H1, the full transaction ID and what to do next', (
     'next/navigation': { usePathname: () => `/tx/${TXID.toUpperCase()}` },
     '@/components/ui/SectionHeader': load('components/ui/SectionHeader.tsx', { 'next/link': link }),
     './[txid]/components/MissingTransaction': missing,
+    './[txid]/components/useTxExpiry': { useTxExpiry: (id) => (assert.equal(id, TXID), expiry) },
   });
   const html = renderToStaticMarkup(React.createElement(MissingTransactionPage));
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
   assert.ok(html.includes(TXID));
   assert.match(text(html), /We couldn't find this transaction in our blockchain index or our node's mempool/);
   assert.match(text(html), /before sending again/);
+
+  // Nothing is claimed before the answer is in.
+  expiry = undefined;
+  const checking = renderToStaticMarkup(React.createElement(MissingTransactionPage));
+  assert.match(checking, /<h1[^>]*>Looking up transaction…<\/h1>/);
+  assert.ok(checking.includes(TXID));
+  assert.doesNotMatch(text(checking), /not found|couldn't find|expired/i);
+
+  expiry = { height: 3718051, expired: true };
+  const expired = renderToStaticMarkup(React.createElement(MissingTransactionPage));
+  assert.match(expired, /<h1[^>]*>Transaction expired<\/h1>/);
+  assert.match(text(expired), /expired at block #3,718,051/);
+  assert.match(text(expired), /before sending again/);
+});
+
+test('expiry is only reported when known, and an outage never says expired', () => {
+  const { missingCopy, MISSING_COPY } = missing;
+  assert.equal(missingCopy('no-record', null), MISSING_COPY['no-record']);
+  assert.equal(missingCopy('unavailable', { height: 10, expired: true }), MISSING_COPY.unavailable);
+  assert.match(missingCopy('left-mempool', { height: 1234, expired: false }).body, /expires if it isn't in a block by block #1,234/);
+  assert.equal(missingCopy('left-mempool', { height: 1234, expired: false }).title, 'Not confirmed yet');
 });
 
 test('the copy never makes a claim about the balance', () => {
-  for (const { title, body } of Object.values(missing.MISSING_COPY)) {
+  for (const { title, body } of [...Object.values(missing.MISSING_COPY), ...[true, false].map((expired) => missing.missingCopy('no-record', { height: 9, expired }))]) {
     assert.doesNotMatch(`${title} ${body}`, /your ZEC|your funds|didn't move|safe/i);
   }
 });

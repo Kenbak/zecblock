@@ -28,6 +28,11 @@ run allowed "INSERT INTO tip_reports (height, hash, node_id, ip_hash, is_match) 
 run allowed "INSERT INTO fork_monitor_nodes SELECT * FROM fork_monitor_nodes WHERE false ON CONFLICT (name) DO UPDATE SET tip = EXCLUDED.tip"
 run allowed "UPDATE fork_monitor_nodes SET tip = tip WHERE false"
 run allowed "DELETE FROM fork_monitor_nodes WHERE false"
+if [ "$(psql -X -At -h "$host" -U zecblock_api -d "$db" -c "SELECT to_regclass('public.mempool_expiries') IS NOT NULL")" = t ]; then
+  run allowed "INSERT INTO mempool_expiries (txid, expiry_height) VALUES (repeat('0', 64), 1) ON CONFLICT DO NOTHING"
+  run denied "UPDATE mempool_expiries SET expiry_height = expiry_height WHERE false"
+  run denied "DELETE FROM mempool_expiries WHERE false"
+fi
 # Tampering the role must not be able to do.
 run denied "UPDATE address_labels SET label = label WHERE false"
 run denied "INSERT INTO address_labels SELECT * FROM address_labels WHERE false"

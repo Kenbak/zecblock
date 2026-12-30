@@ -52,23 +52,26 @@ fi
 work=$(mktemp -d "$ROOT/.work-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL" \
-  | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/lines.tsv"
-# Expiry heights of transactions our node received that no block holds, so a
-# miss can say that one expired. Optional: without them (or if this read
-# fails) the table is published as before.
+# Expiry heights of transactions our node received that the base does not hold,
+# so a miss can say that one expired. This is read before the export, and the
+# builder drops every txid the export holds, so a block or reorg between the two
+# reads cannot lose a known expiry. Optional: without them (or if this read
+# fails) the table is published as before. 499999999 is the consensus maximum.
 expiries=()
 if [[ "$KIND" == tx ]]; then
-  if ssh -o BatchMode=yes "$REPLICA" "cd /tmp && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/expiries.tsv" <<'SQL'
+  if ssh -o BatchMode=yes "$REPLICA" "cd /tmp && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/expiries.tsv" <<SQL
 SET statement_timeout = '10s';
 COPY (
   SELECT e.txid, e.expiry_height FROM mempool_expiries e
-  WHERE NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid)
+  WHERE e.expiry_height BETWEEN 1 AND 499999999
+    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid AND t.block_height <= $BASE_TIP)
   ORDER BY e.received_at DESC LIMIT 50000
 ) TO STDOUT;
 SQL
   then expiries=("$work/expiries.tsv"); else echo '{"warning":"expiries unavailable"}' >&2; fi
 fi
+sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL" \
+  | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/lines.tsv"
 exported=$(date +%s.%N)
 
 report=$("$BIN" "$ENCODE" "$work/records.bin" < "$work/lines.tsv")

@@ -49,7 +49,7 @@ function notFoundText(missing: keyof typeof NOT_FOUND, height: number | null): s
 function expiryText({ height, through, expired }: Expiry): string {
   const by = `block #${height.toLocaleString()}`;
   return expired
-    ? `This transaction reached our node but wasn't included in a block before it expired at ${by}. It can no longer confirm on the current chain.`
+    ? `This transaction reached our node but wasn't in a block when it expired at ${by}. Checked through block #${through.toLocaleString()}.`
     : `This transaction reached our node, but it wasn't in a block as of block #${through.toLocaleString()}. It expires if it isn't in a block by ${by}.`;
 }
 const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;

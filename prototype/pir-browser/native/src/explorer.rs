@@ -450,15 +450,15 @@ fn spent_markers(data: &[u8], index: &[(usize, usize)]) -> Result<Vec<Marker>, S
 }
 
 /// Expiry markers from `txid<TAB>expiry height` lines: transactions our node
-/// received that no block holds. One in this records file was mined after all.
+/// received that the base does not hold. One in this records file was mined.
+/// An unusable line is skipped: expiries must never stop a publication.
 fn expiry_markers(path: &Path, own: &HashSet<[u8; 32]>) -> Result<Vec<Marker>, String> {
-    let mut markers = fs::read_to_string(path).map_err(io_err)?.lines().map(|line| {
-        let parsed = line.split_once('\t').and_then(|(txid, height)| {
-            Some((<[u8; 32]>::try_from(hex::decode(txid).ok()?).ok()?, height.parse::<u32>().ok().filter(|h| *h > 0)?))
-        });
-        let (txid, height) = parsed.ok_or("bad expiry line")?;
-        Ok((txid, expiry_tag(&txid), expiry_body(height)))
-    }).collect::<Result<Vec<Marker>, String>>()?;
+    let mut markers: Vec<Marker> = fs::read_to_string(path).map_err(io_err)?.lines().filter_map(|line| {
+        let (txid, height) = line.split_once('\t')?;
+        let txid = <[u8; 32]>::try_from(hex::decode(txid).ok()?).ok()?;
+        let height = height.parse::<u32>().ok().filter(|h| *h > 0)?;
+        Some((txid, expiry_tag(&txid), expiry_body(height)))
+    }).collect();
     markers.retain(|(txid, ..)| !own.contains(txid));
     markers.sort_unstable();
     Ok(markers)

@@ -22352,6 +22352,13 @@ paths:
     get:
       operationId: get_mempool_Txid
       summary: Single mempool transaction detail.
+      description: >-
+        Whether our node holds the transaction in its mempool now, with its details.
+
+        When inMempool is false, expiry gives the expiry height our node saved on arrival. expired
+        is true once the indexed chain is past that height without a record of the transaction.
+        expiry is null when our node never received it, it has no expiry height, or the index holds
+        a record of it. Null does not mean the transaction is valid or still pending.
       tags:
         - mempool
       parameters:

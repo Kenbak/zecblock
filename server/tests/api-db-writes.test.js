@@ -10,7 +10,7 @@ const path = require('node:path');
 const repo = path.resolve(__dirname, '../..');
 
 // Tables zecblock_api may write (keep in sync with server/deploy/api-db-role/role.sql).
-const GRANTED = new Set(['tip_reports', 'fork_monitor_nodes']);
+const GRANTED = new Set(['tip_reports', 'fork_monitor_nodes', 'mempool_expiries']);
 
 // Shared stores that also hold job-side writers. The API may import only these
 // read functions from them; their write functions run in cron jobs as zcash_user.

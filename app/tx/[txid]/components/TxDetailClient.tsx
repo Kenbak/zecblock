@@ -64,6 +64,7 @@ export default function TxDetailClient({ txid, initialMeta = null }: TxDetailCli
 
     return (
       <TxNotFoundView
+        txid={txid}
         lookupState={lookupState}
         blockFallbackChecked={blockFallbackChecked}
         mempoolChecked={mempoolChecked}

@@ -37,6 +37,7 @@ const {
 } = require('./broadcast-relay');
 const { createChainTipBroadcaster } = require('./chain-tip-broadcast');
 const { createChainTipState, createRawMempoolTracker } = require('./lib/ws-state');
+const { recordExpiry } = require('./lib/mempool-expiry');
 const { createIndexNowNotifier, resolveIndexNowConfig } = require('./indexnow');
 
 // Redacts dynamic path segments (addresses, tx/block hashes, heights) before
@@ -830,6 +831,12 @@ const chainTipBroadcaster = createChainTipBroadcaster({
   },
 });
 
+// Mainnet only (migration 069). Never delays or fails the live broadcast.
+function saveMempoolExpiry(txid, expiryHeight) {
+  if ((process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase() !== 'mainnet') return;
+  recordExpiry(pool, txid, expiryHeight).catch((err) => logSafeError('[mempool] Saving expiry failed:', err));
+}
+
 const zebraGrpc = new ZebraGrpcClient(
   process.env.ZEBRA_GRPC_URL || null,
   {
@@ -839,6 +846,7 @@ const zebraGrpc = new ZebraGrpcClient(
         try {
           const tx = await callZebraRPC('getrawtransaction', [change.txid, 1]);
           if (tx) {
+            saveMempoolExpiry(change.txid, tx.expiryheight);
             const orchardActions = tx.orchard?.actions?.length || 0;
             const ironwoodActions = tx.ironwood?.actions?.length || 0;
             const data = {

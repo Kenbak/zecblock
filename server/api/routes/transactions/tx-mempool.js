@@ -9,6 +9,8 @@ const { applyListCacheHeaders } = require('../../list-cache');
 const { logSafeError } = require('../../lib/safe-log');
 const { readConfirmationWaits, readFirstReceived, parseDays: parseWaitDays } = require('../../lib/confirmation-waits');
 
+const { readExpiry } = require('../../lib/mempool-expiry');
+
 const WAITS_CACHE_MS = 60_000;
 const waitsCache = new Map();
 
@@ -257,7 +259,9 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
 
     const mempoolTxids = await getMempoolTxids();
     if (!mempoolTxids.includes(txid)) {
-      return res.json({ success: true, inMempool: false });
+      // Null before migration 069, for unknown transactions and when the read fails.
+      const expiry = await readExpiry(deps.pool, txid.toLowerCase()).catch(() => null);
+      return res.json({ success: true, inMempool: false, expiry });
     }
 
     const tx = await deps.callZebraRPC('getrawtransaction', [txid, 1]);
@@ -294,6 +298,7 @@ router.get('/api/mempool/tx/:txid', async (req, res) => {
         type: txType,
         version: tx.version,
         locktime: tx.locktime,
+        expiryHeight: tx.expiryheight > 0 ? tx.expiryheight : null,
         firstSeen: Math.floor(Date.now() / 1000),
         firstReceivedAt,
         vinCount: transparent.inputCount,

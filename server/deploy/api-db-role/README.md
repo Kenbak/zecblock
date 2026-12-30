@@ -15,6 +15,7 @@ jobs or operator scripts own.
 | --- | --- | --- |
 | `tip_reports` | INSERT (+ `tip_reports_id_seq` USAGE) | `server/api/fork-monitor.js` |
 | `fork_monitor_nodes` | INSERT, UPDATE, DELETE | `server/api/routes/crosslink/fork-monitor.js`, `_helpers.js` |
+| `mempool_expiries` (mainnet, migration 069) | INSERT | `server/api/lib/mempool-expiry.js` |
 
 The indexer, cron jobs, the bot and operator scripts keep their own login from
 `server/api/.env` or their units. Only the API unit gets `zecblock_api`.

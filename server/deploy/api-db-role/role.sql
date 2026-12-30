@@ -1,4 +1,4 @@
--- Public API role: read everything, write only the fork-monitor tables.
+-- Public API role: read everything, write only the fork-monitor tables and mempool expiries.
 -- Run as postgres with -v db=<database>; expects :'pw' set by the include.
 \set ON_ERROR_STOP on
 \i /run/zecblock-api-pw.psql
@@ -8,7 +8,7 @@ SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zecblock_api') AS nee
   CREATE ROLE zecblock_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 60;
 \endif
 ALTER ROLE zecblock_api PASSWORD :'pw';
-COMMENT ON ROLE zecblock_api IS 'Public API: read all, write only tip_reports and fork_monitor_nodes (2026-12-05 data-integrity review)';
+COMMENT ON ROLE zecblock_api IS 'Public API: read all, write only tip_reports, fork_monitor_nodes and mempool_expiries (2026-12-05 data-integrity review)';
 -- Server-side safety net behind the API's own 15 s limit. The heaviest API
 -- queries average about 91 MB of temporary files per run (2026-12-22).
 ALTER ROLE zecblock_api SET statement_timeout = '15s';
@@ -26,4 +26,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABL
 GRANT INSERT ON tip_reports TO zecblock_api;
 GRANT USAGE ON SEQUENCE tip_reports_id_seq TO zecblock_api;
 GRANT INSERT, UPDATE, DELETE ON fork_monitor_nodes TO zecblock_api;
+-- Migration 069, mainnet only.
+SELECT to_regclass('public.mempool_expiries') IS NOT NULL AS has_expiries \gset
+\if :has_expiries
+  GRANT INSERT ON mempool_expiries TO zecblock_api;
+\endif
 COMMIT;

@@ -292,6 +292,11 @@ async function pruneReceipts(db, { network }) {
   const sessions = await db.query(
     `DELETE FROM mempool_observer_sessions WHERE network = $1 AND ended_at < now() - make_interval(days => $2)`,
     [network, RETENTION_DAYS]);
+  // Migration 069, mainnet only.
+  const { rows: [{ found }] } = await db.query("SELECT to_regclass('public.mempool_expiries') IS NOT NULL AS found");
+  if (found) {
+    await db.query('DELETE FROM mempool_expiries WHERE received_at < now() - make_interval(days => $1)', [RETENTION_DAYS]);
+  }
   return { receipts: receipts.rowCount, sessions: sessions.rowCount };
 }
 

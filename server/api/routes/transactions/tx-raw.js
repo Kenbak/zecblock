@@ -4,7 +4,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { validate } = require('../../validation');
+const { validate, schemas } = require('../../validation');
 const { deps } = require('./_helpers');
 const { logSafeError } = require('../../lib/safe-log');
 
@@ -24,14 +24,17 @@ async function mapWithConcurrency(items, limit, fn) {
   return results;
 }
 
+router.param('txid', (req, res, next) => {
+  const parsed = schemas.txById.params.safeParse(req.params);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid transaction ID' });
+  req.params = parsed.data;
+  next();
+});
+
 // Get raw transaction hex (via RPC)
 router.get('/api/tx/:txid/raw', async (req, res) => {
   try {
     const { txid } = req.params;
-
-    if (!txid || !/^[a-fA-F0-9]{64}$/.test(txid)) {
-      return res.status(400).json({ error: 'Invalid transaction ID' });
-    }
 
     // Call Zebra RPC to get raw transaction
     const rawHex = await deps.callZebraRPC('getrawtransaction', [txid, 0]);
@@ -52,10 +55,6 @@ router.get('/api/tx/:txid/raw', async (req, res) => {
 router.get('/api/tx/:txid/verbose', async (req, res) => {
   try {
     const { txid } = req.params;
-
-    if (!txid || !/^[a-fA-F0-9]{64}$/.test(txid)) {
-      return res.status(400).json({ error: 'Invalid transaction ID' });
-    }
 
     const [rawHex, decoded] = await Promise.all([
       deps.callZebraRPC('getrawtransaction', [txid, 0]),

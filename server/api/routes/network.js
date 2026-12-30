@@ -18,6 +18,7 @@ const { parseSafeListPagination, offsetExceededError } = require('../lib/paginat
 const { logSafeError } = require('../lib/safe-log');
 const { createLivePrice } = require('../lib/live-price');
 const { applyListCacheHeaders } = require('../list-cache');
+const { validDate } = require('../lib/utc-day-range');
 
 // The crawled node census is bounded to the live network's peer count
 // (thousands, not millions), but the shared cap still applies for
@@ -1027,8 +1028,8 @@ router.get('/api/price', async (req, res) => {
 router.get('/api/price/at', async (req, res) => {
   try {
     const { date } = req.query;
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({ error: 'date query param required (YYYY-MM-DD)' });
+    if (!validDate(date) || date.startsWith('0000-')) {
+      return res.status(400).json({ error: 'date must be a calendar date (YYYY-MM-DD).' });
     }
 
     if (isNonMainnet()) return res.json({ date, price_usd: null, exact: false, available: false, network: networkName() });

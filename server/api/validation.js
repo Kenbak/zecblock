@@ -14,6 +14,7 @@ const { FLOW_POOL_IDS } = require('../lib/pools');
 // ============================================================================
 
 const txidSchema = z.string().regex(/^[a-fA-F0-9]{64}$/, 'Invalid transaction ID');
+const transactionParams = z.object({ txid: txidSchema.toLowerCase() });
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -32,7 +33,7 @@ const addressSchema = z.string().min(1, 'Address is required');
 const schemas = {
   // GET /api/tx/:txid
   txById: {
-    params: z.object({ txid: txidSchema }),
+    params: transactionParams,
   },
 
   // GET /api/tx/shielded
@@ -149,7 +150,7 @@ const schemas = {
 
   // GET /api/tx/:txid/linkability
   txLinkability: {
-    params: z.object({ txid: txidSchema }),
+    params: transactionParams,
     query: z.object({
       limit: z.coerce.number().int().min(1).max(20).default(5),
       tolerance: z.coerce.number().min(0.0001).max(0.1).default(0.001),

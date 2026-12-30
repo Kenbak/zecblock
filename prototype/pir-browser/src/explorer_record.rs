@@ -680,6 +680,31 @@ mod tests {
         assert_eq!(find(&bucket, &txid).unwrap(), Entry::Absent);
         assert_eq!(find_spent(&bucket, &txid).unwrap(), Some(vec![0, 9, 1_252]));
         assert_eq!(find_spent(&bucket, &[8u8; 32]).unwrap(), None);
+        assert_eq!(find_expiry(&bucket, &txid).unwrap(), None);
+    }
+
+    #[test]
+    fn expiry_markers_share_the_txid_bucket_without_matching_its_record() {
+        use layout::*;
+        let txid = [7u8; 32];
+        let marked = |body: &[u8]| {
+            let mut bucket = vec![0u8; PAYLOAD];
+            bucket[..2].copy_from_slice(&1u16.to_le_bytes());
+            let at = BUCKET_HEADER;
+            bucket[at..at + TAG].copy_from_slice(&expiry_tag(&txid));
+            bucket[at + TAG..at + ENTRY_HEADER].copy_from_slice(&(body.len() as u16).to_le_bytes());
+            bucket[at + ENTRY_HEADER..at + ENTRY_HEADER + body.len()].copy_from_slice(body);
+            bucket
+        };
+        for height in [1, 3_731_985, u32::MAX] {
+            let bucket = marked(&expiry_body(height));
+            assert_eq!(find_expiry(&bucket, &txid).unwrap(), Some(height));
+            assert_eq!(find(&bucket, &txid).unwrap(), Entry::Absent);
+            assert_eq!(find_spent(&bucket, &txid).unwrap(), None);
+            assert_eq!(find_expiry(&bucket, &[8u8; 32]).unwrap(), None);
+        }
+        assert!(find_expiry(&marked(&expiry_body(0)), &txid).is_err());
+        assert!(find_expiry(&marked(&[1, 1]), &txid).is_err());
     }
 }
 
@@ -864,6 +889,28 @@ pub mod layout {
             Entry::Inline(bitmap) => Some(spent_indices(&bitmap)),
             _ => None,
         })
+    }
+
+    /// Tag of the expiry height of a transaction our node received that no
+    /// block holds. Like a spent marker it sits in the txid's own bucket, so
+    /// the lookup's one query already returns it.
+    pub fn expiry_tag(txid: &[u8; 32]) -> [u8; TAG] {
+        Sha256::new().chain_update(b"zecblock-explorer-expiry-v1").chain_update(txid).finalize()[..TAG].try_into().unwrap()
+    }
+
+    pub fn expiry_body(height: u32) -> Vec<u8> {
+        let mut out = Vec::with_capacity(5);
+        put_var(&mut out, height.into());
+        out
+    }
+
+    /// Expiry height of an unmined transaction, when this (recent) bucket
+    /// carries a marker for it.
+    pub fn find_expiry(bucket: &[u8], txid: &[u8; 32]) -> Result<Option<u32>, String> {
+        let Entry::Inline(body) = find_tag(bucket, &expiry_tag(txid))? else { return Ok(None) };
+        let mut at = 0;
+        let height = u32::try_from(get_var(&body, &mut at)?).ok().filter(|h| *h > 0 && at == body.len()).ok_or("bad expiry marker")?;
+        Ok(Some(height))
     }
 
     pub fn find(bucket: &[u8], txid: &[u8; 32]) -> Result<Entry, String> {

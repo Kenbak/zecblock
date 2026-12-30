@@ -54,6 +54,21 @@ trap 'rm -rf "$work"' EXIT
 
 sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL" \
   | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/lines.tsv"
+# Expiry heights of transactions our node received that no block holds, so a
+# miss can say that one expired. Optional: without them (or if this read
+# fails) the table is published as before.
+expiries=()
+if [[ "$KIND" == tx ]]; then
+  if ssh -o BatchMode=yes "$REPLICA" "cd /tmp && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/expiries.tsv" <<'SQL'
+SET statement_timeout = '10s';
+COPY (
+  SELECT e.txid, e.expiry_height FROM mempool_expiries e
+  WHERE NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid)
+  ORDER BY e.received_at DESC LIMIT 50000
+) TO STDOUT;
+SQL
+  then expiries=("$work/expiries.tsv"); else echo '{"warning":"expiries unavailable"}' >&2; fi
+fi
 exported=$(date +%s.%N)
 
 report=$("$BIN" "$ENCODE" "$work/records.bin" < "$work/lines.tsv")
@@ -86,7 +101,7 @@ publish() {
 
 stamp=$(date +%s)
 name="$PREFIX-$tip-$stamp"
-"$BIN" "$BUILD" "$work/records.bin" "$work/$name" "$tip" "$BASE_TIP" > "$work/build.json"
+"$BIN" "$BUILD" "$work/records.bin" "$work/$name" "$tip" "$BASE_TIP" ${expiries[@]+"${expiries[@]}"} > "$work/build.json"
 if [[ "$KIND" == tx ]]; then
   "$BIN" explorer-addresses-from-tx "$work/records.bin" "$work/addresses.bin" > "$work/addresses.json"
   "$BIN" explorer-build-addresses "$work/addresses.bin" "$work/ar-$tip-$stamp" "$tip" "$BASE_TIP" > /dev/null
@@ -99,6 +114,6 @@ import json, sys, time
 kind, build = sys.argv[1], json.load(open(sys.argv[2]))
 started, exported = float(sys.argv[3]), float(sys.argv[4])
 print(json.dumps({"kind": kind, "published": build["snapshotTip"], "baseTip": build["baseTip"], "records": build["records"],
-                  "spentMarkers": build["spentMarkers"], "mainRows": build["main"]["rows"], "overflowRows": build["overflow"]["rows"],
+                  "spentMarkers": build["spentMarkers"], "expiryMarkers": build["expiryMarkers"], "mainRows": build["main"]["rows"], "overflowRows": build["overflow"]["rows"],
                   "exportSeconds": round(exported - started, 2), "totalSeconds": round(time.time() - started, 2)}))
 PY

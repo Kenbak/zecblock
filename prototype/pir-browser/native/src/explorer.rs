@@ -30,7 +30,7 @@ use std::{
 use zakura_pir_client::transparent::native::TableClientExt as _;
 use zakura_pir_protocol::native::D;
 
-use super::explorer_record::layout::{self, BUCKET_HEADER, ENTRY_HEADER, PAYLOAD, PREVIEW_FLAG, ROW_BYTES, TAG, preview_body, row_of, spent_bitmap, spent_tag};
+use super::explorer_record::layout::{self, BUCKET_HEADER, ENTRY_HEADER, PAYLOAD, PREVIEW_FLAG, ROW_BYTES, TAG, expiry_body, expiry_tag, preview_body, row_of, spent_bitmap, spent_tag};
 use std::collections::{HashMap, HashSet};
 /// Records up to this size are stored whole; larger ones get a preview.
 const INLINE_MAX: usize = 4_096;
@@ -405,17 +405,18 @@ fn table_files(dir: &Path, kind: &str, instances: usize, rows: usize) -> Result<
 enum Body<'a> {
     Full(&'a [u8]),
     Preview { full: &'a [u8], bytes: Vec<u8> },
-    /// Bitmap of a base transaction's outputs spent after the base snapshot.
-    Spent(&'a [u8]),
+    /// Outputs of a base transaction spent since its snapshot, or the expiry
+    /// height of an unmined transaction; the entry's tag says which.
+    Marker(&'a [u8]),
 }
 
 impl<'a> Body<'a> {
     fn entry_bytes(&self) -> usize {
-        ENTRY_HEADER + match self { Body::Full(full) | Body::Spent(full) => full.len(), Body::Preview { bytes, .. } => PREVIEW_POINTER + bytes.len() }
+        ENTRY_HEADER + match self { Body::Full(full) | Body::Marker(full) => full.len(), Body::Preview { bytes, .. } => PREVIEW_POINTER + bytes.len() }
     }
     /// Halves the entry's preview budget; false when it cannot get smaller.
     fn shrink(&mut self, kind: Kind, txid: [u8; 32]) -> Result<bool, String> {
-        let full: &'a [u8] = match self { Body::Full(full) | Body::Preview { full, .. } => full, Body::Spent(_) => return Ok(false) };
+        let full: &'a [u8] = match self { Body::Full(full) | Body::Preview { full, .. } => full, Body::Marker(_) => return Ok(false) };
         let current = self.entry_bytes();
         let bytes = kind.preview(txid, full, (current - ENTRY_HEADER - PREVIEW_POINTER).min(PREVIEW_MAX) / 2)?;
         if ENTRY_HEADER + PREVIEW_POINTER + bytes.len() >= current {
@@ -426,9 +427,12 @@ impl<'a> Body<'a> {
     }
 }
 
+/// A small entry in a txid's bucket under its own tag: `(txid, tag, body)`.
+type Marker = ([u8; 32], [u8; TAG], Vec<u8>);
+
 /// Spent markers for a recent publication: outputs of transactions outside
 /// this records file (so in the base table) spent by a transaction in it.
-fn spent_markers(data: &[u8], index: &[(usize, usize)]) -> Result<Vec<([u8; 32], Vec<u8>)>, String> {
+fn spent_markers(data: &[u8], index: &[(usize, usize)]) -> Result<Vec<Marker>, String> {
     let txid_at = |i: usize| -> [u8; 32] { data[index[i].0..index[i].0 + 32].try_into().unwrap() };
     let own: HashSet<[u8; 32]> = (0..index.len()).map(txid_at).collect();
     let spends: Vec<Vec<([u8; 32], u32)>> = (0..index.len()).into_par_iter().map(|i| {
@@ -440,14 +444,33 @@ fn spent_markers(data: &[u8], index: &[(usize, usize)]) -> Result<Vec<([u8; 32],
     for (prev, vout) in spends.into_iter().flatten() {
         by_tx.entry(prev).or_default().push(vout);
     }
-    let mut markers: Vec<_> = by_tx.into_iter().map(|(txid, vouts)| (txid, spent_bitmap(vouts))).collect();
+    let mut markers: Vec<Marker> = by_tx.into_iter().map(|(txid, vouts)| (txid, spent_tag(&txid), spent_bitmap(vouts))).collect();
+    markers.sort_unstable();
+    Ok(markers)
+}
+
+/// Expiry markers from `txid<TAB>expiry height` lines: transactions our node
+/// received that no block holds. One in this records file was mined after all.
+fn expiry_markers(path: &Path, own: &HashSet<[u8; 32]>) -> Result<Vec<Marker>, String> {
+    let mut markers = fs::read_to_string(path).map_err(io_err)?.lines().map(|line| {
+        let parsed = line.split_once('\t').and_then(|(txid, height)| {
+            Some((<[u8; 32]>::try_from(hex::decode(txid).ok()?).ok()?, height.parse::<u32>().ok().filter(|h| *h > 0)?))
+        });
+        let (txid, height) = parsed.ok_or("bad expiry line")?;
+        Ok((txid, expiry_tag(&txid), expiry_body(height)))
+    }).collect::<Result<Vec<Marker>, String>>()?;
+    markers.retain(|(txid, ..)| !own.contains(txid));
     markers.sort_unstable();
     Ok(markers)
 }
 
 /// `base_tip` marks a recent publication: blocks after the base snapshot,
-/// plus spent markers for base transactions those blocks spend.
-pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip: Option<u64>, kind: Kind) -> Result<(), String> {
+/// plus spent markers for base transactions those blocks spend and, from
+/// `expiries`, expiry markers for transactions no block holds.
+pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip: Option<u64>, kind: Kind, expiries: Option<&Path>) -> Result<(), String> {
+    if expiries.is_some() && (base_tip.is_none() || kind != Kind::Tx) {
+        return Err("expiries belong to a recent transaction table".into());
+    }
     fs::create_dir(dir).map_err(io_err)?;
     let start = Instant::now();
     let file = File::open(records_path).map_err(io_err)?;
@@ -483,7 +506,11 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
     if !addresses && u64::from(tip_height) != snapshot_tip {
         return Err(format!("records end at block {tip_height}, not the declared tip {snapshot_tip}"));
     }
-    let markers = if base_tip.is_some() && kind == Kind::Tx { spent_markers(&data, &index)? } else { Vec::new() };
+    let mut markers = if base_tip.is_some() && kind == Kind::Tx { spent_markers(&data, &index)? } else { Vec::new() };
+    let spent_count = markers.len();
+    if let Some(path) = expiries {
+        markers.extend(expiry_markers(path, &(0..index.len()).map(txid_at).collect())?);
+    }
     // A block publication carries the public homepage feed: the same bytes
     // for every visitor, bound to the signed manifest by its hash.
     let feed = if kind == Kind::Block {
@@ -515,13 +542,13 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
     } else {
         None
     };
-    estimate += markers.iter().map(|(_, bitmap)| (ENTRY_HEADER + bitmap.len()) as u64).sum::<u64>();
+    estimate += markers.iter().map(|(_, _, body)| (ENTRY_HEADER + body.len()) as u64).sum::<u64>();
     // Address entries are large (up to a full 50-transaction page), so their
     // buckets get more headroom against crowding.
     let fill = if matches!(kind, Kind::Address | Kind::AddressPage) { 0.6 } else { TARGET_FILL };
     let (instances, rows) = instance_rows((estimate as f64 / (PAYLOAD as f64 * fill)).ceil() as usize);
     let bucket_bytes = instances * PAYLOAD;
-    // Items below index.len() are records; the rest are spent markers.
+    // Items below index.len() are records; the rest are markers.
     let key_of = |item: usize| if item < index.len() { txid_at(item) } else { markers[item - index.len()].0 };
     let mut order: Vec<(u32, u32)> = (0..index.len() + markers.len()).into_par_iter().map(|i| (row_of(&key_of(i), rows as u64) as u32, i as u32)).collect();
     order.par_sort_unstable();
@@ -542,11 +569,11 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
         let mut entries: Vec<([u8; TAG], [u8; 32], Body)> = Vec::with_capacity(group.len());
         for &(_, i) in group {
             if i as usize >= index.len() {
-                let (txid, bitmap) = &markers[i as usize - index.len()];
-                if !tags.insert(spent_tag(txid)) {
+                let (txid, tag, body) = &markers[i as usize - index.len()];
+                if !tags.insert(*tag) {
                     return Err(format!("duplicate tag in bucket {bucket}"));
                 }
-                entries.push((spent_tag(txid), *txid, Body::Spent(bitmap)));
+                entries.push((*tag, *txid, Body::Marker(body)));
                 continue;
             }
             let txid = txid_at(i as usize);
@@ -586,7 +613,7 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
         let mut at = BUCKET_HEADER;
         for (tag, _, body) in &entries {
             let (payload, flag) = match body {
-                Body::Full(full) | Body::Spent(full) => (full.to_vec(), 0),
+                Body::Full(full) | Body::Marker(full) => (full.to_vec(), 0),
                 Body::Preview { full, bytes } => {
                     previews += 1;
                     let start = write_overflow(&mut overflow, &mut cursor, overflow_rows, overflow_limit, full)?;
@@ -612,7 +639,7 @@ pub(super) fn build(records_path: &Path, dir: &Path, snapshot_tip: u64, base_tip
         map.flush().map_err(io_err)?;
     }
     let manifest = json!({"schema":layout::SCHEMA_NAME,"kind":kind.name(),"network":"mainnet","snapshotTip":snapshot_tip,"tipHash":hex::encode(tip_hash),
-        "baseTip":base_tip,"spentMarkers":markers.len(),"payloadBytes":PAYLOAD,"proofDepth":{"main":layout::depth(rows),"overflow":layout::depth(overflow_rows)},
+        "baseTip":base_tip,"spentMarkers":spent_count,"expiryMarkers":markers.len() - spent_count,"payloadBytes":PAYLOAD,"proofDepth":{"main":layout::depth(rows),"overflow":layout::depth(overflow_rows)},
         "proveSeconds":prove_seconds,
         "records":index.len(),"rowBytes":ROW_BYTES,"builtAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io_err)?.as_secs(),
         "rowHashDomain":String::from_utf8_lossy(layout::ROW_HASH_DOMAIN),"tagBytes":TAG,"inlineMax":INLINE_MAX,"previewMax":PREVIEW_MAX,
@@ -1191,7 +1218,10 @@ pub(super) fn lookup(addr: &str, txid_hex: &str, cache: &Path, full: bool) -> Re
         }
     };
     let result = match record {
-        None => json!({"found":false,"txid":txid_hex}),
+        None => {
+            let expiry = recent_bucket.as_ref().map(|b| layout::find_expiry(b, &txid)).transpose()?.flatten();
+            json!({"found":false,"txid":txid_hex,"unminedExpiryHeight":expiry})
+        }
         Some(bytes) => {
             let mut record = Record::decode(txid, &bytes)?;
             for output in &mut record.outputs {

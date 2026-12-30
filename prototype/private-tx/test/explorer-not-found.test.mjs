@@ -20,6 +20,22 @@ test('no miss reports the newest tip loaded since the search', () => {
   assert.doesNotMatch(worker, /type: 'notfound'[^}]*snapshotHeight: tip\(\)/);
 });
 
+const expirySource = /const unminedExpiry = [\s\S]*?\n};/.exec(worker)?.[0];
+const unminedExpiry = new Function(`${expirySource} return unminedExpiry;`)();
+const miss = (tip, unminedExpiryHeight) => ({ owner: null, used: at(tip), usedBase: at(90), fromRecent: { found: false, unminedExpiryHeight } });
+
+test('an unmined transaction has expired only past its expiry block', () => {
+  assert.deepEqual(unminedExpiry(miss(100, 100)), { height: 100, through: 100, expired: false });
+  assert.deepEqual(unminedExpiry(miss(101, 100)), { height: 100, through: 101, expired: true });
+});
+
+test('no expiry is reported without a marker, a recent table, or for a mined transaction', () => {
+  assert.equal(unminedExpiry(miss(101, undefined)), null);
+  assert.equal(unminedExpiry({ owner: null, used: null, usedBase: at(90), fromRecent: null }), null);
+  assert.equal(unminedExpiry({ ...miss(101, 100), owner: 'base' }), null);
+  assert.equal(unminedExpiry(undefined), null);
+});
+
 test('a miss claims block coverage only when the block tables were queried', () => {
   assert.match(worker, /kind: isHeight \? 'block' : blockOutcome \? 'any' : 'transaction'/);
 });

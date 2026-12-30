@@ -450,7 +450,7 @@ fn spent_markers(data: &[u8], index: &[(usize, usize)]) -> Result<Vec<Marker>, S
 }
 
 /// Expiry markers from `txid<TAB>expiry height` lines: transactions our node
-/// received that the base does not hold. One in this records file was mined.
+/// received that no block holds. One in this records file was mined.
 /// An unusable line is skipped: expiries must never stop a publication.
 fn expiry_markers(path: &Path, own: &HashSet<[u8; 32]>) -> Result<Vec<Marker>, String> {
     let mut markers: Vec<Marker> = fs::read_to_string(path).map_err(io_err)?.lines().filter_map(|line| {

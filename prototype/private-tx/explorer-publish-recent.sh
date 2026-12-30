@@ -52,26 +52,38 @@ fi
 work=$(mktemp -d "$ROOT/.work-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-# Expiry heights of transactions our node received that the base does not hold,
-# so a miss can say that one expired. This is read before the export, and the
-# builder drops every txid the export holds, so a block or reorg between the two
-# reads cannot lose a known expiry. Optional: without them (or if this read
-# fails) the table is published as before. 499999999 is the consensus maximum.
+# A tx run also reads, in the export's own snapshot, the expiry heights of
+# transactions our node received that no block holds, so a miss can say that one
+# expired. Optional: if that read fails, the savepoint is rolled back and the
+# table is published without them. 499999999 is the consensus maximum.
 expiries=()
+export_sql() { sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL"; }
 if [[ "$KIND" == tx ]]; then
-  if ssh -o BatchMode=yes "$REPLICA" "cd /tmp && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/expiries.tsv" <<SQL
-SET statement_timeout = '10s';
+  expiries=("$work/expiries.tsv")
+  : > "$work/expiries.tsv"
+  export_sql() {
+    sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/; /^COMMIT;$/d" "$SQL"
+    cat <<'SQL'
+\set ON_ERROR_STOP off
+SAVEPOINT expiries;
+SET LOCAL statement_timeout = '10s';
 COPY (
-  SELECT e.txid, e.expiry_height FROM mempool_expiries e
+  SELECT 'expiry', e.txid, e.expiry_height FROM mempool_expiries e
   WHERE e.expiry_height BETWEEN 1 AND 499999999
-    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid AND t.block_height <= $BASE_TIP)
+    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid)
   ORDER BY e.received_at DESC LIMIT 50000
 ) TO STDOUT;
+\if :ERROR
+  \warn '{"warning":"expiries unavailable"}'
+  ROLLBACK TO SAVEPOINT expiries;
+\endif
+\set ON_ERROR_STOP on
+COMMIT;
 SQL
-  then expiries=("$work/expiries.tsv"); else echo '{"warning":"expiries unavailable"}' >&2; fi
+  }
 fi
-sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL" \
-  | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/lines.tsv"
+export_sql | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" \
+  | awk -v expiries="$work/expiries.tsv" '/^expiry\t/ { print substr($0, 8) > expiries; next } { print }' > "$work/lines.tsv"
 exported=$(date +%s.%N)
 
 report=$("$BIN" "$ENCODE" "$work/records.bin" < "$work/lines.tsv")

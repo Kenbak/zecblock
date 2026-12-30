@@ -338,7 +338,10 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
   const analytics=createAnalytics({ASK_ANALYTICS_ENABLED:'true',ASK_ANALYTICS_DATABASE_URL:'peer-only',ASK_ANALYTICS_SOCKET:'/run/ask-public-db',ASK_ANALYTICS_STORE:'logical_public_core',ASK_ANALYTICS_DAILY_QUERY_LIMIT:'20'},{pool:reader});
   const redis={isReady:true,eval:async()=>1,zRem:async()=>1};
   await assert.rejects(analytics.execute(plan,{redis}),e=>e.askKind==='source');
+  const probe=()=>analytics.probe({redis,signal:AbortSignal.timeout(5000)});
+  await assert.rejects(probe(),e=>e.askKind==='source');
   assert.equal((await refreshAdmission(target)).state,'verified');
+  assert.equal(await probe(),true);
   const evidence=await analytics.execute(plan,{redis});assert.equal(evidence.result.rows[0].m0.value,'3.000000');
   await source.query("UPDATE analytics_feed_meta.signal SET sampled_at=clock_timestamp()-interval '121 seconds'");
   await wait(async()=>(await target.query("SELECT sampled_at<clock_timestamp()-interval '120 seconds' AS stale FROM analytics_feed_meta.signal")).rows[0].stale);

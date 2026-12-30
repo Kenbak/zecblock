@@ -56,3 +56,18 @@ test('relational worker/client preserve exact raw cells and missing-value eviden
   const client=createAnalyticsClient({ASK_ANALYTICS_ENABLED:'true',ASK_ANALYTICS_SERVICE_KEY:key,ASK_ANALYTICS_SERVICE_URL:`http://127.0.0.1:${server.address().port}/`});
   const evidence=await client.execute(query);assert.equal(evidence.result.rows[0].m0.value,'9007199254740993.000000');assert.equal(evidence.result.rows[0].m0.missing,2);assert.equal(evidence.result.coverage.missingDays,null);assert.equal(evidence.facts.row_a_ma_missing,'2');
 });
+
+test('health needs no key, runs one shared check and says only whether queries run',async t=>{
+  let probes=0,outcome=async()=>true,pressure=false;
+  const analytics={execute:async()=>assert.fail('health must not use the visitor path'),probe:async({signal})=>{probes++;assert.equal(signal.aborted,false);return outcome();}};
+  const start=async()=>{
+    const server=createWorker({ASK_ANALYTICS_SERVICE_KEY:key},{analytics,redis:{isReady:true},memoryPressure:{assertAvailable:async()=>{if(pressure)throw Error('private-detail');}}}).listen(0,'127.0.0.1');
+    await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();});
+    return async()=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/health`);return [response.status,await response.json()];};
+  };
+  const health=await start();
+  assert.deepEqual(await Promise.all(Array.from({length:5},health)),Array(5).fill([200,{status:'ok'}]));assert.equal(probes,1);
+  outcome=async()=>false;assert.deepEqual(await (await start())(),[200,{status:'busy'}]);
+  outcome=async()=>{throw Error('postgres://private-password');};assert.deepEqual(await (await start())(),[503,{status:'query'}]);
+  pressure=true;probes=0;assert.deepEqual(await (await start())(),[503,{status:'memory'}]);assert.equal(probes,0);
+});

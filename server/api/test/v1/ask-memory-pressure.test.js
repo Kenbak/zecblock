@@ -3,8 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {once}=require('node:events');
 const {createMemoryPressure,CGROUP,TTL_MS,EVENT_HOLD_MS,CACHE_FLOOR}=require('../../v1/lib/ask-memory-pressure');
 const {askError}=require('../../v1/lib/ask-errors');
+const stat=({anon=40,inactive=0,active=0,dirty=0,writeback=0})=>`anon ${anon}\nfile_dirty ${dirty}\nfile_writeback ${writeback}\ninactive_file ${inactive}\nactive_file ${active}\n`;
 function fixture(overrides={}){
- const values={'memory.current':'100','memory.high':'1000','memory.max':'2000','memory.events':'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n','memory.pressure':'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n','memory.stat':'anon 50\nfile 50\ninactive_file 0\nactive_file 50\n',...overrides};
+ const values={'memory.current':'100','memory.high':'1000','memory.max':'2000','memory.events':'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n','memory.pressure':'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n','memory.stat':stat({anon:100}),...overrides};
  let time=0,reads=0;
  const guard=createMemoryPressure({ASK_POSTGRES_CGROUP_PATH:CGROUP},{read:async path=>{reads++;assert.ok(path.startsWith(CGROUP+'/'));return values[path.slice(CGROUP.length+1)];},now:()=>time});
  return {guard,values,advance:ms=>{time+=ms;},reads:()=>reads};
@@ -23,12 +24,24 @@ test('cgroup reads are shared, cached briefly and deny pressure before high/max;
   const bad=fixture({[file]:value});await assert.rejects(bad.guard.assertAvailable(),e=>e.askKind==='resource');
  }
 });
-test('reclaimable inactive file cache does not count toward the admission threshold',async()=>{
+test('clean file cache does not count toward the admission threshold; other memory does',async()=>{
  // Warm table cache keeps memory.current near memory.high; only the working set counts.
- const f=fixture({'memory.current':'990','memory.stat':'anon 40\nfile 950\ninactive_file 700\nactive_file 250\n'});
+ const f=fixture({'memory.current':'990','memory.stat':stat({inactive:700,active:250})});
  await f.guard.assertAvailable();
- f.values['memory.stat']='anon 40\nfile 950\ninactive_file 100\nactive_file 850\n';f.advance(TTL_MS);
- await assert.rejects(f.guard.assertAvailable(),e=>e.askKind==='resource','active memory near memory.high still refuses');
+ f.values['memory.stat']=stat({inactive:100,active:850});f.advance(TTL_MS);await f.guard.assertAvailable();
+ for(const used of [{anon:850,inactive:100,active:40},{inactive:100,active:850,dirty:900},{inactive:100,active:850,writeback:900}]){
+  f.values['memory.stat']=stat(used);f.advance(TTL_MS);
+  await assert.rejects(f.guard.assertAvailable(),e=>e.askKind==='resource',JSON.stringify(used));
+ }
+});
+test('a cache left mostly active by a large export keeps queries running',async()=>{
+ // Production 2026-12-30, PSI 0: every new high event refused all queries for 30 s.
+ const f=fixture({'memory.current':'42901127168','memory.high':'42949672960','memory.max':'51539607552','memory.stat':'anon 4435968\nshmem 17527377920\nfile_dirty 176128\nfile_writeback 0\ninactive_file 8148815872\nactive_file 16613793792\n','memory.events':'low 0\nhigh 215087\nmax 0\noom 0\noom_kill 0\n'});
+ await f.guard.assertAvailable();
+ f.values['memory.events']=f.values['memory.events'].replace('215087','215088');f.advance(TTL_MS);await f.guard.assertAvailable();
+ // The same memory held by queries instead of cache is a real shortage.
+ f.values['memory.stat']='anon 24767045632\nshmem 17527377920\nfile_dirty 0\nfile_writeback 0\ninactive_file 0\nactive_file 0\n';f.advance(TTL_MS);
+ await assert.rejects(f.guard.assertAvailable(),e=>e.askKind==='resource');
 });
 test('new pressure events and counter rewind hold admission closed before later healthy sampling',async()=>{
  for(const counter of ['high','max','oom','oom_kill']){
@@ -41,11 +54,11 @@ test('high events from routine cache reclaim do not hold admission; scarce cache
  // Production 2026-10-31: current 25.76 GB of high 25.77 GB, 13.3 GB inactive
  // file cache, PSI 0. Each small query's reads raised memory.events high and
  // held every research query for 30 s.
- const warm='anon 40\nfile 950\ninactive_file 500\nactive_file 450\n';
+ const warm=stat({inactive:500,active:450});
  const f=fixture({'memory.current':'990','memory.stat':warm});await f.guard.assertAvailable();
  for(let n=1;n<=5;n++){f.values['memory.events']=f.values['memory.events'].replace(/high \d+/,'high '+n);f.advance(TTL_MS);await f.guard.assertAvailable();}
  // Cache below the floor: the kernel is reclaiming beyond spare cache, so hold.
- f.values['memory.stat']=`anon 40\nfile 950\ninactive_file ${1000*CACHE_FLOOR-1}\nactive_file 700\n`;f.values['memory.current']='300';
+ f.values['memory.stat']=stat({inactive:100,active:1000*CACHE_FLOOR-101});f.values['memory.current']='300';
  f.values['memory.events']=f.values['memory.events'].replace(/high \d+/,'high 6');f.advance(TTL_MS);
  await assert.rejects(f.guard.assertAvailable(),e=>e.askKind==='resource');f.advance(EVENT_HOLD_MS);await f.guard.assertAvailable();
  // max/oom/oom_kill increments and any counter rewind still hold regardless of cache.

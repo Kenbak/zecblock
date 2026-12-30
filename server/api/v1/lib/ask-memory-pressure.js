@@ -17,12 +17,16 @@ function eventCounters(raw){
  for(const key of ['high','max','oom','oom_kill'])if(!Object.hasOwn(result,key))throw Error('Missing event');
  return result;
 }
-// The working set excludes inactive file cache, which the kernel reclaims on
-// demand. Counting it would hold admission closed once table scans warm the
-// cache, because reclaim keeps memory.current just under memory.high.
-function inactiveFile(raw){
- const match=/^inactive_file (\d+)$/m.exec(raw);
- if(!match)throw Error('Missing inactive_file');return integer(match[1]);
+// The working set excludes clean file cache, which the kernel drops on demand.
+// Counting it would hold admission closed once table scans warm the cache,
+// because reclaim keeps memory.current just under memory.high. Active cache
+// counts too: pages read twice become active, so a large export can leave most
+// of the cache there with no memory shortage (2026-12-30). Shared buffers are
+// shmem, never file cache here. If dropping cache starts to hurt, PSI rises and
+// closes admission.
+function cleanFileCache(raw){
+ const value=key=>{const match=new RegExp(`^${key} (\\d+)$`,'m').exec(raw);if(!match)throw Error('Missing '+key);return integer(match[1]);};
+ return Math.max(0,value('inactive_file')+value('active_file')-value('file_dirty')-value('file_writeback'));
 }
 function psi(raw){
  const values=[];
@@ -43,7 +47,7 @@ function createMemoryPressure(env,{read=readFile,now=()=>performance.now()}={}){
   if(!valid)return false;
   try{
    const [current,high,max,events,pressure,stat]=await Promise.all(['memory.current','memory.high','memory.max','memory.events','memory.pressure','memory.stat'].map(name=>read(path+'/'+name,'utf8')));
-   const cache=inactiveFile(stat),used=Math.max(0,integer(current.trim())-cache),soft=integer(high.trim()),hard=integer(max.trim()),counters=eventCounters(events);
+   const cache=cleanFileCache(stat),used=Math.max(0,integer(current.trim())-cache),soft=integer(high.trim()),hard=integer(max.trim()),counters=eventCounters(events);
    if(soft<=0||hard<=soft)return false;
    const cacheReclaim=cache>=soft*CACHE_FLOOR;
    if(previous&&['high','max','oom','oom_kill'].some(key=>counters[key]<previous[key]||counters[key]>previous[key]&&!(key==='high'&&cacheReclaim)))holdUntil=now()+EVENT_HOLD_MS;

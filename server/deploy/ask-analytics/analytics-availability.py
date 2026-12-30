@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Private analytics checks and existing ops destination; never query content."""
-import datetime,importlib.util,json,pathlib,re,subprocess,sys,time,os
+import datetime,importlib.util,json,pathlib,re,subprocess,sys,time,os,urllib.error,urllib.request
 spec=importlib.util.spec_from_file_location('alerts',pathlib.Path(__file__).with_name('source-availability.py'));alerts=importlib.util.module_from_spec(spec);spec.loader.exec_module(alerts)
 # Datasets research depends on. Name them instead of counting rows: a newly
 # migrated dataset adds a dataset_coverage row and stays unready while it
@@ -17,6 +17,10 @@ RECOVERY_CONFIG=pathlib.Path('/etc/zecblock-ask-recovery/config.json')
 # before the worker that lists it took all research offline, unnoticed).
 WORKER_UNIT='zecblock-ask-analytics.service'
 WORKER_CATALOGUE='server/api/v1/lib/ask-core-catalogue.js'
+# The worker runs one small fixed query on the visitors' path and says whether it
+# worked. On 2026-12-30 its memory guard refused queries while every check here
+# passed, because none of them asked the worker itself.
+WORKER_HEALTH='http://127.0.0.1:3015/health'
 SQL="""BEGIN READ ONLY; SET LOCAL statement_timeout='2s'; SET LOCAL lock_timeout='200ms';
 SELECT json_build_object('verified_at',(SELECT verified_at::text FROM analytics_public.coverage),
  'datasets',(SELECT coalesce(json_object_agg(dataset,ready IS TRUE),'{}'::json) FROM analytics_public.dataset_coverage),
@@ -52,7 +56,19 @@ def reader_errors(access,views):
     if not isinstance(access,list) or not views:return ['reader_guard_unverifiable']
     allowed=lambda r:r.get('schema')=='analytics_public' and r.get('kind')=='v' and r.get('name') in views and r.get('write') is False
     return [] if all(isinstance(r,dict) and allowed(r) for r in access) else ['reader_view_drift']
-def probe(runner=subprocess.run,config_path=RECOVERY_CONFIG):
+def worker_answer():
+    """The status the worker reports, or None when it gives no usable answer."""
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        try:response=opener.open(WORKER_HEALTH,timeout=2)
+        except urllib.error.HTTPError as error:response=error
+        with response:return json.loads(response.read(200)).get('status')
+    except Exception:return None
+def query_errors(status):
+    """Busy means every slot is serving a query, so queries do run."""
+    if status in ('ok','busy'):return []
+    return ['queries_refused_memory'] if status=='memory' else ['queries_failing']
+def probe(runner=subprocess.run,config_path=RECOVERY_CONFIG,answer=worker_answer):
     errors=[];verified=None;warming=[]
     try:
         health=runner(['/usr/bin/python3','/opt/zecblock-ask-operations/host-health.py','--stage','ready'],capture_output=True,text=True,timeout=20)
@@ -63,6 +79,7 @@ def probe(runner=subprocess.run,config_path=RECOVERY_CONFIG):
         errors.extend(recovery_errors(data.get('relations'),config_path))
         worker=runner(['/usr/bin/systemctl','is-active',WORKER_UNIT],capture_output=True,text=True,timeout=3)
         if worker.returncode or worker.stdout.strip()!='active':errors.append('query_worker_unavailable')
+        else:errors.extend(query_errors(answer()))
         try:
             build=runner(['/usr/bin/systemctl','show','-p','WorkingDirectory','--value',WORKER_UNIT],capture_output=True,text=True,check=True,timeout=3).stdout.strip()
             views=worker_views(build)
@@ -81,7 +98,7 @@ def confirmed_probe(check=probe,sleep=time.sleep,clock=time.monotonic):
     sleep(3);return check()
 
 def notification_text(event,signature):
-    if event=='recovery':return 'ZecBlock research data readiness restored: admission, datasets, query worker and reader guard checks passed.'
+    if event=='recovery':return 'ZecBlock research data readiness restored: admission, datasets, query worker, reader guard and live query checks passed.'
     return 'ZecBlock research data readiness blocked. Checks: '+signature+'. Ask research must remain unavailable until freshness and isolation checks pass.'
 
 def main():

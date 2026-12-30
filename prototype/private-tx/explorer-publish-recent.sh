@@ -52,8 +52,41 @@ fi
 work=$(mktemp -d "$ROOT/.work-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL" \
-  | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" > "$work/lines.tsv"
+# A tx run also reads, in the export's own snapshot, the expiry heights of
+# transactions our node received that no block holds, so a miss can say that one
+# expired. Only the last 30 days are checked, which bounds this read's cost on
+# every new tip. Optional: if the read fails, the savepoint is rolled back and
+# the table is published with the expiries already received (each is true on its
+# own) or none. 499999999 is the consensus maximum.
+expiries=()
+export_sql() { sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/" "$SQL"; }
+if [[ "$KIND" == tx ]]; then
+  expiries=("$work/expiries.tsv")
+  : > "$work/expiries.tsv"
+  export_sql() {
+    sed -e "s/:a/$((BASE_TIP + 1))/; s/:b/2147483647/; /^COMMIT;$/d" "$SQL"
+    cat <<'SQL'
+\set ON_ERROR_STOP off
+SAVEPOINT expiries;
+SET LOCAL statement_timeout = '10s';
+COPY (
+  SELECT 'expiry', e.txid, e.expiry_height FROM mempool_expiries e
+  WHERE e.received_at > now() - interval '30 days'
+    AND e.expiry_height BETWEEN 1 AND 499999999
+    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.txid = e.txid)
+  ORDER BY e.received_at DESC LIMIT 50000
+) TO STDOUT;
+\if :ERROR
+  \warn '{"warning":"expiries unavailable or incomplete"}'
+  ROLLBACK TO SAVEPOINT expiries;
+\endif
+\set ON_ERROR_STOP on
+COMMIT;
+SQL
+  }
+fi
+export_sql | ssh -o BatchMode=yes "$REPLICA" "cd /tmp && nice -n 19 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d $DATABASE" \
+  | awk -v expiries="$work/expiries.tsv" '/^expiry\t/ { print substr($0, 8) > expiries; next } { print }' > "$work/lines.tsv"
 exported=$(date +%s.%N)
 
 report=$("$BIN" "$ENCODE" "$work/records.bin" < "$work/lines.tsv")
@@ -86,7 +119,7 @@ publish() {
 
 stamp=$(date +%s)
 name="$PREFIX-$tip-$stamp"
-"$BIN" "$BUILD" "$work/records.bin" "$work/$name" "$tip" "$BASE_TIP" > "$work/build.json"
+"$BIN" "$BUILD" "$work/records.bin" "$work/$name" "$tip" "$BASE_TIP" ${expiries[@]+"${expiries[@]}"} > "$work/build.json"
 if [[ "$KIND" == tx ]]; then
   "$BIN" explorer-addresses-from-tx "$work/records.bin" "$work/addresses.bin" > "$work/addresses.json"
   "$BIN" explorer-build-addresses "$work/addresses.bin" "$work/ar-$tip-$stamp" "$tip" "$BASE_TIP" > /dev/null
@@ -99,6 +132,6 @@ import json, sys, time
 kind, build = sys.argv[1], json.load(open(sys.argv[2]))
 started, exported = float(sys.argv[3]), float(sys.argv[4])
 print(json.dumps({"kind": kind, "published": build["snapshotTip"], "baseTip": build["baseTip"], "records": build["records"],
-                  "spentMarkers": build["spentMarkers"], "mainRows": build["main"]["rows"], "overflowRows": build["overflow"]["rows"],
+                  "spentMarkers": build["spentMarkers"], "expiryMarkers": build["expiryMarkers"], "mainRows": build["main"]["rows"], "overflowRows": build["overflow"]["rows"],
                   "exportSeconds": round(exported - started, 2), "totalSeconds": round(time.time() - started, 2)}))
 PY

@@ -202,6 +202,7 @@ impl ExplorerPirBrowser {
         let bucket = self.main.decode(&mut queries, reply).map_err(js)?.remove(0).concat();
         // Only a recent publication carries these; a base bucket never does.
         let spent = layout::find_spent(&bucket, &txid).map_err(js)?;
+        let expiry = layout::find_expiry(&bucket, &txid).map_err(js)?;
         let mut result = match layout::find(&bucket, &txid).map_err(js)? {
             layout::Entry::Absent => json!({"found":false,"txid":hex::encode(txid),"snapshotTip":self.snapshot_tip,"verified":true}),
             layout::Entry::Inline(bytes) => self.finish(txid, &bytes, None)?,
@@ -213,6 +214,9 @@ impl ExplorerPirBrowser {
         };
         if let Some(indices) = spent {
             result["outputsSpentSinceBase"] = json!(indices);
+        }
+        if let Some(height) = expiry {
+            result["unminedExpiryHeight"] = json!(height);
         }
         Ok(result.to_string())
     }

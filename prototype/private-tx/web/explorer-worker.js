@@ -94,6 +94,14 @@ const tip = () => Math.max(tipOf(tx), tipOf(blocks));
 // not of any loaded since. A 64-hex search needs both the transaction and the
 // block tables, so it covers only as far as the lower of the two.
 const queriedTip = (...outcomes) => Math.min(...outcomes.filter(Boolean).map(o => (o.used ?? o.usedBase).info.snapshotTip));
+// Expiry height of a transaction our node received that no block holds, from
+// the recent table's reply to the same lookup. Judged against that table's tip.
+const unminedExpiry = outcome => {
+  const height = outcome?.owner === null ? outcome.fromRecent?.unminedExpiryHeight : undefined;
+  if (!Number.isSafeInteger(height)) return null;
+  const through = outcome.used.info.snapshotTip;
+  return { height, through, expired: through > height };
+};
 const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async data => hex(await crypto.subtle.digest('SHA-256', data));
 const publicationId = async manifest => (await sha256(manifest)).slice(0, 24);
@@ -409,7 +417,7 @@ async function lookup({ requestId, txid, query }) {
       self.postMessage({ type: 'block', requestId, block, partial: blockPartialOf(block), measurements: blockOutcome.measurements });
     } else {
       last = null;
-      self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(txOutcome, blockOutcome), kind: isHeight ? 'block' : blockOutcome ? 'any' : 'transaction' });
+      self.postMessage({ type: 'notfound', requestId, snapshotHeight: queriedTip(txOutcome, blockOutcome), kind: isHeight ? 'block' : blockOutcome ? 'any' : 'transaction', expiry: isHeight ? null : unminedExpiry(txOutcome) });
     }
   } catch {
     self.postMessage({ type: 'error', requestId, message: 'The private lookup could not complete. No public lookup was made.' });

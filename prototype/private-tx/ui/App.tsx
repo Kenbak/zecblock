@@ -23,13 +23,15 @@ type Manifest = {
   addresses?: boolean;
 };
 type Measurements = { totalMs: number; [key: string]: number };
+/** A transaction our node received that no block holds, as of block `through`. */
+type Expiry = { height: number; through: number; expired: boolean };
 type View =
   | { kind: 'home' }
   | { kind: 'loading'; txid: string }
   | { kind: 'result'; record: PrivateRecord; data: TransactionData; partial: PartialView | null }
   | { kind: 'block'; block: PrivateBlock; partial: BlockPartial | null }
   | { kind: 'address'; address: PrivateAddress }
-  | { kind: 'notfound'; txid: string; height: number | null; missing: keyof typeof NOT_FOUND }
+  | { kind: 'notfound'; txid: string; height: number | null; missing: keyof typeof NOT_FOUND; expiry: Expiry | null }
   | { kind: 'error'; message: string };
 
 const TXID = /^[a-f\d]{64}$/i;
@@ -43,6 +45,12 @@ function notFoundText(missing: keyof typeof NOT_FOUND, height: number | null): s
   const through = height ? ` through block #${height.toLocaleString()}` : '';
   if (missing === 'any' || missing === 'transaction') return `No confirmed transaction${missing === 'any' ? ' or block' : ''} found${through}. Pending or unbroadcast transactions aren't included.`;
   return missing === 'address' ? `No confirmed activity found for this address${through}.` : `No block at this height${through}.`;
+}
+function expiryText({ height, through, expired }: Expiry): string {
+  const by = `block #${height.toLocaleString()}`;
+  return expired
+    ? `This transaction reached our node but wasn't in a block when it expired at ${by}. Checked through block #${through.toLocaleString()}.`
+    : `This transaction reached our node, but it wasn't in a block as of block #${through.toLocaleString()}. It expires if it isn't in a block by ${by}.`;
 }
 const FRAGMENT = /^#(tx|block|address)=([a-f\d]{64}|\d{1,10}|t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/i;
 const ADDRESS = /^(?:t[13][1-9A-HJ-NP-Za-km-z]{33}|tu1[02-9ac-hj-np-z]{20,120})$/;
@@ -224,7 +232,7 @@ export function App() {
         setMeasurements(data.measurements ?? null);
       } else if (data.type === 'notfound') {
         const current = viewRef.current;
-        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null, missing: data.kind === 'address' || data.kind === 'block' || data.kind === 'transaction' ? data.kind : 'any' });
+        setView({ kind: 'notfound', txid: current.kind === 'loading' ? current.txid : '', height: Number.isSafeInteger(data.snapshotHeight) ? data.snapshotHeight : null, missing: data.kind === 'address' || data.kind === 'block' || data.kind === 'transaction' ? data.kind : 'any', expiry: data.expiry ?? null });
       } else if (data.type === 'error') {
         setLoadingFull(false);
         setView({ kind: 'error', message: typeof data.message === 'string' ? data.message : 'The private lookup could not complete.' });
@@ -349,8 +357,8 @@ export function App() {
           <div className="w-14 h-14 mx-auto mb-5 rounded-xl bg-cipher-surface border border-white/[0.04] flex items-center justify-center">
             <svg className="w-7 h-7 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           </div>
-          <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'notfound' ? NOT_FOUND[view.missing] : 'Lookup Failed'}</h1>
-          <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'notfound' ? notFoundText(view.missing, view.height) : view.message}</p>
+          <h1 className="text-lg font-semibold text-primary mb-2">{view.kind === 'error' ? 'Lookup Failed' : view.expiry ? (view.expiry.expired ? 'Transaction Expired' : 'Not Confirmed Yet') : NOT_FOUND[view.missing]}</h1>
+          <p className="text-sm text-secondary mb-6 max-w-md mx-auto" id="lookup-error">{view.kind === 'error' ? view.message : view.expiry ? expiryText(view.expiry) : notFoundText(view.missing, view.height)}</p>
           {view.kind === 'notfound' && (view.missing === 'any' || view.missing === 'transaction') && <p className="text-sm text-primary mb-6 max-w-md mx-auto">Check the transaction ID and your wallet&apos;s send status before sending again.</p>}
           {view.kind === 'notfound' && view.txid && <p className="text-xs font-mono text-muted break-all max-w-xl mx-auto mb-6">{view.txid}</p>}
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">

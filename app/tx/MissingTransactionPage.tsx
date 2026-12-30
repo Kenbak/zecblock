@@ -13,10 +13,10 @@ export function MissingTransactionPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-16">
       <PageHeader
         eyebrow="404"
-        title={missingCopy('no-record', expiry).title}
+        title={expiry === undefined ? 'Looking up transaction…' : missingCopy('no-record', expiry).title}
         subtitle={txid ? <span className="text-sm sm:text-base font-mono text-primary break-all">{txid}</span> : undefined}
       />
-      <MissingTransactionBody reason="no-record" expiry={expiry} />
+      {expiry !== undefined && <MissingTransactionBody reason="no-record" expiry={expiry} />}
     </div>
   );
 }

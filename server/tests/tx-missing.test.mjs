@@ -75,6 +75,13 @@ test('the 404 page shows one H1, the full transaction ID and what to do next', (
   assert.match(text(html), /We couldn't find this transaction in our blockchain index or our node's mempool/);
   assert.match(text(html), /before sending again/);
 
+  // Nothing is claimed before the answer is in.
+  expiry = undefined;
+  const checking = renderToStaticMarkup(React.createElement(MissingTransactionPage));
+  assert.match(checking, /<h1[^>]*>Looking up transaction…<\/h1>/);
+  assert.ok(checking.includes(TXID));
+  assert.doesNotMatch(text(checking), /not found|couldn't find|expired/i);
+
   expiry = { height: 3718051, expired: true };
   const expired = renderToStaticMarkup(React.createElement(MissingTransactionPage));
   assert.match(expired, /<h1[^>]*>Transaction expired<\/h1>/);

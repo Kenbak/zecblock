@@ -24,12 +24,13 @@ export function TxNotFoundView({
   hubChecked,
   leftMempool,
 }: TxNotFoundViewProps) {
-  const isChecking =
+  const lookupRunning =
     !leftMempool && lookupState === 'missing' && (!blockFallbackChecked || !mempoolChecked || !hubChecked);
   const reason: MissingReason = leftMempool
     ? 'left-mempool'
     : lookupState === 'unavailable' ? 'unavailable' : 'no-record';
-  const expiry = useTxExpiry(isChecking || reason === 'unavailable' ? undefined : txid);
+  const expiry = useTxExpiry(lookupRunning || reason === 'unavailable' ? undefined : txid);
+  const isChecking = lookupRunning || expiry === undefined;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-12 animate-fade-in">

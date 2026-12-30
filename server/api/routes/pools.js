@@ -9,14 +9,14 @@
 
 const express = require('express');
 const { logSafeError } = require('../lib/safe-log');
+const { createListCache } = require('../list-cache');
 const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { valuePoolZat } = require('../lib/lockbox-streams');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityRangeWindow, activityResponse } = require('../lib/pool-activity');
 const { DayRangeError, addDays, parseDayRange, utcDay } = require('../lib/utc-day-range');
-const { createListCache } = require('../list-cache');
-const disabledListCache = createListCache({ enabled: false });
 const router = express.Router();
 
+const disabledListCache = createListCache({ enabled: false });
 let pool, redisClient, callZebraRPC;
 
 router.use((req, res, next) => {

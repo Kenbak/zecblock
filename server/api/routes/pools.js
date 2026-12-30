@@ -27,6 +27,7 @@ router.use((req, res, next) => {
 });
 
 async function cached(key, ttl, fn, client = redisClient) {
+  if (client?.isReady === false) return fn();
   try {
     if (client?.isOpen) {
       const hit = await client.get(key);

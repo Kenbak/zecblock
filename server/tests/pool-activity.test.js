@@ -153,6 +153,12 @@ test('a six-minute-old complete year is served while the list cache refreshes it
   assert.equal((await read()).status, 503);
   assert.equal((await read()).status, 503);
   assert.equal(queries, 5);
+  redisClient.isReady = false;
+  let calls = 0;
+  redisClient.get = redisClient.setEx = async () => { calls++; };
+  rows = completeRows(window, { complete: false });
+  assert.equal((await read()).status, 200);
+  assert.equal(calls, 0);
 });
 
 test('canonical pool activity and missing coverage execute against PostgreSQL', {

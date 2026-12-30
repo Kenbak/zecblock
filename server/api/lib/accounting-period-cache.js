@@ -7,6 +7,7 @@ const { zip233Removal } = require('./zip233-removal');
 const { logSafeError } = require('./safe-log');
 
 const FRESH_MS = 30_000, MAX_AGE_MS = 120_000, REFRESH_MS = 45_000, IDLE_MS = 600_000;
+const RETRY_MS = 15_000;
 
 function createAccountingPeriodCache(pool, rpc, {
   now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
@@ -14,9 +15,11 @@ function createAccountingPeriodCache(pool, rpc, {
   const periods = new Map();
   let background = Promise.resolve();
 
-  async function canonical({ tip, baseline }) {
+  async function canonical({ tip, baseline }, blocks) {
     for (const anchor of [tip, baseline]) {
-      if (anchor && await rpc('getblockhash', [Number(anchor.height)]) !== anchor.hash) return false;
+      if (!anchor) continue;
+      const height = Number(anchor.height);
+      if (height > blocks || await rpc('getblockhash', [height]) !== anchor.hash) return false;
     }
     return true;
   }
@@ -37,7 +40,7 @@ function createAccountingPeriodCache(pool, rpc, {
       return undefined;
     });
     const payload = periodPayload(row, entry.period, schedule, info, new Date(at).toISOString(), zip233);
-    if (!await canonical(row)) return null;
+    if (!await canonical(row, info.blocks)) return null;
     // A replacement entry owns its own snapshot, even if an earlier load finishes later.
     entry.snapshot = { at, payload, tip: row.tip, baseline: row.baseline };
     return entry.snapshot;
@@ -45,25 +48,34 @@ function createAccountingPeriodCache(pool, rpc, {
 
   function scheduleRefresh(entry) {
     entry.pending = null;
+    entry.retryAt = now() + RETRY_MS;
     if (periods.get(entry.period) !== entry || !entry.snapshot) return;
     entry.timer = setTimer(() => refresh(entry), REFRESH_MS);
     entry.timer.unref();
   }
 
-  function refresh(entry) {
-    if (entry.pending || periods.get(entry.period) !== entry) return;
+  function start(entry, info) {
+    // Only running loads are shared. A foreground start supersedes queued work.
+    entry.queued = null;
     clearTimer(entry.timer);
-    entry.pending = background.then(async () => {
-      if (periods.get(entry.period) !== entry) return null;
+    entry.pending = load(entry, info).finally(() => scheduleRefresh(entry));
+    return entry.pending;
+  }
+
+  function refresh(entry) {
+    if (entry.pending || entry.queued || periods.get(entry.period) !== entry) return;
+    clearTimer(entry.timer);
+    const task = background.then(async () => {
+      if (entry.queued !== task || periods.get(entry.period) !== entry) return;
       if (now() - entry.requested >= IDLE_MS) {
         periods.delete(entry.period);
-        return null;
+        return;
       }
-      const snapshot = await load(entry);
+      const snapshot = await start(entry);
       if (!snapshot) throw new Error('Accounting period anchors changed');
-      return snapshot;
-    }).finally(() => scheduleRefresh(entry));
-    background = entry.pending.catch(error => logSafeError('[ACCOUNTING-PERIOD-REFRESH]', error));
+    });
+    entry.queued = task;
+    background = task.catch(error => logSafeError('[ACCOUNTING-PERIOD-REFRESH]', error));
   }
 
   return async function read(period, info, nu7Height) {
@@ -78,17 +90,16 @@ function createAccountingPeriodCache(pool, rpc, {
       let snapshot = entry.snapshot;
       const reused = snapshot && now() - snapshot.at <= MAX_AGE_MS;
       if (!reused) {
-        if (!entry.pending) {
-          clearTimer(entry.timer);
-          entry.pending = load(entry, info).finally(() => scheduleRefresh(entry));
-          return (await entry.pending)?.payload ?? null;
-        }
-        // The load checked its own anchors. Each additional caller checks again.
-        snapshot = await entry.pending;
+        const running = entry.pending;
+        snapshot = await (running || start(entry, info));
+        if (periods.get(period) !== entry) continue;
         if (!snapshot) return null;
+        // The load checked its own anchors. Each additional caller checks again.
+        if (!running) return snapshot.payload;
       }
-      if (await canonical(snapshot)) {
-        if (reused && entry.snapshot === snapshot && (now() - snapshot.at > FRESH_MS || snapshot.payload.zip233 === undefined)) {
+      if (await canonical(snapshot, info.blocks)) {
+        const stale = now() - snapshot.at > FRESH_MS || snapshot.payload.zip233 === undefined;
+        if (reused && entry.snapshot === snapshot && stale && now() >= entry.retryAt) {
           refresh(entry);
         }
         return snapshot.payload;

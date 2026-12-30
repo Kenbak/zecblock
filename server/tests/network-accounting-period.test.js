@@ -16,19 +16,31 @@ const row = { totals, selected: totals, bucket_seconds: '300', points: [],
   tip: { height: 4465027, hash: 'tip', balance: '9007199254740995' } };
 async function withRoute({ clock, chainInfo = info, result = row, canonical = true, allocationsAvailable = false } = {}, fn) {
   const queries = []; const rpc = [];
+  let arrived;
   const app = express(); const router = express.Router();
   app.locals.pool = { query: async (sql, params) => {
     if (sql.includes('to_regclass')) return { rows: [{ available: allocationsAvailable }] };
     queries.push({ sql, params }); return { rows: [typeof result === 'function' ? await result(sql) : result] }; } };
   app.locals.callZebraRPC = async (method, params) => { rpc.push({method, params});
-    if (method === 'getblockchaininfo') return typeof chainInfo === 'function' ? chainInfo() : { ...chainInfo };
+    if (method === 'getblockchaininfo') {
+      arrived?.resolve();
+      return { ...chainInfo };
+    }
     const matches = typeof canonical === 'function' ? canonical(params[0]) : canonical;
     if (!matches) return 'replacement';
     return params[0] === 4465025 ? 'baseline' : 'tip';
   };
   registerNetworkReadinessRoutes(router, clock); app.use(router);
   const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
-  try { await fn(`http://127.0.0.1:${server.address().port}`, queries, rpc); }
+  const base = `http://127.0.0.1:${server.address().port}`;
+  async function beginRead(period) {
+    arrived = Promise.withResolvers();
+    const waiting = history(base, period);
+    await Promise.race([arrived.promise, waiting]);
+    await flush();
+    return { waiting };
+  }
+  try { await fn(base, queries, rpc, beginRead); }
   finally { await new Promise(resolve => server.close(resolve)); }
 }
 test('period mode exposes exact values, full activation bounds and separate reserve growth', async () => {
@@ -148,13 +160,7 @@ test('stale requests share one refresh and wait for it only past 120 seconds', a
   const gate = Promise.withResolvers();
   let loads = 0;
   const result = () => ++loads === 1 ? row : gate.promise;
-  const arrived = Promise.withResolvers();
-  let observeRequest = false;
-  const chainInfo = () => {
-    if (observeRequest) arrived.resolve();
-    return info;
-  };
-  await withRoute({ clock, result, chainInfo }, async (base, queries) => {
+  await withRoute({ clock, result }, async (base, queries, rpc, beginRead) => {
     const first = await (await history(base)).json();
     await clock.advance(30001);
     const reads = await Promise.all([history(base), history(base)]);
@@ -162,15 +168,97 @@ test('stale requests share one refresh and wait for it only past 120 seconds', a
     assert.equal(loads, 2);
     assert.equal(queries[1].params[3] - queries[0].params[3], 30);
     await clock.advance(90000);
-    observeRequest = true;
-    const waiting = history(base);
-    await Promise.race([arrived.promise, waiting]);
-    await flush();
+    const { waiting } = await beginRead();
     assert.equal(loads, 2);
     gate.resolve({ ...row, bucket_seconds: '600' });
     const latest = await (await waiting).json();
     assert.equal(latest.bucketSeconds, 600);
     assert.equal(loads, 2);
+  });
+});
+
+test('an expired period loads immediately ahead of its queued refresh', async () => {
+  const clock = fakeClock(), gate = Promise.withResolvers();
+  let loads = 0;
+  await withRoute({ clock, result: () => ++loads === 3 ? gate.promise : row }, async (base, queries, rpc, beginRead) => {
+    await history(base);
+    await history(base, 'all');
+    await clock.advance(45000);
+    await clock.advance(75001);
+    const { waiting } = await beginRead('all');
+    const beforeRelease = loads;
+    gate.resolve(row);
+    assert.equal((await waiting).status, 200);
+    await flush();
+    assert.equal(beforeRelease, 4);
+    assert.equal(loads, 4);
+  });
+});
+
+test('a lower node tip reloads history without requesting heights above it', async () => {
+  const chainInfo = { ...info };
+  let fail = false;
+  const canonical = height => {
+    if (height > chainInfo.blocks || fail) throw new Error('RPC unavailable');
+    return true;
+  };
+  const result = () => ({ ...row, tip: { ...row.tip, height: chainInfo.blocks } });
+  await withRoute({ chainInfo, canonical, result }, async (base, queries, rpc) => {
+    await history(base);
+    chainInfo.blocks--;
+    rpc.length = 0;
+    const response = await history(base);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).indexedHeight, chainInfo.blocks);
+    assert.deepEqual(rpc.filter(r => r.params).map(r => r.params[0]), [chainInfo.blocks, row.baseline.height]);
+    fail = true;
+    assert.equal((await history(base)).status, 503);
+    assert.equal(queries.length, 2);
+  });
+});
+
+for (const replaced of [true, false]) test(replaced
+  ? 'waiting requests use a newer snapshot after entry replacement'
+  : 'waiting requests report reconciliation for changed refresh anchors', async () => {
+  const clock = fakeClock(), gate = Promise.withResolvers(), chainInfo = { ...info };
+  let loads = 0;
+  const result = () => ++loads === 2 ? gate.promise : row;
+  await withRoute({ clock, chainInfo, result }, async (base, queries, rpc, beginRead) => {
+    await history(base);
+    await clock.advance(45000);
+    await clock.advance(75001);
+    const { waiting } = await beginRead();
+    if (replaced) {
+      chainInfo.upgrades = { ...info.upgrades, '77190ad9': { name: 'NU7', activationheight: info.blocks } };
+      await history(base);
+      chainInfo.upgrades = info.upgrades;
+      await history(base);
+    }
+    gate.resolve({ ...row, tip: { ...row.tip, hash: 'previous' } });
+    const response = await waiting;
+    assert.equal(response.status, replaced ? 200 : 503);
+    const data = await response.json();
+    if (replaced) assert.equal(Date.parse(data.observedAt), clock.now());
+    else assert.equal(data.error, 'Indexed history is reconciling with the node');
+    assert.equal(loads, replaced ? 4 : 2);
+  });
+});
+
+test('read refreshes pause for 15 seconds after a failed attempt finishes', async () => {
+  const clock = fakeClock(), gate = Promise.withResolvers();
+  let loads = 0;
+  await withRoute({ clock, result: () => ++loads === 2 ? gate.promise : row }, async base => {
+    await history(base);
+    await clock.advance(45000);
+    await clock.advance(20000);
+    gate.reject(new Error('unavailable'));
+    await flush();
+    await clock.advance(14999);
+    assert.equal((await history(base)).status, 200);
+    assert.equal(loads, 2);
+    await clock.advance(1);
+    await history(base);
+    assert.equal(loads, 3);
   });
 });
 
@@ -235,15 +323,20 @@ test('period timers serialize refreshes, sample current node height and stop aft
   });
 });
 
-test('a missing ZIP 233 lookup triggers a refresh on the next read', async () => {
+test('a missing ZIP 233 lookup triggers a refresh after 15 seconds', async () => {
+  const clock = fakeClock();
   const chainInfo = { ...info, upgrades: { ...info.upgrades, nu8: { name: 'NU8', activationheight: info.blocks } } };
   let attempts = 0;
   const result = sql => {
     if (sql.includes('information_schema') && ++attempts === 1) throw new Error('unavailable');
     return sql.includes('sum(t.zip233_amount)') ? { missing: 0, total_zat: '3', transactions: 1 } : row;
   };
-  await withRoute({ chainInfo, result }, async base => {
+  await withRoute({ clock, chainInfo, result }, async base => {
     assert.equal((await (await history(base)).json()).zip233, undefined);
+    await clock.advance(14999);
+    await history(base);
+    assert.equal(attempts, 1);
+    await clock.advance(1);
     await history(base);
     await flush();
     assert.equal((await (await history(base)).json()).zip233.totalZat, '3');

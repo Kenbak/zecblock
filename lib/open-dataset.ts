@@ -12,10 +12,12 @@ export const DATASET_TABLES: ReadonlyArray<{ group: string; tables: ReadonlyArra
     ['transactions', 'Every non-coinbase transaction, the pools it touches, size, fee, version and input, output and shielded action counts'],
     ['transparent_outputs', 'Every transparent output: address, amount and script type'],
     ['transparent_inputs', 'Every transparent input and the output it spends'],
+    ['address_balances', 'Every transparent address that holds ZEC, with its balance'],
     ['activity_daily', 'Transactions, shielded transactions, bytes and fees per day'],
   ] },
   { group: 'Shielded pools', tables: [
     ['daily', 'Closing balance of each shielded pool per day, with transaction counts'],
+    ['pool_balances', 'Balance of every pool after each block, transparent and lockbox included'],
     ['flows', 'Public amounts entering and leaving each shielded pool'],
     ['flow_daily', 'The same flows added up by day, pool and direction'],
     ['value_pools_daily', 'Pool balances reported by the node, including transparent and lockbox'],
@@ -57,7 +59,7 @@ export const DATASET_CONVENTIONS = [
   'Amounts are whole zatoshis unless a column says otherwise: 100,000,000 zatoshis is 1 ZEC.',
   'An empty value means unknown. It never means zero.',
   'Shielded amounts are encrypted on chain, so they are not in the data.',
-  'Balances are end-of-day totals. Do not add them up across dates.',
+  'Balances are totals at one moment, a block or the end of a day. Do not add them up over time.',
   'The latest full UTC day is added every night, once its blocks are at least 100 deep. Block timing, reorganisations and orphaned blocks follow 30 days later.',
 ] as const;
 

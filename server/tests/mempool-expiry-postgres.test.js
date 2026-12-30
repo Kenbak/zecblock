@@ -32,11 +32,11 @@ async function withDatabase(fn) {
   }
 }
 
-async function lookup(db, id, mempool = []) {
+async function lookup(db, id, mempool = [], rpc = null) {
   const app = express();
   app.locals.pool = db;
-  app.locals.callZebraRPC = async (method) => (method === 'getrawmempool' ? mempool
-    : { txid: id, hex: '00', vin: [], vout: [], version: 5, locktime: 0, expiryheight: 140 });
+  app.locals.callZebraRPC = rpc ?? (async (method) => (method === 'getrawmempool' ? mempool
+    : { txid: id, hex: '00', vin: [], vout: [], version: 5, locktime: 0, expiryheight: 140 }));
   app.use(injectDependencies, mempoolRouter);
   const server = await new Promise((done) => { const s = app.listen(0, '127.0.0.1', () => done(s)); });
   try {
@@ -61,12 +61,35 @@ test('expiry is saved on arrival and reported once the chain is past it', async 
 
   // Height 100 can still hold a transaction that expires at 100.
   assert.deepEqual(await readExpiry(db, txid(1)), { height: 100, expired: false });
+  assert.deepEqual((await lookup(db, txid(1))).expiry, { height: 100, expired: false });
+
+  // The shared list missed it, but the node holds it: pending, not "left".
+  let lists = 0;
+  const lateArrival = await lookup(db, txid(1), [], async (method) => (method === 'getrawmempool'
+    ? (lists++ ? [txid(1)] : []) : { txid: txid(1), hex: '00', vin: [], vout: [], version: 5, expiryheight: 100 }));
+  assert.equal(lateArrival.inMempool, true);
+  // When the node cannot confirm it left, no expiry is claimed.
+  lists = 0;
+  const outage = await lookup(db, txid(1), [], async () => { if (lists++) throw new Error('down'); return []; });
+  assert.deepEqual(outage, { success: true, inMempool: false, expiry: null });
+
+  // Other networks have no table, so nothing is queried.
+  const network = process.env.ZCASH_NETWORK;
+  process.env.ZCASH_NETWORK = 'testnet';
+  try {
+    const unused = { query: () => assert.fail('queried') };
+    assert.equal(await readExpiry(unused, txid(1)), null);
+    assert.equal(await recordExpiry(unused, txid(1), 100), false);
+  } finally {
+    if (network === undefined) delete process.env.ZCASH_NETWORK; else process.env.ZCASH_NETWORK = network;
+  }
+
   await db.query('INSERT INTO blocks VALUES (101)');
   assert.deepEqual((await lookup(db, txid(1))).expiry, { height: 100, expired: true });
   assert.equal((await lookup(db, txid(2))).expiry, null);
 
   // Pending again: its details carry the expiry, and nothing says it expired.
-  const pending = await lookup(db, txid(1), [txid(1)]);
+  const pending = await lookup(db, txid(1).toUpperCase(), [txid(1)]);
   assert.equal(pending.inMempool, true);
   assert.equal(pending.transaction.expiryHeight, 140);
   assert.equal(pending.expiry, undefined);

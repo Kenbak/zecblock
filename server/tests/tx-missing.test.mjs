@@ -86,7 +86,7 @@ test('expiry is only reported when known, and an outage never says expired', () 
   const { missingCopy, MISSING_COPY } = missing;
   assert.equal(missingCopy('no-record', null), MISSING_COPY['no-record']);
   assert.equal(missingCopy('unavailable', { height: 10, expired: true }), MISSING_COPY.unavailable);
-  assert.match(missingCopy('left-mempool', { height: 1234, expired: false }).body, /can still confirm until block #1,234/);
+  assert.match(missingCopy('left-mempool', { height: 1234, expired: false }).body, /expires if it isn't in a block by block #1,234/);
   assert.equal(missingCopy('left-mempool', { height: 1234, expired: false }).title, 'Not confirmed yet');
 });
 

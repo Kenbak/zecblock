@@ -252,16 +252,25 @@ router.get('/api/mempool/waits', async (req, res) => {
 
 router.get('/api/mempool/tx/:txid', async (req, res) => {
   try {
-    const { txid } = req.params;
-    if (!txid || !/^[a-fA-F0-9]{64}$/.test(txid)) {
+    const txid = req.params.txid?.toLowerCase();
+    if (!txid || !/^[a-f0-9]{64}$/.test(txid)) {
       return res.status(400).json({ success: false, error: 'Invalid txid' });
     }
 
-    const mempoolTxids = await getMempoolTxids();
-    if (!mempoolTxids.includes(txid)) {
+    if (!(await getMempoolTxids()).includes(txid)) {
       // Null before migration 069, for unknown transactions and when the read fails.
-      const expiry = await readExpiry(deps.pool, txid.toLowerCase()).catch(() => null);
-      return res.json({ success: true, inMempool: false, expiry });
+      let expiry = await readExpiry(deps.pool, txid).catch(() => null);
+      let pending = false;
+      if (expiry && !expiry.expired) {
+        // The shared list can be seconds old and miss a transaction that just
+        // arrived, so ask the node before saying that this one left.
+        try {
+          pending = (await deps.callZebraRPC('getrawmempool', [])).includes(txid);
+        } catch {
+          expiry = null;
+        }
+      }
+      if (!pending) return res.json({ success: true, inMempool: false, expiry });
     }
 
     const tx = await deps.callZebraRPC('getrawtransaction', [txid, 1]);

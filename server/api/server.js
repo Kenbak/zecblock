@@ -831,9 +831,8 @@ const chainTipBroadcaster = createChainTipBroadcaster({
   },
 });
 
-// Mainnet only (migration 069). Never delays or fails the live broadcast.
+// Never delays or fails the live broadcast.
 function saveMempoolExpiry(txid, expiryHeight) {
-  if ((process.env.ZCASH_NETWORK || process.env.NETWORK || 'mainnet').toLowerCase() !== 'mainnet') return;
   recordExpiry(pool, txid, expiryHeight).catch((err) => logSafeError('[mempool] Saving expiry failed:', err));
 }
 

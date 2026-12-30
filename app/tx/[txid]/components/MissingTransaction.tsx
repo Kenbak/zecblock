@@ -38,7 +38,7 @@ export function missingCopy(reason: MissingReason, expiry: TxExpiry | null = nul
   }
   return {
     title: MISSING_COPY['left-mempool'].title,
-    body: `This transaction left our node's mempool and we haven't seen it in a block. It can still confirm until ${block}, when it expires.`,
+    body: `This transaction left our node's mempool and we haven't seen it in a block. It expires if it isn't in a block by ${block}.`,
   };
 }
 

@@ -217,25 +217,30 @@ def build_windows(ds, snapshot):
     return windows
 
 
+def fetch_rows(conn, ds, sql, params):
+    """Read one query whose columns are the table's columns, in order."""
+    schema = schema_for(ds)
+    codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
+    batches = []
+    try:
+        with conn.cursor(name='open_data_export') as cur:
+            cur.itersize = FETCH_SIZE
+            cur.execute(sql, params)
+            # Converted batch by batch: the largest buckets hold millions of rows.
+            while rows := cur.fetchmany(FETCH_SIZE):
+                batches.append(pa.record_batch(
+                    [pa.array([coerce(row[index], code, label) for row in rows], type=schema.field(index).type)
+                     for index, (code, label) in enumerate(codes)], schema=schema))
+    finally:
+        conn.rollback()
+    return pa.Table.from_batches(batches, schema=schema)
+
+
 def fetch_table(conn, ds, windows):
     columns = ','.join(f'"{name}"' for name in ds.names)
-    schema = schema_for(ds)
-    batches = []
-    codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
-    for where, params in windows:
-        sql = f'SELECT {columns} FROM analytics_public.{ds.view} WHERE {where}'
-        try:
-            with conn.cursor(name='open_data_export') as cur:
-                cur.itersize = FETCH_SIZE
-                cur.execute(sql, params)
-                # Converted batch by batch: the largest buckets hold millions of rows.
-                while rows := cur.fetchmany(FETCH_SIZE):
-                    batches.append(pa.record_batch(
-                        [pa.array([coerce(row[index], code, label) for row in rows], type=schema.field(index).type)
-                         for index, (code, label) in enumerate(codes)], schema=schema))
-        finally:
-            conn.rollback()
-    return pa.Table.from_batches(batches, schema=schema)
+    return pa.concat_tables([schema_for(ds).empty_table()] + [
+        fetch_rows(conn, ds, f'SELECT {columns} FROM analytics_public.{ds.view} WHERE {where}', params)
+        for where, params in windows])
 
 
 def count_rows(conn, ds, windows):
@@ -325,6 +330,152 @@ def export_in_slices(conn, ds, path, start, end, options):
     return rows
 
 
+POOLS = ('transparent', 'transparent_unaddressed', 'sprout', 'sapling', 'orchard', 'ironwood')
+NODE_POOLS = ('transparent', 'sprout', 'sapling', 'orchard', 'ironwood', 'lockbox')
+POOL_CHANGES = ('height', 'hash', 'timestamp', *POOLS, 'lockbox', *(f'node_{name}' for name in NODE_POOLS), 'node_fdldf')
+
+
+def add_pool_changes(changes, start, end, before):
+    """Add per-block changes to the balances before them. Returns (rows, balances after)."""
+    balances, rows = dict(before), []
+    if len(changes) != end - start + 1:
+        raise Inconsistent(f'pool_balances: {len(changes)} rows for heights {start}-{end}')
+    for height, values in zip(range(start, end + 1), sorted(changes)):
+        change = dict(zip(POOL_CHANGES, values))
+        if change['height'] != height:
+            raise Inconsistent(f'pool_balances: height {height} is missing')
+        for name in POOLS:
+            if change[name] is None:
+                raise Inconsistent(f'pool_balances: no recorded {name} change at height {height}')
+            balances[name] += change[name]
+            if balances[name] < 0:
+                raise Inconsistent(f'pool_balances: negative {name} at height {height}')
+        # The schedule covers lockbox up to NU7. After it, only the node knows.
+        if change['lockbox'] is None or balances['lockbox'] is None:
+            balances['lockbox'] = change['node_lockbox']
+        else:
+            balances['lockbox'] += change['lockbox']
+        for name in NODE_POOLS:
+            node = change[f'node_{name}']
+            if node is not None and node != balances[name]:
+                raise Inconsistent(f'pool_balances: {name} is {balances[name]} at height {height}, node says {node}')
+        rows.append((height, change['hash'], change['timestamp'], *(balances[name] for name in POOLS),
+                     balances['lockbox'], change['node_fdldf']))
+    return rows, balances
+
+
+def read_pool_balances(conn, ds, start, end, before, options):
+    last_error = None
+    for attempt in range(options.attempts):
+        if attempt:
+            time.sleep(options.retry_seconds)
+        wait_ready(conn, ds.coverage, options)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f"SELECT {','.join(POOL_CHANGES)} FROM analytics_public.{ds.view} "
+                            'WHERE height BETWEEN %s AND %s', (start, end))
+                changes = cur.fetchall()
+        finally:
+            conn.rollback()
+        try:
+            return add_pool_changes(changes, start, end, before)
+        except Inconsistent as error:
+            last_error = error
+    raise last_error
+
+
+def last_pool_balances(path):
+    source = pq.ParquetFile(path)
+    row = source.read_row_group(source.num_row_groups - 1).slice(source.metadata.row_group(
+        source.num_row_groups - 1).num_rows - 1).to_pylist()[0]
+    return {name: row[name] for name in (*POOLS, 'lockbox')}
+
+
+def build_pool_balances(conn, ds, staging, current_dir, prior, snapshot, options, context):
+    """Running balances, continued from the finished files of the previous run.
+
+    A finished file is trusted only while the totals after it still match the
+    node. If they do not, history was repaired: start again from genesis.
+    """
+    reuse = not options.full
+    while True:
+        try:
+            return write_pool_balances(conn, ds, staging, current_dir, prior if reuse else None, snapshot, options, context)
+        except Inconsistent as error:
+            if not reuse or not context.get('pool_files_reused'):
+                raise
+            print(f'pool_balances: rebuilding from genesis ({error})', file=sys.stderr, flush=True)
+            shutil.rmtree(staging / 'data' / ds.id)
+            reuse = False
+
+
+def write_pool_balances(conn, ds, staging, current_dir, prior, snapshot, options, context):
+    balances = {name: 0 for name in (*POOLS, 'lockbox')}
+    schema, files, reusing = schema_for(ds), [], True
+    context['pool_files_reused'] = False
+    codes = [(code, f'{ds.id}.{name}') for name, code, _ in ds.columns]
+    for start, end, full_end, relative in bucket_paths(ds, height_bounds(ds, snapshot), options):
+        path = staging / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Each file continues the one before it, so nothing after a rebuilt file is reused.
+        entry = reusable(prior, ds, relative, full_end, current_dir, options) if reusing else None
+        if entry and sha256_file(current_dir / relative) == entry['sha256']:
+            os.link(current_dir / relative, path)
+            files.append(entry)
+            balances = last_pool_balances(path)
+            context['pool_files_reused'] = True
+            continue
+        reusing = False
+        with pq.ParquetWriter(path, schema, compression='zstd', compression_level=9, write_statistics=True) as writer:
+            size = options.read_override or ds.read_blocks
+            for low in range(start, end + 1, size):
+                rows, balances = read_pool_balances(conn, ds, low, min(low + size - 1, end), balances, options)
+                writer.write_table(pa.Table.from_arrays(
+                    [pa.array([coerce(row[index], code, label) for row in rows], type=schema.field(index).type)
+                     for index, (code, label) in enumerate(codes)], schema=schema))
+        files.append(file_entry(staging, path, end - start + 1, end))
+    context['addressed'] = balances['transparent'] - balances['transparent_unaddressed']
+    return files
+
+
+# addresses_query is current to the last replicated block, so what came after the
+# snapshot is taken off. One statement, so both sides see the same state.
+ADDRESS_BALANCES = '''
+WITH late AS MATERIALIZED (
+  SELECT address,sum(value)::bigint AS value FROM analytics_public.address_changes_query WHERE height>%s GROUP BY address)
+SELECT address,balance,first_seen FROM (
+  SELECT a.address,a.balance-coalesce(l.value,0) AS balance,a.first_seen
+  FROM analytics_public.addresses_query a LEFT JOIN late l ON l.address=a.address
+  UNION ALL
+  SELECT address,sum(value)::bigint,min("timestamp") FROM analytics_public.post_quantum_address_changes_query
+  WHERE height<=%s GROUP BY address) balances
+WHERE balance<>0'''
+
+
+def build_address_balances(conn, ds, staging, current_dir, prior, snapshot, options, context):
+    height, last_error = snapshot['through_height'], None
+    for attempt in range(options.attempts):
+        if attempt:
+            time.sleep(options.retry_seconds)
+        wait_ready(conn, ds.coverage, options)
+        table = fetch_rows(conn, ds, ADDRESS_BALANCES, (height, height))
+        total = sum(table.column('balance').to_pylist())
+        if total != context['addressed']:
+            last_error = Inconsistent(f"{ds.id}: balances add up to {total}, the pool holds {context['addressed']}")
+            continue
+        if table.num_rows and min(table.column('balance').to_pylist()) < 0:
+            raise ExportError(f'{ds.id}: negative balance')
+        if table.group_by(['address']).aggregate([]).num_rows != table.num_rows:
+            raise ExportError(f'{ds.id}: duplicate key rows')
+        path = staging / f'data/{ds.id}/{ds.id}.parquet'
+        write_parquet(table.sort_by('address'), path)
+        return [file_entry(staging, path, table.num_rows, None)]
+    raise last_error
+
+
+BUILDERS = {'pool_balances': build_pool_balances, 'address_balances': build_address_balances}
+
+
 def file_entry(root, path, rows, through):
     return {'path': path.relative_to(root).as_posix(), 'sha256': sha256_file(path),
             'bytes': path.stat().st_size, 'rows': rows, 'through': through}
@@ -353,10 +504,12 @@ def reusable(prior, ds, relative, full_end, current_dir, options):
     return entry
 
 
-def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options):
+def export_dataset(conn, ds, staging, current_dir, prior, snapshot, options, context):
     wait_ready(conn, ds.coverage, options)
     files = []
-    if ds.bucket:
+    if ds.builder:
+        files = BUILDERS[ds.builder](conn, ds, staging, current_dir, prior, snapshot, options, context)
+    elif ds.bucket:
         for start, end, full_end, relative in bucket_paths(ds, height_bounds(ds, snapshot), options):
             windows = [('height BETWEEN %s AND %s', (start, end))]
             path = staging / relative
@@ -451,7 +604,7 @@ def render_card(manifest):
               '- NULL means unknown or unavailable. It never means zero.',
               '- Encrypted shielded amounts are not observable and do not appear here.',
               '- Timestamps are Unix seconds UTC. Block header times are written by miners.',
-              '- Balance columns are stocks. Never sum them across dates.', '',
+              '- Balance columns are stocks. Never sum them across blocks or dates.', '',
               '## Tables', '', '| Table | Rows | Definition version |', '|---|---:|---:|']
     for ds in DATASETS:
         entry = manifest['datasets'][ds.id]
@@ -503,7 +656,8 @@ def run_export(conn, out, options):
         raise ExportError('snapshot would move backwards')
     staging = pathlib.Path(tempfile.mkdtemp(prefix='.staging-', dir=out))
     try:
-        datasets = {ds.id: export_dataset(conn, ds, staging, current_dir, prior, snapshot, options)
+        context = {}  # Totals one table hands to a later one.
+        datasets = {ds.id: export_dataset(conn, ds, staging, current_dir, prior, snapshot, options, context)
                     for ds in DATASETS}
         manifest = {
             'schema_version': 1, 'publisher': 'ZecBlock', 'source': SITE, 'network': 'mainnet',

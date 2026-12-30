@@ -913,6 +913,58 @@ test('isolated PG16: filtered initial copy, atomic CDC, pause/resume, restart an
    await source.query("BEGIN;CREATE TEMP TABLE kept ON COMMIT DROP AS SELECT * FROM transactions WHERE txid='replacement-b2-tx';DELETE FROM transactions WHERE txid='replacement-b2-tx';INSERT INTO transactions SELECT * FROM kept;COMMIT");
    await caughtUp();await refreshed();
    assert.equal((await target.query("SELECT (SELECT count(*) FROM public.transaction_outputs WHERE txid='replacement-b2-tx')::int+(SELECT count(*) FROM public.transaction_inputs WHERE txid='replacement-b2-tx')::int AS n")).rows[0].n,0);
+   // Pool values: two more columns, changes per block, and address changes.
+   await source.query(`ALTER TABLE transactions ADD COLUMN value_balance_sapling bigint,ADD COLUMN value_balance_sprout bigint;
+    UPDATE transactions SET value_balance_sapling=CASE WHEN has_sapling THEN -70 END,value_balance_sprout=CASE WHEN has_sprout THEN 30 END`);
+   const poolTables=(await target.query("SELECT to_regclass('public.node_accounting_observations') IS NOT NULL AND to_regclass('analytics_public.issuance_query') IS NOT NULL AS ready")).rows[0].ready;
+   if(!poolTables){
+    await refuse(target,read('pool-balances-v1.sql'),/value pools and no pool changes required/);
+    // Earlier subtests rolled both back; these stand in for them.
+    await target.query(`CREATE TABLE IF NOT EXISTS public.node_accounting_observations(hash text,height bigint,chain text,pool_balances_zat jsonb);GRANT SELECT ON public.node_accounting_observations TO ask_public_view_owner;
+     SET ROLE ask_public_view_owner;CREATE OR REPLACE VIEW analytics_public.issuance_query AS SELECT height,12::bigint AS lockbox,0::bigint AS lockbox_disbursed FROM public.blocks;RESET ROLE;
+     INSERT INTO public.node_accounting_observations SELECT hash,height,'main','{"transparent":"5","lockbox":"7"}' FROM public.blocks WHERE height=1`);
+   }
+   const poolBefore=await relation();
+   await target.query(read('pool-balances-v1.sql'));
+   await refuse(target,read('pool-balances-v1.sql'),/no pool changes required/);
+   await source.query(fixtureSource('pool-balances-source-v1.sql'));
+   await refuse(source,fixtureSource('pool-balances-source-v1.sql'),/no pool values required/);
+   await source.query("UPDATE transactions SET has_sapling=true,value_balance_sapling=-90 WHERE txid='b1-tx'");
+   await caughtUp();assert.deepEqual(await relation(),poolBefore,'not re-copied');
+   await target.query('CREATE UNLOGGED TABLE analytics_meta.pool_values_backfill(txid text PRIMARY KEY,block_height bigint NOT NULL,value_balance_sapling bigint,value_balance_sprout bigint)');
+   for(const r of (await source.query('SELECT * FROM transactions WHERE has_sapling OR has_sprout')).rows)await target.query('INSERT INTO analytics_meta.pool_values_backfill VALUES($1,$2,$3,$4)',[r.txid,r.block_height,r.txid==='b1-tx'?1:r.value_balance_sapling,r.value_balance_sprout]);
+   await refreshed();
+   const poolMarks=await marks();
+   for(let i=0;i<2;i++)await target.query(read('pool-balances-backfill-v1.sql').replace(':lo','0').replace(':hi','1000'));
+   assert.deepEqual(await marks(),poolMarks,'no dirty height or summary day; triggers back to ALWAYS');
+   await target.query('DROP TABLE analytics_meta.pool_values_backfill');
+   const poolSteps=read('pool-balances-index-v1.sql').replace(/^--.*$/gm,'').match(/[^;]+;/g).map(x=>x.trim());
+   for(const step of poolSteps)await target.query(step);
+   await target.query('RESET lock_timeout;RESET statement_timeout');
+   await refuse(reader,'SELECT * FROM analytics_public.block_pool_changes_query',/permission/);
+   await target.query(read('pool-balances-grant-v1.sql'));
+   const changes=(await reader.query('SELECT height::int,transparent::text,transparent_unaddressed::text,sapling::text,lockbox::text FROM analytics_public.block_pool_changes_query ORDER BY height')).rows;
+   const expected=(await source.query(`SELECT b.height::int,
+     ((SELECT coalesce(sum(o.value),0) FROM transaction_outputs o JOIN transactions t USING(txid) WHERE t.block_height=b.height)-(SELECT coalesce(sum(i.value),0) FROM transaction_inputs i JOIN transactions t USING(txid) WHERE t.block_height=b.height))::text AS transparent,
+     (SELECT coalesce(sum(o.value),0)::text FROM transaction_outputs o JOIN transactions t USING(txid) WHERE t.block_height=b.height AND o.address IS NULL) AS transparent_unaddressed,
+     (SELECT coalesce(-sum(t.value_balance_sapling),0)::text FROM transactions t WHERE t.block_height=b.height AND t.has_sapling) AS sapling FROM blocks b`)).rows;
+   assert.ok(changes.length>0);
+   for(const {lockbox,...row} of changes)if(row.transparent!==null)assert.deepEqual(row,expected.find(e=>e.height===row.height));
+   assert.ok(changes.some(r=>r.sapling==='90'),'the live value won over the stale export');
+   // A block whose rows do not match its own counts has no transparent change.
+   await target.query("UPDATE public.transactions SET vout_count=vout_count+1 WHERE txid='b1-tx'");await refreshed();
+   assert.equal((await reader.query("SELECT count(*)::int AS n FROM analytics_public.block_pool_changes_query p JOIN analytics_public.transactions_query t USING(height) WHERE t.txid='b1-tx' AND p.transparent IS NULL")).rows[0].n,1);
+   await target.query("UPDATE public.transactions SET vout_count=vout_count-1 WHERE txid='b1-tx'");await refreshed();
+   await source.query("INSERT INTO transaction_outputs(txid,vout_index,value,address,script_type) VALUES('b1-tx',9,44,'tu1fixture','pq_bonsai')");
+   await caughtUp();await refreshed();
+   assert.deepEqual((await reader.query('SELECT address,value::text FROM analytics_public.post_quantum_address_changes_query')).rows,[{address:'tu1fixture',value:'44'}]);
+   assert.deepEqual((await reader.query("SELECT value::text FROM analytics_public.address_changes_query WHERE address='tu1fixture'")).rows,[{value:'44'}]);
+   await source.query("DELETE FROM transaction_outputs WHERE vout_index=9");
+   await assert.rejects(withSetting('zecblock.pools_source_rollback_lsn','FFFFFFFF/0','pool-balances-v1-rollback.sql'),/not passed the source rollback LSN/);
+   await source.query(fixtureSource('pool-balances-source-v1-rollback.sql'));
+   await withSetting('zecblock.pools_source_rollback_lsn',await caughtUp(),'pool-balances-v1-rollback.sql');
+   if(!poolTables)await target.query('DROP VIEW analytics_public.issuance_query;DROP TABLE public.node_accounting_observations');
+   await refreshed();assert.equal(await errors(),errorsBefore);
    // Rollback in order; every early step is refused.
    await refuse(target,read('transparent-v1-rollback.sql'),/removed from the subscription/);
    await source.query(fixtureSource('transparent-source-v1-rollback.sql'));

@@ -53,6 +53,9 @@ class Dataset:
     # transparent_counts_query column that every read must match exactly. It also
     # replaces the full recount when deciding whether a finished bucket is reused.
     count_column: Optional[str] = None
+    # Name of the function in open_data.BUILDERS that writes this table, for
+    # tables that are computed rather than read row by row from one view.
+    builder: Optional[str] = None
     # Read and write a bucket this many blocks at a time, for tables whose busiest
     # buckets hold millions of rows. The key must start with height.
     read_blocks: Optional[int] = None
@@ -111,6 +114,23 @@ DATASETS = (
              ('miner_subsidy', 'i64', ZAT), ('founders', 'i64', ZAT), ('funding_streams', 'i64', ZAT),
              ('lockbox', 'i64', ZAT), ('lockbox_disbursed', 'i64', ZAT), ('fees', 'i64', ZAT)),
             ('height',), bucket=50_000, one_per_height=True),
+    Dataset('pool_balances', 'block_pool_changes_query', 'Pool balances per block',
+            'Balance of every value pool after each canonical block, added up from the transactions themselves and '
+            "checked against the node's own balance wherever ZecBlock recorded one. transparent_unaddressed is the part "
+            'of transparent held by scripts that have no address. lockbox is computed from the issuance schedule up to '
+            'height 3543404; after it, lockbox and fdldf are the balances the node reported, and NULL where none was '
+            'recorded.',
+            (('height', 'i64', 'block'), ('hash', 'str', HASH), ('timestamp', 'i64', UNIX), ('transparent', 'i64', ZAT),
+             ('transparent_unaddressed', 'i64', ZAT), ('sprout', 'i64', ZAT), ('sapling', 'i64', ZAT),
+             ('orchard', 'i64', ZAT), ('ironwood', 'i64', ZAT), ('lockbox', 'i64', ZAT), ('fdldf', 'i64', ZAT)),
+            ('height',), bucket=50_000, read_blocks=5_000, coverage='value_pools_daily', one_per_height=True,
+            builder='pool_balances'),
+    Dataset('address_balances', 'addresses_query', 'Transparent address balances',
+            'Every transparent address that holds ZEC at the snapshot block, post-quantum (tu1) addresses included. '
+            'Each release replaces the table. The balances add up to transparent minus transparent_unaddressed in '
+            'pool_balances at that block. One owner can hold many addresses.',
+            (('address', 'str', 'address'), ('balance', 'i64', ZAT), ('first_seen', 'i64', UNIX)),
+            ('address',), coverage='addresses', builder='address_balances'),
     Dataset('daily', 'daily_query', 'Daily pool history',
             'UTC daily counts and closing pool balances. Balances are stocks: never sum them across dates.',
             (('date', 'date', DAY), ('transactions', 'i64', COUNT), ('shielded_transactions', 'i64', COUNT),

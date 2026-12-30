@@ -94,6 +94,10 @@ class ExportTest(unittest.TestCase):
         self.sql("INSERT INTO analytics_public.coverage VALUES(true,0,%s,'tip','fixture')", (TIP,))
         self.sql('CREATE TABLE analytics_public.dataset_coverage(dataset text,ready boolean)')
         for ds in DATASETS:
+            if ds.builder:
+                self.sql('INSERT INTO analytics_public.dataset_coverage SELECT %s,true WHERE NOT EXISTS('
+                         'SELECT FROM analytics_public.dataset_coverage WHERE dataset=%s)', (ds.coverage, ds.coverage))
+                continue
             columns = ','.join(f'"{name}" {pg_type(code)}' for name, code, _ in ds.columns)
             self.sql(f'CREATE TABLE analytics_public.{ds.view}({columns})')
             if ds.coverage:
@@ -117,8 +121,26 @@ class ExportTest(unittest.TestCase):
         self.many(BY_ID['transparent_outputs'], [(f'tx{h}', n, h, block_time(h), None if n else 't1', 7, 'pubkeyhash', False)
                                                  for h in heights for n in (0, 1)])
         self.many(BY_ID['transparent_inputs'], [(f'tx{h}', 0, h, block_time(h), 'prev', h, 't1', 7) for h in heights])
+        # Each block adds 100 to transparent (10 without an address), 5 to orchard and 2 to the lockbox. The
+        # schedule ends at 4000; the node reported every balance at each tenth block.
+        self.sql('CREATE TABLE analytics_public.block_pool_changes_query AS SELECT h::bigint AS height,\'b\'||h AS hash,'
+                 '(%s+75*h)::bigint AS "timestamp",100::bigint AS transparent,10::bigint AS transparent_unaddressed,'
+                 '0::bigint AS sprout,0::bigint AS sapling,5::bigint AS orchard,0::bigint AS ironwood,'
+                 'CASE WHEN h<4000 THEN 2::bigint END AS lockbox,n*100 AS node_transparent,n*0 AS node_sprout,'
+                 'n*0 AS node_sapling,n*5 AS node_orchard,n*0 AS node_ironwood,n*2 AS node_lockbox,'
+                 'CASE WHEN h>=4500 THEN n*0 END AS node_fdldf '
+                 'FROM (SELECT h,CASE WHEN h%%10=0 THEN h+1::bigint END AS n FROM generate_series(0,%s) h) x', (T0, TIP))
+        # t1main holds all of it but 40, which went to a post-quantum address at 50.
+        self.sql('CREATE TABLE analytics_public.addresses_query(address text,balance bigint,first_seen bigint)')
+        self.sql("INSERT INTO analytics_public.addresses_query VALUES('t1main',%s,%s),('t1empty',0,%s),('t1late',25,%s)",
+                 (90 * (TIP + 1) - 40 - 25, T0, T0, block_time(TIP)))
+        self.sql("CREATE TABLE analytics_public.address_changes_query AS SELECT h::bigint AS height,'t1main'::text AS address,"
+                 'CASE WHEN h=%s THEN 65 WHEN h=50 THEN 50 ELSE 90 END::bigint AS value FROM generate_series(0,%s) h', (TIP, TIP))
+        self.sql("INSERT INTO analytics_public.address_changes_query VALUES(50,'tu1a',40),(%s,'t1late',25)", (TIP,))
+        self.sql('CREATE TABLE analytics_public.post_quantum_address_changes_query AS SELECT height,(%s+75*height)::bigint AS "timestamp",'
+                 "address,value FROM analytics_public.address_changes_query WHERE address LIKE 'tu1%%'", (T0,))
         for ds in DATASETS:
-            if ds.bucket is None:
+            if ds.bucket is None and not ds.builder:
                 self.many(ds, [tuple(generic_value(code, name, index) for name, code, _ in ds.columns)
                                for index in range(7)])
         self.out = pathlib.Path(tempfile.mkdtemp(prefix='od-out-'))
@@ -261,6 +283,53 @@ class ExportTest(unittest.TestCase):
         first = self.out / 'current' / 'data' / 'transparent_outputs' / 'height-00000000-00000999.parquet'
         self.assertEqual(pq.ParquetFile(first).metadata.num_rows, 2 * BUCKET)
         self.assertEqual(pq.ParquetFile(first).metadata.num_row_groups, 4)
+
+    def test_pool_balances_run_on_and_match_the_node(self):
+        through = self.export()['snapshot']['through_height']
+        pools = self.read('pool_balances')
+        self.assertEqual(pools['height'], list(range(through + 1)))
+        self.assertEqual(pools['transparent'], [100 * (h + 1) for h in pools['height']])
+        self.assertEqual(pools['orchard'][-1], 5 * (through + 1))
+        # The schedule, then the node's own value, then unknown between its readings.
+        self.assertEqual(pools['lockbox'][3999:4002], [8_000, 8_002, None])
+        self.assertEqual(pools['lockbox'][4010], 8_022)
+        self.assertIsNone(pools['fdldf'][4000])
+        self.assertEqual(pools['fdldf'][4500], 0)
+
+    def test_pool_balances_that_differ_from_the_node_are_refused(self):
+        self.sql('UPDATE analytics_public.block_pool_changes_query SET sapling=1 WHERE height=1234')
+        with self.assertRaisesRegex(open_data.ExportError, 'sapling is 1 at height 1240, node says 0'):
+            self.export()
+
+    def test_unrecorded_pool_changes_are_refused(self):
+        self.sql('UPDATE analytics_public.block_pool_changes_query SET sprout=NULL WHERE height=77')
+        with self.assertRaisesRegex(open_data.ExportError, 'no recorded sprout change at height 77'):
+            self.export()
+
+    def test_pool_balances_reuse_finished_files_until_history_is_repaired(self):
+        self.export()
+        first = self.out / 'current' / 'data' / 'pool_balances' / 'height-00000000-00000999.parquet'
+        inode = first.stat().st_ino
+        self.export()
+        self.assertEqual(first.stat().st_ino, inode)
+        self.sql('UPDATE analytics_public.block_pool_changes_query SET orchard=6 WHERE height=3;'
+                 'UPDATE analytics_public.block_pool_changes_query SET node_orchard=node_orchard+1 WHERE height>=3')
+        self.export()
+        pools = self.read('pool_balances')
+        self.assertEqual(pools['orchard'][2:4], [15, 21])
+        self.assertEqual(pools['orchard'][-1], 5 * len(pools['height']) + 1)
+
+    def test_address_balances_are_those_of_the_snapshot_block(self):
+        through = self.export()['snapshot']['through_height']
+        table = self.read('address_balances')
+        self.assertEqual(table['address'], ['t1main', 'tu1a'])
+        self.assertEqual(table['balance'], [90 * (through + 1) - 40, 40])
+        self.assertEqual(table['first_seen'], [T0, block_time(50)])
+
+    def test_address_balances_must_add_up_to_the_transparent_pool(self):
+        self.sql("UPDATE analytics_public.addresses_query SET balance=balance+1 WHERE address='t1main'")
+        with self.assertRaisesRegex(open_data.ExportError, 'address_balances: balances add up to'):
+            self.export()
 
     def test_revisable_tables_pick_up_changes_that_keep_the_row_count(self):
         self.export()

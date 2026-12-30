@@ -16,12 +16,16 @@ definition version. Bump a table's `version` when its meaning changes.
 4. Reconcile every partition: row counts against the view, one row per height for
    `blocks` and `issuance`, `transactions` against block totals minus coinbase, and transparent inputs
    and outputs against the counts parsed from each transaction.
+   `pool_balances` is a running total from genesis that must equal the node's own
+   balance at every block where one was recorded, and `address_balances` must add
+   up to the transparent pool at the snapshot block.
 5. Stage the bundle, verify every file, then swap it in. A failed run keeps the
    previous bundle and publishes nothing.
 
 Finished height buckets are reused between runs. A bucket is rebuilt if its row
 count changes or its table's definition version is bumped. `export --full`
-rebuilds everything.
+rebuilds everything. `pool_balances` continues from its last finished file, and
+starts again from genesis if the totals stop matching the node.
 
 Export has database access and no network. Publish has network access and a
 token, and no database. Publish refuses a bundle that fails its checksums, has

@@ -14,17 +14,19 @@ const totals = { blocks: 2, feeBlocks: 2, receiptBlocks: 2, missingBlocks: 0, ns
 const row = { totals, selected: totals, bucket_seconds: '300', points: [],
   baseline: { height: 4465025, hash: 'baseline', balance: '9007199254740993' },
   tip: { height: 4465027, hash: 'tip', balance: '9007199254740995' } };
-async function withRoute({ chainInfo = info, result = row, canonical = true, allocationsAvailable = false } = {}, fn) {
+async function withRoute({ clock, chainInfo = info, result = row, canonical = true, allocationsAvailable = false } = {}, fn) {
   const queries = []; const rpc = [];
   const app = express(); const router = express.Router();
   app.locals.pool = { query: async (sql, params) => {
     if (sql.includes('to_regclass')) return { rows: [{ available: allocationsAvailable }] };
-    queries.push({ sql, params }); return { rows: [result] }; } };
+    queries.push({ sql, params }); return { rows: [typeof result === 'function' ? await result(sql) : result] }; } };
   app.locals.callZebraRPC = async (method, params) => { rpc.push({method, params});
-    if (method === 'getblockchaininfo') return chainInfo;
-    return (typeof canonical === 'function' ? canonical() : canonical) ? params[0] === 4465025 ? 'baseline' : 'tip' : 'orphan';
+    if (method === 'getblockchaininfo') return typeof chainInfo === 'function' ? chainInfo() : { ...chainInfo };
+    const matches = typeof canonical === 'function' ? canonical(params[0]) : canonical;
+    if (!matches) return 'replacement';
+    return params[0] === 4465025 ? 'baseline' : 'tip';
   };
-  registerNetworkReadinessRoutes(router); app.use(router);
+  registerNetworkReadinessRoutes(router, clock); app.use(router);
   const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   try { await fn(`http://127.0.0.1:${server.address().port}`, queries, rpc); }
   finally { await new Promise(resolve => server.close(resolve)); }
@@ -79,9 +81,176 @@ test('cache hits coalesce database reads but revalidate canonical anchors', asyn
     assert.equal((await fetch(`${base}/api/network/accounting/history?period=all`)).status, 200);
     matches = false;
     assert.equal((await fetch(`${base}/api/network/accounting/history?period=all`)).status, 503);
-    assert.equal(queries.length, 1, 'cached anchors are rechecked after a same-height reorg');
+    assert.equal(queries.length, 2, 'retry once after a cached anchor changes');
   });
 });
+const history = (base, period = '1d') => fetch(`${base}/api/network/accounting/history?period=${period}`,
+  { signal: AbortSignal.timeout(5000) });
+const flush = () => new Promise(resolve => setImmediate(resolve));
+function fakeClock() {
+  let time = Date.UTC(2026, 11, 1);
+  const timers = new Map();
+  return {
+    now: () => time, timers,
+    setTimer(fn, delay) {
+      const timer = { unref() { this.unrefed = true; } };
+      timers.set(timer, { at: time + delay, fn });
+      return timer;
+    },
+    clearTimer: timer => timers.delete(timer),
+    async advance(ms) {
+      time += ms;
+      for (const [timer, { at, fn }] of timers) {
+        if (at > time) continue;
+        assert.ok(timer.unrefed);
+        timers.delete(timer);
+        fn();
+      }
+      await flush();
+    },
+  };
+}
+
+test('a new block reuses the canonical snapshot and preserves the measured index lag', async () => {
+  const clock = fakeClock();
+  const chainInfo = { ...info, blocks: info.blocks + 1 };
+  await withRoute({ clock, chainInfo }, async (base, queries, rpc) => {
+    const first = await (await history(base)).json();
+    await clock.advance(30000);
+    chainInfo.blocks++;
+    chainInfo.bestblockhash = 'next';
+    const response = await history(base);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(queries.length, 1);
+    assert.deepEqual(await response.json(), first);
+    assert.equal(first.nodeHeight - first.indexedHeight, 1);
+    assert.equal(rpc.filter(r => r.method === 'getblockhash').length, 4);
+  });
+});
+
+test('a change in chain or activation height starts a new period snapshot', async () => {
+  const chainInfo = { ...info, upgrades: { ...info.upgrades } };
+  await withRoute({ chainInfo }, async (base, queries) => {
+    await history(base);
+    chainInfo.upgrades['77190ad9'] = { ...info.upgrades['77190ad9'], activationheight: info.blocks };
+    await history(base);
+    chainInfo.chain = 'main';
+    chainInfo.upgrades.blossom = { name: 'Blossom', activationheight: 653600 };
+    await history(base);
+    assert.deepEqual(queries.map(q => q.params.slice(1, 3)), [
+      [4465026, 'test'], [4465027, 'test'], [4465027, 'main'],
+    ]);
+  });
+});
+
+test('stale requests share one refresh and wait for it only past 120 seconds', async () => {
+  const clock = fakeClock();
+  const gate = Promise.withResolvers();
+  let loads = 0;
+  const result = () => ++loads === 1 ? row : gate.promise;
+  const arrived = Promise.withResolvers();
+  let observeRequest = false;
+  const chainInfo = () => {
+    if (observeRequest) arrived.resolve();
+    return info;
+  };
+  await withRoute({ clock, result, chainInfo }, async (base, queries) => {
+    const first = await (await history(base)).json();
+    await clock.advance(30001);
+    const reads = await Promise.all([history(base), history(base)]);
+    for (const response of reads) assert.deepEqual(await response.json(), first);
+    assert.equal(loads, 2);
+    assert.equal(queries[1].params[3] - queries[0].params[3], 30);
+    await clock.advance(90000);
+    observeRequest = true;
+    const waiting = history(base);
+    await Promise.race([arrived.promise, waiting]);
+    await flush();
+    assert.equal(loads, 2);
+    gate.resolve({ ...row, bucket_seconds: '600' });
+    const latest = await (await waiting).json();
+    assert.equal(latest.bucketSeconds, 600);
+    assert.equal(loads, 2);
+  });
+});
+
+test('retry a replaced tip once and discard a refresh started before the replacement', async () => {
+  const clock = fakeClock();
+  const gate = Promise.withResolvers();
+  let loads = 0;
+  const replacement = { ...row, tip: { ...row.tip, hash: 'replacement', balance: '9007199254740996' } };
+  const result = () => [row, gate.promise, replacement][loads++];
+  await withRoute({ clock, result, canonical: height => height === row.baseline.height || loads < 2 }, async base => {
+    assert.equal((await history(base)).status, 200);
+    await clock.advance(45000);
+    assert.equal(loads, 2);
+    assert.equal((await (await history(base)).json()).reserve.growthSinceNu7Zat, '3');
+    gate.resolve({ ...replacement, bucket_seconds: '600' });
+    await flush();
+    assert.equal((await (await history(base)).json()).bucketSeconds, 300);
+    assert.equal(loads, 3);
+  });
+});
+
+test('failed refresh retains the snapshot for 120 seconds and foreground errors are retried', async () => {
+  const clock = fakeClock();
+  let fail = false;
+  const result = () => { if (fail) throw new Error('unavailable'); return row; };
+  await withRoute({ clock, result }, async (base, queries) => {
+    const first = await (await history(base)).json();
+    fail = true;
+    await clock.advance(45000);
+    assert.equal(queries.length, 2);
+    await clock.advance(75000);
+    assert.deepEqual(await (await history(base)).json(), first);
+    await clock.advance(1);
+    assert.equal((await history(base)).status, 503);
+    fail = false;
+    assert.equal((await history(base)).status, 200);
+  });
+});
+
+test('period timers serialize refreshes, sample current node height and stop after ten idle minutes', async () => {
+  const clock = fakeClock();
+  const chainInfo = { ...info };
+  const gate = Promise.withResolvers();
+  let loads = 0;
+  await withRoute({ clock, chainInfo, result: () => ++loads === 3 ? gate.promise : row }, async (base, queries) => {
+    await history(base);
+    await history(base, 'all');
+    chainInfo.blocks++;
+    await clock.advance(45000);
+    assert.equal(loads, 3);
+    gate.resolve(row);
+    await flush();
+    assert.equal(loads, 4);
+    assert.equal(queries[2].params[0], chainInfo.blocks);
+    assert.equal(queries[2].params[3] - queries[0].params[3], 45);
+    const data = await (await history(base)).json();
+    assert.equal(data.nodeHeight, chainInfo.blocks);
+    assert.equal(Date.parse(data.observedAt), clock.now());
+    for (let n = 0; n < 14; n++) await clock.advance(45000);
+    assert.equal(loads, 29);
+    assert.equal(clock.timers.size, 0);
+  });
+});
+
+test('a missing ZIP 233 lookup triggers a refresh on the next read', async () => {
+  const chainInfo = { ...info, upgrades: { ...info.upgrades, nu8: { name: 'NU8', activationheight: info.blocks } } };
+  let attempts = 0;
+  const result = sql => {
+    if (sql.includes('information_schema') && ++attempts === 1) throw new Error('unavailable');
+    return sql.includes('sum(t.zip233_amount)') ? { missing: 0, total_zat: '3', transactions: 1 } : row;
+  };
+  await withRoute({ chainInfo, result }, async base => {
+    assert.equal((await (await history(base)).json()).zip233, undefined);
+    await history(base);
+    await flush();
+    assert.equal((await (await history(base)).json()).zip233.totalZat, '3');
+    assert.equal(attempts, 2);
+  });
+});
+
 test('missing baseline/end observations never become zero or inferred fee totals', () => {
   for (const change of [{baseline:null}, {tip:{...row.tip,balance:null}}]) {
     const data = periodPayload({...row,...change}, 'all', {}, info, 'now');

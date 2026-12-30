@@ -92,6 +92,69 @@ test('activity route rejects unbounded/structured queries and reuses successful 
   }
 });
 
+test('a six-minute-old complete year is served while the list cache refreshes it', async t => {
+  const { createListCache } = require('../api/list-cache');
+  const app = require('express')();
+  const window = activityWindow('1y');
+  let time = 0, queries = 0;
+  const entries = new Map(), tasks = [];
+  const redisClient = {
+    isOpen: true,
+    async get(key) {
+      const entry = entries.get(key);
+      return entry?.until > time ? entry.value : null;
+    },
+    async set(key, value, { EX }) { entries.set(key, { value, until: time + EX * 1000 }); return 'OK'; },
+    async setEx(key, ttl, value) { return this.set(key, value, { EX: ttl }); },
+    async eval(script, { keys }) { entries.delete(keys[0]); },
+  };
+  app.locals.redisClient = redisClient;
+  const cache = app.locals.listCache = createListCache({ enabled: true, redisClient,
+    now: () => time, schedule: task => tasks.push(task) });
+  let rows = completeRows(window);
+  const refresh = Promise.withResolvers();
+  app.locals.pool = { query: async () => {
+    if (++queries === 2) await refresh.promise;
+    return { rows };
+  } };
+  app.use(require('../api/routes/pools'));
+  const server = app.listen(0, '127.0.0.1');
+  await require('node:events').once(server, 'listening');
+  t.after(() => server.close());
+  const read = () => fetch(`http://127.0.0.1:${server.address().port}/api/pools/activity?period=1y`,
+    { signal: AbortSignal.timeout(5000) });
+  assert.equal((await (await read()).json()).sourceHeight, 108);
+  rows = completeRows(window, { source_height: '109' });
+  time = 299000;
+  await read();
+  assert.equal(queries, 1);
+  time = 360000;
+  try {
+    assert.equal((await (await read()).json()).sourceHeight, 108);
+    assert.equal((await (await read()).json()).sourceHeight, 108);
+    assert.equal(queries, 2);
+  } finally {
+    refresh.resolve();
+  }
+  await Promise.all(tasks);
+  assert.equal((await (await read()).json()).sourceHeight, 109);
+  assert.equal(queries, 2);
+  const key = cache.cacheKey('pool-activity', { label: '1y', endDate: window.endDate });
+  assert.equal(entries.get(key).until - time, 86400000);
+
+  entries.clear();
+  rows[0].complete = false;
+  assert.equal((await (await read()).json()).coverage.completeDays, 364);
+  assert.equal(entries.has(key), false);
+  await read();
+  assert.equal(queries, 3);
+  time += 15000;
+  rows = completeRows(window, { source_height: null });
+  assert.equal((await read()).status, 503);
+  assert.equal((await read()).status, 503);
+  assert.equal(queries, 5);
+});
+
 test('canonical pool activity and missing coverage execute against PostgreSQL', {
   skip: process.env.POOL_ACTIVITY_TEST_POSTGRES !== '1' && !process.env.TEST_POOL_ACTIVITY_DATABASE_URL,
 }, async () => {

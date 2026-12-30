@@ -13,6 +13,8 @@ const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { valuePoolZat } = require('../lib/lockbox-streams');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityRangeWindow, activityResponse } = require('../lib/pool-activity');
 const { DayRangeError, addDays, parseDayRange, utcDay } = require('../lib/utc-day-range');
+const { createListCache } = require('../list-cache');
+const disabledListCache = createListCache({ enabled: false });
 const router = express.Router();
 
 let pool, redisClient, callZebraRPC;
@@ -24,10 +26,10 @@ router.use((req, res, next) => {
   next();
 });
 
-async function cached(key, ttl, fn) {
+async function cached(key, ttl, fn, client = redisClient) {
   try {
-    if (redisClient?.isOpen) {
-      const hit = await redisClient.get(key);
+    if (client?.isOpen) {
+      const hit = await client.get(key);
       if (hit) return JSON.parse(hit);
     }
   } catch {}
@@ -35,7 +37,7 @@ async function cached(key, ttl, fn) {
   try {
     const seconds = typeof ttl === 'function' ? ttl(data) : ttl;
     // Never cache a missing result: it would hide data that arrives later.
-    if (data != null && redisClient?.isOpen && seconds > 0) await redisClient.setEx(key, seconds, JSON.stringify(data));
+    if (data != null && client?.isOpen && seconds > 0) await client.setEx(key, seconds, JSON.stringify(data));
   } catch {}
   return data;
 }
@@ -69,11 +71,24 @@ router.get('/api/pools/activity', async (req, res) => {
   }
   const label = window.period ?? `${window.startDate}..${window.endDate}`;
   try {
-    const ttl = data => data.sourceHeight === null ? 0
-      : data.coverage.completeDays === data.coverage.expectedDays ? 300 : 15;
-    const data = await cached(`zcash:pools:activity:v1:${label}:${window.endDate}`, ttl, async () => {
-      const { rows } = await pool.query(ACTIVITY_SQL, window.params);
-      return activityResponse(rows, window);
+    const { pool, redisClient } = req.app.locals;
+    const listCache = req.app.locals.listCache || disabledListCache;
+    const complete = data => data.sourceHeight !== null && data.coverage.completeDays === window.days
+      && data.points.length === window.days;
+    // Keep partial windows briefly. With the list cache off, retain the original Redis TTLs.
+    const ttl = data => {
+      if (data.sourceHeight === null) return 0;
+      if (!complete(data)) return 15;
+      return listCache.enabled ? 0 : 300;
+    };
+    const key = `zcash:pools:activity:${listCache.enabled ? 'partial' : 'v1'}:${label}:${window.endDate}`;
+    const { value: data } = await listCache.getOrLoad({
+      family: 'pool-activity', params: { label, endDate: window.endDate },
+      freshTtlSeconds: 300, staleTtlSeconds: 86400, shouldCache: complete,
+      load: () => cached(key, ttl, async () => {
+        const { rows } = await pool.query(ACTIVITY_SQL, window.params);
+        return activityResponse(rows, window);
+      }, redisClient),
     });
     if (data.sourceHeight === null) return res.status(503).json({ error: 'Pool activity is not available' });
     return res.json({ success: true, ...data });

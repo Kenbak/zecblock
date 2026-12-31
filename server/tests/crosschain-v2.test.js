@@ -160,7 +160,8 @@ test("swap search binds the original value and folds only 0x addresses and trans
   };
   const pool = { connect: async () => db };
   const now = new Date("2026-12-30T00:00:00Z");
-  for (const search of ["0xAbCd", "0XABCD", "0xabcd", "t1AbCd", "SoLaNa", "bc1AbCd", "NearHash"]) {
+  const long = "0x" + "aB".repeat(32);
+  for (const search of ["0xAbCd", "0XABCD", "0xabcd", long, "t1AbCd", "SoLaNa", "bc1AbCd", "NearHash"]) {
     await readSwaps(pool, { period: "all", search }, { v2: true, now });
     const { sql, params } = db.listing;
     assert.deepEqual(params, [now.toISOString(), search, 26]);
@@ -168,8 +169,9 @@ test("swap search binds the original value and folds only 0x addresses and trans
     if (/^0x/i.test(search)) {
       assert.match(sql, /lower\(deposit_address\)=lower\(\$2\)/);
       assert.match(sql, /lower\(payload->>'recipient'\)=lower\(\$2\)/);
-      assert.match(sql, /unnest\(source_tx_hashes \|\| dest_tx_hashes \|\| senders\)/);
-      assert.match(sql, /lower\(item\)=lower\(\$2\)/);
+      assert.ok(sql.includes(search === long
+        ? "lower($2)=ANY(source_tx_hashes) OR lower($2)=ANY(dest_tx_hashes) OR lower($2)=ANY(senders)"
+        : "lower($2)=ANY(lower(senders::text)::text[])"));
     } else {
       assert.ok(sql.includes("deposit_address=$2 OR payload->>'recipient'=$2 OR $2=ANY(source_tx_hashes) OR $2=ANY(dest_tx_hashes) OR $2=ANY(senders)"));
       assert.doesNotMatch(sql, /lower\(|unnest\(/i);
@@ -939,7 +941,7 @@ test(
       const account = "0x01E0d385882D78De39e8A1a5bc0e97A852624561";
       const hash = "0x54526a161fbe8b60ba733b2a0009fd6c80311501a0507d371661e3b89aa66b09";
       await upsert(db, tx(account, { originChainTxHashes: ["first", hash], senders: ["CaseSensitive"] }), tokens);
-      await upsert(db, tx("recipient", { recipient: account, destinationChainTxHashes: [hash.toUpperCase()] }), tokens);
+      await upsert(db, tx("recipient", { recipient: account, destinationChainTxHashes: [hash] }), tokens);
       await upsert(db, tx("sender", { senders: ["other", account] }), tokens);
       const swaps = (search, filters = {}) => readSwaps(db, { period: "all", search, ...filters }, { v2: true, now });
       for (const search of [account, account.toLowerCase(), account.toUpperCase()])

@@ -119,7 +119,7 @@ export function BlockPageHeader({
   const isDeepOrFinalized = data.finality ? data.finality === 'Finalized' : data.confirmations > 6;
   const transactions = data.isOrphaned ? undefined : data.transactions?.map(tx => ({
     txid: tx.txid,
-    type: tx.vin?.[0]?.coinbase ? 'coinbase' : tx.hasShieldedActivity ? 'shielded' : 'regular',
+    type: tx.vin?.[0]?.coinbase ? 'coinbase' : tx.hasShieldedActivity || tx.has_sprout ? 'shielded' : 'regular',
     ...transactionCounts(tx),
     amountZat: knownAmountZat(tx),
   }));

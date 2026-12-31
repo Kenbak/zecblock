@@ -42,7 +42,7 @@ function load(name, imports = {}) {
 
 const blockDir = 'app/block/[height]/components/';
 const numbers = load('format-numbers');
-const summary = load(blockDir + 'transaction-summary.ts', { '@/lib/format-numbers': numbers });
+const summary = load(blockDir + 'transaction-summary.ts');
 const blockImports = { '@/lib/format-numbers': numbers, './transaction-summary': summary };
 const { transformExpressBlockData } = load(blockDir + 'transformBlockData.ts', { '@/lib/format-numbers': numbers });
 
@@ -137,16 +137,25 @@ test('Crosslink keeps its currency header and orphan blocks have no export', () 
   assert.equal(exportProps(blockDir + 'BlockPageHeader.tsx', 'BlockPageHeader', { data }, blockImports), undefined);
 });
 
-test('transaction JSON preserves Ironwood fields, including unknown and zero values', () => {
+test('block exports mark Sprout as shielded and read an unusable output value as zero', () => {
+  const { csv } = blockExport([
+    { txid: 'sprout', is_coinbase: false, has_sprout: true },
+    { txid: 'blank', is_coinbase: false, inputs: [{}], outputs: [{ value: '' }, { value: '5' }] },
+  ]);
+  assert.deepEqual(csv.slice(1), ['"sprout","Shielded","0","0","","0","0"', '"blank","Regular","1","2","0.00000005","0","0"']);
+});
+
+test('transaction JSON preserves shielded fields, including unknown and zero values', () => {
   const dir = 'app/tx/[txid]/components/';
   for (const fields of [
     { ironwoodActions: 2, valueBalanceIronwoodZat: '-30203178', hasShieldedData: true },
+    { orchardActions: 2, ironwoodActions: 0, valueBalanceOrchardZat: '10000', valueBalanceSaplingZat: '0', valueBalanceSproutZat: '0', hasShieldedData: true },
     { ironwoodActions: 0, valueBalanceIronwoodZat: '0', hasShieldedData: false },
-    { ironwoodActions: null, valueBalanceIronwoodZat: null, hasShieldedData: null },
+    { ironwoodActions: null, valueBalanceIronwoodZat: null, valueBalanceSproutZat: null, hasShieldedData: false },
   ]) {
     const data = { txid: 'tx', inputs: [], outputs: [], ...(fields.ironwoodActions === null ? {} : fields) };
     const button = exportProps(dir + 'TxHeaderBadges.tsx', 'TxHeaderBadges', {
-      data, classification: { allBridges: [] },
+      data, classification: { allBridges: [], hasShielded: fields.hasShieldedData },
     }, { './zip233': load(dir + 'zip233.ts') });
     const json = JSON.parse(JSON.stringify(button.data));
     for (const [key, value] of Object.entries(fields)) assert.equal(json[key], value);

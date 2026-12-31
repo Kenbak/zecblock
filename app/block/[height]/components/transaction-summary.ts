@@ -1,8 +1,6 @@
-import { sumZatoshis } from '@/lib/format-numbers';
-
 interface BlockTransaction {
   vin?: { coinbase?: boolean }[];
-  vout?: { valueZat: number | string }[];
+  vout?: { valueZat: number }[];
   sapling_spend_count?: number;
   sapling_output_count?: number;
   orchard_actions?: number;
@@ -40,7 +38,7 @@ export function sourcePoolLabel(tx: BlockTransaction): string | null {
 }
 
 function hasTransparentOutput(tx: BlockTransaction): boolean {
-  return tx.vout?.some(o => Number(o.valueZat) > 0) ?? false;
+  return tx.vout?.some(o => o.valueZat > 0) ?? false;
 }
 
 export function destPoolLabel(tx: BlockTransaction): string | null {
@@ -75,7 +73,7 @@ export function destPoolLabel(tx: BlockTransaction): string | null {
  */
 export function knownAmountZat(tx: BlockTransaction): number | null {
   const isCoinbase = Boolean(tx.vin?.[0]?.coinbase);
-  const transparentOut = sumZatoshis((tx.vout || []).map(o => o.valueZat));
+  const transparentOut = (tx.vout || []).reduce((sum, o) => sum + o.valueZat, 0);
   const { sap, orc, irn } = poolBalances(tx);
 
   const source = sourcePoolLabel(tx);

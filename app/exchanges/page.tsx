@@ -15,7 +15,7 @@ import { readApiResponse } from '@/lib/api-client';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import {
   EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, WITHDRAWAL_TRACE, type BalancesResponse, type DailyResponse, type ExchangeWindow, type PriceMap, type TracesResponse,
-  balanceBuckets, balanceChange, formatShare, roundsToZeroZec, sumTraces, traceShares, unclassifiedChange,
+  balanceBuckets, balanceChange, formatShare, roundsToZeroZec, sameDataset, sumTraces, traceShares, unclassifiedChange,
   chartBuckets, entityById, exactZec, formatSignedUSD, formatUSD, formatZec, parseSelection, selectionHref, sumDays, totalsOf, usdAt, usdOf, windowRange,
 } from '@/lib/exchange-flows-view';
 
@@ -107,9 +107,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   };
   const largest = events?.events ?? [];
   const held = balances ? balanceChange(balances.days) : null;
-  const unclassified = balances && balances.entity === (exchange ?? 'exchanges') &&
-    available && selected?.kind !== 'bridge' && days[0]?.date === from && days.at(-1)?.date === to &&
-    headlineSeries.every((d, i) => d.entity === headlineIds[i] && d.labelVersion === balances.labelVersion)
+  const unclassified = balances && selected?.kind !== 'bridge' && sameDataset(balances, headlineSeries, headlineIds)
     ? unclassifiedChange(balances.days, days) : null;
   const heldChart = balances ? balanceBuckets(balances.days) : null;
   const heldBy = new Map((balances?.byEntity ?? []).map(b => [b.id, b.balanceZat == null ? null : BigInt(b.balanceZat)]));

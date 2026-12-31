@@ -693,6 +693,11 @@
    "category": "exchange"
   },
   {
+   "address": "t1e3MzghnjV3kvFpFuzvqLDpqmoXgc3drnR",
+   "label": "Gemini",
+   "category": "exchange"
+  },
+  {
    "address": "t1e4VsqHKoMNbFp1RdnzXnedfher8gGA5kJ",
    "label": "Kraken Cold Wallet",
    "category": "exchange"
@@ -2365,6 +2370,11 @@
   {
    "address": "t3QwQPskdxYGRh3SnN7tTN4K9xZ5pqhKVLg",
    "label": "OKX Hot Wallet",
+   "category": "exchange"
+  },
+  {
+   "address": "t3RuxpWg95m8WY8hjPJC1qrRePbxGxmFGZk",
+   "label": "Gemini Custody",
    "category": "exchange"
   },
   {

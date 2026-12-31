@@ -325,6 +325,22 @@ export function balanceChange(days: BalancesResponse['days']) {
   return { firstDate: covered[0].date, lastDate: covered.at(-1)!.date, firstZat: first, lastZat: last, changeZat: last - first };
 }
 
+/**
+ * Whether the balances and the flows describe the same wallets. While new
+ * labels are being applied, flows are rewritten before balances and both read
+ * stale, so only current data with one label version can be compared.
+ */
+export function sameDataset(
+  balances: Pick<BalancesResponse, 'status' | 'labelVersion' | 'byEntity'>,
+  flows: Pick<DailyResponse, 'status' | 'labelVersion' | 'entity'>[],
+  ids: readonly string[],
+) {
+  const held = new Set(balances.byEntity.map(b => b.id));
+  return Boolean(balances.labelVersion) && balances.status === 'ok' && flows.length === ids.length &&
+    held.size === ids.length && ids.every(id => held.has(id)) &&
+    flows.every((f, i) => f.status === 'ok' && f.entity === ids[i] && f.labelVersion === balances.labelVersion);
+}
+
 /** Balance change less net in. The two datasets can be at different blocks on the open UTC day. */
 export function unclassifiedChange(balances: BalancesResponse['days'], flows: DailyDay[]) {
   if (balances.length !== flows.length || balances.length < 2) return null;

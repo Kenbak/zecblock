@@ -163,3 +163,18 @@ test('ZEC held shows the signed unclassified amount and cutoff only when it roun
   assert.match(page, /title=\{exactZec\(unclassified.zat\)\}>\{formatZec\(unclassified.zat, \{ signed: true \}\)/);
   assert.match(page, /net through .*\{unclassified.lastDate\} UTC/);
 });
+
+test('balances and flows are compared only when both are current and cover the same wallets', () => {
+  const balances = { status: 'ok', labelVersion: 'c1:a', byEntity: [{ id: 'kraken' }, { id: 'gemini' }] };
+  const flow = (entity, over) => ({ status: 'ok', labelVersion: 'c1:a', entity, ...over });
+  const flows = [flow('gemini'), flow('kraken')], ids = ['gemini', 'kraken'];
+  assert.equal(view.sameDataset(balances, flows, ids), true);
+  // New labels being applied: same version on both sides, but stale.
+  assert.equal(view.sameDataset({ ...balances, status: 'stale' }, flows, ids), false);
+  assert.equal(view.sameDataset(balances, [flow('gemini', { status: 'stale' }), flows[1]], ids), false);
+  assert.equal(view.sameDataset(balances, [flow('gemini', { labelVersion: 'c1:b' }), flows[1]], ids), false);
+  assert.equal(view.sameDataset({ ...balances, labelVersion: undefined }, ids.map(id => flow(id, { labelVersion: undefined })), ids), false);
+  assert.equal(view.sameDataset({ ...balances, byEntity: [...balances.byEntity, { id: 'other' }] }, flows, ids), false);
+  assert.equal(view.sameDataset(balances, flows.slice(1), ids), false);
+  assert.match(fs.readFileSync('app/exchanges/page.tsx', 'utf8'), /sameDataset\(balances, headlineSeries, headlineIds\)\s+\? unclassifiedChange/);
+});

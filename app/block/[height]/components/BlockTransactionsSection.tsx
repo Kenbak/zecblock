@@ -5,6 +5,7 @@ import { isBonsaiAddress } from '@/lib/zcash';
 import { StakingActionBadge } from '@/components/StakingActionBadge';
 import { formatZecExact, zatToZec } from '@/lib/format-numbers';
 import { CURRENCY } from '@/lib/config';
+import { destPoolLabel, knownAmountZat, sourcePoolLabel, transactionCounts } from './transaction-summary';
 import type { BlockData } from './types';
 
 /** Same category registry as every other Type column in the app — see TxTypeBadge. */
@@ -54,26 +55,6 @@ function poolLabelCategory(pool: string): TxCategory {
   return 'sapling';
 }
 
-function poolBalances(tx: any) {
-  return {
-    sap: parseInt(tx.value_balance_sapling || 0),
-    orc: parseInt(tx.value_balance_orchard || 0),
-    irn: parseInt(tx.value_balance_ironwood || 0),
-  };
-}
-
-function sourcePoolLabel(tx: any): string | null {
-  const { sap, orc, irn } = poolBalances(tx);
-  if (orc > 0) return 'Orchard';
-  if (sap > 0) return 'Sapling';
-  if (irn > 0) return 'Ironwood';
-  return null;
-}
-
-function hasTransparentOutput(tx: any): boolean {
-  return (tx.vout || []).some((o: any) => (o.value || 0) > 0);
-}
-
 /**
  * The "destination" output for display — not always vout[0]. Some
  * transactions carry a zero-value, no-address output before the real
@@ -92,56 +73,6 @@ function firstOutputAddress(tx: any): string | undefined {
 function firstInputAddress(tx: any): string | undefined {
   const addresses: string[] = (tx.vin || []).map((i: any) => i.address).filter(Boolean);
   return addresses.find(isBonsaiAddress) ?? addresses[0];
-}
-
-function destPoolLabel(tx: any): string | null {
-  const { sap, orc, irn } = poolBalances(tx);
-  if (irn < 0) return 'Ironwood';
-  if (orc < 0) return 'Orchard';
-  if (sap < 0) return 'Sapling';
-
-  // No pool shows a net arrival and no transparent output exists either —
-  // by the binding-signature balance equation (public, even for fully-shielded
-  // txs), whatever nominally "left" the source pool can only have covered the
-  // fee. It never actually left the pool: a self-contained spend-and-return,
-  // not an unknown destination, so show the source pool as the destination
-  // too rather than "—" (which reads as "hidden/unknown").
-  if (!hasTransparentOutput(tx)) {
-    const source = sourcePoolLabel(tx);
-    if (source) return source;
-  }
-  return null;
-}
-
-/**
- * The transparent-side value balance is public consensus data (needed for
- * the binding-signature balance equation), not a private spend — same rule
- * as the tx-detail and homepage tables. A fully-shielded tx has genuinely no
- * known amount and gets RedactedAmount instead of a fabricated number.
- *
- * Pool-to-pool migrations (Orchard -> Ironwood) are a special case: source
- * and destination value balances net to ~0 when summed, but the destination
- * pool's balance alone is the publicly-known migration amount — same rule
- * tx-summary/TxHeroFlow use for the MIGRATION tx type.
- */
-function knownAmount(tx: any): number | null {
-  const isCoinbase = Boolean(tx.vin?.[0]?.coinbase);
-  const transparentOut = (tx.vout || []).reduce((sum: number, o: any) => sum + (o.value || 0), 0);
-  const { sap, orc, irn } = poolBalances(tx);
-
-  const source = sourcePoolLabel(tx);
-  const dest = destPoolLabel(tx);
-  if (source && dest && source !== dest && transparentOut === 0) {
-    const destVb = dest === 'Ironwood' ? irn : dest === 'Orchard' ? orc : sap;
-    return zatToZec(Math.abs(destVb));
-  }
-
-  const valueBalanceZat = sap + orc + irn;
-  const shieldedDeposit = valueBalanceZat < 0 ? zatToZec(Math.abs(valueBalanceZat)) : 0;
-  const total = transparentOut + shieldedDeposit;
-  if (total > 0) return total;
-  if (isCoinbase) return total; // legitimately zero
-  return null;
 }
 
 const columns: DataTableColumn<any>[] = [
@@ -210,11 +141,8 @@ const columns: DataTableColumn<any>[] = [
     align: 'center',
     skeletonWidth: 'w-4',
     cell: (tx) => {
-      const isCoinbase = Boolean(tx.vin?.[0]?.coinbase);
-      if (isCoinbase) return <span className="text-xs font-mono text-secondary tabular-nums">0</span>;
-      const transparentIns = tx.vin?.length || 0;
-      const shieldedIns = (tx.sapling_spend_count || 0) + (tx.orchard_actions || 0) + (tx.ironwood_actions || 0);
-      const total = transparentIns + shieldedIns;
+      const { inputs, shieldedInputs } = transactionCounts(tx);
+      const total = inputs + shieldedInputs;
       return <span className="text-xs font-mono text-secondary tabular-nums">{total}</span>;
     },
   },
@@ -224,9 +152,8 @@ const columns: DataTableColumn<any>[] = [
     align: 'center',
     skeletonWidth: 'w-4',
     cell: (tx) => {
-      const transparentOuts = tx.vout?.length || 0;
-      const shieldedOuts = (tx.sapling_output_count || 0) + (tx.orchard_actions || 0) + (tx.ironwood_actions || 0);
-      const total = transparentOuts + shieldedOuts;
+      const { outputs, shieldedOutputs } = transactionCounts(tx);
+      const total = outputs + shieldedOutputs;
       return <span className="text-xs font-mono text-secondary tabular-nums">{total}</span>;
     },
   },
@@ -236,9 +163,9 @@ const columns: DataTableColumn<any>[] = [
     align: 'right',
     skeletonWidth: 'w-16',
     cell: (tx) => {
-      const amount = knownAmount(tx);
+      const amount = knownAmountZat(tx);
       if (amount === null) return <RedactedAmount className="!text-xs" />;
-      return <span className="text-xs font-mono text-primary font-semibold tabular-nums">{amount.toFixed(4)}</span>;
+      return <span className="text-xs font-mono text-primary font-semibold tabular-nums">{zatToZec(amount).toFixed(4)}</span>;
     },
   },
   {

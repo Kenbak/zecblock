@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 
 const csv = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../lib/csv.ts'), 'utf8'), {
@@ -29,13 +31,127 @@ test('zatoshi strings convert to exact decimal ZEC', () => {
 });
 
 function load(name, imports = {}) {
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../lib', name + '.ts'), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  const file = name.startsWith('app/') ? name : 'lib/' + name + '.ts';
+  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
-  new Function('require', 'exports', code)(key => imports[key], exports);
+  new Function('require', 'exports', code)(key => key.startsWith('react/') ? require(key) : imports[key], exports);
   return exports;
 }
+
+const blockDir = 'app/block/[height]/components/';
+const numbers = load('format-numbers');
+const summary = load(blockDir + 'transaction-summary.ts', { '@/lib/format-numbers': numbers });
+const blockImports = { '@/lib/format-numbers': numbers, './transaction-summary': summary };
+const { transformExpressBlockData } = load(blockDir + 'transformBlockData.ts', { '@/lib/format-numbers': numbers });
+
+function exportProps(file, component, props, imports = {}) {
+  let button;
+  const { [component]: Header } = load(file, {
+    '@/components/ExportButton': { ExportButton: props => { button = props; return null; } },
+    '@/components/ui/Badge': { Badge: () => null, StatusBadge: () => null },
+    '@/components/ui/TxTypeBadge': {},
+    '@/components/icons/common': { NetworkIcon: () => null },
+    '@/components/icons/post-quantum-flow': {},
+    '@/lib/network': { getNetworkLabel: () => 'Mainnet' },
+    '@/lib/config': { isCrosslink: false },
+    'next/link': {}, 'next/navigation': { useRouter: () => ({}) }, react: React,
+    ...imports,
+  });
+  renderToStaticMarkup(React.createElement(Header, props));
+  return button;
+}
+
+function blockExport(transactions, config = {}) {
+  const data = transformExpressBlockData({ height: 3733700, transactions });
+  const button = exportProps(blockDir + 'BlockPageHeader.tsx', 'BlockPageHeader', { data }, { ...blockImports, ...config });
+  return {
+    data,
+    json: JSON.parse(JSON.stringify(button.data)).transactions,
+    csv: csv.toCsv(button.csvHeaders, button.csvData.map(button.csvMapper)).trimEnd().split('\r\n'),
+  };
+}
+
+test('block 3733700 exports the public deposit and leaves the private amount hidden', () => {
+  const deposit = 'cde028157c1f015608884025b06335fb5fd7b50aa5b3a597a31d544ccc5fced8';
+  const hidden = '9e1122d993172a512c45c5291c5dca0b12f115a0a74b30d9574b5560c04909b7';
+  const { data, json, csv } = blockExport([
+    { txid: deposit, is_coinbase: false, inputs: [{}], ironwood_actions: 2, value_balance_ironwood: '-30203178' },
+    { txid: hidden, is_coinbase: false, orchard_actions: 2, value_balance_orchard: '10000' },
+  ]);
+  let columns;
+  const { BlockTransactionsSection } = load(blockDir + 'BlockTransactionsSection.tsx', {
+    ...blockImports, react: React, '@/lib/config': { CURRENCY: 'ZEC' },
+    '@/components/ui': {
+      Badge: () => null, RedactedAmount: () => 'hidden',
+      DataTable: props => { columns = props.columns; return null; },
+    },
+    '@/components/icons/post-quantum-flow': {}, '@/lib/zcash': {}, '@/components/StakingActionBadge': {},
+  });
+  renderToStaticMarkup(React.createElement(BlockTransactionsSection, { data }));
+  const cells = data.transactions.map(tx => ['ins', 'outs', 'value'].map(id =>
+    renderToStaticMarkup(columns.find(c => c.id === id).cell(tx)).replace(/<[^>]+>/g, '')));
+  assert.deepEqual(cells, [['3', '2', '0.3020'], ['2', '2', 'hidden']]);
+  assert.deepEqual(csv, [
+    '"TXID","Type","Inputs","Outputs","Amount (ZEC)","Shielded inputs","Shielded outputs"',
+    `"${deposit}","Shielded","1","0","0.30203178","2","2"`,
+    `"${hidden}","Shielded","0","0","","2","2"`,
+  ]);
+  assert.deepEqual(json, [
+    { txid: deposit, type: 'shielded', inputs: 1, outputs: 0, amount: 0.30203178, shieldedInputs: 2, shieldedOutputs: 2 },
+    { txid: hidden, type: 'shielded', inputs: 0, outputs: 0, amount: null, shieldedInputs: 2, shieldedOutputs: 2 },
+  ]);
+});
+
+test('block exports count coinbase inputs as zero and preserve transparent and shielded outputs', () => {
+  const { json, csv } = blockExport([
+    { txid: 'reward', is_coinbase: true, ironwood_actions: 2, value_balance_ironwood: -100000000 },
+    { txid: 'zero', is_coinbase: true },
+    { txid: 'public', is_coinbase: false, inputs: [{}], outputs: [{ value: 10000000 }, { value: 20000000 }] },
+    { txid: 'migration', is_coinbase: false, orchard_actions: 2, ironwood_actions: 1,
+      value_balance_orchard: 100010000, value_balance_ironwood: -100000000 },
+    { txid: 'deshield', is_coinbase: false, sapling_spend_count: 2, sapling_output_count: 1,
+      value_balance_sapling: 10001, outputs: [{ value: 1 }] },
+    { txid: 'mixed', is_coinbase: false, inputs: [{}], outputs: [{ value: '1700000000000000' }],
+      sapling_output_count: 1, value_balance_sapling: -1 },
+  ]);
+  assert.deepEqual(csv.slice(1), [
+    '"reward","Coinbase","0","0","1.00000000","0","2"',
+    '"zero","Coinbase","0","0","0.00000000","0","0"',
+    '"public","Regular","1","2","0.30000000","0","0"',
+    '"migration","Shielded","0","0","1.00000000","3","3"',
+    '"deshield","Shielded","0","1","0.00000001","2","1"',
+    '"mixed","Shielded","1","1","17000000.00000001","0","1"',
+  ]);
+  assert.deepEqual(json.map(tx => [tx.inputs, tx.outputs, tx.amount, tx.shieldedInputs, tx.shieldedOutputs]), [
+    [0, 0, 1, 0, 2], [0, 0, 0, 0, 0], [1, 2, 0.3, 0, 0], [0, 0, 1, 3, 3],
+    [0, 1, 0.00000001, 2, 1], [1, 1, 17000000.00000001, 0, 1],
+  ]);
+});
+
+test('Crosslink keeps its currency header and orphan blocks have no export', () => {
+  const { csv } = blockExport([], { '@/lib/config': { isCrosslink: true, CURRENCY: 'CTAZ' } });
+  assert.match(csv[0], /"Amount \(CTAZ\)"/);
+  const data = transformExpressBlockData({ height: 1, isOrphaned: true });
+  assert.equal(exportProps(blockDir + 'BlockPageHeader.tsx', 'BlockPageHeader', { data }, blockImports), undefined);
+});
+
+test('transaction JSON preserves Ironwood fields, including unknown and zero values', () => {
+  const dir = 'app/tx/[txid]/components/';
+  for (const fields of [
+    { ironwoodActions: 2, valueBalanceIronwoodZat: '-30203178', hasShieldedData: true },
+    { ironwoodActions: 0, valueBalanceIronwoodZat: '0', hasShieldedData: false },
+    { ironwoodActions: null, valueBalanceIronwoodZat: null, hasShieldedData: null },
+  ]) {
+    const data = { txid: 'tx', inputs: [], outputs: [], ...(fields.ironwoodActions === null ? {} : fields) };
+    const button = exportProps(dir + 'TxHeaderBadges.tsx', 'TxHeaderBadges', {
+      data, classification: { allBridges: [] },
+    }, { './zip233': load(dir + 'zip233.ts') });
+    const json = JSON.parse(JSON.stringify(button.data));
+    for (const [key, value] of Object.entries(fields)) assert.equal(json[key], value);
+  }
+});
 const { exportAddressHistory, partialNotice } = load('address-history-export', {
   './csv': csv, './api-client': load('api-client'), './format-numbers': load('format-numbers'),
 });

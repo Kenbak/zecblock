@@ -30,6 +30,9 @@ test('wait chart and fee comparison switch partitions together and accept older 
 
 test('block fee cells show the exact amount even at the former two-action fee', () => {
   const { BlockTransactionsSection } = load('app/block/[height]/components/BlockTransactionsSection.tsx', {
+    './transaction-summary': load('app/block/[height]/components/transaction-summary.ts', {
+      '@/lib/format-numbers': load('lib/format-numbers.ts'),
+    }),
     '@/lib/format-numbers': load('lib/format-numbers.ts'),
     '@/components/ui': {
       Badge: () => null,

@@ -8,6 +8,10 @@ interface BlockTransaction {
   value_balance_sapling?: number | string;
   value_balance_orchard?: number | string;
   value_balance_ironwood?: number | string;
+  has_sprout?: boolean;
+  fee?: number | string | null;
+  total_input?: number | string | null;
+  total_output?: number | string | null;
 }
 
 export function transactionCounts(tx: BlockTransaction) {
@@ -61,6 +65,17 @@ export function destPoolLabel(tx: BlockTransaction): string | null {
 }
 
 /**
+ * Net value entering Sprout. The API gives no Sprout balance, but inputs,
+ * outputs, fee and the other pools are public, so the rest went into Sprout.
+ * Zero when any of them is unknown.
+ */
+function sproutDeposit(tx: BlockTransaction): number {
+  if (!tx.has_sprout || tx.fee == null || tx.total_input == null || tx.total_output == null) return 0;
+  const { sap, orc, irn } = poolBalances(tx);
+  return Math.max(0, Number(tx.total_input) + sap + orc + irn - Number(tx.total_output) - Number(tx.fee));
+}
+
+/**
  * The transparent-side value balance is public consensus data (needed for
  * the binding-signature balance equation), not a private spend — same rule
  * as the tx-detail and homepage tables. A fully-shielded tx has genuinely no
@@ -84,7 +99,7 @@ export function knownAmountZat(tx: BlockTransaction): number | null {
   }
 
   const valueBalanceZat = sap + orc + irn;
-  const shieldedDeposit = Math.max(0, -valueBalanceZat);
+  const shieldedDeposit = Math.max(0, -valueBalanceZat) + sproutDeposit(tx);
   const total = transparentOut + shieldedDeposit;
   if (total > 0) return total;
   if (isCoinbase) return total; // legitimately zero

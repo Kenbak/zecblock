@@ -140,9 +140,12 @@ test('Crosslink keeps its currency header and orphan blocks have no export', () 
 test('block exports mark Sprout as shielded and read an unusable output value as zero', () => {
   const { csv } = blockExport([
     { txid: 'sprout', is_coinbase: false, has_sprout: true },
+    { txid: 'deposit', is_coinbase: false, has_sprout: true, inputs: [{}], total_input: '1000020000', total_output: '0', fee: '10000' },
+    { txid: 'migration', is_coinbase: false, has_sprout: true, sapling_output_count: 1, value_balance_sapling: '-90000', total_input: '0', total_output: '0', fee: '10000' },
     { txid: 'blank', is_coinbase: false, inputs: [{}], outputs: [{ value: '' }, { value: '5' }] },
   ]);
-  assert.deepEqual(csv.slice(1), ['"sprout","Shielded","0","0","","0","0"', '"blank","Regular","1","2","0.00000005","0","0"']);
+  assert.deepEqual(csv.slice(1), ['"sprout","Shielded","0","0","","0","0"',
+    '"deposit","Shielded","1","0","10.00010000","0","0"', '"migration","Shielded","0","0","0.00090000","0","1"', '"blank","Regular","1","2","0.00000005","0","0"']);
 });
 
 test('transaction JSON preserves shielded fields, including unknown and zero values', () => {

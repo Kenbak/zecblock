@@ -5,14 +5,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 
-function load(file) {
-  const code = ts.transpileModule(fs.readFileSync(path.resolve(file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+function load(file, imports = {}) {
+  const code = ts.transpileModule(fs.readFileSync(path.resolve(file), 'utf8'), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
   const m = { exports: {} };
-  new Function('module', 'exports', 'require', code)(m, m.exports, require);
+  new Function('module', 'exports', 'require', code)(m, m.exports, name => imports[name] ?? require(name));
   return m.exports;
 }
 
-const { parsePoolSummary, describePoolSummary, roughAmount } = load('lib/pool-summary.ts');
+const summary = load('lib/pool-summary.ts');
+const { parsePoolSummary, describePoolSummary, roughAmount } = summary;
 
 // /v1/shielded-pools/overview, 2026-12-29 08:22 UTC (trimmed).
 const body = {
@@ -67,4 +71,76 @@ test('missing or partial data gives no sentence rather than a wrong one', () => 
   const text = describePoolSummary(parsePoolSummary(noDelta), 'ZEC');
   assert.equal(text.change, null);
   assert.equal(text.stamp, 'Last updated December 29, 2026 at 08:22 UTC.');
+});
+
+const pause = load('lib/sapling-pause.ts', {
+  './block-speed': load('lib/block-speed.ts', { '@/lib/network-upgrades': {} }),
+});
+const now = Date.parse('2030-03-01T23:59:35Z');
+const info = (blocks, height, source = 'configured') => ({
+  data: { blocks, shieldedPoolFreezes: { sapling: { height, source } } },
+});
+const describe = body => pause.describeSaplingPause(body, now, 'ZEC');
+
+test('blockchain info without a Sapling freeze adds no notice', () => {
+  assert.equal(describe({ data: { chain: 'main', blocks: 12345, estimatedheight: 12345, upgrades: {} } }), null);
+  assert.equal(describe({ data: { blocks: 12345, shieldedPoolFreezes: { orchard: { height: 12346 } } } }), null);
+  for (const invalid of [undefined, null, 0, -1, 1.5, '12345', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(describe(info(12345, invalid)), null);
+    assert.equal(describe(info(invalid, 12345)), null);
+  }
+  assert.equal(describe(null), null);
+});
+
+test('the estimate uses 25 seconds per remaining block and the UTC day through the last active block', () => {
+  assert.deepEqual(describe(info(10000, 13457)), {
+    height: 13457, lead: 'Sapling pauses at block',
+    detail: ', around March 3, 2030. After that, ZEC in Sapling cannot move until a later upgrade.',
+  });
+  assert.match(describe(info(13456, 13457, 'builtin')).detail, /^, around March 2, 2030\./);
+});
+
+test('the first paused block and later tips show the pause without an estimate', () => {
+  for (const tip of [13457, 13458]) {
+    assert.deepEqual(describe(info(tip, 13457)), {
+      height: 13457, lead: 'Sapling is paused since block',
+      detail: '. ZEC in Sapling cannot move until a later upgrade.',
+    });
+  }
+});
+
+test('/pools renders the summary and linked pause independently in server HTML', async () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const responses = new Map();
+  const server = load('lib/pool-summary-server.ts', {
+    'server-only': {},
+    '@/lib/api-config': { getApiUrl: () => '' },
+    '@/lib/config': { CURRENCY: 'ZEC' },
+    '@/lib/pool-summary': summary,
+    '@/lib/sapling-pause': pause,
+    '@/lib/server-fetch': {
+      getServerRenderFetchTimeoutMs: () => 1000,
+      fetchWithDeadline: async url => {
+        if (!responses.has(url)) throw new Error('Request timed out');
+        return responses.get(url);
+      },
+    },
+  });
+  const { default: page } = load('app/pools/page.tsx', {
+    './PoolsClient': { PoolsClient: ({ liveSummary }) => liveSummary },
+    '@/lib/pool-summary-server': server,
+  });
+  const render = async () => renderToStaticMarkup(await page());
+  const endpoint = '/v1/network/blockchain-info';
+  responses.set(endpoint, Response.json(info(13457, 13457)));
+  assert.match(await render(), /Sapling is paused since block <a [^>]*href="\/block\/13457"[^>]*>13,457<\/a>\. ZEC in Sapling/);
+  responses.clear();
+  assert.equal(await render(), '');
+  for (const failure of [undefined, new Response('', { status: 503 }), new Response('{')]) {
+    if (failure) responses.set(endpoint, failure);
+    responses.set('/v1/shielded-pools/overview', Response.json(body));
+    const html = await render();
+    assert.match(html, /pools-live-summary/);
+    assert.doesNotMatch(html, /paused|pauses|\/block\//);
+  }
 });

@@ -77,8 +77,10 @@ export default function BroadcastClient() {
   const [loading, setLoading] = useState(false);
   const [txidCopied, setTxidCopied] = useState(false);
 
+  const hex = rawHex.replace(/\s/g, '');
+  const txSize = hex.length / 2;
+
   const handleBroadcast = async () => {
-    const hex = rawHex.trim();
     if (!hex) return;
     if (!/^[0-9a-fA-F]+$/.test(hex)) {
       setResult({ outcome: 'not-sent', error: 'Invalid hex string. Only characters 0-9 and a-f are allowed.' });
@@ -130,8 +132,6 @@ export default function BroadcastClient() {
     setTimeout(() => setTxidCopied(false), 2000);
   };
 
-  const txSize = rawHex.trim().length / 2;
-
   return (
     <>
       <PageHeader eyebrow="TOOLS" eyebrowHref="/tools" title="Broadcast Transaction" subtitle="Submit a signed raw transaction to the Zcash network" />
@@ -174,7 +174,7 @@ export default function BroadcastClient() {
             <div className="flex flex-wrap gap-3">
               <button
                 onClick={handleBroadcast}
-                disabled={loading || !rawHex.trim()}
+                disabled={loading || !hex}
                 className="btn btn-primary px-6 py-3 text-sm"
               >
                 {loading ? 'Broadcasting...' : 'Broadcast Transaction'}

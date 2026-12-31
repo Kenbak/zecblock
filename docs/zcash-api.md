@@ -271,7 +271,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 
 ### Search
 
-- `GET /v1/search/anchors/:root`: Look up the block containing a given Sapling, Orchard or Ironwood anchor root.
+- `GET /v1/search/anchors/:root`: Look up blocks containing a given Sapling, Orchard or Ironwood anchor root. Returns up to 10 blocks per chain, newest first.
 - `GET /v1/search/prefix`: Resolve a shortened transaction id or block hash to complete identifiers. Returns up to five indexed transactions and five canonical blocks in identifier order. Check truncated for more matches. The search excludes mempool transactions and orphan blocks.
 
 ### Wallet scanning

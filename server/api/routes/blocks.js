@@ -1053,16 +1053,17 @@ router.get('/api/search/anchor/:root', async (req, res) => {
 
     const rootLower = root.toLowerCase();
 
-    // Search canonical blocks — UNION to leverage separate indexes
+    // Sort each pool before limiting. height + 0 prevents a backward scan of
+    // the height index through millions of unrelated blocks.
     const canonicalResult = await pool.query(
       `(SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex
-        FROM blocks WHERE final_sapling_root = $1 LIMIT 10)
+        FROM blocks WHERE final_sapling_root = $1 ORDER BY height + 0 DESC LIMIT 10)
        UNION ALL
        (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex
-        FROM blocks WHERE final_orchard_root = $1 LIMIT 10)
+        FROM blocks WHERE final_orchard_root = $1 ORDER BY height + 0 DESC LIMIT 10)
        UNION ALL
        (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex
-        FROM blocks WHERE final_ironwood_root = $1 LIMIT 10)
+        FROM blocks WHERE final_ironwood_root = $1 ORDER BY height + 0 DESC LIMIT 10)
        ORDER BY height DESC LIMIT 10`,
       [rootLower]
     );
@@ -1070,13 +1071,13 @@ router.get('/api/search/anchor/:root', async (req, res) => {
     // Search orphaned blocks
     const orphanResult = await pool.query(
       `(SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex, (detected_at AT TIME ZONE 'UTC') AS detected_at
-        FROM orphaned_blocks WHERE final_sapling_root = $1 LIMIT 10)
+        FROM orphaned_blocks WHERE final_sapling_root = $1 ORDER BY height DESC LIMIT 10)
        UNION ALL
        (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex, (detected_at AT TIME ZONE 'UTC') AS detected_at
-        FROM orphaned_blocks WHERE final_orchard_root = $1 LIMIT 10)
+        FROM orphaned_blocks WHERE final_orchard_root = $1 ORDER BY height DESC LIMIT 10)
        UNION ALL
        (SELECT height, hash, timestamp, final_sapling_root, final_orchard_root, final_ironwood_root, miner_address, coinbase_hex, (detected_at AT TIME ZONE 'UTC') AS detected_at
-        FROM orphaned_blocks WHERE final_ironwood_root = $1 LIMIT 10)
+        FROM orphaned_blocks WHERE final_ironwood_root = $1 ORDER BY height DESC LIMIT 10)
        ORDER BY height DESC LIMIT 10`,
       [rootLower]
     );

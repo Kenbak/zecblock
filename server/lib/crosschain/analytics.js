@@ -534,13 +534,14 @@ async function readSwaps(pool, q, { v2 = false, now = new Date(), venue = 'near'
       conditions.push(`source_amount_usd<=${bind(f.maxUsd)}::numeric`);
     if (f.search) {
       const p = bind(f.search);
-      // 0x values ignore letter case. Providers store 0x hashes, and 64-digit
-      // senders, in lowercase; shorter (Ethereum-style) addresses keep mixed case.
-      const longHex = /^0x[0-9a-f]{64}$/i.test(f.search);
+      // 0x values ignore letter case. A 40-digit value is an Ethereum-style
+      // address, never a hash, and senders keep its mixed case. Hashes (some
+      // chains drop leading zeros) and longer senders are stored in lowercase.
+      const evmAddress = /^0x[0-9a-f]{40}$/i.test(f.search);
       const match = /^0x/i.test(f.search)
-        ? `lower(deposit_address)=lower(${p}) OR lower(payload->>'recipient')=lower(${p}) OR ${longHex
-          ? `lower(${p})=ANY(source_tx_hashes) OR lower(${p})=ANY(dest_tx_hashes) OR lower(${p})=ANY(senders)`
-          : `lower(${p})=ANY(lower(senders::text)::text[])`}`
+        ? `lower(deposit_address)=lower(${p}) OR lower(payload->>'recipient')=lower(${p}) OR ${evmAddress
+          ? `lower(${p})=ANY(lower(senders::text)::text[])`
+          : `lower(${p})=ANY(source_tx_hashes) OR lower(${p})=ANY(dest_tx_hashes) OR lower(${p})=ANY(senders)`}`
         : `deposit_address=${p} OR payload->>'recipient'=${p} OR ${p}=ANY(source_tx_hashes) OR ${p}=ANY(dest_tx_hashes) OR ${p}=ANY(senders)`;
       conditions.push(`(${match} OR payload->>'intentHashes'=${p} OR payload->'nearTxHashes' @> jsonb_build_array(${p}::text))`);
     }

@@ -160,8 +160,8 @@ test("swap search binds the original value and folds only 0x addresses and trans
   };
   const pool = { connect: async () => db };
   const now = new Date("2026-12-30T00:00:00Z");
-  const long = "0x" + "aB".repeat(32);
-  for (const search of ["0xAbCd", "0XABCD", "0xabcd", long, "t1AbCd", "SoLaNa", "bc1AbCd", "NearHash"]) {
+  const account = "0x" + "aB".repeat(20);
+  for (const search of ["0xAbCd", "0XABCD", "0xabcd", account, "0x" + "aB".repeat(32), "t1AbCd", "SoLaNa", "bc1AbCd", "NearHash"]) {
     await readSwaps(pool, { period: "all", search }, { v2: true, now });
     const { sql, params } = db.listing;
     assert.deepEqual(params, [now.toISOString(), search, 26]);
@@ -169,9 +169,9 @@ test("swap search binds the original value and folds only 0x addresses and trans
     if (/^0x/i.test(search)) {
       assert.match(sql, /lower\(deposit_address\)=lower\(\$2\)/);
       assert.match(sql, /lower\(payload->>'recipient'\)=lower\(\$2\)/);
-      assert.ok(sql.includes(search === long
-        ? "lower($2)=ANY(source_tx_hashes) OR lower($2)=ANY(dest_tx_hashes) OR lower($2)=ANY(senders)"
-        : "lower($2)=ANY(lower(senders::text)::text[])"));
+      assert.ok(sql.includes(search === account
+        ? "lower($2)=ANY(lower(senders::text)::text[])"
+        : "lower($2)=ANY(source_tx_hashes) OR lower($2)=ANY(dest_tx_hashes) OR lower($2)=ANY(senders)"));
     } else {
       assert.ok(sql.includes("deposit_address=$2 OR payload->>'recipient'=$2 OR $2=ANY(source_tx_hashes) OR $2=ANY(dest_tx_hashes) OR $2=ANY(senders)"));
       assert.doesNotMatch(sql, /lower\(|unnest\(/i);
@@ -943,11 +943,15 @@ test(
       await upsert(db, tx(account, { originChainTxHashes: ["first", hash], senders: ["CaseSensitive"] }), tokens);
       await upsert(db, tx("recipient", { recipient: account, destinationChainTxHashes: [hash] }), tokens);
       await upsert(db, tx("sender", { senders: ["other", account] }), tokens);
+      const short = "0x56e8c713a7226d034169bbbdde0cea07cb1e7aeb94ab16e455e1d358f268bf4";
+      await upsert(db, tx("shorthash", { originChainTxHashes: [short] }), tokens);
       const swaps = (search, filters = {}) => readSwaps(db, { period: "all", search, ...filters }, { v2: true, now });
       for (const search of [account, account.toLowerCase(), account.toUpperCase()])
         assert.equal((await swaps(search)).swaps.length, 3);
       for (const search of [hash, hash.toUpperCase(), hash.replace("a", "A")])
         assert.equal((await swaps(search)).swaps.length, 2);
+      for (const search of [short, short.toUpperCase()])
+        assert.deepEqual((await swaps(search)).swaps.map(s => s.depositAddress), ["shorthash"]);
       assert.equal((await swaps("casesensitive")).swaps.length, 0);
       assert.equal((await swaps("CaseSensitive")).swaps.length, 1);
       const search = account.toUpperCase();

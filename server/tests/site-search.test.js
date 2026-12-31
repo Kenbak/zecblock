@@ -162,7 +162,8 @@ test('pasted heights use complete groups and a consistent separator', () => {
 test('0x transaction hashes and addresses open all-date swaps on mainnet only', () => {
   const hash = '0x54526a161fbe8b60ba733b2a0009fd6c80311501a0507d371661e3b89aa66b09';
   const account = '0x01E0d385882D78De39e8A1a5bc0e97A852624561';
-  for (const id of [hash, account]) {
+  const short = '0x56e8c713a7226d034169bbbdde0cea07cb1e7aeb94ab16e455e1d358f268bf4';
+  for (const id of [hash, account, short]) {
     for (const value of [id.toLowerCase(), id.toUpperCase(), id.slice(0, 10).toUpperCase() + id.slice(10)]) {
       assert.deepEqual(parse(' ' + value + ' '), { value, href: `/crosschain?period=all&search=${value}#swaps` });
       for (const network of ['testnet', 'crosslink']) {
@@ -174,7 +175,7 @@ test('0x transaction hashes and addresses open all-date swaps on mainnet only', 
 });
 
 test('incomplete and malformed 0x inputs have no destination', () => {
-  for (const value of ['0x', '0x10', '0X' + '1'.repeat(63), '0x' + '0'.repeat(39) + 'g', '0x' + 'a'.repeat(65)]) {
+  for (const value of ['0x', '0x10', '0X' + '1'.repeat(39), '0x' + '0'.repeat(39) + 'g', '0x' + 'a'.repeat(65)]) {
     assert.deepEqual(parse(value), { value });
     assert.ok(isHexPrefixed(value));
   }

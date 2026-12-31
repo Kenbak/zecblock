@@ -126,9 +126,9 @@ export const BONSAI_WALLETS: BonsaiWallet[] = [
     kind: 'Server wallet',
     support: 'Bonsai addresses and payments from NU8',
     repo: 'atmospherelabs-dev/zipher-server',
-    version: 'v0.6.5',
-    released: '2026-12-23',
-    href: 'https://github.com/atmospherelabs-dev/zipher-server/releases/tag/v0.6.5',
+    version: 'v0.6.7',
+    released: '2026-12-31',
+    href: 'https://github.com/atmospherelabs-dev/zipher-server/releases/tag/v0.6.7',
     logo: { mark: 'gold-square' },
   },
 ];

@@ -78,7 +78,7 @@ test('block 3733700 exports the public deposit and leaves the private amount hid
   const hidden = '9e1122d993172a512c45c5291c5dca0b12f115a0a74b30d9574b5560c04909b7';
   const { data, json, csv } = blockExport([
     { txid: deposit, is_coinbase: false, inputs: [{}], ironwood_actions: 2, value_balance_ironwood: '-30203178' },
-    { txid: hidden, is_coinbase: false, orchard_actions: 2, value_balance_orchard: '10000' },
+    { txid: hidden, is_coinbase: false, ironwood_actions: 2, value_balance_ironwood: '2000' },
   ]);
   let columns;
   const { BlockTransactionsSection } = load(blockDir + 'BlockTransactionsSection.tsx', {

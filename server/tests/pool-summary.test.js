@@ -103,7 +103,7 @@ test('the estimate uses 25 seconds per remaining block and the UTC day through t
 test('the first paused block and later tips show the pause without an estimate', () => {
   for (const tip of [13457, 13458]) {
     assert.deepEqual(describe(info(tip, 13457)), {
-      height: 13457, lead: 'Sapling is paused since block',
+      height: 13457, lead: 'Sapling has been paused since block',
       detail: '. ZEC in Sapling cannot move until a later upgrade.',
     });
   }
@@ -133,7 +133,7 @@ test('/pools renders the summary and linked pause independently in server HTML',
   const render = async () => renderToStaticMarkup(await page());
   const endpoint = '/v1/network/blockchain-info';
   responses.set(endpoint, Response.json(info(13457, 13457)));
-  assert.match(await render(), /Sapling is paused since block <a [^>]*href="\/block\/13457"[^>]*>13,457<\/a>\. ZEC in Sapling/);
+  assert.match(await render(), /Sapling has been paused since block <a [^>]*href="\/block\/13457"[^>]*>13,457<\/a>\. ZEC in Sapling/);
   responses.clear();
   assert.equal(await render(), '');
   for (const failure of [undefined, new Response('', { status: 503 }), new Response('{')]) {

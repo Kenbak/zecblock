@@ -17,7 +17,7 @@ export function describeSaplingPause(body: unknown, nowMs: number, currency: str
 
   const effect = `${currency} in Sapling cannot move until a later upgrade.`;
   if (tip >= height) {
-    return { height, lead: 'Sapling is paused since block', detail: `. ${effect}` };
+    return { height, lead: 'Sapling has been paused since block', detail: `. ${effect}` };
   }
 
   const estimate = new Date(nowMs + (height - tip) * NU7_TARGET_SECONDS * 1000);

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { detectAddressType } from '@/lib/zcash';
+import { parseSearchInput } from '@/lib/search-input';
 import { finalizerAddressMap, finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
 import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import { findAddressByLabel, searchAddressesByLabel, fetchOfficialLabels } from '@/lib/address-labels';
@@ -184,9 +185,9 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
 
   // Suggest pages and labelled addresses as the visitor types words.
   useEffect(() => {
-    const value = query.trim();
+    const { value, href } = parseSearchInput(query, NETWORK);
     if (value.length > 0 && !siteSearch.current) void loadSiteSearch();
-    const isId = detectAddressType(value) !== 'invalid'
+    const isId = !!href || detectAddressType(value) !== 'invalid'
       || (isCrosslink && isFinalizerAddress(value))
       || !isNaN(Number(value))
       // Eight hex characters can start a hash; a shorter run can be a word ("fee").
@@ -310,7 +311,15 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
 
     if (!query.trim()) return;
 
-    const trimmedQuery = query.trim()
+    const { value, href } = parseSearchInput(query, NETWORK);
+    if (href) {
+      setQuery('');
+      if (href.startsWith('/')) navigate(href);
+      else window.location.assign(href);
+      return;
+    }
+
+    const trimmedQuery = value
       .replace(/[<>\"']/g, '')
       .replace(/javascript:/gi, '')
       .replace(/on\w+=/gi, '');

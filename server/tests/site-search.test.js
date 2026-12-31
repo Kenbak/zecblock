@@ -140,6 +140,76 @@ test('Enter opens a page only when the words are the page’s own', () => {
   assert.equal(bestSiteMatch('private explorer', 'mainnet').external, true);
 });
 
+const address = 't1XQZdZMnzXBcL8yx2PR27dSNrqctgwLgux';
+const { parseSearchInput } = load('lib/search-input.ts', {
+  './zcash': load('lib/zcash.ts'),
+  './config': {
+    MAINNET_URL: 'https://zecblock.com',
+    TESTNET_URL: 'https://testnet.zecblock.com',
+    CROSSLINK_URL: 'https://crosslink.zecblock.com',
+  },
+});
+const parse = (query, network = 'mainnet') => parseSearchInput(query, network);
+
+test('pasted heights use complete groups and a consistent separator', () => {
+  for (const query of ['3,727,000', '#3727000', '#  3 727 000', '3.727.000', '3\u00a0727\u00a0000', '3\u202f727\u202f000'])
+    assert.deepEqual(parse(query), { value: '3727000' }, query);
+  for (const query of ['1,2,3', '37,27000', '3727,000', '3,727 000', '1.500', '#1.500', '#abc', '#1,23'])
+    assert.deepEqual(parse(query), { value: query }, query);
+  assert.deepEqual(parse(' 12,345 '), { value: '12345' });
+});
+
+test('Zcash URIs pass only a recognized address to search', () => {
+  for (const query of ['zcash:' + address, 'ZCash:' + address + '?amount=1&memo=demo', 'ZCASH:?memo=demo&address=' + address + '&amount=2'])
+    assert.deepEqual(parse(query), { value: address });
+  assert.deepEqual(parse('zcash:?message=Coffee?&address=' + address), { value: address });
+  // QR codes carry Bech32 addresses in capitals.
+  for (const upper of ['U1ABC234', 'ZS1ABC234', 'TEX1ABC234', 'TU1ABC234'])
+    assert.deepEqual(parse('ZCASH:' + upper + '?amount=1'), { value: upper.toLowerCase() });
+  for (const query of ['zcash', 'zcash:unknown?amount=1', 'zcash:?address=wrong', 'zcash:?amount=2'])
+    assert.deepEqual(parse(query), { value: query });
+});
+
+test('explorer links retain the path, query and fragment on the intended network', () => {
+  for (const [query, network, href] of [
+    ['https://zecblock.com/block/3727000', 'mainnet', '/block/3727000'],
+    ['HTTP://WWW.ZECBLOCK.COM/txs?only=one&confirmations=4#list', 'mainnet', '/txs?only=one&confirmations=4#list'],
+    ['cipherscan.app', 'mainnet', '/'],
+    ['www.cipherscan.app/mining', 'testnet', 'https://zecblock.com/mining'],
+    ['http://testnet.zecblock.com/blocks?q=1#tip', 'mainnet', 'https://testnet.zecblock.com/blocks?q=1#tip'],
+    ['testnet.zecblock.com/network', 'testnet', '/network'],
+    ['crosslink.zecblock.com/finalizers', 'mainnet', 'https://crosslink.zecblock.com/finalizers'],
+    ['https://crosslink.zecblock.com/finalizers', 'crosslink', '/finalizers'],
+    ['crosslink.cipherscan.app/finalizers', 'mainnet', 'https://crosslink.zecblock.com/finalizers'],
+  ]) assert.equal(parse(query, network).href, href, query);
+});
+
+test('links to other sites are not followed and stay plain text', () => {
+  for (const query of [
+    'https://zecblock.com.evil.test', 'evil.test/zecblock.com', 'https://user@zecblock.com',
+    'zecblock.com@evil.test', 'https://zecblock.com:8443/block/1', 'api.zecblock.com/blocks',
+    'api.testnet.zecblock.com', 'https://zecblock.com//other.test', 'zecblock.com/..//other.test',
+    'https://zecblock.com/\\other.test', 'javascript:alert(1)', 'ftp://zecblock.com/mining',
+    // Labels can look like a domain.
+    'Gate.io', 'gate.io', 'Crypto.com deposit',
+  ]) assert.deepEqual(parse(query), { value: query }, query);
+});
+
+test('ordinary ids, addresses, labels, names and page words keep their spelling', () => {
+  for (const query of [
+    '3727000', '0000' + 'a'.repeat(60), 'B'.repeat(64), 'abc12345', 'abcdef12..abcd', '123456…abcd',
+    address, 't3example', 'tmExample', 'zs123', 'ztestsapling123', 'u1abc', 'utest1abc', 'tex1abc',
+    'textest1abc', 'tu1abc', 'zfinv1' + 'a'.repeat(128), 'alice', 'Binance', 'shielded pools', 'fee',
+  ]) assert.deepEqual(parse(' ' + query + ' '), { value: query }, query);
+});
+
+test('the search box parses both suggestions and submissions', () => {
+  const source = fs.readFileSync('components/SearchBar.tsx', 'utf8');
+  assert.match(source.slice(source.indexOf('// Suggest pages'), source.indexOf('const nameOption')), /parseSearchInput\(query, NETWORK\)/);
+  assert.match(source.slice(source.indexOf('const handleSearch'), source.indexOf('const renderSuggestions')),
+    /parseSearchInput\(query, NETWORK\);\s+if \(href\) \{[\s\S]+?navigate\(href\)[\s\S]+?const trimmedQuery = value\b/);
+});
+
 test('the search box loads the index on demand and offers pages before the name fallback', () => {
   const source = fs.readFileSync('components/SearchBar.tsx', 'utf8');
   // Keeps the chart list out of the first page load.

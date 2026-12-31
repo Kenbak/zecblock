@@ -1,10 +1,38 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
 function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,name=>name.endsWith('.json')?require(path.resolve(path.dirname(file),name)):load(path.resolve(path.dirname(file),name+'.ts')));return m.exports;}
-const {CHART_CATALOG,catalogRows,latestCatalogObservation,formatCatalogValue}=load('lib/chart-catalog.ts');const chart=id=>CHART_CATALOG.find(c=>c.id===id);
+const {CHART_CATALOG,catalogRows,latestCatalogObservation,formatCatalogValue,compactCatalogPayload}=load('lib/chart-catalog.ts');const chart=id=>CHART_CATALOG.find(c=>c.id===id);
 test('pool balances require verified balance history; flow responses cannot become pool balances',()=>{
  assert.deepEqual(catalogRows(chart('pool-balances'),{points:[{date:'2026-01-01',shield:50}]}),[]);
  const rows=catalogRows(chart('pool-balances'),{hasVerifiedPerPoolBreakdown:true,points:[{date:'2026-01-01',orchard:100,ironwood:0,sapling:null}]});
  assert.equal(rows[0].orchard,null);assert.equal(rows[0].ironwood,null);assert.equal(rows[0].sapling,null);
+});
+test('daily hashrate uses the covered UTC day for chart points, gaps and exports',()=>{
+ const {chartRangeRows,chartDateRange,chartCsv}=load('lib/chart-sharing.ts');
+ const c=chart('network-hashrate');
+ const points=[
+  {date:'2026-12-31T00:00:00Z',windowStart:'2026-12-30T00:00:00Z',hashrate:25e9},
+  {date:'2026-12-29T00:00:00Z',windowStart:'2026-12-28T00:00:00Z',hashrate:12e9},
+  {date:'2026-12-24T00:00:00Z',windowStart:'2026-12-23T00:00:00Z',hashrate:10e9},
+ ];
+ const rows=chartRangeRows(c,catalogRows(c,{points}),'7d');
+ assert.deepEqual(rows,[
+  {x:Date.UTC(2026,11,24),hashrate:null},
+  {x:Date.UTC(2026,11,28),hashrate:12},
+  {x:Date.UTC(2026,11,29),hashrate:null},
+  {x:Date.UTC(2026,11,30),hashrate:25},
+ ]);
+ const compact=compactCatalogPayload(c,{points},7);
+ assert.deepEqual(compact.points[0],{windowStart:points[0].windowStart,hashrate:25e9});
+ assert.deepEqual(chartRangeRows(c,catalogRows(c,compact),'7d'),rows);
+ assert.equal(chartDateRange(c,rows),'Dec 24, 2026 – Dec 30, 2026 UTC');
+ assert.match(chartCsv({chart:c,rows}),/"2026-12-30T00:00:00.000Z","25"/);
+});
+test('cached compact hashrate points with only the end date retain the covered day',()=>{
+ const c=chart('network-hashrate');
+ const cached={points:[{date:'2027-01-01T00:00:00Z',hashrate:12e9}]};
+ const rows=catalogRows(c,cached);
+ assert.deepEqual(rows,[{x:Date.UTC(2026,11,31),hashrate:12}]);
+ assert.deepEqual(catalogRows(c,compactCatalogPayload(c,cached,7)),rows);
 });
 test('gaps are not zero; dates sort chronologically and retain elapsed time',()=>{
  const rows=catalogRows(chart('network-hashrate'),{points:[{date:'2026-01-05',hashrate:25e9},{date:'2026-01-01',hashrate:null}]});
@@ -54,7 +82,6 @@ test('latest observation ignores null-only dates and follows the displayed serie
  assert.equal(latestCatalogObservation(rows,[{key:'missing'}]),undefined);
 });
 test('compact chart payloads keep every field each chart reads and drop the rest',()=>{
- const {compactCatalogPayload}=load('lib/chart-catalog.ts');
  for(const c of CHART_CATALOG){
   const row=i=>{const r={unused:'x'.repeat(50),[c.x]:c.axis==='height'?1000+i:c.axis==='category'?`cat-${i}`:`2026-01-0${i+1}`,shielded:6,hasPoolBreakdown:true,pools:{a:.4,b:.2},partial:false,soprSource:'transparent_spends',height:i+1,timestamp:1000+i*75};for(const s of c.series)r[s.field??s.key]=i+1;if(c.requireVerifiedPools){for(const s of c.series)r[s.key]=1.5;}return r;};
   const rows=[row(0),row(1),row(2)];
@@ -68,7 +95,7 @@ test('compact chart payloads keep every field each chart reads and drop the rest
  }
 });
 test('a range-limited compact payload draws the same rows for that range, gap markers included',()=>{
- const {compactCatalogPayload}=load('lib/chart-catalog.ts');const {chartRangeRows}=load('lib/chart-sharing.ts');
+ const {chartRangeRows}=load('lib/chart-sharing.ts');
  const c=chart('mvrv');const day=i=>new Date(Date.UTC(2025,0,1)+i*86400000).toISOString().slice(0,10);
  // 400 days with gaps straddling each range edge (latest is day 399).
  const missing=new Set([368,369,370,309,310,308,34,35]);

@@ -106,7 +106,7 @@
   {
     "id": "network-hashrate",
     "title": "Estimated network hashrate",
-    "description": "Daily network hashrate, estimated from difficulty and block times.",
+    "description": "Daily network hashrate, estimated from difficulty and block times. Each point is dated by the UTC day it covers.",
     "unit": "GSol/s",
     "window": "All available history",
     "source": "/mining#metrics"

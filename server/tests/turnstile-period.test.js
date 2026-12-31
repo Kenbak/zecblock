@@ -50,6 +50,21 @@ test('missing, invalid and repeated period query values retain the 30-day defaul
   }
 });
 
+test('Turnstile update date and time stay in UTC across visitor time zones', t => {
+  const original = process.env.TZ;
+  t.after(() => {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  });
+  const useState = React.useState;
+  t.mock.method(React, 'useState', initial => useState(initial ?? '2026-12-31T00:05:00Z'));
+  for (const zone of ['America/Los_Angeles', 'Asia/Tokyo']) {
+    process.env.TZ = zone;
+    const html = renderToStaticMarkup(React.createElement(Tracker));
+    assert.match(html, /Updated Dec 31 at 12:05 AM UTC\./, zone);
+  }
+});
+
 test('embedded Turnstile trackers keep the default and reject an invalid initial value', () => {
   for (const props of [{}, { initialPeriod: 'unsupported' }]) {
     assert.equal(activePeriod(renderToStaticMarkup(React.createElement(Tracker, props))), '30D');

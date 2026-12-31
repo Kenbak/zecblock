@@ -45,7 +45,7 @@ export const CHART_CATALOG: CatalogChart[] = [
   {id:'net-flow',title:'Net public shielding',category:'Supply & flows',description:'Daily net flow into Zcash shielded pools equals ZEC shielded minus ZEC deshielded. Negative values mean more ZEC left than entered.',href:'/pools#flows',endpoint:'/v1/shielded-pools/flows?period=all&pool=all',rows:'points',x:'date',cadence:'daily' as const,window:'All available history',unit:'ZEC',series:[series('net','Net flow','shielded')],kind:'bar',reference:0},
   {id:'flow-thresholds',title:'Flows above an amount',category:'Privacy',description:'Compare counts of shielding and deshielding transactions at or above each ZEC threshold. Larger transactions can meet several thresholds.',href:'/privacy#distribution',endpoint:'/v1/privacy/anonymity-set?period=30d',rows:'thresholds',x:'thresholdZec',axis:'category',window:'30 days · thresholds in ZEC',unit:'Transactions',series:[series('shieldCount','Shield in','shielding'),series('deshieldCount','Deshield out','deshielding')],kind:'bar'},
   {id:'flow-buckets',title:'Flows by amount range',category:'Privacy',description:'Compare how many Zcash transactions shield or deshield ZEC in each amount range to see which transfer sizes occur most often.',href:'/privacy#distribution',endpoint:'/v1/privacy/shielding-distribution?period=30d',rows:'buckets',x:'label',axis:'category',window:'30 days · ranges in ZEC',unit:'Transactions',series:[series('shieldCount','Shield in','shielding'),series('deshieldCount','Deshield out','deshielding')],kind:'bar'},
-  {id:'network-hashrate',title:'Estimated network hashrate',category:'Mining & network',description:'Daily network hashrate, estimated from difficulty and block times.',href:'/mining#metrics',endpoint:'/v1/mining/hashrate-history?period=all',rows:'points',x:'date',cadence:'daily' as const,window:'All available history',unit:'GSol/s',series:[series('hashrate','Hashrate','gold',1e-9)]},
+  {id:'network-hashrate',title:'Estimated network hashrate',category:'Mining & network',description:'Daily network hashrate, estimated from difficulty and block times. Each point is dated by the UTC day it covers.',href:'/mining#metrics',endpoint:'/v1/mining/hashrate-history?period=all',rows:'points',x:'windowStart',cadence:'daily' as const,window:'All available history',unit:'GSol/s',series:[series('hashrate','Hashrate','gold',1e-9)]},
   {id:'mining-distribution',title:'Blocks by mining pool',category:'Mining & network',description:'See how many Zcash blocks each mining pool found over the past seven days and compare the leading pools by block count.',href:'/mining/concentration',endpoint:'/v1/mining/pool-distribution?period=7d',rows:'pools',x:'name',axis:'category',window:'7 days',unit:'Blocks',series:[series('blocks','Blocks','gold')],kind:'bar'},
   {id:'miner-rewards',title:'Coinbase reward spending',category:'Mining & network',description:'Mining rewards earned each day, and how much has since moved or is still held.',href:'/mining#behavior',endpoint:'/v1/mining/miner-behavior?period=all',rows:'series',x:'date',cadence:'daily' as const,window:'All available history',unit:'ZEC',series:[series('earnedZat','Earned','gold',1e-8),series('spentZat','Moved','deshielding',1e-8),series('heldZat','Held','orchard',1e-8)],kind:'bar'},
   {...metrics,id:'block-time',title:'Recent block intervals',endpoint:'/v1/network/blocks/recent-summary?limit=30',rows:'blocks',window:'Latest 30 blocks',description:'See how many seconds elapsed between consecutive Zcash blocks in the latest sample and compare short intervals with longer gaps.',unit:'Seconds',series:[series('seconds','Block interval','transparent')],kind:'bar'},
@@ -73,6 +73,15 @@ function numeric(value: unknown): number | null {
   const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
   return Number.isFinite(n) ? n : null;
 }
+function catalogPoint(chart: CatalogChart, item: object): Record<string, unknown> {
+  const point = item as Record<string, unknown>;
+  // Older compact hashrate snapshots kept only the closing UTC midnight.
+  if (chart.id === 'network-hashrate' && point.windowStart == null && typeof point.date === 'string') {
+    return { ...point, windowStart: Date.parse(point.date) - 86400000 };
+  }
+  return point;
+}
+
 /** Missing values are gaps. Zero remains zero; source strings are converted only when numeric. */
 export function catalogRows(chart: CatalogChart, payload: unknown): ChartRow[] {
   if (!payload || typeof payload !== 'object' || (payload as {success?: boolean}).success === false) return [];
@@ -87,7 +96,7 @@ export function catalogRows(chart: CatalogChart, payload: unknown): ChartRow[] {
   const rows: ChartRow[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const p = {...item} as Record<string,unknown>;
+    const p = {...catalogPoint(chart, item)};
     if (chart.id === 'search-interest' && p.partial) continue;
     if (chart.id === 'pool-share') {
       const values = p.pools && typeof p.pools === 'object' ? Object.values(p.pools).map(numeric).filter((n): n is number => n != null && n >= 0 && n <= 1) : [];
@@ -144,7 +153,7 @@ export function compactCatalogPayload(chart: CatalogChart, payload: unknown, ran
   // A dated chart opening on a limited range needs only that range. Keep two
   // extra days so a gap marker at the range edge is drawn as on the full data.
   const dateOf = (item: unknown): number | null => {
-    const value = item && typeof item === 'object' ? (item as Record<string, unknown>)[chart.x] : null;
+    const value = item && typeof item === 'object' ? catalogPoint(chart, item)[chart.x] : null;
     if (value == null) return null;
     const x = typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : Date.parse(String(value));
     return Number.isFinite(x) ? x : null;
@@ -162,7 +171,8 @@ export function compactCatalogPayload(chart: CatalogChart, payload: unknown, ran
       return node.filter(item => from === -Infinity || (dateOf(item) ?? Infinity) > from).map(item => {
         if (!item || typeof item !== 'object') return item;
         const row: Record<string, unknown> = {};
-        for (const field of fields) if (field in item) row[field] = (item as Record<string, unknown>)[field];
+        const point = catalogPoint(chart, item);
+        for (const field of fields) if (field in point) row[field] = point[field];
         return row;
       });
     }

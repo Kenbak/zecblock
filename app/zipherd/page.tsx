@@ -3,13 +3,13 @@ import Link from 'next/link';
 import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
 
 // Product page for zipherd, Atmosphere Labs' wallet server. Static content:
-// sync and query figures come from the v0.4.0 release benchmark of 2026-12-16,
-// disk writes and queries under new blocks from the v0.6.5 one of 2026-12-23
-// (wiki architecture/zipherd.md); the standard wallet server's from its
-// latest release on the same staging server, Testnet Zakura node and wallets,
-// both through the full NU8 chain. The page deliberately does not name the
+// every figure comes from the v0.6.6 benchmark of 2026-12-31 (wiki
+// architecture/zipherd.md); the standard wallet server's from its latest
+// release on the same staging server and Testnet Zakura node. Sync, memory and
+// disk: the live big wallet. The calls: a frozen copy of it from when it held
+// 34,000 unspent notes. The page deliberately does not name the
 // other server. Update the figures when a release changes them.
-const RELEASE = '0.6.5';
+const RELEASE = '0.6.6';
 const REPO = 'https://github.com/atmospherelabs-dev/zipher-server';
 const TITLE = 'zipherd: the Shielded Zcash Wallet Server | ZecBlock';
 const DESCRIPTION = 'zipherd is an open-source shielded Zcash wallet server that runs next to your node with a Bitcoin Core style JSON-RPC API. Coinholder voting, benchmarks and install.';
@@ -26,35 +26,31 @@ interface Bar { label: string; value: number; display: string; ours?: boolean }
 interface Comparison { eyebrow: string; headline: string; caption: string; detail: string; bars: Bar[] }
 
 const COMPARISONS: Comparison[] = [
-  { eyebrow: 'Big wallet · sync until ready', headline: '25×', caption: 'faster to sync a big wallet',
-    detail: 'About 37,000 notes and a million payments in its history. Ready to send in two and a half minutes.',
-    bars: [{ label: 'Standard wallet server', value: 4041, display: '1 h 07 min' }, { label: 'zipherd', value: 159.4, display: '2 min 39 s', ours: true }] },
-  { eyebrow: 'Big wallet · getbalances, median', headline: '19.5 ms', caption: 'to answer a balance query',
-    detail: 'The calls a backend makes all day, about 34× faster. getwalletinfo: 21.6 ms against 966 ms.',
-    bars: [{ label: 'Standard wallet server', value: 655, display: '655 ms' }, { label: 'zipherd', value: 19.5, display: '19.5 ms', ours: true }] },
-  { eyebrow: 'Big wallet · listunspent', headline: '0.5 s', caption: 'to list all 37,000 unspent notes',
-    detail: 'The same listing took 104 seconds, about 190 times longer.',
-    bars: [{ label: 'Standard wallet server', value: 103.7, display: '104 s' }, { label: 'zipherd', value: 0.541, display: '0.54 s', ours: true }] },
-  { eyebrow: 'Typical wallet · final balance', headline: '4.5×', caption: 'faster to a final balance',
+  { eyebrow: 'Big wallet · sync until ready', headline: '28×', caption: 'faster to sync a big wallet',
+    detail: 'About 296,000 transactions in its history. Ready to send in three minutes.',
+    bars: [{ label: 'Standard wallet server', value: 5086.4, display: '1 h 25 min' }, { label: 'zipherd', value: 177.9, display: '2 min 58 s', ours: true }] },
+  { eyebrow: 'Big wallet · getbalances, median', headline: '18.6 ms', caption: 'to answer a balance query',
+    detail: 'The calls a backend makes all day, about 35× faster. getwalletinfo: 20.8 ms against 967 ms.',
+    bars: [{ label: 'Standard wallet server', value: 662.7, display: '663 ms' }, { label: 'zipherd', value: 18.6, display: '18.6 ms', ours: true }] },
+  { eyebrow: 'Big wallet · listunspent', headline: '0.5 s', caption: 'to list all 34,000 unspent notes',
+    detail: 'The same listing took 100 seconds, about 185 times longer.',
+    bars: [{ label: 'Standard wallet server', value: 100.5, display: '100 s' }, { label: 'zipherd', value: 0.539, display: '0.54 s', ours: true }] },
+  { eyebrow: 'Typical wallet · final balance', headline: '5.3×', caption: 'faster to a final balance',
     detail: 'A wallet restored over the last 100,000 blocks. zipherd\'s balance is final when it reports ready.',
-    bars: [{ label: 'Standard wallet server', value: 192, display: '192 s' }, { label: 'zipherd', value: 42.5, display: '42.5 s', ours: true }] },
+    bars: [{ label: 'Standard wallet server', value: 191.2, display: '191 s' }, { label: 'zipherd', value: 36.2, display: '36 s', ours: true }] },
 ];
 
 const RESULTS: [string, string, string, string][] = [
-  ['Big wallet ready', '~37,000 notes, birthday 4,134,000', '4,041 s', '159 s'],
-  ['getbalances / getwalletinfo', 'Big wallet, median', '655 / 966 ms', '19.5 / 21.6 ms'],
-  ['listunspent, every unspent note', 'Big wallet, ~37,000 entries, median', '104 s', '0.54 s'],
-  ['Memory at rest', 'Big wallet, 10 minutes after ready', '1,305 MB', '813 MB'],
-  ['CPU at rest', 'Big wallet, share of one core', '4.0 %', '2.8 %'],
-  ['Peak memory while syncing', 'Big wallet', '1,477 MB', '2,762 MB'],
-  ['Final balance', 'Typical wallet, 100,000 blocks, median of 3', '192 s', '42.5 s'],
-];
-
-// v0.6.5, two runs each: the mean of both.
-const RESULTS_LIVE: [string, string, string, string][] = [
-  ['getbalances while blocks arrive', 'Big wallet, median', '667 ms', '21.5 ms'],
-  ['Written to disk, 12 new blocks', 'Big wallet, each block adds notes', '19.1 MB', '1.8 MB'],
-  ['Written to disk, no new blocks', 'Big wallet at rest', '21.2 MB', '0 MB'],
+  ['Big wallet ready', '~296,000 transactions, birthday 4,134,000', '5,086 s', '178 s'],
+  ['Final balance', 'Typical wallet, 100,000 blocks, median of 3', '191 s', '36 s'],
+  ['getbalances / getwalletinfo', '34,000 unspent notes, median', '663 / 967 ms', '18.6 / 20.8 ms'],
+  ['listunspent, every unspent note', '34,000 unspent notes, median', '100 s', '0.54 s'],
+  ['getbalances while blocks arrive', '34,000 unspent notes, median', '664 ms', '21.5 ms'],
+  ['Memory at rest', 'Big wallet', '1,125 MB', '812 MB'],
+  ['CPU at rest', 'Big wallet, share of one core', '3.7 %', '2.2 %'],
+  ['Peak memory while syncing', 'Big wallet', '1,468 MB', '2,678 MB'],
+  ['Written to disk, whole big wallet test', 'First sync, then the calls', '134 GB', '12 GB'],
+  ['Written to disk, 12 new blocks', 'Each block adds notes', '11 MB', '2.2 MB'],
 ];
 
 const FEATURES = [
@@ -168,9 +164,9 @@ export default function ZipherdPage() {
           </div>
           <dl className="grid gap-0 min-w-0">
             {[
-              { value: '25×', label: 'faster to sync a wallet with 37,000 notes' },
-              { value: '19.5 ms', label: 'balance query on 37,000 notes' },
-              { value: '813 MB', label: 'at rest on that wallet, 38% less' },
+              { value: '28×', label: 'faster to sync a wallet with 296,000 transactions' },
+              { value: '18.6 ms', label: 'balance query on 34,000 unspent notes' },
+              { value: '812 MB', label: 'at rest on the big wallet, 28% less' },
             ].map(stat => <div key={stat.value} className="border-t border-cipher-border py-5 first:border-t-0 lg:first:border-t">
               <dd className="font-sans text-4xl sm:text-5xl font-medium tracking-tight tabular-nums" style={{ color: gold }}>{stat.value}</dd>
               <dt className="mt-1 text-sm text-secondary">{stat.label}</dt>
@@ -178,10 +174,10 @@ export default function ZipherdPage() {
           </dl>
         </div>
       </section>
-      <p className="mt-3 text-caption text-muted">Sync and query figures: zipherd v0.4.0 against the standard Zcash wallet server on the same server and Testnet node. Method below.</p>
+      <p className="mt-3 text-caption text-muted">Figures: zipherd v0.6.6 against the standard Zcash wallet server on the same server and Testnet node. Method below.</p>
 
       <Section id="speed" eyebrow="BENCHMARKS" title="Built for one wallet with tens of thousands of notes"
-        intro="We tested with a big wallet: a watch-only copy of a real Testnet wallet with about 37,000 notes. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
+        intro="We tested with a big wallet: a watch-only copy of a real Testnet wallet with about 296,000 transactions in its history. zipherd reads blocks straight from your node, fetches large histories in bounded passes and keeps the witness trees a send needs in its store.">
         <div className="grid gap-4 md:grid-cols-2">
           {COMPARISONS.map(item => <ComparisonCard key={item.eyebrow} item={item} />)}
         </div>
@@ -253,7 +249,7 @@ zipherd vote 1 1,17=accept`}</code></pre>
       </Section>
 
       <Section id="results" eyebrow="ALL_RESULTS" title="Every number"
-        intro={<>The zipherd v0.4.0 release against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node and wallets (2026-12-16). Both synced the full chain through NU8. The last three rows are v0.6.5 on the same setup (2026-12-23).</>}>
+        intro={<>zipherd v0.6.6 against the latest release of the standard Zcash wallet server, one wallet at a time, on the same staging server, Testnet Zakura node (2026-12-31). The big wallet kept receiving payments between the two runs. The calls were timed on one frozen copy of it, from when it held 34,000 unspent notes.</>}>
         <div className="overflow-x-auto rounded-xl border border-cipher-border">
           <table className="w-full min-w-[36rem] text-sm">
             <thead><tr className="border-b border-cipher-border text-left text-caption font-mono uppercase tracking-widest text-muted">
@@ -262,7 +258,7 @@ zipherd vote 1 1,17=accept`}</code></pre>
               <th scope="col" className="px-4 py-3 font-normal text-right">zipherd</th>
             </tr></thead>
             <tbody>
-              {[...RESULTS, ...RESULTS_LIVE].map(([measure, detail, theirs, ours]) => (
+              {RESULTS.map(([measure, detail, theirs, ours]) => (
                 <tr key={`${measure}-${detail}`} className="border-b border-cipher-border-subtle last:border-0 align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal font-sans">
                     <span className="text-primary">{measure}</span>
@@ -275,7 +271,7 @@ zipherd vote 1 1,17=accept`}</code></pre>
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-caption text-muted max-w-2xl">The standard server peaks lower while syncing. zipherd&apos;s peak is about the same for any wallet size; on machines with less than 8 GiB of memory it switches to its low-memory mode, which peaked at about 1.8 GB in our tests, for a slower sync. At ready, its typical wallet showed 0.142 TAZ too much until its backlog finished 14 s later. Every zipherd run reached the same balance.</p>
+        <p className="mt-3 text-caption text-muted max-w-2xl">The standard server peaks lower while syncing. zipherd&apos;s peak is about the same for any wallet size; on machines with less than 8 GiB of memory it switches to its low-memory mode, for a slower sync. In a test of an earlier version, that mode peaked at about 1.8 GB.</p>
       </Section>
 
       <Section id="install" eyebrow="INSTALL" title="Running in a few minutes"

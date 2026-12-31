@@ -124,7 +124,7 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
           valueBalanceSaplingZat: data.valueBalanceSaplingZat ?? null,
           valueBalanceOrchardZat: data.valueBalanceOrchardZat ?? null,
           valueBalanceIronwoodZat: data.valueBalanceIronwoodZat ?? null,
-          hasShieldedData: classification.hasShielded,
+          hasShieldedData: classification.hasShielded || data.hasSprout === true,
           inputs: data.inputs.map((i: any) => ({
             address: i.address || 'shielded',
             value: i.value,

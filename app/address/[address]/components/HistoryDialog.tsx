@@ -68,7 +68,7 @@ export function HistoryDialog({ address, onClose }: { address: string; onClose: 
               className="mt-1 w-full min-w-0 rounded-md border border-cipher-border bg-cipher-surface p-2 text-xs" />
           </label>
         </div>
-        <p className="text-xs text-muted">The first “Balance after” is the closing balance for the To date (UTC) when block times follow chain order.</p>
+        <p className="text-xs text-muted">The first “Balance after” is the balance at the end of the To date (UTC).</p>
         {isMainnet && <p className="text-xs text-muted">Daily USD prices are blank for today and missing days.</p>}
         <p role="status" className="empty:hidden text-secondary">{status}</p>
         <div className="flex justify-end gap-2">

@@ -15,6 +15,7 @@ const { getEntityLogoSrc } = loaded.exports;
 
 test('curated address-label aliases resolve to existing local entity assets', () => {
   for (const [label, entity] of [
+    ['Gemini', 'gemini'],
     ['Gemini Cold Wallet', 'gemini'],
     ['Gemini Custody', 'gemini'],
     ['Binance Hot Wallet', 'binance'],

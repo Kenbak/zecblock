@@ -60,6 +60,7 @@ export interface DailyDay {
   depositCount: number | null; withdrawalCount: number | null;
 }
 export interface DailyResponse {
+  labelVersion: string;
   status: 'ok' | 'stale'; staleReason: string | null; entity: string; from: string; to: string;
   coverage: { fromDate: string; throughDate: string; throughHeight: number; throughTime: number };
   days: DailyDay[];
@@ -86,7 +87,9 @@ export function sumDays(series: DailyDay[][]): DailyDay[] {
   if (!series.length) return [];
   return series[0].map((first, i) => {
     const same = series.map(s => s[i]);
-    if (same.some(d => d.coverage === 'none')) return { ...first, coverage: 'none', depositsZat: null, withdrawalsZat: null, depositCount: null, withdrawalCount: null };
+    if (same.some(d => d?.date !== first.date || d.coverage === 'none' || d.depositsZat == null || d.withdrawalsZat == null)) {
+      return { ...first, coverage: 'none', depositsZat: null, withdrawalsZat: null, depositCount: null, withdrawalCount: null };
+    }
     return {
       date: first.date, coverage: same.some(d => d.coverage === 'partial') ? 'partial' : 'complete',
       depositsZat: same.reduce((a, d) => a + BigInt(d.depositsZat ?? '0'), BigInt(0)).toString(),
@@ -126,10 +129,13 @@ export function chartBuckets(days: DailyDay[]): { granularity: 'day' | 'week' | 
   };
 }
 
+const HALF_ZEC = BigInt(50_000_000);
+export const roundsToZeroZec = (zat: bigint) => zat > -HALF_ZEC && zat < HALF_ZEC;
+
 /** Whole ZEC with thousands separators; exact decimals are in title text. */
 export function formatZec(zat: bigint, { signed = false } = {}) {
   const neg = zat < BigInt(0), abs = neg ? -zat : zat;
-  const whole = (abs + BigInt(50000000)) / BigInt(100000000); // half-up to whole ZEC
+  const whole = (abs + HALF_ZEC) / BigInt(100000000); // half-up to whole ZEC
   const text = `${whole.toLocaleString('en-US')} ZEC`;
   return neg ? `−${text}` : signed && zat > BigInt(0) ? `+${text}` : text;
 }
@@ -286,6 +292,7 @@ export const formatShare = (share: number) => (share === 0 ? '0%' : share === 1 
 // ─── Balances: ZEC held at labelled wallets (migration 051) ────────────────
 
 export interface BalancesResponse {
+  entity: string; labelVersion: string;
   status: 'ok' | 'stale'; staleReason: string | null;
   coverage: { throughDate: string; throughHeight: number };
   byEntity: { id: string; balanceZat: string | null }[];
@@ -316,4 +323,25 @@ export function balanceChange(days: BalancesResponse['days']) {
   if (!covered.length) return null;
   const first = BigInt(covered[0].balanceZat!), last = BigInt(covered.at(-1)!.balanceZat!);
   return { firstDate: covered[0].date, lastDate: covered.at(-1)!.date, firstZat: first, lastZat: last, changeZat: last - first };
+}
+
+/** Balance change less net in. The two datasets can be at different blocks on the open UTC day. */
+export function unclassifiedChange(balances: BalancesResponse['days'], flows: DailyDay[]) {
+  if (balances.length !== flows.length || balances.length < 2) return null;
+  let last = balances.length - 1;
+  if (balances[last].date !== flows[last].date) return null;
+  if (balances[last].coverage === 'partial' || flows[last].coverage === 'partial') last--;
+  if (last < 1) return null;
+
+  let net = BigInt(0);
+  for (let i = 0; i <= last; i++) {
+    const b = balances[i], f = flows[i];
+    if (b.date !== f.date || (i > 0 && b.date !== addDays(balances[i - 1].date, 1))) return null;
+    if (b.coverage !== 'complete' || f.coverage !== 'complete' || b.balanceZat == null ||
+        f.depositsZat == null || f.withdrawalsZat == null) return null;
+    // The opening balance already includes the first day's flows.
+    if (i > 0) net += BigInt(f.depositsZat) - BigInt(f.withdrawalsZat);
+  }
+  const change = BigInt(balances[last].balanceZat!) - BigInt(balances[0].balanceZat!);
+  return { zat: change - net, lastDate: balances[last].date };
 }

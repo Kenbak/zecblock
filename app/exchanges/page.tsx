@@ -15,7 +15,7 @@ import { readApiResponse } from '@/lib/api-client';
 import { fetchWithDeadline } from '@/lib/server-fetch';
 import {
   EXCHANGE_ENTITIES, EXCHANGE_WINDOWS, HEADLINE_IDS, WITHDRAWAL_TRACE, type BalancesResponse, type DailyResponse, type ExchangeWindow, type PriceMap, type TracesResponse,
-  balanceBuckets, balanceChange, formatShare, sumTraces, traceShares,
+  balanceBuckets, balanceChange, formatShare, roundsToZeroZec, sumTraces, traceShares, unclassifiedChange,
   chartBuckets, entityById, exactZec, formatSignedUSD, formatUSD, formatZec, parseSelection, selectionHref, sumDays, totalsOf, usdAt, usdOf, windowRange,
 } from '@/lib/exchange-flows-view';
 
@@ -87,8 +87,9 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   if (spot?.price && spot.price > 0) prices.set(to, spot.price);
   const daily = new Map(EXCHANGE_ENTITIES.map((e, i) => [e.id, perEntity[i]]));
   const selected = exchange ? entityById(exchange)! : null;
-  const headlineSeries = (selected ? [selected.id] : HEADLINE_IDS).map(id => daily.get(id)).filter((d): d is DailyResponse => d != null);
-  const available = headlineSeries.length === (selected ? 1 : HEADLINE_IDS.length);
+  const headlineIds = selected ? [selected.id] : HEADLINE_IDS;
+  const headlineSeries = headlineIds.map(id => daily.get(id)).filter((d): d is DailyResponse => d != null);
+  const available = headlineSeries.length === headlineIds.length;
   const days = available ? sumDays(headlineSeries.map(d => d.days)) : [];
   const totals = totalsOf(days);
   const chart = chartBuckets(days);
@@ -96,8 +97,8 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   const stale = headlineSeries.some(d => d.status === 'stale');
   const coveredFrom = days.find(d => d.coverage !== 'none')?.date;
   // The hub sums the headline set (Hyperunit excluded, as in the totals); one exchange is its own row.
-  const traceSums = sumTraces(traces?.byEntity ?? null, selected ? [selected.id] : HEADLINE_IDS);
-  // Share of traced withdrawals the receiving address shielded within the window; null when nothing traced.
+  const traceSums = sumTraces(traces?.byEntity ?? null, headlineIds);
+  // Share of traced withdrawals shielded directly or within the window; null when nothing traced.
   const shieldedAfter = (id: string) => {
     const one = sumTraces(traces?.byEntity ?? null, [id]);
     if (!one) return null;
@@ -106,6 +107,10 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
   };
   const largest = events?.events ?? [];
   const held = balances ? balanceChange(balances.days) : null;
+  const unclassified = balances && balances.entity === (exchange ?? 'exchanges') &&
+    available && selected?.kind !== 'bridge' && days[0]?.date === from && days.at(-1)?.date === to &&
+    headlineSeries.every((d, i) => d.entity === headlineIds[i] && d.labelVersion === balances.labelVersion)
+    ? unclassifiedChange(balances.days, days) : null;
   const heldChart = balances ? balanceBuckets(balances.days) : null;
   const heldBy = new Map((balances?.byEntity ?? []).map(b => [b.id, b.balanceZat == null ? null : BigInt(b.balanceZat)]));
   const subject = selected ? selected.name : 'labelled exchanges';
@@ -214,6 +219,11 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                     {formatZec(held.changeZat, { signed: true })} since {held.firstDate}
                   </span>}
                 </p>
+                {unclassified && !roundsToZeroZec(unclassified.zat) && (
+                  <p className="text-caption text-muted mb-3">
+                    Moved, not classified: <span className="font-mono tabular-nums text-secondary whitespace-nowrap" title={exactZec(unclassified.zat)}>{formatZec(unclassified.zat, { signed: true })}</span> net through <span className="whitespace-nowrap">{unclassified.lastDate} UTC</span>
+                  </p>
+                )}
                 <ExchangeBalanceChart points={heldChart.points} granularity={heldChart.granularity} subject={selected ? selected.name : 'exchange'} />
               </CardBody></Card>
             )}
@@ -249,7 +259,7 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
                   <th className="py-2 px-2 font-normal text-right">Out</th>
                   <th className="py-2 px-2 font-normal text-right">Net in</th>
                   <th className="py-2 px-2 font-normal text-right" title="ZEC at the exchange's labelled wallets at the end of this window">Held</th>
-                  <th className="py-2 px-4 sm:px-2 font-normal text-right" title="Share of traced withdrawn ZEC that the receiving address moved into a shielded pool within 7 days">Shielded ≤7d</th>
+                  <th className="py-2 px-4 sm:px-2 font-normal text-right" title="Share of traced ZEC withdrawn directly into a shielded pool or shielded by the recipient within 7 days">Shielded ≤7d</th>
                 </tr></thead>
                 <tbody>
                   {tableRows.map(({ entity, totals: t, usd: u }, i) => (
@@ -333,9 +343,10 @@ export default async function ExchangesPage({ searchParams }: { searchParams: Se
 
         <Card><CardBody className="space-y-2 text-sm text-secondary">
           <h2 className="chart-title">How this is counted</h2>
-          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets, change, and transactions between two labelled entities are left out, so nothing is counted twice. Net in is deposits minus withdrawals: positive means more ZEC went into exchanges, as in our bot&apos;s posts.</p>
+          <p>A deposit is a transaction that pays a labelled exchange wallet without spending from it; a withdrawal spends only from that exchange&apos;s wallets. Moves between an exchange&apos;s own wallets and change are left out. Net in is deposits minus withdrawals: positive means more ZEC went into exchanges, as in our bot&apos;s posts.</p>
+          <p>“Moved, not classified” includes fees and the net effect of transactions excluded from In and Out because they mix exchange and unlabelled inputs or move ZEC between two labelled exchanges.</p>
           <p>Held is the balance of the labelled wallets at the end of each UTC day: everything they received minus everything they spent, including moves between an exchange&apos;s own wallets and to other exchanges. It counts only the wallets we have labelled, so it is a floor, not the exchange&apos;s reserves, and labelling a new wallet adds its whole history.</p>
-          <p>What happened next follows each transaction one step. A withdrawal counts as shielded when the receiving address moves it into a shielded pool within 7 days, moved on when it is spent onward transparently, and held when it is not spent. A deposit is split by the coins that funded it. Exchanges pay out only to transparent addresses, so shielding shows up one step later; later hops are not followed.</p>
+          <p>What happened next follows each transaction one step. Most exchange withdrawals go to transparent addresses. A few go straight into a shielded pool. Both direct withdrawals into a pool and ZEC shielded by the recipient within 7 days count as shielded. ZEC spent onward transparently counts as moved on, and unspent ZEC as held. A deposit is split by the coins that funded it. We do not follow later hops.</p>
           <p>Deposits are often read as coins heading to market and withdrawals as coins moving to self-custody. That is a tendency, not proof: a deposit can be for trading into another coin or collateral, and custody services such as Coinbase Prime and Grayscale hold ZEC rather than trade it.</p>
           <p>Only labelled transparent addresses count. Unlabelled wallets and shielded activity that never touches a labelled address are invisible, so the real totals are higher. The same data is on the <Link href="/docs#exchange-flows-daily" className="text-cipher-gold hover:underline">API</Link> and the <Link href="/docs/mcp" className="text-cipher-gold hover:underline">MCP server</Link>. For swaps to other chains, see <Link href="/crosschain" className="text-cipher-gold hover:underline">cross-chain swaps</Link>.</p>
         </CardBody></Card>

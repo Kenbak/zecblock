@@ -117,6 +117,10 @@ const NEW_LABELS = [
   { address: 't3gTjgtuCZ7sc8R4E1VTWVVEGCGhoqoEpix', label: 'OKX', category: 'exchange', description: 'OKX exchange wallet', source: 'arkham' },
   { address: 't3LPSNbmmkvd167Xi9kBZvwpca7PvmeSoVE', label: 'OKX', category: 'exchange', description: 'OKX exchange wallet', source: 'arkham' },
 
+  // Checked on Arkham by the owner on 2026-12-29.
+  { address: 't3RuxpWg95m8WY8hjPJC1qrRePbxGxmFGZk', label: 'Gemini Custody', category: 'exchange', description: 'Gemini institutional custody', source: 'arkham' },
+  { address: 't1e3MzghnjV3kvFpFuzvqLDpqmoXgc3drnR', label: 'Gemini', category: 'exchange', description: 'Gemini exchange wallet', source: 'arkham' },
+
   // Funding streams (ZIP-214). These are not mining-pool addresses. The
   // separate deferred-development lockbox does not have an output address.
   { address: 't3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow', label: 'FPF / Zcash Community Grants', category: 'funding-stream', description: 'ZIP-214 FPF/ZCG funding-stream payout address (mainnet)' },

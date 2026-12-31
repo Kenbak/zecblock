@@ -25,6 +25,20 @@ test('labels resolve to entities; unknown exchange labels stay their own unposte
   assert.equal(x.entityOfLabel(''), null);
 });
 
+test('a Gemini co-spend becomes a shielded withdrawal when both inputs are labelled', () => {
+  const wallet = x.entityOfLabel('Gemini'), custody = x.entityOfLabel('Gemini Custody');
+  assert.deepEqual([wallet, custody], ['gemini', 'gemini']);
+  const tx = { txid: 'a'.repeat(64), block_height: 1, block_time: 10, value_balance: '-100000000' };
+  const spend = entity => one([
+    { ...tx, side: 'in', entity: wallet, zat: '100000000' },
+    { ...tx, side: 'in', entity, zat: '1560000' },
+    { ...tx, side: 'out', entity: wallet, zat: '1545000' },
+  ]);
+  assert.deepEqual(spend(null), { events: [], skipped: 'mixed-inputs' });
+  assert.deepEqual(spend(custody).events.map(e => [e.entity, e.direction, e.amountZat, e.counterparty]),
+    [['gemini', 'withdrawal', '100000000', 'shielded']]);
+});
+
 test('Hyperunit: the user payment is the deposit, the deposit-address sweep is internal', () => {
   const deposit = one(fx.rows.hyperunitDeposit());
   assert.equal(deposit.skipped, null);

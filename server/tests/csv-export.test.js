@@ -91,7 +91,7 @@ test('block 3733700 exports the public deposit and leaves the private amount hid
   });
   renderToStaticMarkup(React.createElement(BlockTransactionsSection, { data }));
   const cells = data.transactions.map(tx => ['ins', 'outs', 'value'].map(id =>
-    renderToStaticMarkup(columns.find(c => c.id === id).cell(tx)).replace(/<[^>]+>/g, '')));
+    renderToStaticMarkup(columns.find(c => c.id === id).cell(tx)).split(/[<>]/).filter((_, i) => i % 2 === 0).join('')));
   assert.deepEqual(cells, [['3', '2', '0.3020'], ['2', '2', 'hidden']]);
   assert.deepEqual(csv, [
     '"TXID","Type","Inputs","Outputs","Amount (ZEC)","Shielded inputs","Shielded outputs"',

@@ -110,16 +110,28 @@ test('a changed or missing balance on the second page clears the first page too'
   }
 });
 
+test('a From date reads on to the first transaction to check the balances, and blanks them when they do not add up', async () => {
+  for (const [balance, unavailable, first] of [['150', false, '"0.0000015"'], ['151', true, '""'], ['149', true, '""']]) {
+    let calls = 0;
+    const result = await run(async () => ++calls === 1
+      ? page(Array.from({ length: 100 }, (_, i) => tx(i, i ? -5 * 3600 : 0)), 150, 'older', balance)
+      : page(Array.from({ length: 50 }, (_, i) => tx(100 + i, -86400)), 150, null, balance), { from: day, currency: 'TAZ' });
+    assert.equal(calls, 2);
+    assert.equal(result.count, 1);
+    assert.equal(result.balancesUnavailable, unavailable);
+    assert.deepEqual(balances(result), [first]);
+  }
+});
+
 test('history follows opaque cursors serially and includes both UTC boundaries, stopping below From', async () => {
   const calls = [], waits = [], progress = [];
   const result = await run(async url => {
     calls.push(url);
-    const balance = '2100000000000300';
-    if (calls.length === 1) return page(Array.from({ length: 100 }, (_, i) => tx(i, 86400)), 300, 'abc+d=', balance);
+    if (calls.length === 1) return page(Array.from({ length: 100 }, (_, i) => tx(i, 86400)), 300, 'abc+d=');
     if (calls.length === 2) return page([
       tx(100, 86399, '2100000000000000'), tx(101, 0, -1), tx(102, 0, 0),
       ...Array.from({ length: 97 }, (_, i) => tx(103 + i, -4 * 3600)),
-    ], 300, 'older', balance);
+    ], 300, 'older');
     return ok({ points: [{ date: day, priceUsd: 12.34 }] });
   }, { from: day, to: day, progress: (...args) => progress.push(args), sleep: async ms => waits.push(ms) });
   assert.deepEqual(calls, ['/v1/addresses/t1example?limit=100', '/v1/addresses/t1example?limit=100&page=2&cursor=abc%2Bd%3D',
@@ -127,8 +139,7 @@ test('history follows opaque cursors serially and includes both UTC boundaries, 
   assert.deepEqual(waits, [700, 700]);
   assert.deepEqual(progress, [[100, 300], [200, 300]]);
   assert.equal(result.count, 3);
-  assert.equal(result.balancesUnavailable, false);
-  assert.deepEqual(balances(result), ['"21000000.000002"', '"0.000002"', '"0.00000201"']);
+  assert.equal(result.balancesUnavailable, true);
   assert.match(result.csv, /2026-01-05T23:59:59Z","received","21000000","12.34"/);
   assert.match(result.csv, /2026-01-05T00:00:00Z","sent","-0.00000001","12.34"/);
   assert.match(result.csv, /"sent","0","12.34"/);
@@ -175,9 +186,9 @@ test('10,000 rows read marks a truncated file even when all rows are outside the
     assert.equal(calls, 100);
     assert.match(result.csv, /Amount \(TAZ\)/);
     assert.equal(result.partial, total > 10000);
-    assert.equal(result.balancesUnavailable, false);
+    assert.equal(result.balancesUnavailable, total > 10000);
     assert.equal(result.count, to ? 0 : 10000);
-    if (!to) assert.equal(balances(result)[9999], total === 10000 ? '"0.00000001"' : '"0.00000002"');
+    if (!to) assert.equal(balances(result)[9999], total === 10000 ? '"0.00000001"' : '""');
     if (result.partial) {
       assert.match(result.filename, /-partial\.csv$/);
       assert.equal(result.csv.trimEnd().split('\r\n').at(-1), `"${partialNotice}","","","","","","",""`);

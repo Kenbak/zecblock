@@ -107,6 +107,8 @@ export async function exportAddressHistory({
     }
     snapshot ??= pagination;
     const { total, hasNext, nextCursor, snapshotHeight } = pagination;
+    // Too long to read to its beginning, so its balances could not be checked.
+    if (total > LIMIT) balance = null;
     if (!Number.isSafeInteger(total) || total < 0 || total !== snapshot.total || !Number.isSafeInteger(snapshotHeight) ||
         snapshotHeight !== snapshot.snapshotHeight || !Array.isArray(transactions) ||
         transactions.length !== Math.min(100, total - seen.size) ||
@@ -143,7 +145,8 @@ export async function exportAddressHistory({
       if (balance !== BigInt(0)) balance = null;
       break;
     }
-    if (pastStart) break;
+    // Balances are only written once the whole history adds up to zero, so read on to check them.
+    if (pastStart && balance === null) break;
     if (seen.size >= LIMIT) {
       partial = true;
       break;

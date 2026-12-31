@@ -534,9 +534,11 @@ async function readSwaps(pool, q, { v2 = false, now = new Date(), venue = 'near'
       conditions.push(`source_amount_usd<=${bind(f.maxUsd)}::numeric`);
     if (f.search) {
       const p = bind(f.search);
-      conditions.push(
-        `(deposit_address=${p} OR payload->>'recipient'=${p} OR ${p}=ANY(source_tx_hashes) OR ${p}=ANY(dest_tx_hashes) OR ${p}=ANY(senders) OR payload->>'intentHashes'=${p} OR payload->'nearTxHashes' @> jsonb_build_array(${p}::text))`,
-      );
+      const match = /^0x/i.test(f.search)
+        ? `lower(deposit_address)=lower(${p}) OR lower(payload->>'recipient')=lower(${p})
+           OR EXISTS (SELECT 1 FROM unnest(source_tx_hashes || dest_tx_hashes || senders) AS item WHERE lower(item)=lower(${p}))`
+        : `deposit_address=${p} OR payload->>'recipient'=${p} OR ${p}=ANY(source_tx_hashes) OR ${p}=ANY(dest_tx_hashes) OR ${p}=ANY(senders)`;
+      conditions.push(`(${match} OR payload->>'intentHashes'=${p} OR payload->'nearTxHashes' @> jsonb_build_array(${p}::text))`);
     }
     if (cursor)
       conditions.push(

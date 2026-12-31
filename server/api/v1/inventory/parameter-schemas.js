@@ -86,7 +86,7 @@ function getQueryConstraint(route, name) {
       sourceAsset: {type:'string',maxLength:256,description:'Exact upstream originAsset identifier.'},
       destAsset: {type:'string',maxLength:256,description:'Exact upstream destinationAsset identifier.'},
       referral: {type:'string',maxLength:256,description:'Exact upstream referral value.'},
-      search: {type:'string',maxLength:200,description:'Exact deposit, recipient or sender address, or source/destination transaction hash.'},
+      search: {type:'string',maxLength:200,description:'Exact deposit, recipient or sender address, or source/destination transaction hash. Values starting with 0x or 0X ignore letter case.'},
       minUsd: {type:'number',minimum:0,maximum:1e12,description:'Inclusive source-side USD minimum (up to 8 decimal places).'},
       maxUsd: {type:'number',minimum:0,maximum:1e12,description:'Inclusive source-side USD maximum (up to 8 decimal places).'},
       from: {type:'string',format:'date-time',description:'Inclusive UTC ISO timestamp, overrides the period start.'},

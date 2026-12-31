@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { detectAddressType } from '@/lib/zcash';
-import { parseSearchInput } from '@/lib/search-input';
+import { isHexPrefixed, parseSearchInput } from '@/lib/search-input';
 import { finalizerAddressMap, finalizerKeyFromAddress, isFinalizerAddress } from '@/lib/finalizer-address';
 import { useCrosslinkStatus } from '@/hooks/useCrosslinkStatus';
 import { findAddressByLabel, searchAddressesByLabel, fetchOfficialLabels } from '@/lib/address-labels';
@@ -25,6 +25,7 @@ const EXAMPLE_BLOCK = isCrosslink
 
 // A page every visitor of this network can open by typing its name.
 const EXAMPLE_PAGE = isCrosslink ? 'finalizers' : 'shielded pools';
+const NO_MATCH = 'No matching page, address, transaction, block, label or name.';
 
 // Shortened ids as the explorer displays them: a bare prefix, or
 // "5b34c8b44d...ec9e77". The API applies the authoritative limits.
@@ -189,7 +190,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     if (value.length > 0 && !siteSearch.current) void loadSiteSearch();
     const isId = !!href || detectAddressType(value) !== 'invalid'
       || (isCrosslink && isFinalizerAddress(value))
-      || !isNaN(Number(value))
+      || isHexPrefixed(value) || !isNaN(Number(value))
       // Eight hex characters can start a hash; a shorter run can be a word ("fee").
       || /^[a-fA-F0-9]{8,}$/.test(value);
     if (value.length < 2 || isId) {
@@ -277,7 +278,7 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
     if (isValidName(lower)) return navigate(`/name/${encodeURIComponent(lower)}`);
     const loose = site?.searchSite(value, NETWORK, 1)[0];
     if (loose) return openSite(loose);
-    setIdSearch({ status: 'message', message: 'No matching page, address, transaction, block, label or name.' });
+    setIdSearch({ status: 'message', message: NO_MATCH });
   };
 
   // A short run of hex letters is too short for an id, but it can be a word a page is named for.
@@ -323,6 +324,12 @@ export function SearchBar({ compact = false, subtitle, onNavigate }: SearchBarPr
       .replace(/[<>\"']/g, '')
       .replace(/javascript:/gi, '')
       .replace(/on\w+=/gi, '');
+
+    // Number accepts hexadecimal heights and short 0x strings also pass name validation.
+    if (isHexPrefixed(trimmedQuery)) {
+      setIdSearch({ status: 'message', message: NO_MATCH });
+      return;
+    }
 
     if (trimmedQuery.length > 500) {
       console.warn('Query too long, truncating');

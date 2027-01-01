@@ -6163,7 +6163,7 @@
   {
     "method": "GET",
     "path": "/v1/addresses/:address",
-    "description": "Address summary and snapshot-paginated transaction history. An address from another network returns HTTP 400 with code ADDRESS_WRONG_NETWORK. Send page and limit; follow pagination.nextCursor, prevCursor or lastCursor with the corresponding page. Cursors expire after one hour, a service restart or a reorg (409: reload without cursor). Numeric pages are supported within 100,000 rows of either end; use cursors for deeper traversal. Overview balances are current; pagination.total and snapshotHeight describe the frozen history.",
+    "description": "Address summary and snapshot-paginated transaction history. Send page and limit; follow pagination.nextCursor, prevCursor or lastCursor with the corresponding page. Cursors expire after one hour, a service restart or a reorg (409: reload without cursor). Numeric pages are supported within 100,000 rows of either end; use cursors for deeper traversal. Overview balances are current; pagination.total and snapshotHeight describe the frozen history.",
     "category": "address",
     "query": [
       "cursor",

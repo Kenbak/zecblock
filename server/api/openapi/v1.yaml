@@ -3320,7 +3320,7 @@ paths:
                       miner_pool_region: US/CN
                       miner_pool_is_funding_stream: false
                       miner_pool_attribution: payout-address
-                      coinbase_text: '.'
+                      coinbase_text: .
                     meta:
                       requestId: a0220e16-9663-472c-92d0-d46926756210
                       network: mainnet

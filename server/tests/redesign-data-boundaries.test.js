@@ -111,13 +111,15 @@ test('exact ZEC keeps every zatoshi and at least four decimals', () => {
   assert.equal(formatZecExact(Number.NaN), '—');
 });
 
-test('mining ticks use distinct UTC days or months according to the selected period', () => {
+test('mining ticks use distinct UTC days, or months with the year for a long span', () => {
   const { miningDateAxis } = load('lib/utils.ts');
-  for (const period of ['30d', '90d', '1y', 'all']) {
-    const dates = ['2017-05-11', '2017-05-12', '2017-05-12T23:59:00Z'];
-    const long = period === '1y' || period === 'all';
-    if (long) dates.push('2018-05-11');
-    const { ticks, tickFormatter } = miningDateAxis(period, dates.map(Date.parse));
-    assert.deepEqual(ticks.map(tickFormatter), long ? ['May 2017', 'May 2018'] : ['May 11', 'May 12']);
-  }
+  const labels = dates => {
+    const { ticks, tickFormatter } = miningDateAxis(dates.map(Date.parse));
+    return ticks.map(tickFormatter);
+  };
+  assert.deepEqual(labels(['2017-05-11', '2017-05-12', '2017-05-12T23:59:00Z']), ['May 11', 'May 12']);
+  assert.deepEqual(labels(['2017-05-11', '2017-05-12', '2018-05-11']), ['May 2017', 'May 2018']);
+  // A short history stays readable whatever period is selected.
+  assert.equal(labels(Array.from({ length: 30 }, (_, day) => `2027-01-${String(day + 1).padStart(2, '0')}`)).length, 30);
+  assert.deepEqual(labels([]), []);
 });

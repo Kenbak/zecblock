@@ -68,6 +68,7 @@ test('block range errors identify the excessive field and keep the API limit inc
     const fees = field === 'min_fees';
     parseBlockFilters({ [field]: fees ? '21000000' : '2147483647' });
     assert.throws(() => parseBlockFilters({ [field]: fees ? '21000000.00000001' : '2147483648' }),
-      error => error.status === 400 && error.field === field && /too large|exceeds/.test(error.message));
+      error => error.status === 400 && error.field === field && /too large/.test(error.message));
   }
+  assert.throws(() => parseBlockFilters({ max_fees: '100000000.5' }), /max_fees is too large/);
 });

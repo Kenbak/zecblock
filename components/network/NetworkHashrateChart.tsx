@@ -109,7 +109,7 @@ export function NetworkHashrateChart() {
               domain={['dataMin', 'dataMax']}
               stroke={colors.axis}
               tick={{ fill: colors.axis, fontSize: 12 }}
-              {...miningDateAxis(period, points.map(point => point.timestamp))}
+              {...miningDateAxis(points.map(point => point.timestamp))}
             />
             <YAxis tickLine={false} axisLine={false}
               stroke={colors.axis}

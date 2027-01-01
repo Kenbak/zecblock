@@ -138,7 +138,7 @@ export function BlockFilters({ values }: { values: BlockFilterValues }) {
                     const value = values[key];
                     return <label key={bound} className="min-w-0 text-xs text-muted">
                       {bound === 'min' ? 'Minimum' : 'Maximum'}
-                      <input type={metric === "fees" ? "text" : "number"} inputMode={metric === "fees" || metric === "size" ? "decimal" : "numeric"} pattern={metric === "fees" ? "[0-9]+(\\.[0-9]{1,8})?" : undefined} name={key} aria-label={`${label}: ${bound === 'min' ? 'minimum' : 'maximum'}`} min="0" step={step} defaultValue={value && metric === 'size' ? Number(value) / 1000 : value} placeholder="Any" className={`${field} mt-1 w-full`} />
+                      <input type={metric === "fees" ? "text" : "number"} inputMode={metric === "fees" || metric === "size" ? "decimal" : "numeric"} pattern={metric === "fees" ? "[0-9]+(\\.[0-9]{1,8})?" : undefined} name={key} aria-label={`${label}: ${bound === 'min' ? 'minimum' : 'maximum'}`} min="0" step={step} defaultValue={value && metric === 'size' ? (Number.isFinite(Number(value)) ? Number(value) / 1000 : undefined) : value} placeholder="Any" className={`${field} mt-1 w-full`} />
                     </label>;
                   })}
                 </div>

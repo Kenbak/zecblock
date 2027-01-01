@@ -56,7 +56,7 @@ const metricColumns = {
   txs: 'b.transaction_count',
 };
 function metricValue(value, name, fees) {
-  if (typeof value === 'string' && /^\d+$/.test(value) && Number(value) > (fees ? 21000000 : 2147483647))
+  if (typeof value === 'string' && (fees ? /^\d+(?:\.\d+)?$/ : /^\d+$/).test(value) && Number(value) > (fees ? 21000000 : 2147483647))
     throw tooLarge(name, fees ? '21,000,000 ZEC' : '2,147,483,647');
   if (typeof value !== 'string' || !(fees ? /^\d{1,8}(?:\.\d{1,8})?$/ : /^\d{1,10}$/).test(value))
     throw invalidFilter(name, `${name} must be a non-negative ${fees ? 'ZEC amount with at most 8 decimals' : 'integer'}`);

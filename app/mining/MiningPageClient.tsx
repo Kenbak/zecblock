@@ -252,7 +252,7 @@ function MinerBehaviorSection() {
                 stroke={colors.axis}
                 tick={{ fill: colors.axis, fontSize: 12 }}
                 minTickGap={32}
-                {...miningDateAxis(period, chartData.map(point => point.date))}
+                {...miningDateAxis(chartData.map(point => point.date))}
               />
               <YAxis tickLine={false} axisLine={false}
                 stroke={colors.axis}

@@ -641,6 +641,7 @@ test('block filter errors match API units and disable polling only for invalid r
       assert.ok(problem.message.includes(display));
     }
   }
+  assert.match(blockFilterProblem({ min_size: '1.5' }).message, /whole number of bytes/);
   assert.equal(blockFilterProblem({ min_height: '3', max_height: '2' }).field, 'max_height');
   assert.equal(blockFilterProblem({ from: '2026-03-02', to: '2026-03-01' }).field, 'to');
   assert.equal(blockFilterProblem({ min_size: '1', max_size: '20', order: 'fees_desc' }), null);

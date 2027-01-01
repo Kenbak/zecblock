@@ -28,7 +28,7 @@ export function blockFilterProblem(values: BlockFilterValues) {
         return { field, message: `${label} is too large. The highest value allowed is ${display}.` };
       }
       if (!pattern.test(value)) {
-        return { field, message: `Enter ${fees ? 'a non-negative ZEC amount with up to 8 decimals' : 'a non-negative whole number'} for ${label.toLowerCase()}.` };
+        return { field, message: `Enter ${fees ? 'a non-negative ZEC amount with up to 8 decimals' : `a non-negative whole number${metric === 'size' ? ' of bytes' : ''}`} for ${label.toLowerCase()}.` };
       }
     }
     const min = values[`min_${metric}`];

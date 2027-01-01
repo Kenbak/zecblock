@@ -135,9 +135,10 @@ export function formatDateLabelUTC(value: string | number): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-/** Keep one tick per UTC day or month, including when a live sample follows midnight. */
-export function miningDateAxis<T extends number | string>(period: string, dates: T[]) {
-  const long = period === '1y' || period === 'all';
+/** One tick per UTC month when the data spans more than 120 days, otherwise one per UTC day. */
+export function miningDateAxis<T extends number | string>(dates: T[]) {
+  const times = dates.map(value => new Date(value).getTime()).filter(Number.isFinite);
+  const long = times.length > 1 && times[times.length - 1] - times[0] > 120 * 86_400_000;
   const formatter = new Intl.DateTimeFormat('en-US', {
     month: 'short', timeZone: 'UTC', ...(long ? { year: 'numeric' } : { day: 'numeric' }),
   });

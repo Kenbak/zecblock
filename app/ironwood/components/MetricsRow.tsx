@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BrandLogo } from '@/components/BrandLogo';
 import { fmtValue, type CurrencyMode } from '@/hooks/useCurrencyToggle';
 import type { ChartColors, Overview } from './types';
 import { KpiCell, KpiRow } from './ui';
@@ -126,9 +127,7 @@ export function MetricsRow({
 
           {/* Brand footer */}
           <div className="mt-6 flex items-center justify-center gap-2.5 border-t border-cipher-border/20 pt-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/zecblock-mark.svg" alt="" width={20} height={20} className="h-5 w-5 object-contain" />
-            <span className="text-caption font-semibold font-mono text-cipher-gold-bright tracking-tight">ZecBlock</span>
+            <BrandLogo compact />
             <span className="text-caption font-mono text-muted">zecblock.com</span>
           </div>
 

@@ -156,3 +156,12 @@ Masthead correction (2026-09-05): navigation categories now align immediately af
 ### Privacy identity follow-up — 2026-09-07
 
 Gold is the shared shielded identity. Ironwood keeps a softer honey-gold pool identity permanently; Orchard remains purple, Sapling green, Sprout slate and transparent steel. Aggregate shielded and its child pools must be shown at separate levels or in separate views, never as additive competing series. Labels, shield/arrow shapes, patterns and pool names carry meaning alongside color; the subtle difference between the two golds is not a category key by itself. Small light-mode privacy labels/outlines use darker role-specific ink; chart fills and brand/action gold retain their documented colors. Generic gold/purple tokens must not be reassigned globally. Use `lib/privacy-palette.ts`, chart/flow adapters and CSS `cipher-shielded`/`cipher-ironwood` roles. Badge, transaction-category, pool registry, canvas and Three.js consumers share these identities. Miner reward outcomes use neutral held balances so held and shielded do not become two gold series.
+
+## Z-Cut mark
+
+The brand mark is a gold `#F8BC21` block with a Z cut through it, set beside a single-colour `ZecBlock` wordmark. It replaces the plain gold square. Single gold cells in block grids stay plain squares.
+
+- Keep the mark geometry in `public/brand/zecblock-mark.svg` and the 844×196 logotype unchanged.
+- On light backgrounds, use the logotype, or the mark on its graphite tile (`public/brand/zecblock-favicon.svg`). Do not place the bare gold mark on white.
+- Favicons use a version of the mark aligned to whole pixels at 16, 32 and 48px. Avatars and app icons set the mark at 600 of 1024.
+- Run `node scripts/build-brand-icons.mjs` to regenerate favicons, app icons and avatars.

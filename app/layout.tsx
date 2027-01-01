@@ -90,7 +90,7 @@ const siteJsonLd = {
       name: 'ZecBlock',
       alternateName: 'CipherScan',
       url: 'https://zecblock.com/',
-      logo: 'https://zecblock.com/brand/zecblock-mark.svg',
+      logo: 'https://zecblock.com/icon-512.png',
       sameAs: [
         'https://x.com/zecblock',
         'https://github.com/Kenbak/zecblock',

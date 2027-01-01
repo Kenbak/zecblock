@@ -48,7 +48,7 @@ function fireNotification(period: number) {
   try {
     new Notification('Staking window is open', {
       body: `Staking period #${period}: ${STAKING_DAY_WINDOW.toLocaleString()} blocks to stake, unstake or withdraw.`,
-      icon: '/brand/zecblock-mark.svg',
+      icon: '/icon-192.png',
       tag: `staking-period-${period}`,
     });
   } catch {

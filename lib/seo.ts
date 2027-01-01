@@ -85,7 +85,7 @@ export function getSiteCopy(): { title: string; description: string; keywords: s
 }
 
 // Social platforms cache card images by URL. Bump this when app/opengraph-image.tsx changes.
-const SHARE_IMAGE_VERSION = '2026-12-11';
+const SHARE_IMAGE_VERSION = '2027-01-01';
 
 function absoluteUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;

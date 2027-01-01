@@ -58,7 +58,7 @@ export function DonateButton({ compact = false, variant = 'default' }: DonateBut
   };
 
   const qrSize = 180;
-  const logoSize = Math.round(qrSize * 0.09);
+  const logoSize = Math.round(qrSize * 0.14);
   const clearZone = Math.round(qrSize * 0.25);
 
   const modalContent = showModal ? (
@@ -128,7 +128,7 @@ export function DonateButton({ compact = false, variant = 'default' }: DonateBut
                   />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src="/brand/zecblock-mark.svg"
+                    src="/brand/zecblock-favicon.svg"
                     alt=""
                     width={logoSize}
                     height={logoSize}

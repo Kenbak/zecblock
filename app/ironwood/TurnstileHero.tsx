@@ -9,6 +9,7 @@
  * - Play: auto-advance through boundaries as timelapse
  */
 
+import { BrandLogo } from '@/components/BrandLogo';
 import { ChartWatermark } from '@/components/ChartWatermark';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
@@ -453,14 +454,8 @@ export function TurnstileHero(props: TurnstileHeroProps) {
               <span className="tabular-nums">block {(mode === 'live' ? tipHeight : sceneState.blockHeight).toLocaleString()}</span>
             </div>
             <div className="order-2 flex items-center justify-center gap-2 sm:order-1 sm:min-w-0 sm:justify-start">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/zecblock-mark.svg" alt="" width={20} height={20} className="h-5 w-5 shrink-0 object-contain" />
-              <div className="flex flex-col items-center sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:gap-y-0">
-                <span className="text-caption font-semibold font-mono text-cipher-gold-bright tracking-tight">
-                  ZecBlock
-                </span>
-                <ChartWatermark className="!p-0" />
-              </div>
+              <BrandLogo compact />
+              <ChartWatermark className="!p-0" />
             </div>
           </div>
         </div>

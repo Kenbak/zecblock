@@ -157,7 +157,7 @@ export default function LearnPage() {
 
     <section id="reading" className={styles.section}>
       <SectionTitle number="05" title="Go beyond the basics" description="Longer reads on the technology, the ideas and the case for private money." />
-      <div className={styles.twoColumns}>
+      <div className={styles.readingGrid}>
         <article className={styles.readingCard}>
           <span className={styles.eyebrow}>Guide · Maxime Desalle</span>
           <h3>Mastering Zcash</h3>
@@ -169,6 +169,12 @@ export default function LearnPage() {
           <h3>The case for Zcash</h3>
           <p>Frank Braun’s personal investment thesis, exploring financial privacy and Zcash’s potential. Read it as the author’s perspective, with figures in their original date context.</p>
           <Destination href="https://frankbraun.org/zecbag/" className={styles.textLink}>Read Frank Braun’s thesis <Arrow external /></Destination>
+        </article>
+        <article className={styles.readingCard}>
+          <span className={styles.eyebrow}>Investor guide · ZEC Desk</span>
+          <h3>Zcash for investors</h3>
+          <p>An independently run, open-source site on the investment case for Zcash: the thesis, the critiques, the history, live data and the post-quantum roadmap. It cites and dates its sources.</p>
+          <Destination href="https://zecdesk.com/" className={styles.textLink}>Visit ZEC Desk <Arrow external /></Destination>
         </article>
       </div>
       <SectionTransition href="#resources" label="Explore the ecosystem" />

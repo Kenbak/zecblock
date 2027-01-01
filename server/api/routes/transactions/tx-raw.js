@@ -27,9 +27,9 @@ async function mapWithConcurrency(items, limit, fn) {
 // Get raw transaction hex (via RPC)
 router.get('/api/tx/:txid/raw', async (req, res) => {
   try {
-    const { txid } = req.params;
+    const txid = req.params.txid?.toLowerCase();
 
-    if (!txid || !/^[a-fA-F0-9]{64}$/.test(txid)) {
+    if (!txid || !/^[a-f0-9]{64}$/.test(txid)) {
       return res.status(400).json({ error: 'Invalid transaction ID' });
     }
 
@@ -51,9 +51,9 @@ router.get('/api/tx/:txid/raw', async (req, res) => {
 
 router.get('/api/tx/:txid/verbose', async (req, res) => {
   try {
-    const { txid } = req.params;
+    const txid = req.params.txid?.toLowerCase();
 
-    if (!txid || !/^[a-fA-F0-9]{64}$/.test(txid)) {
+    if (!txid || !/^[a-f0-9]{64}$/.test(txid)) {
       return res.status(400).json({ error: 'Invalid transaction ID' });
     }
 

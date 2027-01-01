@@ -29,6 +29,9 @@ async function startApi(t) {
   app.use(require('../../routes/blocks'));
   app.use(require('../../routes/mining'));
   app.use(require('../../routes/transparent'));
+  app.use(require('../../routes/network'));
+  app.use(require('../../routes/pools'));
+  app.use(require('../../routes/stats'));
   return async (path, status = 400) => {
     const res = await fetch(base + path);
     assert.equal(res.status, status);
@@ -39,6 +42,20 @@ async function startApi(t) {
     return problem;
   };
 }
+
+test('calendar errors identify the public query parameter', async t => {
+  const get = await startApi(t);
+  for (const [path, field] of [
+    ['shielded-pools/turnstile?', 'since'],
+    ['network/price/at?', 'date'],
+    ['stats/shielded-count?', 'since'],
+    ['stats/shielded-daily?since=2026-01-01&', 'until'],
+  ]) {
+    const problem = await get(`/v1/${path}${field}=2026-02-31`);
+    assert.ok(problem.detail.includes(field));
+    assert.doesNotMatch(problem.detail, /2026-02-31/);
+  }
+});
 
 test('transaction validation identifies the public path parameter', async t => {
   const get = await startApi(t);

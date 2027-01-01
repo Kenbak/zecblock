@@ -8,6 +8,101 @@ async function withServer(app, run) {
   try { return await run(`http://127.0.0.1:${server.address().port}`); } finally { await new Promise((r) => server.close(r)); }
 }
 
+for (const [path, field] of [
+  ['/api/pools/turnstile', 'since'],
+  ['/api/price/at', 'date'],
+  ['/api/stats/shielded-count', 'since'],
+  ['/api/stats/shielded-daily', 'since'],
+  ['/api/stats/shielded-daily?since=2026-01-01', 'until'],
+]) test(`${path} validates ${field} before reading data`, async () => {
+  const app = express();
+  const calls = [];
+  app.locals.pool = { query: async () => { calls.push('query'); return { rows: [{ ready: true }] }; } };
+  app.locals.redisClient = { isOpen: true, get: async () => { calls.push('get'); return '{}'; } };
+  for (const route of ['network', 'pools', 'stats']) app.use(require(`../routes/${route}`));
+  await withServer(app, async base => {
+    const url = base + path + (path.includes('?') ? '&' : '?') + field + '=';
+    const invalid = ['2026-02-31', 'garbage', '2026-13-01', `2026-01-01&${field}=2026-01-02`];
+    if (path.includes('/stats/')) invalid.push('2026-02-31T00:00:00Z', '2026-01-01T90:00:00Z');
+    else invalid.push('2026-12-20T00:00:00Z', '0000-01-01');
+    for (const value of invalid) {
+      const response = await fetch(url + value);
+      assert.equal(response.status, 400, value);
+      const body = await response.json();
+      assert.ok(body.error.includes(field));
+      assert.ok(!body.error.includes(value));
+      if (path.includes('/stats/')) assert.equal(body.success, false);
+      assert.deepEqual(calls, []);
+    }
+  });
+});
+
+test('calendar days and shielded timestamps retain their query boundaries', async () => {
+  const app = express();
+  const calls = [];
+  app.locals.pool = { query: async (sql, params) => {
+    calls.push(params);
+    return { rows: sql.includes('AS ready') ? [{ ready: true }] : [{ total: 1 }] };
+  } };
+  for (const route of ['network', 'pools', 'stats']) app.use(require(`../routes/${route}`));
+  await withServer(app, async base => {
+    const get = async path => {
+      const response = await fetch(base + '/api/' + path);
+      assert.equal(response.status, 200, path);
+      return response.json();
+    };
+    assert.equal((await get('pools/turnstile')).since, '2020-01-01');
+    assert.equal((await get('pools/turnstile?since=')).since, '2020-01-01');
+    await get('stats/shielded-daily?since=2026-12-20&until=');
+    assert.equal((await get('pools/turnstile?since=2024-02-29')).since, '2024-02-29');
+    assert.equal((await get('price/at?date=2024-02-29')).date, '2024-02-29');
+    const since = '2026-12-20T00:00:00Z';
+    const until = '2026-12-21T02:30:00+02:00';
+    await get('stats/shielded-count?since=2026-12-20');
+    await get('stats/shielded-count?since=' + since + '&detailed=true');
+    await get('stats/shielded-daily?' + new URLSearchParams({ since, until }));
+    const start = Date.parse(since) / 1000;
+    assert.deepEqual(calls.slice(-3), [[start], [start], [start, Date.parse(until) / 1000]]);
+  });
+});
+
+test('transaction lookups use lowercase IDs for every path', async () => {
+  const app = express();
+  const id = 'ab12'.repeat(16);
+  const lookups = [];
+  app.locals.pool = { query: async (sql, params) => {
+    if (params) lookups.push(params[0]);
+    const found = sql.includes('FROM transactions t') && params?.[0] === id;
+    return { rows: found ? [{ txid: id }] : [] };
+  } };
+  app.locals.findLinkedTransactions = async (_, txid) => {
+    lookups.push(txid);
+    return { txid, totalMatches: 0 };
+  };
+  app.locals.callZebraRPC = async (_, [txid]) => {
+    lookups.push(txid);
+    return '00';
+  };
+  app.use(require('../routes/transactions'));
+  await withServer(app, async base => {
+    for (const path of ['tx/ID', 'seo/tx/ID', 'tx/ID/linkability', 'tx/ID/raw', 'tx/ID/verbose']) {
+      const get = async txid => {
+        const response = await fetch(base + '/api/' + path.replace('ID', txid));
+        assert.equal(response.status, 200, path);
+        const body = await response.json();
+        assert.equal(body.txid, id);
+        return body;
+      };
+      assert.deepEqual(await get(id.toUpperCase()), await get(id));
+    }
+    assert.ok(lookups.every(txid => txid === id));
+    assert.equal((await fetch(base + '/api/tx/invalid/raw')).status, 400);
+  });
+  const upper = id.toUpperCase();
+  assert.deepEqual(schemas.txRawBatch.body.parse({ txids: [upper] }).txids, [upper]);
+  assert.equal(schemas.privacyLinkageEdges.query.parse({ txid: upper }).txid, upper);
+});
+
 test('schema defaults and coercion reach the handler under Express 5', async () => {
   const app = express();
   app.get('/q', validate('privacyBatchRisks'), (req, res) => res.json(req.query));

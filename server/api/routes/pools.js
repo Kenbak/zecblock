@@ -12,7 +12,7 @@ const { logSafeError } = require('../lib/safe-log');
 const { bonsaiSupply } = require('../lib/bonsai-supply');
 const { valuePoolZat } = require('../lib/lockbox-streams');
 const { PERIOD_DAYS, ACTIVITY_SQL, activityWindow, activityRangeWindow, activityResponse } = require('../lib/pool-activity');
-const { DayRangeError, addDays, parseDayRange, utcDay } = require('../lib/utc-day-range');
+const { DayRangeError, addDays, parseDayRange, utcDay, validDate } = require('../lib/utc-day-range');
 const router = express.Router();
 
 let pool, redisClient, callZebraRPC;
@@ -334,6 +334,11 @@ async function isTurnstileViewReady(pg) {
 
 router.get('/api/pools/turnstile', async (req, res) => {
   try {
+    const since = req.query.since || '2020-01-01';
+    if (!validDate(since) || since.startsWith('0000-')) {
+      return res.status(400).json({ error: 'since must be a calendar date (YYYY-MM-DD).' });
+    }
+
     // Fast-path: if view is rebuilding, return immediately
     const viewReady = await isTurnstileViewReady(pool);
     if (!viewReady) {
@@ -345,7 +350,6 @@ router.get('/api/pools/turnstile', async (req, res) => {
       });
     }
 
-    const since = req.query.since || '2020-01-01';
     const cacheKey = `zcash:pools:turnstile:v3:${since}`;
 
     const data = await cached(cacheKey, 600, async () => {

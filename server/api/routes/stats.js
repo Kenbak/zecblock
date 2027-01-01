@@ -12,6 +12,7 @@ const router = express.Router();
 const { getShieldedCountSince, getShieldedCountSimple, getShieldedCountDaily } = require('../stats-queries');
 const { calculatePrivacyScore, fetchPrivacyScoreInputs } = require('../../lib/privacy-score');
 const { logSafeError } = require('../lib/safe-log');
+const { validDate } = require('../lib/utc-day-range');
 
 // Dependencies will be injected via middleware
 let pool;
@@ -178,6 +179,26 @@ router.get('/api/privacy-stats', async (req, res) => {
   }
 });
 
+function validStatsDate(value) {
+  if (typeof value !== 'string' || !validDate(value.slice(0, 10))) return false;
+  if (value.length === 10) return true;
+  return /^T\d{2}:\d{2}/i.test(value.slice(10)) && Number.isFinite(Date.parse(value));
+}
+
+function validateSince(req, res, next) {
+  const { since } = req.query;
+  if (!since) {
+    return res.status(400).json({
+      success: false,
+      error: 'Missing required parameter: since (e.g., ?since=2024-01-01)',
+    });
+  }
+  if (!validStatsDate(since)) {
+    return res.status(400).json({ success: false, error: 'since must be a calendar date (YYYY-MM-DD) or ISO timestamp.' });
+  }
+  next();
+}
+
 /**
  * GET /api/stats/shielded-count
  * Get the count of shielded transactions since a specific date.
@@ -186,16 +207,9 @@ router.get('/api/privacy-stats', async (req, res) => {
  * - since: Required. ISO date string (e.g., "2024-01-01")
  * - detailed: Optional. If "true", returns full breakdown (slower)
  */
-router.get('/api/stats/shielded-count', async (req, res) => {
+router.get('/api/stats/shielded-count', validateSince, async (req, res) => {
   try {
     const { since, detailed } = req.query;
-
-    if (!since) {
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required parameter: since (e.g., ?since=2024-01-01)',
-      });
-    }
 
     let result;
     if (detailed === 'true') {
@@ -225,15 +239,12 @@ router.get('/api/stats/shielded-count', async (req, res) => {
  * - since: Required. Start date (ISO format)
  * - until: Optional. End date (defaults to now)
  */
-router.get('/api/stats/shielded-daily', async (req, res) => {
+router.get('/api/stats/shielded-daily', validateSince, async (req, res) => {
   try {
     const { since, until } = req.query;
 
-    if (!since) {
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required parameter: since (e.g., ?since=2024-01-01)',
-      });
+    if (until && !validStatsDate(until)) {
+      return res.status(400).json({ success: false, error: 'until must be a calendar date (YYYY-MM-DD) or ISO timestamp.' });
     }
 
     const result = await getShieldedCountDaily(pool, since, until);

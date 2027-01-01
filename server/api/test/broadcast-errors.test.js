@@ -21,12 +21,16 @@ const CASES = [
   [-25, `${EFFECTS}transaction rejected because another transaction in the mempool has already spent some of its inputs`, 400, 'inputs-spent'],
   [-1, 'any transaction with the same effects will be rejected from the mempool until a chain reset: transaction inputs were spent, or nullifiers were revealed, in the best chain', 400, 'inputs-spent'],
   [-25, 'transaction did not pass consensus validation: could not find transparent input UTXO in the best chain or mempool', 400, 'inputs-not-found'],
+  // Zakura 1.11.1: the first does not say which of the two it is, so it is not inputs-spent.
+  [-25, 'transaction not accepted: a transparent input is already spent in the best chain, or its output never existed', 400, 'inputs-not-found'],
+  [-25, 'verification cancelled after waiting for a missing transparent parent', 400, 'inputs-not-found'],
   [-25, 'transaction did not pass consensus validation: failed to verify ZIP-317 transaction rules, transaction was not inserted to mempool: Unpaid actions is higher than the limit', 400, 'fee-too-low'],
   [-1, `${TIP}transaction did not pass consensus validation: Sapling proof or signature verification failed`, 400, 'rejected'],
   [-25, 'transaction did not pass consensus validation: adding to the sapling pool is disabled after NU8', 400, 'rejected'],
   // The node answered without deciding: never a refusal.
   [-25, 'failed to validate tx: WtxId("private"), error: error in state service: closed', 502, 'broadcast-unconfirmed'],
   [-25, 'transaction did not pass consensus validation: the state service could not answer an input lookup: timeout', 502, 'broadcast-unconfirmed'],
+  [-25, 'timeout waiting for verification result', 502, 'broadcast-unconfirmed'],
   [-25, 'transaction download / verification was cancelled', 502, 'broadcast-unconfirmed'],
   [-1, 'transaction dropped because the queue is full', 502, 'broadcast-unconfirmed'],
   [-1, 'transaction dropped because it is already queued for download', 502, 'broadcast-unconfirmed'],

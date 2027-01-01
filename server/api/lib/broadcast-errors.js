@@ -20,7 +20,7 @@ const UNCONFIRMED = { status: 502, code: 'broadcast-unconfirmed', error: 'Broadc
 const REJECTED = { status: 400, code: 'rejected', error: 'The node rejected this transaction.' };
 
 // The node could not finish checking. Tested first: these arrive with the same RPC codes as refusals.
-const UNDECIDED = /error in state service|state service could not answer|error downloading|was cancelled|asynchronous verification error|verification is not built|mempool is disabled|queue is full|already queued|transaction cooldown|input\/output error|unexpected error/i;
+const UNDECIDED = /error in state service|state service could not answer|error downloading|was cancelled|timeout waiting for verification|asynchronous verification error|verification is not built|mempool is disabled|queue is full|already queued|transaction cooldown|input\/output error|unexpected error/i;
 
 const ANSWERS = [
   [/already exists in mempool|already in mempool/i,
@@ -33,7 +33,8 @@ const ANSWERS = [
     { status: 400, code: 'wrong-consensus-branch-id', error: 'This transaction was signed for a different network upgrade.' }],
   [/double-spend|inputs were spent|already spent some of its inputs|txn-mempool-conflict/i,
     { status: 400, code: 'inputs-spent', error: 'An input of this transaction is already spent.' }],
-  [/could not find transparent input|spends missing outputs|missing inputs|missingorspent/i,
+  // Zakura 1.11.1 answers a spent or unknown input at once, and stops waiting for an unknown parent after seven seconds.
+  [/could not find transparent input|output never existed|missing transparent parent|spends missing outputs|missing inputs|missingorspent/i,
     { status: 400, code: 'inputs-not-found', error: 'An input of this transaction is unknown or already spent.' }],
   [/unpaid actions|below the minimum fee rate|too low a fee|pays a higher fee|insufficient fee/i,
     { status: 400, code: 'fee-too-low', error: 'The fee of this transaction is too low.' }],

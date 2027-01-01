@@ -27,6 +27,8 @@ const { createRequestObservability } = require('./request-observability');
 const createV1Router = require('./v1');
 const { sendProblem: sendV1Problem } = require('./v1/lib/problem');
 const { isKnownServiceKey, createServiceKeyOnlySkip } = require('./service-auth');
+const { loadV1Config } = require('./v1/config');
+const { createStream, routeUpgrades } = require('./stream');
 const { installAbuseGuards, applyServerTimeouts, RATE_LIMIT_CONTACT } = require('./abuse-guards');
 const {
   createInstanceId,
@@ -112,7 +114,7 @@ const { ZebraGrpcClient } = require('./zebra-grpc');
 const { ForkMonitor } = require('./fork-monitor');
  
 // PostgreSQL connection pool
-const pool = new Pool({
+const databaseConfig = {
   host: process.env.DB_HOST || 'localhost',
   port: parseInt(process.env.DB_PORT || '5432'),
   database: process.env.DB_NAME || 'zcash_explorer_testnet',
@@ -129,7 +131,14 @@ const pool = new Pool({
   statement_timeout: 15000,
   query_timeout: 17000,
   application_name: 'cipherscan-api',
+};
+const pool = new Pool(databaseConfig);
+// /v1/stream has its own few connections (opened on first use), so it can
+// never take one the API needs.
+const streamPool = new Pool({
+  ...databaseConfig, max: 4, connectionTimeoutMillis: 10_000, application_name: 'zecblock-stream',
 });
+streamPool.on('error', (err) => logSafeError('[pool:stream] Idle client error:', err));
 
 // Catch idle-client errors so a terminated connection (e.g. replica recovery
 // conflict) logs a warning instead of crashing the process via unhandled
@@ -388,7 +397,7 @@ const wsOpenByClient = new Map();
 // Origin header at all (native apps, curl, mobile clients reading public
 // chain data). Reject only unrecognized cross-site browser origins.
 const wss = new WebSocket.Server({
-  server,
+  noServer: true, // routeUpgrades below sends each upgrade to its feed
   maxPayload: WS_MAX_PAYLOAD_BYTES,
   verifyClient: (info, callback) => {
     const serviceKey = info.req.headers['x-service-key'];
@@ -596,7 +605,8 @@ setInterval(() => {
  */
 async function checkWebSocketRateLimit(ip) {
   try {
-    if (!redisClient.isOpen) {
+    // isOpen stays true while reconnecting, when commands wait in a queue.
+    if (!redisClient.isReady) {
       return checkWebSocketRateLimitFallback(ip);
     }
 
@@ -614,7 +624,7 @@ async function checkWebSocketRateLimit(ip) {
   }
 }
 
-wss.on('connection', async (ws, req) => {
+function webSocketClientKey(req) {
   // Behind a single reverse proxy (Caddy), the right-most X-Forwarded-For
   // entry is the real client (Caddy appends it and a client cannot override
   // that final hop). The left-most entry is attacker-controlled.
@@ -622,7 +632,29 @@ wss.on('connection', async (ws, req) => {
   const rawIp = (xff ? xff.split(',').pop().trim() : null) || req.socket.remoteAddress || 'unknown';
   // One key per IPv4 address or IPv6 /56, so address rotation inside a single
   // allocation cannot reset the limits.
-  const ip = rawIp === 'unknown' ? rawIp : ipKeyGenerator(rawIp);
+  return rawIp === 'unknown' ? rawIp : ipKeyGenerator(rawIp);
+}
+
+// /v1/stream: ordered, resumable blocks, reorgs and address payments.
+const v1Config = loadV1Config();
+const stream = createStream({
+  enabled: v1Config.enabled && v1Config.launched && v1Config.streamEnabled,
+  network: v1Config.network,
+  pool: streamPool, // on the primary: a lagging replica would hide new blocks
+  callRpc: callZebraRPC,
+  identify: (req) => ({
+    key: webSocketClientKey(req),
+    service: isKnownServiceKey(req.headers['x-service-key'], SERVICE_API_KEYS),
+  }),
+  mayOpen: (key) => checkWebSocketRateLimit(`stream:${key}`), // its own quota, apart from the original feed
+  allowOrigin: (req) => !req.headers.origin || OWN_ORIGINS.includes(req.headers.origin),
+  onError: (context, err) => logSafeError(`[stream:${context}]`, err),
+});
+routeUpgrades(server, { stream, legacy: wss });
+stream.start();
+
+wss.on('connection', async (ws, req) => {
+  const ip = webSocketClientKey(req);
 
   // Authenticate service clients via X-Service-Key header on upgrade
   const serviceKey = req.headers['x-service-key'];
@@ -780,6 +812,7 @@ console.log(indexNowConfig.enabled
 // Broadcast new block to all connected clients
 function broadcastNewBlock(block) {
   chainTipState.updateFromBlock(block);
+  stream.refresh();
   broadcastToAll({
     type: 'new_block',
     data: block,
@@ -848,7 +881,9 @@ const zebraGrpc = new ZebraGrpcClient(
       if (change.type === 'ADDED') {
         indexNow.mempoolAdded(change.txid);
         try {
-          const tx = await callZebraRPC('getrawtransaction', [change.txid, 1]);
+          const loading = callZebraRPC('getrawtransaction', [change.txid, 1]);
+          stream.mempool('ADDED', change.txid, loading);
+          const tx = await loading;
           if (tx) {
             saveMempoolExpiry(change.txid, tx.expiryheight);
             const orchardActions = tx.orchard?.actions?.length || 0;
@@ -892,9 +927,11 @@ const zebraGrpc = new ZebraGrpcClient(
         }
       } else if (change.type === 'MINED') {
         indexNow.transactionMined(change.txid);
+        stream.mempool('MINED', change.txid);
         broadcastToAll({ type: 'mempool_removed', data: { txid: change.txid, reason: 'mined' } });
       } else if (change.type === 'INVALIDATED') {
         indexNow.mempoolDropped(change.txid);
+        stream.mempool('INVALIDATED', change.txid);
         broadcastToAll({ type: 'mempool_removed', data: { txid: change.txid, reason: 'invalidated' } });
       }
     },
@@ -977,6 +1014,7 @@ app.get('/api/grpc-status', (req, res) => {
       serviceClients,
       rawMempoolSubscribers: rawMempoolTracker.getCount(),
     },
+    v1Stream: stream.stats(),
   });
 });
 
@@ -1064,6 +1102,7 @@ function shutdown(signal) {
     client.terminate();
   }
   wss.close();
+  stream.stop();
 
   drainConnections(server, async () => {
     try {
@@ -1081,6 +1120,7 @@ function shutdown(signal) {
     // past process exit until the OS/Postgres time them out.
     const replicaPool = poolRouting.hasReplica() ? poolRouting.getReadPool() : null;
 
+    void streamPool.end();
     pool.end(() => {
       console.log('Primary database pool closed');
       if (replicaPool && typeof replicaPool.end === 'function') {

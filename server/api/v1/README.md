@@ -28,7 +28,8 @@ capability is represented by a v1 stub. Production activation is a separate rele
   when fully shielded transactions share a timestamp. Other domain-specific
   paginated payloads retain their documented bounded page/offset semantics.
 - Name routes use the configured ZNS JSON-RPC service, normalize keys and expose
-  bounded pagination. Voting-chain RPC and WebSockets remain separate protocols.
+  bounded pagination. Voting-chain RPC and WebSockets remain separate protocols; `/v1/stream`
+  lives in `server/api/stream` and is off unless `API_V1_STREAM_ENABLED=true`.
 - Fork-monitor writes forward the caller's ownership token. Paid signal routes
   forward only their existing authorization/payment headers and never receive
   the adapter's internal service key. Payment challenge/receipt headers survive;

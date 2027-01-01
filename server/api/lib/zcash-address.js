@@ -162,9 +162,10 @@ function transparentAddressScript(address) {
 function addressNetworkError(address, network) {
   const mainnet = /^(t[13]|zc|zs1|u1|tu1)/.test(address);
   if (mainnet === (network === 'mainnet')) return null;
+  const owner = mainnet ? 'mainnet' : address.startsWith('turegtest1') ? 'regtest' : 'testnet';
   return {
     code: 'ADDRESS_WRONG_NETWORK',
-    error: `This address belongs to ${mainnet ? 'mainnet' : 'testnet'}; this API serves ${network}.`,
+    error: `This address belongs to ${owner}; this API serves ${network}.`,
   };
 }
 

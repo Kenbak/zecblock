@@ -227,7 +227,7 @@ test('address summaries validate checksums before rejecting the other network wi
         assert.equal(response.headers.get('cache-control'), 'no-store');
         assert.deepEqual(await response.json(), {
           code: 'ADDRESS_WRONG_NETWORK',
-          error: `This address belongs to ${other}; this API serves ${serving}.`,
+          error: `This address belongs to ${address.startsWith('turegtest1') ? 'regtest' : other}; this API serves ${serving}.`,
         });
       }
       const invalid = network === 'mainnet' ? tm : T1;

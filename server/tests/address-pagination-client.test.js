@@ -313,7 +313,7 @@ test('wrong-network address pages render the notice before mounting the data cli
     ['mainnet', 'turegtest1' + 'q'.repeat(30), null],
   ]) {
     const imports = {
-      '@/lib/config': { NETWORK: site, MAINNET_URL: 'https://zecblock.com', TESTNET_URL: 'https://testnet.zecblock.com' },
+      '@/lib/config': { NETWORK: site, NETWORK_LABEL: site.toUpperCase(), MAINNET_URL: 'https://zecblock.com', TESTNET_URL: 'https://testnet.zecblock.com' },
       '@/lib/address-syntax': syntax,
       'next/navigation': { notFound: () => { throw Error('404'); } },
       './components': { AddressDetailClient: () => assert.fail('mounted data client') },
@@ -329,7 +329,8 @@ test('wrong-network address pages render the notice before mounting the data cli
         continue;
       }
       const html = renderToStaticMarkup(await page(props));
-      assert.doesNotMatch(html, /0\.00|indexed activity/i);
+      assert.doesNotMatch(html, /0\.00|indexed activity|balance/i);
+      assert.ok(html.includes(`This site shows ${site}, so nothing`));
       if (target) {
         assert.ok(html.includes('This is a ' + target + ' address'));
         assert.ok(html.includes(`href="https://${target === 'testnet' ? 'testnet.' : ''}zecblock.com/address/${address}"`));

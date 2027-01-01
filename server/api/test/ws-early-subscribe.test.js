@@ -21,7 +21,7 @@ function setup({ rateLimit, service = true }) {
     wss,
     clients,
     WebSocket: { OPEN: 1 },
-    ipKeyGenerator: ip => ip,
+    webSocketClientKey: () => '192.0.2.1',
     checkWebSocketRateLimit: () => rateLimit,
     isKnownServiceKey: () => service,
     SERVICE_API_KEYS: [],

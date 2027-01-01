@@ -15,6 +15,8 @@
  *                             see middleware/feature-gate.js.
  *   API_V1_LAUNCHED           "true" once the preview key requirement should
  *                             be dropped (post-launch). Default: false.
+ *   API_V1_STREAM_ENABLED     "true" to serve the /v1/stream WebSocket.
+ *                             Default: false.
  *   V1_INTERNAL_API_BASE_URL  Base URL of the legacy Express API that v1
  *                             adapters proxy to internally (loopback or
  *                             private network). Default: http://127.0.0.1:3001
@@ -75,6 +77,7 @@ function loadV1Config(env = process.env) {
     znsUrl: (env.NEXT_PUBLIC_NETWORK || env.ZCASH_NETWORK || env.NETWORK) === 'mainnet' ? (env.ZNS_MAINNET_URL || 'https://light.zcash.me/zns-mainnet') : (env.ZNS_TESTNET_URL || 'https://light.zcash.me/zns-testnet'),
     enabled: parseBool(env.API_V1_ENABLED, false),
     launched: parseBool(env.API_V1_LAUNCHED, false),
+    streamEnabled: parseBool(env.API_V1_STREAM_ENABLED, false),
     previewKey: env.API_V1_PREVIEW_KEY || '',
     internalBaseUrl: (env.V1_INTERNAL_API_BASE_URL || 'http://127.0.0.1:3001').replace(/\/+$/, ''),
     internalServiceKey: env.V1_INTERNAL_SERVICE_KEY || '',

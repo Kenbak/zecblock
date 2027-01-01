@@ -657,6 +657,8 @@ wss.on('connection', async (ws, req) => {
 
   const allowed = await checkWebSocketRateLimit(ip);
   if (!allowed) {
+    ws.isService = false; // ignore further messages while it closes
+    cleanup();
     ws.close(1008, 'Rate limit exceeded. Max 10 connections per minute.');
     return;
   }

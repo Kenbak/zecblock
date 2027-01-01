@@ -42,7 +42,8 @@ function setup({ rateLimit, service = true }) {
   ws.readyState = 1;
   ws.sent = [];
   ws.send = text => ws.sent.push(JSON.parse(text));
-  ws.close = () => { ws.readyState = 3; ws.emit('close'); };
+  // Like a real socket, 'close' comes only once the other side answers.
+  ws.close = () => { ws.readyState = 2; };
   wss.emit('connection', ws, { headers: {}, socket: { remoteAddress: '192.0.2.1' } });
   return { ws, clients, subscribed };
 }
@@ -64,7 +65,8 @@ test('a refused connection keeps no subscription and receives no broadcasts', as
   const { ws, clients, subscribed } = setup({ rateLimit: Promise.resolve(false) });
   ws.emit('message', SUBSCRIBE);
   await settle();
-  assert.equal(ws.readyState, 3);
+  ws.emit('message', SUBSCRIBE);
+  assert.equal(ws.readyState, 2);
   assert.equal(subscribed.size + clients.size, 0);
 });
 

@@ -7,6 +7,7 @@ import {
 import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getChartColors } from '@/lib/chart-theme';
+import { miningDateAxis } from '@/lib/utils';
 import { formatHashrate } from '@/lib/format-numbers';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { hashrateChartPoints, type HashrateEstimate, type HashrateStats, type HashrateWindow } from '@/lib/hashrate';
@@ -108,7 +109,7 @@ export function NetworkHashrateChart() {
               domain={['dataMin', 'dataMax']}
               stroke={colors.axis}
               tick={{ fill: colors.axis, fontSize: 12 }}
-              tickFormatter={(d: number) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
+              {...miningDateAxis(period, points.map(point => point.timestamp))}
             />
             <YAxis tickLine={false} axisLine={false}
               stroke={colors.axis}

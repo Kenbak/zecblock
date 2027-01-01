@@ -6,14 +6,7 @@ import { SlidersIcon } from "@/components/icons/common";
 import { getMiningSoftwareEmoji } from "@/lib/coinbase-client";
 import { SOFTWARE_LABELS, type MiningSoftware } from "@/lib/mining-software";
 import pools from "@/lib/generated/mining-pools.json";
-export const BLOCK_FILTER_KEYS = [
-  "software", "pool", "order", "from", "to", "min_height", "max_height",
-  "min_interval", "max_interval", "min_size", "max_size",
-  "min_fees", "max_fees", "min_txs", "max_txs",
-] as const;
-export type BlockFilterValues = Partial<
-  Record<(typeof BLOCK_FILTER_KEYS)[number], string>
->;
+import { BLOCK_FILTER_KEYS, blockFilterProblem, type BlockFilterValues } from "@/lib/block-filters";
 const field =
   "h-10 min-w-0 rounded-md border border-cipher-border bg-cipher-surface px-3 py-0 text-xs text-primary [color-scheme:light] dark:[color-scheme:dark]";
 const toolbarField =
@@ -75,19 +68,10 @@ export function BlockFilters({ values }: { values: BlockFilterValues }) {
         for (const key of ['min_size', 'max_size'] as const) {
           if (next[key]) next[key] = String(Math.round(Number(next[key]) * 1000));
         }
-        for (const metric of ['height', 'interval', 'size', 'fees', 'txs'] as const) {
-          const min = next[`min_${metric}`];
-          const max = next[`max_${metric}`];
-          if (min && max && Number(min) > Number(max)) {
-            const input = event.currentTarget.elements.namedItem(`max_${metric}`) as HTMLInputElement;
-            input.setCustomValidity("Maximum must be at least the minimum.");
-            input.reportValidity();
-            return;
-          }
-        }
-        if (next.from && next.to && next.from > next.to) {
-          const input = event.currentTarget.elements.namedItem('to') as HTMLInputElement;
-          input.setCustomValidity("End date must be on or after the start date.");
+        const problem = blockFilterProblem(next);
+        if (problem) {
+          const input = event.currentTarget.elements.namedItem(problem.field) as HTMLInputElement;
+          input.setCustomValidity(problem.message);
           input.reportValidity();
           return;
         }

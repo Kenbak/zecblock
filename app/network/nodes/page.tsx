@@ -40,7 +40,7 @@ export default function NodesPage() {
             </p>
             <p>
               {getNetwork() === 'mainnet' ? 'Graph links show address advertisements, not confirmed connections.' : 'Graph links show advertised peer relationships, not confirmed remote connections.'}
-              {getNetwork() === 'mainnet' ? ' Average handshake time covers crawler verifications, not live-peer ping times.' : ''}
+              {getNetwork() === 'mainnet' ? ' Typical handshake time is the median of positive timings from crawler verifications.' : ''}
             </p>
             <p>
               Node locations are rounded to 1-degree precision to protect operator privacy.

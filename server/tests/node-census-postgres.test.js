@@ -4,6 +4,47 @@ const assert = require('node:assert/strict');
 const { Client } = require('pg');
 const { CHAIN_PROOF, CHAIN_BLOCK_HASH, CENSUS_VERSION } = require('../lib/node-census');
 
+test('node stats measure positive qualified timings and resist slow outliers', {
+  skip: !process.env.TEST_NODE_CENSUS_DATABASE_URL && process.env.NODE_CENSUS_POSTGRES !== '1',
+}, async () => {
+  process.env.NODE_SOURCE = 'crawl';
+  const db = new Client({ connectionString: process.env.TEST_NODE_CENSUS_DATABASE_URL, host: process.env.DB_HOST, port: process.env.DB_PORT,
+    database: process.env.DB_NAME, user: process.env.DB_USER, password: process.env.DB_PASSWORD });
+  await db.connect();
+  try {
+    const router = require('../api/routes/network');
+    const route = router.stack.find(layer => layer.route?.path === '/api/network/nodes/stats');
+    async function stats(times) {
+      const pool = { async query(sql) {
+        if (!sql.includes('avg_ping_ms')) return { rows: [] };
+        return db.query(`WITH nodes AS (
+          SELECT ping_ms, now() AS last_verified_at, now() AS last_chain_verified_at,
+            now() AS last_peer_seen_at, $2::text AS chain_proof, $3::text AS chain_block_hash,
+            NULL::text AS country_code, NULL::text AS city, false AS is_tor
+          FROM unnest($1::float8[]) AS ping_ms
+          UNION ALL SELECT 1, NULL, NULL, now(), NULL, NULL, NULL, NULL, false
+        ), node_snapshots AS (SELECT now() AS snapshot_time, 3 AS census_version)
+        ${sql}`, [times, CHAIN_PROOF, CHAIN_BLOCK_HASH]);
+      } };
+      const req = { app: { locals: { pool } }, query: {} };
+      router.stack[0].handle(req, {}, () => {});
+      let result;
+      await route.route.stack[0].handle(req, { set() {}, setHeader() {}, json(body) { result = body.stats; } });
+      return result;
+    }
+    const skew = await stats([0, null, 600, 734, 735, 74000]);
+    assert.equal(skew.activeNodes, 7, 'active peers without verified timings are excluded from latency');
+    assert.equal(skew.avgPingMs, 19017.3);
+    assert.equal(skew.medianPingMs, 734.5);
+    assert.equal(skew.pingMeasuredNodes, 4);
+    const empty = await stats([0, null]);
+    assert.equal(empty.medianPingMs, null);
+    assert.equal(empty.pingMeasuredNodes, 0);
+  } finally {
+    await db.end();
+  }
+});
+
 test('all census routes exclude legacy/stale rows and incompatible history against PostgreSQL', {
   skip: !process.env.TEST_NODE_CENSUS_DATABASE_URL && process.env.NODE_CENSUS_POSTGRES !== '1',
 }, async () => {

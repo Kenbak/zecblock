@@ -39,14 +39,14 @@ function dateDay(value, name) {
     throw invalidFilter(name, `${name} is not a valid date`);
   return time / 86400000;
 }
+function tooLarge(name, limit) {
+  return invalidFilter(name, `${name} is too large. The highest value allowed is ${limit}.`);
+}
 function integer(value, name) {
-  if (
-    typeof value !== "string" ||
-    !/^\d+$/.test(value) ||
-    !Number.isSafeInteger(Number(value)) ||
-    Number(value) > 2147483647
-  )
+  if (typeof value !== "string" || !/^\d+$/.test(value))
     throw invalidFilter(name, `${name} must be a non-negative block height`);
+  if (Number(value) > 2147483647)
+    throw tooLarge(name, '2,147,483,647');
   return Number(value);
 }
 const metricColumns = {
@@ -56,17 +56,17 @@ const metricColumns = {
   txs: 'b.transaction_count',
 };
 function metricValue(value, name, fees) {
+  if (typeof value === 'string' && /^\d+$/.test(value) && Number(value) > (fees ? 21000000 : 2147483647))
+    throw tooLarge(name, fees ? '21,000,000 ZEC' : '2,147,483,647');
   if (typeof value !== 'string' || !(fees ? /^\d{1,8}(?:\.\d{1,8})?$/ : /^\d{1,10}$/).test(value))
     throw invalidFilter(name, `${name} must be a non-negative ${fees ? 'ZEC amount with at most 8 decimals' : 'integer'}`);
   if (fees) {
     const [whole, fraction = ''] = value.split('.');
     const zats = BigInt(whole) * 100000000n + BigInt(fraction.padEnd(8, '0'));
-    if (zats > 2100000000000000n) throw invalidFilter(name, `${name} exceeds 21 million ZEC`);
+    if (zats > 2100000000000000n) throw tooLarge(name, '21,000,000 ZEC');
     return zats.toString();
   }
-  const n = Number(value);
-  if (n > 2147483647) throw invalidFilter(name, `${name} is too large`);
-  return n;
+  return Number(value);
 }
 function parseBlockFilters(query) {
   const {

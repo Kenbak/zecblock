@@ -23,6 +23,8 @@ export interface NodeStats {
   countries: number;
   cities: number;
   avgPingMs: number | null;
+  medianPingMs?: number | null;
+  pingMeasuredNodes?: number;
   torNodes: number | null;
   torClassificationAvailable?: boolean;
   torClassificationCheckedAt?: string | null;

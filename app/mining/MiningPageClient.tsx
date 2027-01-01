@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from 'recharts';
 import { readApiData } from '@/lib/api-client';
-import { formatDateLabelUTC } from '@/lib/utils';
+import { miningDateAxis } from '@/lib/utils';
 import { ChartSkeleton } from '@/components/ui/Skeleton';
 import { ChartLegend } from '@/components/charts/ChartLegend';
 import { ChartTooltip as Tooltip } from '@/components/charts/ChartTooltip';
@@ -251,8 +251,8 @@ function MinerBehaviorSection() {
                 dataKey="date"
                 stroke={colors.axis}
                 tick={{ fill: colors.axis, fontSize: 12 }}
-                                minTickGap={32}
-tickFormatter={formatDateLabelUTC}
+                minTickGap={32}
+                {...miningDateAxis(period, chartData.map(point => point.date))}
               />
               <YAxis tickLine={false} axisLine={false}
                 stroke={colors.axis}

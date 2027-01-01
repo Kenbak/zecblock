@@ -807,6 +807,9 @@ router.get('/api/network/nodes/stats', async (req, res) => {
                 COUNT(DISTINCT country_code) FILTER (WHERE census_active) as countries,
                 COUNT(DISTINCT city) FILTER (WHERE census_active) as cities,
                 ROUND(AVG(ping_ms) FILTER (WHERE census_active AND census_crawl_qualified AND ping_ms > 0)::numeric, 1) as avg_ping_ms,
+                ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY ping_ms)
+                  FILTER (WHERE census_active AND census_crawl_qualified AND ping_ms > 0)::numeric, 1) AS median_ping_ms,
+                COUNT(*) FILTER (WHERE census_active AND census_crawl_qualified AND ping_ms > 0) AS ping_measured_nodes,
                 COUNT(*) FILTER (WHERE census_active AND is_tor) as tor_nodes,
                 ${NODE_SOURCE === 'crawl' ? `COUNT(*) FILTER (WHERE census_crawl_qualified) AS chain_qualified_crawler_nodes,
                 (SELECT MAX(snapshot_time) FROM node_snapshots WHERE census_version = ${CENSUS_VERSION}) AS census_snapshot_time,
@@ -882,6 +885,8 @@ router.get('/api/network/nodes/stats', async (req, res) => {
             countries: parseInt(row.countries) || 0,
             cities: parseInt(row.cities) || 0,
             avgPingMs: row.avg_ping_ms ? parseFloat(row.avg_ping_ms) : null,
+            medianPingMs: row.median_ping_ms == null ? null : Number(row.median_ping_ms),
+            pingMeasuredNodes: Number(row.ping_measured_nodes),
             torNodes: parseInt(row.tor_nodes) || 0,
             lastUpdated: row.last_updated,
             ...(NODE_SOURCE === 'crawl' ? { censusVersion: CENSUS_VERSION,

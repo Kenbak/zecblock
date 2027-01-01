@@ -25,6 +25,7 @@ function loadTypeScriptModule(relativePath, imports = {}) {
     if (Object.prototype.hasOwnProperty.call(imports, specifier)) return imports[specifier];
     if (specifier === '@/lib/network-upgrades-server') return { getUpgradeStats: async () => null };
     if (specifier === '@/lib/network-upgrades') return { readUpgradeSnapshot: () => null, getFutureBlockUpgrade: () => null };
+    if (specifier === '@/lib/block-filters') return loadTypeScriptModule('lib/block-filters.ts');
     if (specifier === '@/lib/api-client') return loadTypeScriptModule('lib/api-client.ts');
     return require(specifier);
   };
@@ -233,7 +234,11 @@ test('all list SSR fetches use chain-tip tagged ISR with deadline', async () => 
   // txs page with type=shielded triggers the shielded list fetch
   await pages[1].default({ searchParams: Promise.resolve({ type: 'shielded' }) });
 
-  assert.equal(requests.length, 3);
+  const invalid = await pages[0].default({ searchParams: Promise.resolve({ min_height: '99999999999' }) });
+  const invalidProps = invalid.props.children.at(-1).props;
+  assert.match(invalidProps.filterError, /Block height is too large.*2,147,483,647/);
+  assert.equal(invalidProps.initialUnavailable, false);
+  assert.equal(requests.length, 3, 'out-of-range filters skip the block list request');
   assert.ok(requests.some(({ url }) => url.includes('/v1/blocks?')));
   assert.ok(requests.some(({ url }) => url.includes('/v1/transactions?')));
   assert.ok(requests.some(({ url }) => url.includes('/v1/transactions/shielded?')));
@@ -275,7 +280,10 @@ test('latest list ISR throws on unavailable data while dynamic handlers keep she
       },
     });
 
-    await assert.doesNotReject(page.default({ searchParams: Promise.resolve({}) }));
+    const shell = await page.default({ searchParams: Promise.resolve({ min_height: '1' }) });
+    const props = shell.props.children.at(-1).props;
+    assert.equal(props.initialUnavailable, true);
+    assert.equal(props.filterError, undefined);
     await assert.rejects(page.default({
       searchParams: Promise.resolve({}),
       unavailablePolicy: 'throw',
@@ -615,3 +623,30 @@ function v1Fixture(body) {
  const collection = rest.pagination && (rest.blocks || rest.transactions || rest.flows);
  return { data: collection || rest, meta: { requestId: '00000000-0000-4000-8000-000000000000', network: 'mainnet', generatedAt: '2026-09-07T00:00:00.000Z', indexedHeight: 123, source: { indexedHeight: null, observedAt: null }, freshness: { status: 'unknown', ageSeconds: null }, ...(collection ? { page: { limit: 25, hasNext: false, hasPrev: false, nextCursor: null, prevCursor: null, total: rest.pagination.total ?? 0 } } : {}) } };
 }
+
+test('block filter errors match API units and disable polling only for invalid ranges', () => {
+  const { blockFilterProblem } = loadTypeScriptModule('lib/block-filters.ts');
+  for (const [metric, limit, over, display] of [
+    ['height', '2147483647', '2147483648', '2,147,483,647'],
+    ['size', '2147483647', '2147483648', '2,147,483.647 KB'],
+    ['interval', '2147483647', '2147483648', '2,147,483,647'],
+    ['txs', '2147483647', '2147483648', '2,147,483,647'],
+    ['fees', '21000000', '21000000.00000001', '21,000,000 ZEC'],
+  ]) {
+    for (const bound of ['min', 'max']) {
+      const field = bound + '_' + metric;
+      assert.equal(blockFilterProblem({ [field]: limit }), null);
+      const problem = blockFilterProblem({ [field]: over });
+      assert.equal(problem.field, field);
+      assert.ok(problem.message.includes(display));
+    }
+  }
+  assert.equal(blockFilterProblem({ min_height: '3', max_height: '2' }).field, 'max_height');
+  assert.equal(blockFilterProblem({ from: '2026-03-02', to: '2026-03-01' }).field, 'to');
+  assert.equal(blockFilterProblem({ min_size: '1', max_size: '20', order: 'fees_desc' }), null);
+  const client = fs.readFileSync('app/blocks/BlocksClient.tsx', 'utf8');
+  assert.match(client, /enabled: !filterError/);
+  assert.match(client, /if \(filterError\) return \([\s\S]+?<LiveRefreshStatus/);
+  assert.match(client, /role="alert"[^>]*>\{filterError\}/);
+  assert.match(client, /!dataAvailable && .*Block data is unavailable/);
+});

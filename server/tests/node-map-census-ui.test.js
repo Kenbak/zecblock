@@ -53,11 +53,11 @@ function mapHarness({ version = 3, fail = false, torNodes = 4, torClassification
   return () => { cursor = 0; return NodeMap({}); };
 }
 
-function detailHarness({ version = 3, torNodes = 4, torClassificationAvailable } = {}) {
+function detailHarness({ version = 3, torNodes = 4, torClassificationAvailable, ...timing } = {}) {
   let cursor = 0;
   const jsx = (type, props, key) => ({ type, props, key });
   const stats = { censusVersion: version, activeNodes: 32, totalNodes: 100, countries: 2, cities: 2,
-    avgPingMs: 10, torNodes, torClassificationAvailable, lastUpdated: null };
+    avgPingMs: 10, torNodes, torClassificationAvailable, lastUpdated: null, ...timing };
   const { default: NodesClient } = load('app/network/nodes/NodesClient.tsx', {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     react: { useState: initial => [cursor++ === 1 ? stats : initial, () => {}], useEffect: () => {}, useCallback: fn => fn },
@@ -264,3 +264,11 @@ for (const [name, render, labelType] of [
     assert.ok(!text(legacyZero).includes('unavailable'));
   });
 }
+
+test('node timing uses the measured median or the complete legacy average', () => {
+  assert.match(text(detailHarness({ medianPingMs: 734, pingMeasuredNodes: 43 })), /Typical handshake734 msMedian of 43 measured nodes/);
+  assert.match(text(detailHarness({ version: 1, medianPingMs: 12, pingMeasuredNodes: 1 })), /Typical ping12 msMedian of 1 measured node(?!s)/);
+  assert.match(text(detailHarness({ medianPingMs: null, pingMeasuredNodes: 0 })), /Typical handshake—0 measured nodes/);
+  assert.match(text(detailHarness()), /Average handshake10 msFrom crawler observations/);
+  assert.match(text(detailHarness({ version: 1, medianPingMs: 734 })), /Average ping10 msFrom crawler observations/);
+});

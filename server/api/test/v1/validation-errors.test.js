@@ -81,6 +81,9 @@ test('a rule about several parameters is reported without a field', async t => {
 
 test('block filters identify the invalid date and the first field of a reversed range', async t => {
   const get = await startApi(t);
+  const height = await get('/v1/blocks?min_height=99999999999');
+  assert.equal(height.errors[0].field, 'min_height');
+  assert.match(height.errors[0].issue, /too large.*2,147,483,647/);
   const problem = await get('/v1/blocks?from=2026-13-45');
   assert.equal(problem.detail, 'Invalid block filters');
   assert.deepEqual(problem.errors, [{ field: 'from', issue: 'from is not a valid date' }]);

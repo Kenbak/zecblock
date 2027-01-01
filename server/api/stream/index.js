@@ -7,6 +7,8 @@ const { createStreamHub } = require('./hub');
 const { LIMITS } = require('./protocol');
 
 const STREAM_PATH = '/v1/stream';
+// Anchored, so a long path costs no more than reading it: this runs before any limit.
+const isStreamPath = url => /^\/v1\/stream\/*(?:\?|$)/.test(url || '');
 // 1,000 of the longest accepted addresses fit.
 const MAX_MESSAGE_BYTES = 300 * 1024;
 const PENDING_CHECK_MS = 20_000;
@@ -116,8 +118,7 @@ function createStream({
 /** One upgrade listener for the server: /v1/stream, and the original feed on every other path. */
 function routeUpgrades(server, { stream, legacy }) {
   server.on('upgrade', (req, socket, head) => {
-    const path = String(req.url || '').split('?')[0].replace(/\/+$/, '');
-    if (path === STREAM_PATH) {
+    if (isStreamPath(req.url)) {
       Promise.resolve(stream.upgrade(req, socket, head)).catch(() => socket.destroy());
       return;
     }

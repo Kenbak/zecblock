@@ -24,9 +24,11 @@ const DEFAULTS = {
   pollMs: 1_000,
   heartbeatMs: 30_000,
   subscribeWithinMs: 30_000,
-  pauseBytes: 1024 * 1024,
-  maxBufferedBytes: 16 * 1024 * 1024,
+  pauseBytes: 256 * 1024, // history waits while a client has this much unread
+  maxBufferedBytes: 8 * 1024 * 1024,
+  maxTotalBufferedBytes: 128 * 1024 * 1024, // over this, clients that read slowly are closed first
   drainMs: 30_000,
+  stallMs: 30_000,
 };
 
 const OPEN = 1;
@@ -90,11 +92,19 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
     if (conn.ws.readyState === OPEN) conn.ws.close(code, reason);
   }
 
+  const totalUnread = () => {
+    let total = 0;
+    for (const conn of connections) total += conn.ws.bufferedAmount;
+    return total;
+  };
+  const isFull = conn => conn.ws.bufferedAmount > settings.pauseBytes;
+
   function send(conn, message) {
     if (conn.ws.readyState !== OPEN) return;
     // Dropping messages would break the order the client relies on. Close
     // instead: it reconnects with its cursor and misses nothing.
-    if (conn.ws.bufferedAmount > settings.maxBufferedBytes) {
+    const unread = conn.ws.bufferedAmount;
+    if (unread > settings.maxBufferedBytes || (unread > settings.pauseBytes && totalUnread() > settings.maxTotalBufferedBytes)) {
       close(conn, 1013, 'Reading too slowly. Reconnect with your last cursor.');
       conn.ws.terminate?.();
       return;
@@ -114,15 +124,15 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
       replay,
       transactions: transactionsIn(block, addresses),
     };
-    if (confirmations > 1 || conn.owed) {
+    const reached = block.height - confirmations + 1;
+    if (confirmations > 1 || conn.confirmedTo < reached - 1) {
       data.confirmed = [];
-      const reached = block.height - confirmations + 1;
-      for (let height = reached - conn.owed; height <= reached; height += 1) {
+      for (let height = conn.confirmedTo + 1; height <= reached; height += 1) {
         const settled = blockAt(height);
         if (settled) data.confirmed.push(...transactionsIn(settled, addresses));
       }
-      conn.owed = 0;
     }
+    conn.confirmedTo = Math.max(conn.confirmedTo, reached);
     send(conn, { type: 'block', cursor: cursorOf(block), data });
     conn.position = { height: block.height, hash: block.hash };
   }
@@ -133,6 +143,8 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
       cursor: cursorOf(block),
       data: { height: block.height, hash: block.hash, removed },
     });
+    // Blocks that stayed on the chain are not confirmed a second time.
+    conn.confirmedTo = Math.min(conn.confirmedTo, block.height);
     conn.position = { height: block.height, hash: block.hash };
   }
 
@@ -142,18 +154,17 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
   async function advance() {
     if (stopped) return;
     if (!connections.size) { window = []; return; }
-    if (!window.length) {
-      window = await reader.latest(settings.windowBlocks);
-      wholeChain = window.length < settings.windowBlocks;
-      return;
-    }
+    const load = async () => {
+      ({ blocks: window, whole: wholeChain } = await reader.latest(settings.windowBlocks));
+    };
+    if (!window.length) return load();
     for (;;) {
       const { removed, added } = await reader.changes(window, settings.replayChunk);
       if (removed === null) {
         // Deeper than the window. Cursors still resolve from the database.
         window = [];
         for (const conn of connections) if (conn.live) close(conn, 1012, 'Reconnect with your last cursor.');
-        return;
+        return load();
       }
       const live = [...connections].filter(conn => conn.live);
       if (removed) {
@@ -192,7 +203,7 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
 
   async function drained(conn) {
     const deadline = now() + settings.drainMs;
-    while (conn.ws.readyState === OPEN && conn.ws.bufferedAmount > settings.pauseBytes) {
+    while (conn.ws.readyState === OPEN && isFull(conn)) {
       if (now() > deadline) {
         close(conn, 1013, 'Reading too slowly. Reconnect with your last cursor.');
         return;
@@ -201,9 +212,9 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
     }
   }
 
-  // How far back the next block's confirmation notice looks. `owed` is the
-  // blocks still to confirm after a client lowered its confirmations.
-  const depthOf = conn => conn.watch.confirmations + conn.owed;
+  // How far back the next block's confirmation notice looks: further than
+  // asked while blocks are still to confirm after a client lowered its number.
+  const depthOf = conn => Math.max(conn.watch.confirmations, conn.position.height - conn.confirmedTo + 1);
 
   // The lowest position that can continue from the window: the next block's
   // confirmation notice must still find its block there.
@@ -212,7 +223,10 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
   /** Send what follows the connection's position until it can join the live ones. */
   async function catchUp(conn, version) {
     const current = () => conn.version === version && conn.ws.readyState === OPEN && !stopped;
+    let limit = settings.replayChunk;
+    let movedAt = now();
     while (current()) {
+      const before = conn.position;
       const joined = await locked(async () => {
         if (!current()) return true;
         await advance();
@@ -222,6 +236,7 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
         const block = windowBlock(conn.position.height);
         if (block?.hash !== conn.position.hash || conn.position.height < joinHeight(conn)) return false;
         for (const next of window.slice(conn.position.height - window[0].height + 1)) {
+          if (conn.position !== before && isFull(conn)) return false;
           sendBlock(conn, next, windowBlock, true);
         }
         conn.live = true;
@@ -229,13 +244,17 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
         return true;
       });
       if (joined) return;
-      let idle = false;
+      if (conn.position !== before) {
+        movedAt = now();
+        await drained(conn);
+        continue;
+      }
       await replaySlot(async () => {
         if (!current()) return;
         const batch = await reader.replay({
           parent: conn.position,
           maxHeight: Math.max(window.length ? joinHeight(conn) : 0, conn.position.height),
-          limit: settings.replayChunk,
+          limit,
           addresses: [...conn.watch.addresses],
           depth: depthOf(conn),
         });
@@ -248,12 +267,20 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
           return;
         }
         const byHeight = new Map([...batch.earlier, ...batch.blocks].map(block => [block.height, block]));
-        for (const block of batch.blocks) sendBlock(conn, block, height => byHeight.get(height), true);
-        idle = !batch.blocks.length;
+        let sent = 0;
+        for (const block of batch.blocks) {
+          if (sent && isFull(conn)) break;
+          sendBlock(conn, block, height => byHeight.get(height), true);
+          sent += 1;
+        }
+        // Dense history: next time, read about as much as fits.
+        limit = sent < batch.blocks.length ? sent : Math.min(limit * 2, settings.replayChunk);
       });
       // Outside the slot: a client that reads slowly holds up only itself.
       await drained(conn);
-      if (idle) await sleep(100); // the tip moved under us; look again
+      if (conn.position !== before) { movedAt = now(); continue; }
+      if (now() - movedAt > settings.stallMs) throw new Error(`no stored block follows ${conn.position.height}`);
+      await sleep(100); // the tip moved under us; look again
     }
   }
 
@@ -307,7 +334,11 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
       conn.version += 1;
       conn.live = false;
       if (!kept) conn.position = next.cursor || { height: start.height, hash: start.hash };
-      conn.owed = kept ? Math.max(0, kept.confirmations + conn.owed - next.confirmations) : 0;
+      // Blocks already confirmed stay so, unless something new is asked about them.
+      const same = kept && next.confirmations <= kept.confirmations
+        && [...next.addresses].every(address => kept.addresses.has(address));
+      const usual = conn.position.height - next.confirmations + 1;
+      conn.confirmedTo = same ? conn.confirmedTo : Math.min(kept ? conn.confirmedTo : usual, usual);
       conn.watch = { addresses: next.addresses, confirmations: next.confirmations };
       clearTimeout(conn.subscribeTimer);
       send(conn, {
@@ -368,7 +399,7 @@ function createStreamHub({ reader, network, onError = () => {}, now = Date.now, 
     connect(ws, { service = false } = {}) {
       const conn = {
         ws, service, live: false, version: 0, position: null, watch: null, subscribes: [], strikes: 0, backlog: 0,
-        owed: 0, requests: Promise.resolve(),
+        confirmedTo: 0, requests: Promise.resolve(),
       };
       connections.add(conn);
       const gone = () => {

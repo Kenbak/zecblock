@@ -280,6 +280,144 @@ test('lowering confirmations still confirms every payment', opts, async t => {
   assert.deepEqual(heights, Array.from({ length: 27 }, (_, i) => 1012 + i));
 });
 
+test('a reorg does not confirm again what stayed on the chain', opts, async t => {
+  const { chain, start, connect } = await fixture(t);
+  for (let i = 0; i < 5; i += 1) await chain.add([[`k${i}`, A, '1', '0']]);
+  const client = await connect(await start());
+  client.subscribe({ addresses: [A], confirmations: 3, cursor: cursor(chain.blocks[1]) });
+  await client.type('live');
+  for (let i = 5; i < 8; i += 1) await chain.add([[`k${i}`, A, '1', '0']]);
+  await client.block(1007);
+  await chain.rollback(2);
+  await client.type('reorg');
+  for (let i = 0; i < 4; i += 1) await chain.add([[`n${i}`, A, '1', '0']]);
+  await client.block(1009);
+  const confirmed = client.messages.filter(m => m.type === 'block').flatMap(m => m.data.confirmed);
+  assert.deepEqual(confirmed.map(tx => tx.txid), ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'n0', 'n1'].map(id));
+});
+
+test('an address added after a reorg still gets its confirmations', opts, async t => {
+  const { chain, start, connect } = await fixture(t);
+  for (let i = 0; i < 8; i += 1) await chain.add([[`k${i}`, B, '1', '0']]);
+  const client = await connect(await start());
+  client.subscribe({ addresses: [A], confirmations: 3 });
+  await client.type('live');
+  await chain.rollback(1);
+  await client.type('reorg');
+  client.subscribe({ id: 2, addresses: [A, B], confirmations: 3 });
+  await client.until(m => m.data.id === 2);
+  await chain.add();
+  await chain.add();
+  await client.block(1008);
+  const confirmed = client.messages.filter(m => m.type === 'block').flatMap(m => m.data.confirmed);
+  assert.deepEqual(confirmed.map(tx => tx.txid), [id('k5'), id('k6')]);
+});
+
+test('losing the database in the middle of a read closes the client, not the process', opts, async t => {
+  const { chain, pool, start, connect, errors } = await fixture(t);
+  const readers = new Pool({ ...pool.options, max: 2 });
+  readers.on('error', () => {});
+  t.after(() => readers.end());
+  for (let i = 0; i < 3; i += 1) await chain.add();
+  const connectReader = readers.connect.bind(readers);
+  let kill = false;
+  readers.connect = async () => {
+    const client = await connectReader();
+    if (kill) {
+      kill = false;
+      const { rows: [{ pid }] } = await client.query('SELECT pg_backend_pid() AS pid');
+      await pool.query('SELECT pg_terminate_backend($1)', [pid]);
+    }
+    return client;
+  };
+  const api = await start({ pool: readers });
+  const client = await connect(api);
+  kill = true;
+  client.subscribe({ addresses: [A], cursor: cursor(chain.blocks[0]) });
+  for (let i = 0; i < 200 && !client.closed; i += 1) await sleep(10);
+  assert.equal(client.closed, 1011);
+  assert.ok(errors.length);
+  const again = await connect(api);
+  again.subscribe({ addresses: [A], cursor: cursor(chain.blocks[0]) });
+  await again.type('live');
+  assert.deepEqual(again.ordered(), ['b1001', 'b1002']);
+});
+
+test('a hole in the stored blocks ends a replay instead of hanging it', opts, async t => {
+  const { chain, pool, start, connect, errors } = await fixture(t, { options: { windowBlocks: 4, stallMs: 300 } });
+  for (let i = 0; i < 20; i += 1) await chain.add();
+  await pool.query('DELETE FROM blocks WHERE height = 1010');
+  const client = await connect(await start());
+  client.subscribe({ cursor: cursor(chain.blocks[5]) });
+  for (let i = 0; i < 300 && !client.closed; i += 1) await sleep(10);
+  assert.equal(client.closed, 1011);
+  assert.deepEqual(client.ordered(), ['b1006', 'b1007', 'b1008', 'b1009']);
+  assert.match(errors.join(), /no stored block follows 1009/);
+});
+
+test('history larger than the buffer limits arrives whole, from the window and from the database', opts, async t => {
+  const { chain, start, connect, errors } = await fixture(t, {
+    options: { windowBlocks: 60, replayChunk: 50, pauseBytes: 16 * 1024, maxBufferedBytes: 64 * 1024 },
+  });
+  const moves = block => Array.from({ length: 60 }, (_, i) => [`d${block}-${i}`, A, '1', '0']);
+  for (let i = 0; i < 150; i += 1) await chain.add(moves(i));
+  const client = await connect(await start());
+  client.subscribe({ addresses: [A], cursor: cursor(chain.blocks[0]), confirmations: 2 });
+  await client.type('live');
+  const blocks = client.messages.filter(m => m.type === 'block');
+  assert.deepEqual(blocks.map(m => m.data.height), Array.from({ length: 149 }, (_, i) => 1001 + i));
+  assert.ok(blocks.every(m => m.data.transactions.length === 60 && m.data.confirmed.length === 60));
+  assert.deepEqual(errors, []);
+});
+
+test('over the shared buffer limit, only clients that read slowly are closed', t => {
+  const { createStreamHub } = require('../stream/hub');
+  const hub = createStreamHub({ reader: {}, network: 'mainnet', options: { pauseBytes: 100, maxTotalBufferedBytes: 1_000 } });
+  t.after(() => hub.stop());
+  const socket = unread => ({
+    readyState: 1, bufferedAmount: unread, sent: 0, on() {}, send() { this.sent += 1; }, close() { this.readyState = 2; }, terminate() {},
+  });
+  const [slow, slower, quick] = [socket(400), socket(700), socket(50)];
+  hub.connect(slow); // the total is still under the limit
+  hub.connect(slower);
+  hub.connect(quick);
+  assert.deepEqual([slow, slower, quick].map(ws => [ws.readyState, ws.sent]), [[1, 1], [2, 0], [1, 1]]);
+});
+
+test('the path check stays fast on a hostile address', t => {
+  const server = new (require('node:events').EventEmitter)();
+  const seen = [];
+  const legacy = { handleUpgrade: () => seen.push('legacy') };
+  routeUpgrades(server, { stream: { upgrade: async () => { seen.push('stream'); } }, legacy });
+  const began = performance.now();
+  for (let i = 0; i < 20; i += 1) server.emit('upgrade', { url: `/${'/'.repeat(16_000)}a` });
+  for (let i = 0; i < 20; i += 1) server.emit('upgrade', { url: `/v1/stream${'/'.repeat(16_000)}a` });
+  assert.ok(performance.now() - began < 200);
+  assert.ok(seen.every(feed => feed === 'legacy'));
+  for (const url of ['/v1/stream', '/v1/stream/', '/v1/stream//?x=1', '/v1/stream?x=/a']) server.emit('upgrade', { url });
+  for (const url of ['/v1/streams', '/x/v1/stream', '/?/v1/stream', '', undefined]) server.emit('upgrade', { url });
+  assert.deepEqual(seen.slice(40), [...Array(4).fill('stream'), ...Array(5).fill('legacy')]);
+});
+
+test('a reorg deeper than the window asks live clients to resume, and serves the next one', opts, async t => {
+  const { chain, start, connect, errors } = await fixture(t, { options: { windowBlocks: 3, pollMs: 60_000 } });
+  for (let i = 0; i < 10; i += 1) await chain.add();
+  const api = await start();
+  const live = await connect(api);
+  live.subscribe();
+  await live.type('live');
+  const last = cursor(chain.blocks.at(-1));
+  await chain.rollback(5);
+  for (let i = 0; i < 6; i += 1) await chain.add();
+  const next = await connect(api);
+  next.subscribe({ cursor: last });
+  await next.type('live');
+  assert.deepEqual(next.ordered(), ['r1004', 'b1005', 'b1006', 'b1007', 'b1008', 'b1009', 'b1010']);
+  for (let i = 0; i < 100 && !live.closed; i += 1) await sleep(10);
+  assert.equal(live.closed, 1012);
+  assert.deepEqual(errors, []);
+});
+
 test('the total of watched addresses is capped, and freed when a client leaves', opts, async t => {
   const { LIMITS } = require('../stream/protocol');
   const before = LIMITS.totalAddresses;

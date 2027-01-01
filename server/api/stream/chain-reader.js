@@ -50,6 +50,11 @@ function createChainReader(pool) {
   async function snapshot(work) {
     const client = await pool.connect();
     let failed;
+    let lost;
+    // The pool listens only while a connection is idle. Without this, losing
+    // the database in the middle of a read would end the process.
+    const onLost = error => { lost = error; };
+    client.on('error', onLost);
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const result = await work(client);
@@ -61,7 +66,8 @@ function createChainReader(pool) {
       throw error;
     } finally {
       // A connection whose query timed out client-side is not reusable.
-      client.release(failed && !failed.code ? failed : undefined);
+      client.release(lost || (failed && !failed.code ? failed : undefined));
+      client.off('error', onLost);
     }
   }
 
@@ -82,7 +88,7 @@ function createChainReader(pool) {
   )).rows);
 
   return {
-    /** The newest `size` blocks, oldest first. */
+    /** The newest `size` blocks, oldest first, and whether the stored chain starts there. */
     latest: size => snapshot(async client => {
       const { rows } = await client.query(
         `SELECT ${BLOCK_COLUMNS} FROM blocks b ORDER BY b.height DESC LIMIT $1`, [size]);
@@ -95,7 +101,7 @@ function createChainReader(pool) {
         blocks.unshift(block);
       }
       await loadAll(client, blocks);
-      return blocks;
+      return { blocks, whole: rows.length < size && blocks.length === rows.length };
     }),
 
     /**

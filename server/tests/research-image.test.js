@@ -57,7 +57,7 @@ test('the card is a 1200×675 (2×) dark SVG with title, window, legend, chart a
  assert.match(svg,/Ironwood &lt;vs&gt; &quot;transparent&quot; &amp; more/);assert.match(svg,/Nov 8 – Nov 14, 2026 · UTC/);
  assert.match(svg,/>ironwood txs<\/text>/);assert.match(svg,/>transparent txs<\/text>/);
  assert.match(svg,/viewBox="0 0 720 280" preserveAspectRatio="xMidYMid meet"/);assert.match(svg,/>Nov 8<\/text>/);
- assert.match(svg,/ZecBlock <tspan[^>]*>·<\/tspan> <tspan[^>]*>Zift<\/tspan>/);assert.match(svg,/>zecblock\.com\/zift<\/text>/);
+ assert.match(svg,/ZecBlock <tspan[^>]*>·<\/tspan> <tspan[^>]*>Zift<\/tspan>/);assert.match(svg,/>zecblock\.com\/zift<\/text>/);assert.match(svg,/<path transform="[^"]+" d="M4 0H60A4[^"]+" fill="#F8BC21"\/>/,'the footer carries the mark');
  assert.doesNotMatch(svg,/var\(/);assert.deepEqual(svg.match(/https?:\/\/[^\s"']+/g),['http://www.w3.org/2000/svg']);
  assert.doesNotMatch(svg,/<image|href=/,'no linked resources; the canvas stays untainted');
  const crowded=image.cardSVG({title:'x',window:null,legend:Array.from({length:5},(_,k)=>({value:'a very long value column name '+k,color:'#fff'})),plot});

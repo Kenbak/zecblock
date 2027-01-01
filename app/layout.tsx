@@ -46,10 +46,11 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
   icons: {
     icon: [
-      { url: "/brand/zecblock-mark.svg", type: "image/svg+xml" },
+      { url: "/brand/zecblock-favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
-    shortcut: "/brand/zecblock-mark.svg",
+    shortcut: "/favicon.ico",
     apple: "/apple-icon",
   },
   manifest: "/manifest.json",
@@ -89,7 +90,7 @@ const siteJsonLd = {
       name: 'ZecBlock',
       alternateName: 'CipherScan',
       url: 'https://zecblock.com/',
-      logo: 'https://zecblock.com/brand/zecblock-mark.svg',
+      logo: 'https://zecblock.com/icon-512.png',
       sameAs: [
         'https://x.com/zecblock',
         'https://github.com/Kenbak/zecblock',

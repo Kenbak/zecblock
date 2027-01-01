@@ -462,7 +462,7 @@ test('block-speed metadata keeps canonical and social identity on the selected n
       assert.equal(metadata.openGraph.title, metadata.title);
       assert.equal(metadata.openGraph.description, metadata.description);
       assert.equal(metadata.openGraph.siteName, 'ZecBlock');
-      assert.deepEqual(metadata.openGraph.images, [{ url: `${canonical}/image`, width: 1200, height: 675, alt: 'Zcash daily block speed and NU7 · ZecBlock' }]);
+      assert.deepEqual(metadata.openGraph.images, [{ url: `${canonical}/image?v=2027-01-01`, width: 1200, height: 675, alt: 'Zcash daily block speed and NU7 · ZecBlock' }]);
       assert.equal(metadata.twitter.card, 'summary_large_image');
       assert.equal(metadata.twitter.title, metadata.title);
       assert.deepEqual(metadata.twitter.images, metadata.openGraph.images);

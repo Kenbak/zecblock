@@ -84,13 +84,18 @@ export function getSiteCopy(): { title: string; description: string; keywords: s
   };
 }
 
-// Social platforms cache card images by URL. Bump this when app/opengraph-image.tsx changes.
-const SHARE_IMAGE_VERSION = '2026-12-08';
+// Social platforms cache card images by URL. Bump this when a share image design or the logo changes.
+const SHARE_IMAGE_VERSION = '2027-01-01';
 
 function absoluteUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   const normalizedPath = path === '/' ? '/' : `/${path.replace(/^\/+/, '')}`;
   return new URL(normalizedPath, `${getBaseUrl()}/`).toString();
+}
+
+/** Absolute, versioned URL for a page's own share image (chart, calendar, block speed). */
+export function shareImageUrl(path: string): string {
+  return `${absoluteUrl(path)}${path.includes('?') ? '&' : '?'}v=${SHARE_IMAGE_VERSION}`;
 }
 
 export interface BuildPageMetadataOptions {
@@ -127,7 +132,7 @@ export function buildPageMetadata({
 }: BuildPageMetadataOptions): Metadata {
   const network = getNetwork();
   const canonical = absoluteUrl(path);
-  const image = absoluteUrl(`/opengraph-image?v=${SHARE_IMAGE_VERSION}`);
+  const image = shareImageUrl('/opengraph-image');
   const isCrosslink = network === 'crosslink-testnet';
   const allowedOnNetwork = networks ? networks.includes(network) : true;
   // Testnet is a developer utility rather than a second copy of the explorer

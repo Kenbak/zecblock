@@ -8,7 +8,7 @@ const os = require('os');
 const { fmtTopPct, PULSE_METRIC_UNITS, fmtMetricValue } = require('./formatter');
 const ASSETS = path.join(__dirname, '..', 'assets');
 const FONTS_DIR = path.join(ASSETS, 'fonts');
-const LOGO_PATH = path.join(ASSETS, 'logo-icon.png');
+const LOGO_PATH = path.join(__dirname, '..', '..', '..', 'public', 'brand', 'zecblock-logotype.png');
 
 const W = 1200;
 const H = 628;
@@ -110,24 +110,11 @@ function drawBar(ctx, x, y, w, h, pct, color) {
 async function drawFooter(ctx, url) {
   ctx.font = 'normal 12px GeistMono';
   ctx.fillStyle = C.textMuted;
-  ctx.fillText(url || 'cipherscan.app', 72, H - 36);
-  // Logo icon + brand text right
-  try {
-    const logo = await loadImage(LOGO_PATH);
-    const logoH = 28;
-    const logoW = (logo.width / logo.height) * logoH;
-    ctx.font = 'bold 12px GeistMono';
-    const textW = ctx.measureText('CIPHERSCAN').width;
-    const totalW = logoW + 10 + textW;
-    const startX = W - 72 - totalW;
-    ctx.drawImage(logo, startX, H - 50, logoW, logoH);
-    ctx.fillStyle = C.cyan;
-    ctx.fillText('CIPHERSCAN', startX + logoW + 10, H - 32);
-  } catch {
-    ctx.font = 'bold 12px GeistMono';
-    ctx.fillStyle = C.cyan;
-    ctx.fillText('CIPHERSCAN', W - 72 - ctx.measureText('CIPHERSCAN').width, H - 36);
-  }
+  ctx.fillText(url || 'zecblock.com', 72, H - 36);
+  const logo = await loadImage(LOGO_PATH);
+  const logoH = 36;
+  const logoW = (logo.width / logo.height) * logoH;
+  ctx.drawImage(logo, W - 72 - logoW, H - 54, logoW, logoH);
 }
 
 function fmtZec(zat) {
@@ -378,7 +365,7 @@ async function renderDailyDigest({ chainTip, shielded, flows, ironwood, complian
     }
   }
 
-  await drawFooter(ctx, 'cipherscan.app');
+  await drawFooter(ctx, 'zecblock.com');
   return saveTempPng(canvas);
 }
 
@@ -455,7 +442,7 @@ async function renderLargeFlow({ direction, amountZat, pool, blockHeight, txid, 
     ctx.fillText(shortTxid(txid), PAD, 396);
   }
 
-  await drawFooter(ctx, 'cipherscan.app');
+  await drawFooter(ctx, 'zecblock.com');
   return saveTempPng(canvas);
 }
 
@@ -555,7 +542,7 @@ async function renderCrossChain({ direction, amountUsd, sourceChain, destChain, 
     ctx.fillText(shortTxid(zecTxid), PAD, 540);
   }
 
-  await drawFooter(ctx, 'cipherscan.app');
+  await drawFooter(ctx, 'zecblock.com');
   return saveTempPng(canvas);
 }
 
@@ -620,7 +607,7 @@ async function renderMilestone({ type, value, poolSizeZat, orchardPct, orchardTo
   stats.push({ label: 'NETWORK', value: 'Mainnet' });
   drawStatRow(ctx, 428, stats, { accentBorder: 'rgba(244, 183, 40, 0.18)' });
 
-  await drawFooter(ctx, 'cipherscan.app/ironwood');
+  await drawFooter(ctx, 'zecblock.com/ironwood');
   return saveTempPng(canvas);
 }
 
@@ -682,7 +669,7 @@ async function renderMigration({ amountZat, fromPool, toPool, txid, orchardLeftZ
     ctx.fillText(shortTxid(txid), PAD, 396);
   }
 
-  await drawFooter(ctx, 'cipherscan.app/ironwood');
+  await drawFooter(ctx, 'zecblock.com/ironwood');
   return saveTempPng(canvas);
 }
 
@@ -735,7 +722,7 @@ async function renderPrivacyRisk({ highLinkages, batchClusters }) {
     { label: 'WITHDRAWAL BURSTS', value: hasClusters ? `${batchClusters.clusterCount} (${batchClusters.totalMembers} txs)` : '0' },
   ], { accentBorder: 'rgba(255, 107, 53, 0.18)' });
 
-  await drawFooter(ctx, 'cipherscan.app/privacy-risks');
+  await drawFooter(ctx, 'zecblock.com/privacy-risks');
   return saveTempPng(canvas);
 }
 
@@ -801,7 +788,7 @@ async function renderPulse({ metric, description, value, zscore, mean, std, dire
     { label: 'Z-SCORE', value: zStr, color: accent },
   ], { accentBorder: `${accent}26` });
 
-  await drawFooter(ctx, 'cipherscan.app/pulse');
+  await drawFooter(ctx, 'zecblock.com/pulse');
   return saveTempPng(canvas);
 }
 

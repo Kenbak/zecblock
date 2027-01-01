@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui';
-import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
+import { buildPageMetadata, getBaseUrl, shareImageUrl } from '@/lib/seo';
 import { findShareChart, chartPublicTitle, chartSource, normalizeChartRange, selectedChartSeries, chartSharePath, chartImagePath, chartRangeRows, chartDateRange, EXPORT_SIZE } from '@/lib/chart-sharing';
 import { delayedChartSnapshotLabel, loadShareChart } from '@/lib/chart-share-server';
 import { compactCatalogPayload } from '@/lib/chart-catalog';
@@ -17,7 +17,7 @@ export async function generateMetadata({ params, searchParams }: Props) {
   const selected = selectedChartSeries(chart, query.series);
   const path = chartSharePath(chart.id, range, selected.series.length === chart.series.length ? undefined : selected.series.map(s => s.key));
   const metadata = buildPageMetadata({ title: `${chartPublicTitle(chart)} | ZecBlock`, description: chart.description, path: `/charts/${chart.id}`, networks: ['mainnet'] });
-  const image = { url: `${getBaseUrl()}${chartImagePath(path)}`, ...EXPORT_SIZE, alt: `${chartPublicTitle(chart)} · ${chart.unit} · ZecBlock` };
+  const image = { url: shareImageUrl(chartImagePath(path)), ...EXPORT_SIZE, alt: `${chartPublicTitle(chart)} · ${chart.unit} · ZecBlock` };
   return { ...metadata, openGraph: { ...metadata.openGraph, url: query.range || query.series ? `${getBaseUrl()}${path}` : metadata.openGraph?.url, images: [image] }, twitter: { ...metadata.twitter, card: 'summary_large_image' as const, images: [image] } };
 }
 export default async function ChartPage({ params, searchParams }: Props) {

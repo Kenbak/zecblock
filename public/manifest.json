@@ -8,7 +8,7 @@
   "theme_color": "#F8BC21",
   "icons": [
     {
-      "src": "/brand/zecblock-mark.svg",
+      "src": "/brand/zecblock-favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

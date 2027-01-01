@@ -455,7 +455,7 @@ export function TurnstileHero(props: TurnstileHeroProps) {
             </div>
             <div className="order-2 flex items-center justify-center gap-2 sm:order-1 sm:min-w-0 sm:justify-start">
               <BrandLogo compact />
-              <ChartWatermark className="!p-0" />
+              <ChartWatermark logo={false} className="!p-0" />
             </div>
           </div>
         </div>

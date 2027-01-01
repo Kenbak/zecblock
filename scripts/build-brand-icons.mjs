@@ -53,6 +53,8 @@ await Promise.all([
   writeFile('public/favicon.png', await png(favicon, 512)),
   writeFile('public/icon-192.png', await png(avatar, 192)),
   writeFile('public/icon-512.png', await png(avatar, 512)),
+  // Kept at its old URL because other sites may link to it.
+  writeFile('public/logo.png', await png(avatar, 512)),
   writeFile('public/brand/zecblock-avatar.png', await png(avatar, 1024)),
   writeFile('public/brand/zecblock-data-avatar.png', await png(dataAvatar, 1024)),
 ]);

@@ -60,3 +60,17 @@ test('launch-facing identity stays consistent in assets, metadata and contact li
     assert.doesNotMatch(source, /(?:twitter|x)\.com\/cipherscan_app/, file);
   }
 });
+
+test('every chart image a visitor can download carries the logotype', () => {
+  const read = file => fs.readFileSync(file, 'utf8');
+  assert.match(read('components/ChartWatermark.tsx'), /<BrandLogo compact\/>/);
+  const files = ['app', 'components'].flatMap(dir => fs.readdirSync(dir, { recursive: true }).map(name => `${dir}/${name}`)).filter(name => name.endsWith('.tsx'));
+  const captured = files.filter(file => file !== 'components/charts/PanelShareControl.tsx' && /<PanelShareControl|captureElementPng\(/.test(read(file)));
+  assert.ok(captured.length >= 8);
+  for (const file of captured) {
+    const source = read(file);
+    assert.match(source, /<ChartWatermark/, `${file}: its downloaded image has no logo`);
+    if (/<ChartWatermark logo=\{false\}/.test(source)) assert.match(source, /<BrandLogo/, `${file}: watermark without a logo beside it`);
+  }
+  assert.match(read('lib/ask/research-image.js'), /\$\{MARK\}/);
+});

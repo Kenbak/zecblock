@@ -29,5 +29,5 @@ function QuantumShare({ title, anchor, path, panelRef }: { title: string; anchor
 
 /** Hidden on screen; shown only in the exported image. */
 function QuantumAttribution() {
-  return <div className="chart-export-attribution items-center gap-2 mt-4 text-caption font-mono text-muted"><BrandLogo compact /><ChartWatermark className="!p-0" /></div>;
+  return <div className="chart-export-attribution items-center gap-2 mt-4 text-caption font-mono text-muted"><BrandLogo compact /><ChartWatermark logo={false} className="!p-0" /></div>;
 }

@@ -20,6 +20,7 @@ function render(data, { network = 'mainnet', error = null, historyData = undefin
     if (name === '@/components/ui/SectionHeader') return { SectionHeader: 'SectionHeader' };
     if (name === '@/components/ui/PeriodPillTags') return { PeriodPillTags: 'PeriodPillTags' };
     if (name === '@/components/charts/PanelShareControl') return { PanelShareControl: () => null };
+    if (name === '@/components/ChartWatermark') return { ChartWatermark: () => null };
     if (name === '@/lib/accounting-csv') return { accountingCsv: () => null };
     if (name === '@/components/charts/ChartTooltip') return { ChartTooltip: 'Tooltip' };
     if (name === '@/contexts/ThemeContext') return { useTheme: () => ({ theme: 'dark' }) };

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/SectionHeader';
-import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
+import { buildPageMetadata, getBaseUrl, getNetwork, shareImageUrl } from '@/lib/seo';
 import { loadCalendar } from '@/lib/zcash-calendar-server';
 import { CalendarView } from './CalendarView';
 import { CalendarShare } from './CalendarShare';
@@ -13,7 +13,7 @@ const DESCRIPTION = 'Every important Zcash block and date in one timeline: netwo
 export function generateMetadata() {
   const metadata = buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/calendar', index: true, networks: ['mainnet'] });
   // The live calendar card is the share preview: next milestone countdown and what follows.
-  const image = { url: `${getBaseUrl()}/cards/calendar/image`, width: 1200, height: 675, alt: 'Next Zcash milestones · ZecBlock calendar' };
+  const image = { url: shareImageUrl('/cards/calendar/image'), width: 1200, height: 675, alt: 'Next Zcash milestones · ZecBlock calendar' };
   return { ...metadata, openGraph: { ...metadata.openGraph, images: [image] }, twitter: { ...metadata.twitter, card: 'summary_large_image' as const, images: [image] } };
 }
 

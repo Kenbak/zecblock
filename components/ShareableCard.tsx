@@ -10,12 +10,12 @@ import { ChartWatermark } from '@/components/ChartWatermark';
 
 const publicBase = NETWORK === 'mainnet' ? 'https://zecblock.com' : NETWORK === 'testnet' ? 'https://testnet.zecblock.com' : 'https://crosslink.zecblock.com';
 
-export function ShareableCard({title,icon,children,sourceHeight=0,isLive=false,shareText,fileName='zecblock.png',footerNote,className='mt-4',branding='logo',exportDisabled=false,compact=false,exportData,sharePath,expandedToolbar=false,animatedCapture}: {
+export function ShareableCard({title,icon,children,sourceHeight=0,isLive=false,shareText,fileName='zecblock.png',footerNote,className='mt-4',exportDisabled=false,compact=false,exportData,sharePath,expandedToolbar=false,animatedCapture}: {
   title:string; icon?:ReactNode; children:ReactNode; sourceHeight?:number; isLive?:boolean; shareText:string; fileName?:string;
   exportData?: ChartExportData; sharePath?: string; expandedToolbar?: boolean;
   /** Optional animated export of the card (e.g. lib/chart-gif.ts). */
   animatedCapture?: (card: HTMLElement) => Promise<Blob>;
-  watermark?:boolean; footerNote?:string; className?:string; branding?:'logo'|'compact'; exportDisabled?:boolean; compact?:boolean;
+  watermark?:boolean; footerNote?:string; className?:string; exportDisabled?:boolean; compact?:boolean;
 }) {
   const cardRef=useRef<HTMLDivElement>(null);
   const capture=useCallback(async()=>{
@@ -38,7 +38,7 @@ export function ShareableCard({title,icon,children,sourceHeight=0,isLive=false,s
     </div>
     {children}
     <div className="mt-auto pt-3"><div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-cipher-border/40 pt-3 text-caption font-mono text-muted">
-      <div className="chart-export-attribution items-center gap-2">{branding==='logo'&&<BrandLogo compact/>}<ChartWatermark className="!p-0"/></div>
+      <div className="chart-export-attribution items-center gap-2"><BrandLogo compact/><ChartWatermark logo={false} className="!p-0"/></div>
       <span>{footerNote ?? `${isLive?'Live feed':'Snapshot'}${sourceHeight>0?` · block ${sourceHeight.toLocaleString()}`:''}`}</span>
     </div></div>
   </div></div>;

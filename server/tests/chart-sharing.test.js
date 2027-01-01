@@ -181,11 +181,11 @@ test('range and series social URLs retain the variant while canonical and robots
    const page=loadRoute('app/charts/[slug]/page.tsx',{'@/lib/chart-share-server':{loadShareChart:async()=>null}});
    const clean=await page.generateMetadata({params:Promise.resolve({slug:'supply'}),searchParams:Promise.resolve({})});
    assert.equal(String(clean.openGraph.url),String(clean.alternates.canonical));
-   assert.ok(clean.openGraph.images[0].url.endsWith('/charts/supply/image?range=all'));
+   assert.ok(clean.openGraph.images[0].url.endsWith('/charts/supply/image?range=all&v=2027-01-01'));
    const metadata=await page.generateMetadata({params:Promise.resolve({slug:'supply'}),searchParams:Promise.resolve({range:'1y',series:'shielded'})});
    assert.ok(metadata.openGraph.url.endsWith('/charts/supply?range=1y&series=shielded'));
    assert.ok(String(metadata.alternates.canonical).endsWith('/charts/supply'));assert.equal(String(metadata.alternates.canonical).includes('?'),false);
-   assert.ok(metadata.openGraph.images[0].url.endsWith('/charts/supply/image?range=1y&series=shielded'));
+   assert.ok(metadata.openGraph.images[0].url.endsWith('/charts/supply/image?range=1y&series=shielded&v=2027-01-01'));
    assert.equal(metadata.robots.index,network==='mainnet');assert.equal(metadata.robots.follow,true);
    assert.equal(metadata.openGraph.images[0].height,675);
   }

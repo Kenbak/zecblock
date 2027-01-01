@@ -8,7 +8,7 @@ import { BlockSpeedPanel } from '@/components/network/BlockSpeedPanel';
 import { BlockSpeedDistribution } from '@/components/network/BlockSpeedDistribution';
 import { BlockTimeChart } from '@/components/network/BlockTimeChart';
 import { BlockPulse } from '@/components/network/BlockPulse';
-import { buildPageMetadata, getBaseUrl, getNetwork } from '@/lib/seo';
+import { buildPageMetadata, getBaseUrl, getNetwork, shareImageUrl } from '@/lib/seo';
 import { loadBlockSpeedSnapshot } from '@/lib/block-speed-server';
 import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { CONFIRMATION_DEPTHS, NU7_TARGET_SECONDS, ZIP_315_URL, confirmationSeconds, formatSeconds, formatWait, nu7Average, type SpeedStory } from '@/lib/block-speed';
@@ -29,7 +29,7 @@ const SECTIONS_WITHOUT_CONFIRMATIONS = SECTIONS.filter(section => section.id !==
 
 export async function generateMetadata() {
   const metadata = buildPageMetadata({ title: TITLE, description: DESCRIPTION, path: '/network/block-speed', index: true, networks: ['mainnet', 'testnet'] });
-  const image = { url: `${getBaseUrl()}/network/block-speed/image`, width: 1200, height: 675, alt: 'Zcash daily block speed and NU7 · ZecBlock' };
+  const image = { url: shareImageUrl('/network/block-speed/image'), width: 1200, height: 675, alt: 'Zcash daily block speed and NU7 · ZecBlock' };
   return { ...metadata, openGraph: { ...metadata.openGraph, images: [image] }, twitter: { ...metadata.twitter, card: 'summary_large_image' as const, images: [image] } };
 }
 

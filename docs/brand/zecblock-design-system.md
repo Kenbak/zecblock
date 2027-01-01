@@ -165,3 +165,5 @@ The brand mark is a gold `#F8BC21` block with a Z cut through it, set beside a s
 - On light backgrounds, use the logotype, or the mark on its graphite tile (`public/brand/zecblock-favicon.svg`). Do not place the bare gold mark on white.
 - Favicons use a version of the mark aligned to whole pixels at 16, 32 and 48px. Avatars and app icons set the mark at 600 of 1024.
 - Run `node scripts/build-brand-icons.mjs` to regenerate favicons, app icons and avatars.
+
+Every downloadable or shared image carries the logotype. Panels get it from `ChartWatermark`, catalog charts from `ChartExport`, fact cards and bot cards from `public/brand/zecblock-logotype.png`, and the Ask image draws the mark inline. When the logo or a share image design changes, bump `SHARE_IMAGE_VERSION` in `lib/seo.ts` so social platforms fetch the new previews.

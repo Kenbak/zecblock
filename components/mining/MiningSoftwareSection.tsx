@@ -202,7 +202,6 @@ export function MiningSoftwareSection() {
       )}
       <ShareableCard
         title="Share of observed blocks"
-        branding="compact"
         compact
         exportDisabled={!data?.totalBlocks}
         shareText="Mining software markers on ZecBlock. Self-reported observations, not authenticated client identity. https://zecblock.com/mining/concentration#software"

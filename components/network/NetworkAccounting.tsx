@@ -12,6 +12,7 @@ import { getChartColors } from '@/lib/chart-theme';
 import { useUrlState } from '@/lib/use-url-state';
 import { PeriodPillTags } from '@/components/ui/PeriodPillTags';
 import { PanelShareControl } from '@/components/charts/PanelShareControl';
+import { ChartWatermark } from '@/components/ChartWatermark';
 import { accountingCsv } from '@/lib/accounting-csv';
 
 type Accounting = { schedule: { network: string; nu7Height: number | null } | null; nodeHeight: number; nsmBalanceZat: number | string | null; observedAt: string;
@@ -187,6 +188,7 @@ export function NetworkAccounting() {
       {hasValues && <ul className="flex flex-wrap gap-x-5 gap-y-2 mb-3 text-caption text-muted" aria-label="Chart legend">
         {series.map(([key, name, color]) => <li key={key} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block w-3 h-0.5" style={{ backgroundColor: colors[color] }} />{name}</li>)}
       </ul>}
+      <ChartWatermark />
       </div>
       <p className="text-caption text-muted">{metric === 'fees' ? 'Total column height = fees paid.' : metric === 'cumulative' ? 'Cumulative minimum removal starts at NU7 activation, including earlier blocks outside the selected range.'
         : metric === 'reserve' ? 'Last recorded reserve observation within each bucket, plotted at its block-header time. Sample block and time are in tooltips.' : 'Each column sums actual miner receipts in a complete bucket.'} Amounts in {CURRENCY}; exact values in tooltips.</p>

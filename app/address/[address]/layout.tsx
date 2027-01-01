@@ -7,7 +7,8 @@ import type { AddressMeta } from '@/lib/seo';
 import { detectAddressType } from '@/lib/zcash';
 import { isValidAddressSyntax } from '@/lib/address-syntax';
 import { clientShellWhenUnavailable } from '@/lib/isr-fallback';
-import { CURRENCY } from '@/lib/config';
+import { addressNetworkNotice } from '@/lib/address-network';
+import { CURRENCY, NETWORK } from '@/lib/config';
 
 type Props = {
   params: Promise<{ address: string }>;
@@ -65,6 +66,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     : address;
 
   if (resolution.state === 'absent') notFound();
+  const notice = addressNetworkNotice(address, NETWORK);
+
+  if (notice) {
+    return buildPageMetadata({
+      title: `Zcash Address ${shortAddr} | ZecBlock`,
+      description: `${notice.title}. ${notice.description}`,
+      path,
+      index: false,
+    });
+  }
 
   if (resolution.state === 'unavailable') {
     const fallback = buildPageMetadata({
@@ -113,13 +124,14 @@ export default async function AddressLayout({
 
   const resolution = await getAddressResolution(address);
   if (resolution.state === 'absent') notFound();
-  if (resolution.state === 'unavailable') {
+  const notice = addressNetworkNotice(address, NETWORK);
+  if (!notice && resolution.state === 'unavailable') {
     clientShellWhenUnavailable(undefined, 'address detail');
   }
-  const meta = resolution.state === 'found' ? resolution.meta : null;
+  const meta = !notice && resolution.state === 'found' ? resolution.meta : null;
   const path = `/address/${encodeURIComponent(address)}`;
   const canonical = new URL(path, `${getBaseUrl()}/`).toString();
-  const summary = getAddressSummary(address, meta);
+  const summary = notice ? `${notice.title}. ${notice.description}` : getAddressSummary(address, meta);
   const typeLabel = getAddressTypeLabel(address, meta?.type || detectAddressType(address));
   const texTransparentAddress = detectAddressType(address) === 'tex' ? meta?.transparentAddress : undefined;
   const jsonLd = {
@@ -148,7 +160,9 @@ export default async function AddressLayout({
           <span className="block">Zcash address</span>{' '}
           <span className="flex items-start gap-2 mt-3 text-sm sm:text-base font-mono font-normal"><span className="min-w-0 break-all">{address}</span><CopyButton text={address} label="address" size="md" /></span>
         </h1>
-        <p className="mt-3 text-sm text-secondary">{meta?.isShielded
+        <p className="mt-3 text-sm text-secondary">{notice
+          ? `${typeLabel} address on ${notice.target ?? 'regtest'}.`
+          : meta?.isShielded
             ? `${typeLabel} address. Shielded balances and activity are private.`
             : detectAddressType(address) === 'pq'
               ? 'Post-quantum transparent address. Public balance and indexed activity; its coins can only be spent with a post-quantum (Bonsai) signature.'

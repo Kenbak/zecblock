@@ -22,6 +22,7 @@ const { applyListCacheHeaders, createListCache } = require('../list-cache');
 const { parseSafeListPagination, offsetExceededError } = require('../lib/pagination');
 const { logSafeError } = require('../lib/safe-log');
 const {
+  addressNetworkError,
   isPqAddress,
   isValidBase58CheckAddress,
   isValidPqAddress,
@@ -332,6 +333,13 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 25);
 
+    function rejectWrongNetwork() {
+      const mismatch = addressNetworkError(address, networkName());
+      if (!mismatch) return false;
+      res.set('Cache-Control', 'no-store').status(400).json(mismatch);
+      return true;
+    }
+
     // Unified addresses can contain transparent and/or shielded receivers.
     // The receiver types are encoded in the address and can be decoded, but
     // shielded balances and history are private, so do not claim either.
@@ -339,6 +347,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
       if (!isValidUnifiedAddress(address)) {
         return res.status(404).json({ error: 'Invalid unified address' });
       }
+      if (rejectWrongNetwork()) return;
       return res.status(200).json({
         address,
         type: 'unified',
@@ -364,6 +373,7 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
       const addressType = 'shielded';
       const noteMessage = 'Shielded address - balance and transactions are private';
 
+      if (rejectWrongNetwork()) return;
       return res.status(200).json({
         address,
         type: addressType,
@@ -383,6 +393,8 @@ router.get('/api/address/:address', validate('addressById'), async (req, res) =>
     if (!isTransparent || (!isPq && !isValidBase58CheckAddress(address))) {
       return res.status(404).json({ error: 'Invalid transparent address' });
     }
+
+    if (rejectWrongNetwork()) return;
 
     const payload = await withAddressSnapshot(pool, async query => {
       // Summary, tip and transaction data share one database snapshot.

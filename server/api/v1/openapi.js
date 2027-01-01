@@ -229,7 +229,7 @@ function buildOperation(entry) {
   const finalResponses = entry.v1.rateLimitKey && !isStub
     ? { ...responses, '429': ERROR_RESPONSES['429'] }
     : responses;
-  if (entry.v1.errorCodes && !isStub) {
+  if (entry.v1.path === '/v1/transactions/broadcast' && !isStub) {
     finalResponses['409'] = { description: 'Already sent (already-in-mempool or already-mined). Do not resend.', content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } } };
     finalResponses['400'] = { ...responses['400'], description: 'Invalid request or refused transaction. Correct the problem before retrying.' };
     for (const status of ['502', '504']) {

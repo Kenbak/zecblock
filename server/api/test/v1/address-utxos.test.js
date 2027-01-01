@@ -206,6 +206,39 @@ test('reader maps exact values, confirmations, scripts and lookahead; fails clos
   assert.deepEqual(slow.log.slice(-2), ['ROLLBACK', 'release']);
 });
 
+test('address summaries validate checksums before rejecting the other network without SQL', async t => {
+  const { bech32, bech32m } = require('bech32');
+  const encode = (hrp, codec = bech32m) => codec.encode(hrp, codec.toWords(Buffer.alloc(20)));
+  const tm = 'tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma';
+  const sprout = 'zcU1Cd6zYyZCd2VJF8yKgmzjxdiiU1rgTTjEwoN1CGUWCziPkUTXUjXmX7TMqdMNsTfuiGN1jQoVN4kGxUR4sAPN4XZ7pxb';
+  const main = [T1, T3, sprout, encode('tex'), encode('u'), encode('zs', bech32), encode('tu')];
+  const testnet = [tm, encodeAddress('1cba', Buffer.alloc(20)), encode('textest'), encode('utest'),
+    encode('ztestsapling', bech32), encode('tutest'), encode('turegtest')];
+  const pool = fakePool({ rows: [] });
+  const { server, base } = await startLegacy(pool);
+  t.after(() => server.close());
+  for (const network of ['mainnet', 'testnet', 'crosslink', 'regtest']) {
+    await withNetwork(network, async () => {
+      const other = network === 'mainnet' ? 'testnet' : 'mainnet';
+      const serving = network === 'crosslink' ? 'crosslink-testnet' : network;
+      for (const address of other === 'testnet' ? testnet : main) {
+        const response = await fetch(`${base}/api/address/${address}`);
+        assert.equal(response.status, 400, address);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await response.json(), {
+          code: 'ADDRESS_WRONG_NETWORK',
+          error: `This address belongs to ${other}; this API serves ${serving}.`,
+        });
+      }
+      const invalid = network === 'mainnet' ? tm : T1;
+      assert.equal((await fetch(`${base}/api/address/${invalid.slice(0, -1)}x`)).status, 404);
+      const local = network === 'mainnet' ? encode('u') : encode('utest');
+      assert.equal((await fetch(`${base}/api/address/${local}`)).status, 200);
+    });
+  }
+  assert.equal(pool.log.length, 0);
+});
+
 test('legacy route rejects non-transparent, wrong-network and malformed addresses with 400 before any query', async () => {
   const pool = fakePool({ rows: [] });
   const { server, base } = await startLegacy(pool);
@@ -292,6 +325,11 @@ test('v1 wraps UTXOs in the envelope with exact zatoshi strings and relays cache
     const unknown = await fetch(`${base}/v1/addresses/${T1}/utxos?includeUnconfirmed=true`);
     assert.equal(unknown.status, 400);
     assert.equal(unknown.headers.get('content-type'), 'application/problem+json; charset=utf-8');
+
+    const wrong = await fetch(`${base}/v1/addresses/tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma`);
+    assert.equal(wrong.status, 400);
+    assert.equal((await wrong.json()).code, 'ADDRESS_WRONG_NETWORK');
+    assert.equal(wrong.headers.get('cache-control'), 'no-store');
 
     const unified = await fetch(`${base}/v1/addresses/u1abc/utxos`);
     const problem = await unified.json();

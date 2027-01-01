@@ -15,12 +15,12 @@ export function AddressLoadingSkeleton({ initialMeta = null, address }: { initia
     <div className="mb-8 rounded-xl border border-cipher-border bg-cipher-card overflow-hidden">
       <div className="grid lg:grid-cols-[1.2fr_1fr]">
         <div className="p-5 sm:p-7">
-          <p className="text-xs font-mono text-muted uppercase tracking-wider">Public balance</p>
+          {initialMeta ? <p className="text-xs font-mono text-muted uppercase tracking-wider">Public balance</p> : <Skeleton className="h-4 w-28" />}
           {initialMeta && !initialMeta.isShielded ? <p className="mt-3 text-2xl sm:text-3xl font-mono text-primary">{initialMeta.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 })} <span className="text-base text-secondary">{CURRENCY}</span></p> : <Skeleton className="mt-3 h-9 w-full max-w-sm" />}
           <Skeleton className="h-4 w-56 max-w-full mt-2" />
         </div>
         <div className="p-5 sm:p-7 border-t lg:border-t-0 lg:border-l border-cipher-border">
-          <p className="text-xs text-muted">Indexed transactions</p>
+          {initialMeta ? <p className="text-xs text-muted">Indexed transactions</p> : <Skeleton className="h-4 w-28" />}
           {initialMeta && !initialMeta.isShielded ? <p className="mt-1 text-xl font-mono text-primary">{initialMeta.txCount.toLocaleString('en-US')}</p> : <Skeleton className="mt-1 h-7 w-24" />}
           <div className="grid grid-cols-2 gap-6 mt-5" aria-hidden="true">{[0, 1].map(i => <div key={i}><Skeleton className="h-3 w-20 mb-2" /><Skeleton className="h-4 w-full max-w-32" /></div>)}</div>
         </div>

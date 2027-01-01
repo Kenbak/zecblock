@@ -1,13 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import { CURRENCY } from '@/lib/config';
+import type { addressNetworkNotice } from '@/lib/address-network';
+import { CURRENCY, NETWORK, MAINNET_URL, TESTNET_URL } from '@/lib/config';
 import { isBonsaiAddress } from '@/lib/zcash';
 
 interface AddressStateProps {
   address: string;
   copiedText: string | null;
   onCopy: (text: string, label: string) => void;
+}
+
+export function WrongNetworkView({ address, notice }: {
+  address: string;
+  notice: NonNullable<ReturnType<typeof addressNetworkNotice>>;
+}) {
+  const url = notice.target === 'mainnet' ? MAINNET_URL : TESTNET_URL;
+  return <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-12">
+    <section role="status" className="rounded-xl border border-cipher-border bg-cipher-card p-5 sm:p-7">
+      <h2 className="text-base font-semibold text-primary">{notice.title}</h2>
+      <p className="mt-2 text-sm text-muted max-w-2xl">
+        {notice.description} This site shows {NETWORK === 'crosslink' ? 'Crosslink' : NETWORK}, so there is no balance to show here.
+      </p>
+      {notice.target && (
+        <a href={`${url}/address/${encodeURIComponent(address)}`} className="inline-flex mt-5 rounded border border-cipher-border px-4 py-2 text-sm text-secondary hover:bg-cipher-hover">
+          Open it on the {notice.target} explorer
+        </a>
+      )}
+    </section>
+  </div>;
 }
 
 export function EmptyAddressView({ address }: AddressStateProps) {

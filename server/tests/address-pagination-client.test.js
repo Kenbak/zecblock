@@ -23,7 +23,8 @@ function loadAddressComponent(file, currency = 'ZEC', imports = {}) {
   } }).outputText;
   const load = specifier => {
     if (Object.hasOwn(imports, specifier)) return imports[specifier];
-    if (specifier === '@/lib/config') return { CURRENCY: currency };
+    if (specifier === '@/lib/config') return { CURRENCY: currency, NETWORK: currency === 'ZEC' ? 'mainnet' : 'testnet' };
+    if (specifier === '@/lib/address-network') return loadLib('lib/address-network.ts');
     if (specifier === 'next/link') return function TestLink({ children, ...props }) { return React.createElement('a', props, children); };
     if (specifier === 'next/image') return function TestImage({ alt, src, width, height }) { return React.createElement('img', { alt, src, width, height }); };
     if (specifier === './helpers') return { formatHumanDate: () => 'October 15, 2026' };
@@ -228,7 +229,7 @@ test('address server/loading/empty/overview amounts and metadata use the configu
         buildPageMetadata: options => options,
       },
     });
-    const props = { params: Promise.resolve({ address: 'tmTwLU5Y855hfBZ25ZaWuTvcrqjrCMFAZR9' }) };
+    const props = { params: Promise.resolve({ address: currency === 'ZEC' ? 't1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC' : 'tmTwLU5Y855hfBZ25ZaWuTvcrqjrCMFAZR9' }) };
     const metadata = await layout.generateMetadata(props);
     assert.ok(metadata.description.includes(`Public balance 1.50 ${currency}`));
     const markup = renderToStaticMarkup(await layout.default(props));
@@ -289,4 +290,53 @@ test('post-quantum (Bonsai) addresses are detected, syntax-checked and checksum-
   assert.equal(zcash.detectAddressType('utest1abc'), 'unified');
   assert.equal(isPqAddress('t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC'), false);
   assert.equal(syntax.isValidAddressSyntax(`tutest1${'q'.repeat(260)}`), false);
+});
+
+test('wrong-network address pages render the notice before mounting the data client with either API', async () => {
+  const tm = 'tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma';
+  const t1 = 't1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC';
+  const { addressNetworkNotice } = loadLib('lib/address-network.ts');
+  const { AddressLoadingSkeleton } = loadAddressComponent('components/AddressLoadingSkeleton.tsx');
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(AddressLoadingSkeleton)), /Public balance/);
+  for (const prefix of ['t1', 't3', 'tex1', 'u1', 'zs1', 'tu1']) {
+    assert.equal(addressNetworkNotice(prefix, 'mainnet'), null);
+    assert.equal(addressNetworkNotice(prefix, 'testnet').target, 'mainnet');
+  }
+  for (const prefix of ['tm', 't2', 'textest1', 'utest1', 'ztestsapling1', 'tutest1', 'turegtest1']) {
+    assert.ok(addressNetworkNotice(prefix, 'mainnet'));
+    assert.equal(addressNetworkNotice(prefix, 'crosslink'), null);
+    assert.equal(addressNetworkNotice(prefix, 'testnet'), null);
+  }
+  const syntax = loadAddressComponent('../../../lib/address-syntax.ts', 'ZEC', { './zcash': loadLib('lib/zcash.ts') });
+  for (const [site, address, target] of [
+    ['mainnet', tm, 'testnet'], ['testnet', t1, 'mainnet'], ['crosslink', t1, 'mainnet'],
+    ['mainnet', 'turegtest1' + 'q'.repeat(30), null],
+  ]) {
+    const imports = {
+      '@/lib/config': { NETWORK: site, MAINNET_URL: 'https://zecblock.com', TESTNET_URL: 'https://testnet.zecblock.com' },
+      '@/lib/address-syntax': syntax,
+      'next/navigation': { notFound: () => { throw Error('404'); } },
+      './components': { AddressDetailClient: () => assert.fail('mounted data client') },
+    };
+    imports['./components/AddressStateViews'] = loadAddressComponent('components/AddressStateViews.tsx', 'ZEC', imports);
+    const props = { params: Promise.resolve({ address }) };
+    for (const status of [200, 400, 404]) {
+      const state = { 200: 'found', 400: 'unavailable', 404: 'absent' }[status];
+      imports['@/lib/seo'] = { getAddressResolution: async () => ({ state, meta: { balance: 0, txCount: 0 } }) };
+      const page = loadAddressComponent('page.tsx', 'ZEC', imports).default;
+      if (status === 404) {
+        await assert.rejects(page(props), /404/);
+        continue;
+      }
+      const html = renderToStaticMarkup(await page(props));
+      assert.doesNotMatch(html, /0\.00|indexed activity/i);
+      if (target) {
+        assert.ok(html.includes('This is a ' + target + ' address'));
+        assert.ok(html.includes(`href="https://${target === 'testnet' ? 'testnet.' : ''}zecblock.com/address/${address}"`));
+      } else {
+        assert.match(html, /development network/);
+        assert.doesNotMatch(html, /href=/);
+      }
+    }
+  }
 });

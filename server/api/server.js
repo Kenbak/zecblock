@@ -624,16 +624,45 @@ wss.on('connection', async (ws, req) => {
   // allocation cannot reset the limits.
   const ip = rawIp === 'unknown' ? rawIp : ipKeyGenerator(rawIp);
 
-  const allowed = await checkWebSocketRateLimit(ip);
-  if (!allowed) {
-    ws.close(1008, 'Rate limit exceeded. Max 10 connections per minute.');
-    return;
-  }
-
   // Authenticate service clients via X-Service-Key header on upgrade
   const serviceKey = req.headers['x-service-key'];
   ws.isService = isKnownServiceKey(serviceKey, SERVICE_API_KEYS);
   ws.subscriptions = new Set();
+
+  // Listen before the first await: CipherPay subscribes as soon as it connects,
+  // and a message that arrives with no listener is lost.
+  const cleanup = () => {
+    if (rawMempoolTracker.cleanup(ws)) {
+      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolTracker.getCount()} remaining)`);
+    }
+    clients.delete(ws);
+  };
+
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+
+  ws.on('message', (raw) => {
+    if (!ws.isService) return;
+    try {
+      const msg = JSON.parse(raw);
+      if (msg.subscribe === 'raw_mempool' && rawMempoolTracker.subscribe(ws)) {
+        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolTracker.getCount()} total)`);
+        ws.send(JSON.stringify({ type: 'subscribed', channel: 'raw_mempool' }));
+      } else if (msg.unsubscribe === 'raw_mempool' && rawMempoolTracker.unsubscribe(ws)) {
+        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolTracker.getCount()} total)`);
+        ws.send(JSON.stringify({ type: 'unsubscribed', channel: 'raw_mempool' }));
+      }
+    } catch {}
+  });
+
+  const allowed = await checkWebSocketRateLimit(ip);
+  if (!allowed) {
+    ws.isService = false; // ignore further messages while it closes
+    cleanup();
+    ws.close(1008, 'Rate limit exceeded. Max 10 connections per minute.');
+    return;
+  }
+  if (ws.readyState !== WebSocket.OPEN) return; // left during the check
 
   if (!ws.isService) {
     const open = wsOpenByClient.get(ip) || 0;
@@ -657,16 +686,6 @@ wss.on('connection', async (ws, req) => {
 
   clients.add(ws);
 
-  const cleanup = () => {
-    if (rawMempoolTracker.cleanup(ws)) {
-      console.log(`📡 [WS] raw_mempool subscriber disconnected (${rawMempoolTracker.getCount()} remaining)`);
-    }
-    clients.delete(ws);
-  };
-
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
-
   // Push current chain tip immediately from memory (single-flight DB fallback
   // only if a client arrives before startup seeding completes).
   try {
@@ -684,20 +703,6 @@ wss.on('connection', async (ws, req) => {
   } catch {
     // Non-fatal — client will receive the next new_block event
   }
-
-  ws.on('message', (raw) => {
-    if (!ws.isService) return;
-    try {
-      const msg = JSON.parse(raw);
-      if (msg.subscribe === 'raw_mempool' && rawMempoolTracker.subscribe(ws)) {
-        console.log(`📡 [WS] Service client subscribed to raw_mempool (${rawMempoolTracker.getCount()} total)`);
-        ws.send(JSON.stringify({ type: 'subscribed', channel: 'raw_mempool' }));
-      } else if (msg.unsubscribe === 'raw_mempool' && rawMempoolTracker.unsubscribe(ws)) {
-        console.log(`📡 [WS] Service client unsubscribed from raw_mempool (${rawMempoolTracker.getCount()} total)`);
-        ws.send(JSON.stringify({ type: 'unsubscribed', channel: 'raw_mempool' }));
-      }
-    } catch {}
-  });
 });
 
 // Keep WebSocket connections alive for long-running clients (screensaver mode).

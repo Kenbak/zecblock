@@ -158,7 +158,19 @@ function transparentAddressScript(address) {
   };
 }
 
+// Check the validated address (TEX has already been converted to t1 or tm).
+function addressNetworkError(address, network) {
+  const mainnet = /^(t[13]|zc|zs1|u1|tu1)/.test(address);
+  if (mainnet === (network === 'mainnet')) return null;
+  const owner = mainnet ? 'mainnet' : address.startsWith('turegtest1') ? 'regtest' : 'testnet';
+  return {
+    code: 'ADDRESS_WRONG_NETWORK',
+    error: `This address belongs to ${owner}; this API serves ${network}.`,
+  };
+}
+
 module.exports = {
+  addressNetworkError,
   transparentAddressScript,
   isPqAddress,
   isValidPqAddress,

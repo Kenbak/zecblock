@@ -6176,7 +6176,7 @@
       "totalReceived",
       "totalSent"
     ],
-    "note": "balance, totalReceived and totalSent are exact zatoshi strings. Null means unavailable.",
+    "note": "balance, totalReceived and totalSent are exact zatoshi strings. Null means unavailable. An address from another network returns HTTP 400 with code ADDRESS_WRONG_NETWORK.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [

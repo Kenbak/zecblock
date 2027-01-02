@@ -41,7 +41,7 @@ module.exports = {
   '/v1/migration/activity': 'volumeZat is the exact sum in zatoshis for each bucket.',
   '/v1/migration/summary': 'Amounts are exact integer zatoshis.',
   '/v1/addresses/rich-list': 'Use fields ending in Zat for exact decimal-string zatoshis. ZEC numbers are for display.',
-  '/v1/addresses/:address': 'balance, totalReceived and totalSent are exact zatoshi strings. Null means unavailable.',
+  '/v1/addresses/:address': 'balance, totalReceived and totalSent are exact zatoshi strings. Null means unavailable. An address from another network returns HTTP 400 with code ADDRESS_WRONG_NETWORK.',
   '/v1/addresses/:address/utxos': 'Confirmed transparent and TEX outputs only. Pending spends can still appear. totalValueZat covers the whole set in exact zatoshis. Pages follow txid then vout. Compare snapshotHeight and snapshotHash between pages and restart on change for a consistent set. A balance mismatch returns 503.',
   '/v1/addresses/:address/activity': 'Amounts are exact zatoshi strings and netZat is signed. Change returned to the address counts as both received and sent. Largest movements rank by net effect on this address and count ties. Check range.complete before treating totals as final. Very busy addresses can return 503 over long ranges. Request a shorter range.',
   '/v1/uncles/observed': 'Node-validated competitors exclude current canonical blocks and the reorg archive in /v1/uncles. Results are newest height first. firstSeenAt is earliest capture. Coverage depends on observer availability.',

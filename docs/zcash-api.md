@@ -136,7 +136,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/network/nodes/history`: Historical node count series. Each sample has its own torClassificationAvailable flag. torNodes is null for samples without a fresh matching classification, including older observations.
 - `GET /v1/network/nodes/list`: Paged node list.
 - `GET /v1/network/nodes/reliability`: Node reliability metrics.
-- `GET /v1/network/nodes/stats`: Node census summary stats. torNodes counts known Tor exits and hidden services. It is null without a matching classification checked within 600 seconds. Check torClassificationAvailable before using the count.
+- `GET /v1/network/nodes/stats`: Node census summary stats. stats.medianPingMs and stats.avgPingMs are the median and mean in milliseconds across active crawler-qualified nodes with positive timings. stats.pingMeasuredNodes counts those nodes. Both timings are null when the count is zero. torNodes counts known Tor exits and hidden services. It is null without a matching classification checked within 600 seconds. Check torClassificationAvailable before using the count.
 - `GET /v1/network/nodes/upgrade-readiness`: NU upgrade readiness by node. readinessPct is the share of active nodes advertising latestProtocol or newer. A self-reported version does not prove that the node knows the activation height.
 - `GET /v1/network/peers`: Known peer list.
 - `GET /v1/network/price`: Current ZEC price in USD, with its source and update time. (Mainnet data only)

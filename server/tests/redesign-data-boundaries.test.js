@@ -110,3 +110,16 @@ test('exact ZEC keeps every zatoshi and at least four decimals', () => {
   assert.equal(formatZecExact(12.5), '12.5000');
   assert.equal(formatZecExact(Number.NaN), '—');
 });
+
+test('mining ticks use distinct UTC days, or months with the year for a long span', () => {
+  const { miningDateAxis } = load('lib/utils.ts');
+  const labels = dates => {
+    const { ticks, tickFormatter } = miningDateAxis(dates.map(Date.parse));
+    return ticks.map(tickFormatter);
+  };
+  assert.deepEqual(labels(['2017-05-11', '2017-05-12', '2017-05-12T23:59:00Z']), ['May 11', 'May 12']);
+  assert.deepEqual(labels(['2017-05-11', '2017-05-12', '2018-05-11']), ['May 2017', 'May 2018']);
+  // A short history stays readable whatever period is selected.
+  assert.equal(labels(Array.from({ length: 30 }, (_, day) => `2027-01-${String(day + 1).padStart(2, '0')}`)).length, 30);
+  assert.deepEqual(labels([]), []);
+});

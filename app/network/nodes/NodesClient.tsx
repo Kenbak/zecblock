@@ -175,6 +175,10 @@ export default function NodesClient() {
   };
 
   const identifiedCount = clients.filter(c => c.client !== 'Unknown').reduce((s, c) => s + c.count, 0);
+  const timing = (stats?.censusVersion ?? 0) >= 2 ? 'handshake' : 'ping';
+  const measured = stats?.pingMeasuredNodes;
+  const typical = stats?.medianPingMs !== undefined && measured != null;
+  const latency = typical ? stats.medianPingMs : stats?.avgPingMs;
   const coveragePct = stats?.activeNodes ? ((identifiedCount / stats.activeNodes) * 100).toFixed(0) : '—';
   const torClassificationAvailable = stats != null && stats.torNodes != null &&
     ((stats.censusVersion ?? 0) >= 3 ? stats.torClassificationAvailable === true : stats.torClassificationAvailable !== false);
@@ -204,7 +208,12 @@ export default function NodesClient() {
             { label: 'Observed active IPs', value: stats?.activeNodes.toLocaleString() ?? '—', hint: (stats?.censusVersion ?? 0) >= 3 ? 'Live peers and crawlers serving Zcash chain headers' : 'Live peers and recent crawler observations' },
             { label: 'Countries', value: stats?.countries ?? '—', hint: stats ? `${stats.cities} observed cities` : 'Geographic coverage' },
             { label: 'Tor classified', value: torClassificationAvailable ? stats.torNodes : '—', hint: torClassificationAvailable ? 'Known exit IPs and hidden-service classifications, not all Tor users' : 'Tor classification unavailable' },
-            { label: (stats?.censusVersion ?? 0) >= 2 ? 'Average handshake' : 'Average ping', value: stats?.avgPingMs != null ? `${stats.avgPingMs.toFixed(0)} ms` : '—', hint: 'From crawler observations' },
+            {
+              label: `${typical ? 'Typical' : 'Average'} ${timing}`,
+              value: latency != null ? `${latency.toFixed(0)} ms` : '—',
+              hint: !typical ? 'From crawler observations' : measured === 0 ? '0 measured nodes'
+                : `Median of ${measured.toLocaleString()} measured node${measured === 1 ? '' : 's'}`,
+            },
           ].map(item => <div key={item.label}>
             <dt className="type-label text-muted uppercase mb-2">{item.label}</dt>
             <dd className="type-metric text-primary">{item.value}</dd>

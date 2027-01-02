@@ -1859,7 +1859,7 @@
     "query": [],
     "listKey": null,
     "zatoshiFields": [],
-    "note": "torNodes counts known Tor exits and hidden services. It is null without a matching classification checked within 600 seconds. Check torClassificationAvailable before using the count.",
+    "note": "stats.medianPingMs and stats.avgPingMs are the median and mean in milliseconds across active crawler-qualified nodes with positive timings. stats.pingMeasuredNodes counts those nodes. Both timings are null when the count is zero. torNodes counts known Tor exits and hidden services. It is null without a matching classification checked within 600 seconds. Check torClassificationAvailable before using the count.",
     "ownershipToken": false,
     "pagination": null,
     "parameters": [],

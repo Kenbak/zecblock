@@ -10,7 +10,8 @@ import { zatToZec } from '@/lib/format-numbers';
 import { getApiUrl } from '@/lib/api-config';
 import { Pagination } from '@/components/Pagination';
 import { usePaginatedList, type BasePaginationState } from '@/hooks/usePaginatedList';
-import { BlockFilters, type BlockFilterValues } from './BlockFilters';
+import { BlockFilters } from './BlockFilters';
+import type { BlockFilterValues } from '@/lib/block-filters';
 import { SOFTWARE_LABELS, classifyMiningSoftware, type MiningSoftware } from '@/lib/mining-software';
 import { getMiningSoftwareEmoji } from '@/lib/coinbase-client';
 import { Tooltip } from '@/components/Tooltip';
@@ -282,6 +283,7 @@ function blockColumns(blocks: Block[], trailingBlock: Block | null, schedule: Bl
 
 interface BlocksClientProps {
   filters?: BlockFilterValues;
+  filterError?: string;
   initialBlocks?: Block[];
   initialTrailingBlock?: Block | null;
   initialPagination?: Partial<BasePaginationState> | null;
@@ -293,6 +295,7 @@ interface BlocksClientProps {
 
 export default function BlocksClient({
   filters = {},
+  filterError,
   initialBlocks = [],
   initialTrailingBlock = null,
   initialPagination = null,
@@ -329,6 +332,7 @@ export default function BlocksClient({
     nextHref,
   } = usePaginatedList<Block, BasePaginationState, Block | null>({
     endpoint: '/v1/blocks',
+    enabled: !filterError,
     buildParams: () => filters as Record<string,string>,
     pageSize: PAGE_SIZE,
     archiveBasePath: '/blocks',
@@ -360,6 +364,7 @@ export default function BlocksClient({
   const [zecPriceUsd, setZecPriceUsd] = useState<number | null>(null);
 
   useEffect(() => {
+    if (filterError) return;
     const base = getApiUrl();
     fetch(`${base}/v1/network/stats`)
       .then(res => res.ok ? readApiData(res) : null)
@@ -384,7 +389,7 @@ export default function BlocksClient({
       .then(res => res.ok ? readApiData(res) : null)
       .then(data => setZecPriceUsd(data?.price ?? null))
       .catch(() => {});
-  }, []);
+  }, [filterError]);
 
   // /v1/network/stats is cached up to 2 minutes server-side, while the
   // block list itself refreshes live over the websocket (~15s cache) — right
@@ -398,15 +403,24 @@ export default function BlocksClient({
     ? Math.max(summary.height ?? 0, blocks[0].height) || null
     : summary.height;
 
+  const header = (
+    <PageHeader
+      eyebrow="ALL_BLOCKS"
+      title={page > 1 ? `Zcash Blocks - Page ${page}` : Object.keys(filters).length ? 'Zcash Blocks' : 'Latest Zcash Blocks'}
+      subtitle="Browse canonical blocks by software, pool, date, size, fees and more."
+      actions={<BlockFilters values={filters} />}
+    />
+  );
+  if (filterError) return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12">
+      {header}
+      <p role="alert" className="text-sm text-primary">{filterError}</p>
+    </div>
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 animate-fade-in">
-      <PageHeader
-        eyebrow="ALL_BLOCKS"
-        title={page > 1 ? `Zcash Blocks - Page ${page}` : Object.keys(filters).length ? 'Zcash Blocks' : 'Latest Zcash Blocks'}
-        subtitle="Browse canonical blocks by software, pool, date, size, fees and more."
-        actions={<BlockFilters values={filters} />}
-      />
-
+      {header}
       {initialCursor === null && page === 1 && <LiveRefreshStatus lastCheckedAt={lastCheckedAt} failed={refreshFailed} />}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">

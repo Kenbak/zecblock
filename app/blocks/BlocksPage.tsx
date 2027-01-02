@@ -5,7 +5,7 @@ import { retainLastGoodOrBuildFallback } from '@/lib/isr-fallback';
 import { buildPageMetadata, getBaseUrl } from '@/lib/seo';
 import { fetchWithDeadline, isServerRenderDeadlineError } from '@/lib/server-fetch';
 import BlocksClient from './BlocksClient';
-import type { BlockFilterValues } from './BlockFilters';
+import { BLOCK_FILTER_KEYS, blockFilterProblem, type BlockFilterValues } from '@/lib/block-filters';
 
 const API_URL = getApiUrl();
 const PAGE_SIZE = 25;
@@ -38,7 +38,7 @@ function parsePositiveInteger(value: string | undefined): number | null {
 }
 
 function parseBlocksRequest(searchParams: SearchParams): BlocksRequest {
-  const filters: BlockFilterValues = Object.fromEntries(['software','pool','order','from','to','min_height','max_height','min_interval','max_interval','min_size','max_size','min_fees','max_fees','min_txs','max_txs'].flatMap(key => {
+  const filters: BlockFilterValues = Object.fromEntries(BLOCK_FILTER_KEYS.flatMap(key => {
     const value=firstValue(searchParams[key]);
     return value ? [[key,value]] : [];
   }));
@@ -139,10 +139,10 @@ export default async function BlocksPage({
   unavailablePolicy = 'shell',
 }: BlocksPageProps) {
   const request = parseBlocksRequest(await searchParams);
-  const { blocks, trailingBlock, pagination, available } = await getInitialBlocks(
-    request,
-    unavailablePolicy,
-  );
+  const filterError = blockFilterProblem(request.filters)?.message;
+  const { blocks, trailingBlock, pagination, available } = filterError
+    ? { blocks: [], trailingBlock: null, pagination: null, available: true }
+    : await getInitialBlocks(request, unavailablePolicy);
   const archiveKey = `${request.cursor ?? 'first'}:${request.direction}:${request.page}:${JSON.stringify(request.filters)}`;
   const collectionUrl = new URL(getArchiveCanonicalPath(request), `${getBaseUrl()}/`).toString();
   const collectionJsonLd = request.pageParamConsistent
@@ -179,6 +179,7 @@ export default async function BlocksPage({
       <BlocksClient
         key={archiveKey}
         filters={request.filters}
+        filterError={filterError}
         initialBlocks={blocks}
         initialTrailingBlock={trailingBlock}
         initialPagination={pagination}

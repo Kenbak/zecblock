@@ -115,3 +115,66 @@ test('balance buckets keep the end-of-bucket balance and leave unknown days as g
   assert.deepEqual(points.map(p => [p.from, p.zec, p.partial]), [['2026-11-29', 1, false], ['2026-11-30', 2.5, false], ['2026-12-01', 2, true], ['2026-12-02', null, false]]);
   assert.deepEqual(v.balanceChange(days), { firstDate: '2026-11-29', lastDate: '2026-12-01', firstZat: 100000000n, lastZat: 200000000n, changeZat: 100000000n });
 });
+
+test('unclassified change starts after the first close and ends at the last complete UTC day', () => {
+  const balances = [
+    { date: '2026-12-28', coverage: 'complete', balanceZat: '9007199254740993' },
+    { date: '2026-12-29', coverage: 'complete', balanceZat: '9007199254741000' },
+    { date: '2026-12-30', coverage: 'complete', balanceZat: '9007199254741013' },
+    { date: '2026-12-31', coverage: 'partial', balanceZat: '1' },
+  ];
+  const flows = [
+    day('2026-12-28', 'complete', '999', '0'),
+    day('2026-12-29', 'complete', '10', '5'),
+    day('2026-12-30', 'complete', '25', '10'),
+    day('2026-12-31', 'partial', '0', '500'),
+  ];
+  const result = () => view.unclassifiedChange(balances, flows);
+  assert.deepEqual(result(), { zat: 0n, lastDate: '2026-12-30' });
+  flows[2].depositsZat = '30';
+  flows[3].coverage = 'complete';
+  assert.deepEqual(result(), { zat: -5n, lastDate: '2026-12-30' });
+  flows[2].withdrawalsZat = '18';
+  flows[3].coverage = 'partial';
+  balances[3].coverage = 'complete';
+  assert.deepEqual(result(), { zat: 3n, lastDate: '2026-12-30' });
+  assert.equal(view.unclassifiedChange(balances.slice(3), flows.slice(3)), null);
+});
+
+test('unclassified change needs complete, consecutive days in both series', () => {
+  const flows = ['2026-12-28', '2026-12-29', '2026-12-30'].map(date => day(date, 'complete', '1', '0'));
+  const balances = flows.map(({ date, coverage }) => ({ date, coverage, balanceZat: '10' }));
+  assert.equal(view.unclassifiedChange(balances, flows.slice(1)), null);
+  assert.equal(view.unclassifiedChange([balances[0], balances[2]], [flows[0], flows[2]]), null);
+  for (const coverage of ['none', 'partial']) {
+    assert.equal(view.unclassifiedChange(balances.with(1, { ...balances[1], coverage }), flows), null);
+    assert.equal(view.unclassifiedChange(balances, flows.with(1, { ...flows[1], coverage })), null);
+  }
+  assert.equal(view.unclassifiedChange(balances, flows.with(1, { ...flows[1], date: '2026-12-28' })), null);
+  assert.equal(view.unclassifiedChange(balances, view.sumDays([flows, flows.with(1, { ...flows[1], depositsZat: null })])), null);
+  assert.equal(view.unclassifiedChange(balances.with(1, { ...balances[1], balanceZat: null }), flows), null);
+});
+
+test('ZEC held shows the signed unclassified amount and cutoff only when it rounds away from zero', () => {
+  for (const zat of [0n, 49999999n, -49999999n]) assert.ok(view.roundsToZeroZec(zat));
+  for (const zat of [50000000n, -50000000n]) assert.ok(!view.roundsToZeroZec(zat));
+  const page = fs.readFileSync('app/exchanges/page.tsx', 'utf8');
+  assert.match(page, /ZEC held[\s\S]+!roundsToZeroZec\(unclassified.zat\)[\s\S]+Moved, not classified:/);
+  assert.match(page, /title=\{exactZec\(unclassified.zat\)\}>\{formatZec\(unclassified.zat, \{ signed: true \}\)/);
+  assert.match(page, /net through .*\{unclassified.lastDate\} UTC/);
+});
+
+test('balances and flows are compared only when both are current and cover the same wallets', () => {
+  const balances = { status: 'ok', labelVersion: 'c1:a', byEntity: [{ id: 'kraken' }, { id: 'gemini' }] };
+  const flow = (entity, over) => ({ status: 'ok', labelVersion: 'c1:a', entity, ...over });
+  const flows = [flow('gemini'), flow('kraken')], ids = ['gemini', 'kraken'];
+  assert.equal(view.sameDataset(balances, flows, ids), true);
+  // New labels being applied: same version on both sides, but stale.
+  assert.equal(view.sameDataset({ ...balances, status: 'stale' }, flows, ids), false);
+  assert.equal(view.sameDataset(balances, [flow('gemini', { status: 'stale' }), flows[1]], ids), false);
+  assert.equal(view.sameDataset(balances, [flow('gemini', { labelVersion: 'c1:b' }), flows[1]], ids), false);
+  assert.equal(view.sameDataset({ ...balances, labelVersion: undefined }, ids.map(id => flow(id, { labelVersion: undefined })), ids), false);
+  assert.equal(view.sameDataset({ ...balances, byEntity: [...balances.byEntity, { id: 'other' }] }, flows, ids), false);
+  assert.equal(view.sameDataset(balances, flows.slice(1), ids), false);
+  assert.match(fs.readFileSync('app/exchanges/page.tsx', 'utf8'), /sameDataset\(balances, headlineSeries, headlineIds\)\s+\? unclassifiedChange/);
+});

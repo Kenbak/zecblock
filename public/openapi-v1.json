@@ -12559,7 +12559,7 @@
     "/v1/crosschain/stats": {
       "get": {
         "operationId": "get_crosschain_Stats",
-        "summary": "Cross-chain swap stats.",
+        "summary": "Cross-chain swap stats for the last 24 hours. volumeChange7d is null because the seven-day change is not calculated.",
         "tags": [
           "crosschain"
         ],
@@ -12569,7 +12569,7 @@
         "x-cipherscan-v1-status": "adapter",
         "responses": {
           "200": {
-            "description": "Cross-chain swap stats.",
+            "description": "Cross-chain swap stats for the last 24 hours. volumeChange7d is null because the seven-day change is not calculated.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12580,15 +12580,19 @@
                   ],
                   "properties": {
                     "data": {
-                      "oneOf": [
-                        {
-                          "type": "object"
-                        },
-                        {
-                          "type": "array",
-                          "items": {}
+                      "type": "object",
+                      "required": [
+                        "volumeChange7d"
+                      ],
+                      "properties": {
+                        "volumeChange7d": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "Seven-day volume change. Currently unavailable (null)."
                         }
-                      ]
+                      }
                     },
                     "meta": {
                       "$ref": "#/components/schemas/Meta"

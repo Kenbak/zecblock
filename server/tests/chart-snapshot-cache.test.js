@@ -29,7 +29,7 @@ function load(file, dependencies = {}, globals = {}) {
   return exports;
 }
 
-const chart = { id: 'network-hashrate', rows: 'points', x: 'date', series: [{ key: 'hashrate', scale: 1e-9 }] };
+const chart = load('lib/chart-catalog.ts').CHART_CATALOG.find(chart => chart.id === 'network-hashrate');
 const generatedAt = Date.parse('2026-10-27T12:00:00.000Z');
 function response({ network = 'mainnet', data = { points: [{ date: '2026-10-27', hashrate: 12e9 }] }, status = 200, timestamp = generatedAt, freshness = { status: 'fresh', ageSeconds: 0 } } = {}) {
   return Response.json({ data, meta: { requestId: 'test', network, generatedAt: new Date(timestamp).toISOString(), freshness } }, { status });
@@ -98,6 +98,7 @@ test('cold chart pages return inside their short budget while after() retains an
   release(response());
   await api.settle();
   const loaded = await api.run(() => api.loadShareChart(chart));
+  assert.equal(loaded.rows[0].x, Date.parse('2026-10-26'));
   assert.equal(loaded.rows[0].hashrate, 12);
   assert.equal(loaded.fetchedAt, generatedAt);
   assert.equal(api.requests.length, 1, 'the next request must reuse the populated cache');

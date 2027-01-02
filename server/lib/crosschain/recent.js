@@ -78,7 +78,7 @@ async function getSwapStats(db, now = Date.now()) {
     totalVolume24h: totalInflow24h + totalOutflow24h,
     totalInflow24h,
     totalOutflow24h,
-    volumeChange7d: 0,
+    volumeChange7d: null,
     totalSwaps24h: total(inflows, "count") + total(outflows, "count"),
     inflows,
     outflows,

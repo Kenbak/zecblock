@@ -3100,7 +3100,7 @@
   {
     "method": "GET",
     "path": "/v1/crosschain/stats",
-    "description": "Cross-chain swap stats.",
+    "description": "Cross-chain swap stats for the last 24 hours. volumeChange7d is null because the seven-day change is not calculated.",
     "category": "crosschain",
     "query": [],
     "listKey": null,

@@ -171,6 +171,7 @@ test('cross-chain stats, inflows and outflows come from stored swaps, never the 
       const stats = await (await fetch(`${base}/api/crosschain/stats`)).json();
       assert.equal(stats.success, true);
       assert.equal(stats.totalVolume24h, 30.5);
+      assert.equal(stats.volumeChange7d, null);
       assert.equal(stats.totalSwaps24h, 6);
       assert.deepEqual(stats.inflows.map((c) => c.chain), ['newchain', 'btc']);
       assert.equal(stats.recentSwaps[0].direction, 'out');

@@ -209,7 +209,7 @@ Wallets and apps can sync over gRPC with the `CompactTxStreamer` service (the li
 - `GET /v1/crosschain/popular-pairs`: Most popular source/dest chain pairs. (Mainnet only)
 - `GET /v1/crosschain/shielding`: Shielded rate of bridged ZEC: share delivered by successful NEAR 1Click inflows that reaches a shielded pool on arrival or on its first spend, with exact zatoshi breakdown and explicit coverage of swaps lacking a usable Zcash leg. (Mainnet only)
 - `GET /v1/crosschain/size-distribution`: Swap size histogram. (Mainnet only)
-- `GET /v1/crosschain/stats`: Cross-chain swap stats. (Mainnet only)
+- `GET /v1/crosschain/stats`: Cross-chain swap stats for the last 24 hours. volumeChange7d is null because the seven-day change is not calculated. (Mainnet only)
 - `GET /v1/crosschain/status`: NEAR Intents integration configuration status. (Mainnet only)
 - `GET /v1/crosschain/swaps`: Filterable swap records with exact amount strings, both transaction legs and filter-bound pagination. (Mainnet only)
 - `GET /v1/crosschain/trends`: Cross-chain swap trends over time. (Mainnet only)

@@ -43,6 +43,12 @@ test('document is a well-formed OpenAPI 3.1 document with the required top-level
   assert.ok(doc.components?.schemas?.Meta);
 });
 
+test('cross-chain stats allow an unavailable seven-day volume change', () => {
+  const operation = buildOpenApiDocument().paths['/v1/crosschain/stats'].get;
+  const data = operation.responses[200].content['application/json'].schema.properties.data;
+  assert.deepEqual(data.properties.volumeChange7d.type, ['number', 'null']);
+});
+
 test('every mounted manifest entry (adapter or stub) has a corresponding OpenAPI operation', () => {
   const doc = buildOpenApiDocument();
   for (const entry of MANIFEST) {

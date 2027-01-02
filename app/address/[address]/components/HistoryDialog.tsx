@@ -42,7 +42,8 @@ export function HistoryDialog({ address, onClose }: { address: string; onClose: 
       signal.throwIfAborted();
       if (result.count || result.partial) downloadFile(result.csv, result.filename, 'text/csv;charset=utf-8');
       const summary = result.count ? `Downloaded ${result.count.toLocaleString()} transaction${result.count === 1 ? '' : 's'}.` : 'No matching transactions in the rows checked.';
-      setStatus([result.partial && partialNotice, summary, result.pricesUnavailable && 'Prices unavailable.'].filter(Boolean).join(' '));
+      setStatus([result.partial && partialNotice, summary, result.pricesUnavailable && 'Prices unavailable.',
+        result.balancesUnavailable && 'Balances unavailable.'].filter(Boolean).join(' '));
     } catch {
       if (!signal.aborted) setStatus('Couldn’t download history. Try again.');
     } finally {
@@ -67,6 +68,7 @@ export function HistoryDialog({ address, onClose }: { address: string; onClose: 
               className="mt-1 w-full min-w-0 rounded-md border border-cipher-border bg-cipher-surface p-2 text-xs" />
           </label>
         </div>
+        <p className="text-xs text-muted">The first “Balance after” is the balance at the end of the To date (UTC).</p>
         {isMainnet && <p className="text-xs text-muted">Daily USD prices are blank for today and missing days.</p>}
         <p role="status" className="empty:hidden text-secondary">{status}</p>
         <div className="flex justify-end gap-2">

@@ -3,6 +3,7 @@ import { toCsv, zatToZecString } from './csv';
 import { parseSafeZatoshi } from './format-numbers';
 
 interface HistoryPage {
+  balanceZat?: string | null;
   transactions: {
     txid: string;
     blockHeight: number;
@@ -91,13 +92,23 @@ export async function exportAddressHistory({
   const path = `/v1/addresses/${encodeURIComponent(address)}?limit=100`;
   let cursor = '';
   let snapshot: HistoryPage['pagination'] | undefined;
+  let startingBalance: string | null = null;
+  let balance: bigint | null = null;
   let partial = false;
   for (let page = 1; ; page++) {
-    const { transactions, pagination } = await get<HistoryPage>(
+    const { balanceZat, transactions, pagination } = await get<HistoryPage>(
       path + (cursor ? `&page=${page}&cursor=${encodeURIComponent(cursor)}` : ''),
     );
+    if (page === 1 && typeof balanceZat === 'string' && /^\d+$/.test(balanceZat)) {
+      startingBalance = balanceZat;
+      balance = BigInt(balanceZat);
+    } else if (balanceZat !== startingBalance) {
+      balance = null;
+    }
     snapshot ??= pagination;
     const { total, hasNext, nextCursor, snapshotHeight } = pagination;
+    // Too long to read to its beginning, so its balances could not be checked.
+    if (total > LIMIT) balance = null;
     if (!Number.isSafeInteger(total) || total < 0 || total !== snapshot.total || !Number.isSafeInteger(snapshotHeight) ||
         snapshotHeight !== snapshot.snapshotHeight || !Array.isArray(transactions) ||
         transactions.length !== Math.min(100, total - seen.size) ||
@@ -115,15 +126,27 @@ export async function exportAddressHistory({
       // Pages are ordered by height, and block times can run up to about two
       // hours out of order: stop only once rows are clearly older than From.
       if (from && Number(tx.blockTime) * 1000 < Date.parse(from) - 3 * 3_600_000) pastStart = true;
+      // Undo every change in chain order, even outside the requested dates.
+      const amount = parseSafeZatoshi(tx.netChange);
+      const after = balance;
+      if (balance !== null) {
+        balance -= BigInt(amount);
+        if (balance < BigInt(0)) balance = null;
+      }
       if (day < from || (to && day > to)) continue;
       if (!oldest || day < oldest) oldest = day;
-      const amount = parseSafeZatoshi(tx.netChange);
       const shielded = tx.hasOrchard || tx.hasSapling || tx.hasIronwood;
       rows.push([timestamp, amount > 0 ? 'received' : 'sent', zatToZecString(String(amount)), '',
-        tx.counterparty || (tx.txIndex === 0 ? 'coinbase' : shielded && amount ? 'shielded' : ''), String(tx.blockHeight), tx.txid]);
+        tx.counterparty || (tx.txIndex === 0 ? 'coinbase' : shielded && amount ? 'shielded' : ''), String(tx.blockHeight), tx.txid,
+        after === null ? '' : zatToZecString(after)]);
     }
     progress(seen.size, total);
-    if (pastStart || !hasNext) break;
+    if (!hasNext) {
+      if (balance !== BigInt(0)) balance = null;
+      break;
+    }
+    // Balances are only written once the whole history adds up to zero, so read on to check them.
+    if (pastStart && balance === null) break;
     if (seen.size >= LIMIT) {
       partial = true;
       break;
@@ -131,6 +154,10 @@ export async function exportAddressHistory({
     cursor = nextCursor ?? '';
   }
 
+  const balancesUnavailable = balance === null;
+  if (balancesUnavailable) {
+    for (const row of rows) row[7] = '';
+  }
   const asOf = now();
   const today = new Date(asOf).toISOString().slice(0, 10);
   let pricesUnavailable = false;
@@ -152,10 +179,10 @@ export async function exportAddressHistory({
   }
   signal.throwIfAborted();
   const count = rows.length;
-  if (partial) rows.push([partialNotice, '', '', '', '', '', '']);
+  if (partial) rows.push([partialNotice, '', '', '', '', '', '', '']);
   const range = from || to ? `-${from || 'start'}-${to || 'end'}` : '';
   const filename = `address-${address.slice(0, 12)}-history${range}${partial ? '-partial' : ''}.csv`;
   const csv = toCsv(['Date (UTC)', 'Type', `Amount (${currency})`, 'ZEC price (USD, UTC day)',
-    'Counterparty', 'Block', 'Transaction ID'], rows);
-  return { csv, filename, count, partial, pricesUnavailable };
+    'Counterparty', 'Block', 'Transaction ID', `Balance after (${currency})`], rows);
+  return { csv, filename, count, partial, pricesUnavailable, balancesUnavailable };
 }

@@ -119,6 +119,12 @@ export function TxHeaderBadges({ data, classification }: TxHeaderBadgesProps) {
           saplingSpendCount: data.saplingSpendCount,
           saplingOutputCount: data.saplingOutputCount,
           orchardActions: data.orchardActions,
+          ironwoodActions: data.ironwoodActions ?? null,
+          valueBalanceSproutZat: data.valueBalanceSproutZat ?? null,
+          valueBalanceSaplingZat: data.valueBalanceSaplingZat ?? null,
+          valueBalanceOrchardZat: data.valueBalanceOrchardZat ?? null,
+          valueBalanceIronwoodZat: data.valueBalanceIronwoodZat ?? null,
+          hasShieldedData: classification.hasShielded || data.hasSprout === true,
           inputs: data.inputs.map((i: any) => ({
             address: i.address || 'shielded',
             value: i.value,

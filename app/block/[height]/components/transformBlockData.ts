@@ -26,6 +26,7 @@ export function transformExpressBlockData(blockData: any): BlockData {
         }));
 
     const transformedOutputs = (tx.outputs || tx.vout || []).map((output: any) => ({
+      valueZat: Number(output.value) || 0,
       value: output.value ? zatToZec(output.value) : 0,
       n: output.vout_index,
       spent: output.spent || false,

@@ -8,7 +8,16 @@ import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { NetworkIcon } from '@/components/icons/common';
 import { getNetworkLabel } from '@/lib/network';
 import { CURRENCY, isCrosslink } from '@/lib/config';
+import { ZATOSHI_PER_ZEC, zatToZec } from '@/lib/format-numbers';
+import { knownAmountZat, transactionCounts } from './transaction-summary';
 import type { BlockData } from './types';
+
+function csvAmount(zat: number | null): string {
+  if (zat === null) return '';
+  const whole = Math.floor(zat / ZATOSHI_PER_ZEC);
+  const fraction = String(zat % ZATOSHI_PER_ZEC).padStart(8, '0');
+  return `${whole}.${fraction}`;
+}
 
 /** Crosslink finality states from the API, as readers say them. Unknown values pass through. */
 const FINALITY_LABELS: Record<string, string> = {
@@ -108,6 +117,12 @@ export function BlockPageHeader({
   hasNext?: boolean;
 }) {
   const isDeepOrFinalized = data.finality ? data.finality === 'Finalized' : data.confirmations > 6;
+  const transactions = data.isOrphaned ? undefined : data.transactions?.map(tx => ({
+    txid: tx.txid,
+    type: tx.vin?.[0]?.coinbase ? 'coinbase' : tx.hasShieldedActivity || tx.has_sprout ? 'shielded' : 'regular',
+    ...transactionCounts(tx),
+    amountZat: knownAmountZat(tx),
+  }));
 
   return (
     <div className="mb-6 animate-fade-in-up">
@@ -164,25 +179,24 @@ export function BlockPageHeader({
                 solution: data.solution,
                 totalFees: data.totalFees,
                 minerAddress: data.minerAddress,
-                transactions: data.transactions?.map((tx: any) => ({
-                  txid: tx.txid,
-                  type: tx.vin?.[0]?.coinbase ? 'coinbase' : tx.hasShieldedActivity ? 'shielded' : 'regular',
-                  inputs: tx.vin?.length || 0,
-                  outputs: tx.vout?.length || 0,
-                  amount: tx.vout?.reduce((sum: number, out: any) => sum + (out.value || 0), 0) || 0
+                transactions: transactions?.map(({ amountZat, ...tx }) => ({
+                  ...tx,
+                  amount: amountZat === null ? null : zatToZec(amountZat),
                 }))
               }}
-              csvData={data.transactions}
+              csvData={transactions}
               filename={`block-${data.height}`}
               type="both"
               label="Export"
-              csvHeaders={['TXID', 'Type', 'Inputs', 'Outputs', `Amount (${isCrosslink ? CURRENCY : 'ZEC'})`]}
-              csvMapper={(tx: any) => [
+              csvHeaders={['TXID', 'Type', 'Inputs', 'Outputs', `Amount (${isCrosslink ? CURRENCY : 'ZEC'})`, 'Shielded inputs', 'Shielded outputs']}
+              csvMapper={(tx) => [
                 tx.txid,
-                tx.vin?.[0]?.coinbase ? 'Coinbase' : tx.hasShieldedActivity ? 'Shielded' : 'Regular',
-                String(tx.vin?.length || 0),
-                String(tx.vout?.length || 0),
-                tx.vout?.reduce((sum: number, out: any) => sum + (out.value || 0), 0).toFixed(8) || '0'
+                tx.type === 'coinbase' ? 'Coinbase' : tx.type === 'shielded' ? 'Shielded' : 'Regular',
+                String(tx.inputs),
+                String(tx.outputs),
+                csvAmount(tx.amountZat),
+                String(tx.shieldedInputs),
+                String(tx.shieldedOutputs),
               ]}
             />
           </div>

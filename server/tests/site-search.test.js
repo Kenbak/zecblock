@@ -141,7 +141,7 @@ test('Enter opens a page only when the words are the page’s own', () => {
 });
 
 const address = 't1XQZdZMnzXBcL8yx2PR27dSNrqctgwLgux';
-const { parseSearchInput } = load('lib/search-input.ts', {
+const { parseSearchInput, isHexPrefixed } = load('lib/search-input.ts', {
   './zcash': load('lib/zcash.ts'),
   './config': {
     MAINNET_URL: 'https://zecblock.com',
@@ -157,6 +157,28 @@ test('pasted heights use complete groups and a consistent separator', () => {
   for (const query of ['1,2,3', '37,27000', '3727,000', '3,727 000', '1.500', '#1.500', '#abc', '#1,23'])
     assert.deepEqual(parse(query), { value: query }, query);
   assert.deepEqual(parse(' 12,345 '), { value: '12345' });
+});
+
+test('0x transaction hashes and addresses open all-date swaps on mainnet only', () => {
+  const hash = '0x54526a161fbe8b60ba733b2a0009fd6c80311501a0507d371661e3b89aa66b09';
+  const account = '0x01E0d385882D78De39e8A1a5bc0e97A852624561';
+  const short = '0x56e8c713a7226d034169bbbdde0cea07cb1e7aeb94ab16e455e1d358f268bf4';
+  for (const id of [hash, account, short]) {
+    for (const value of [id.toLowerCase(), id.toUpperCase(), id.slice(0, 10).toUpperCase() + id.slice(10)]) {
+      assert.deepEqual(parse(' ' + value + ' '), { value, href: `/crosschain?period=all&search=${value}#swaps` });
+      for (const network of ['testnet', 'crosslink']) {
+        assert.deepEqual(parse(value, network), { value });
+        assert.ok(isHexPrefixed(parse(value, network).value));
+      }
+    }
+  }
+});
+
+test('incomplete and malformed 0x inputs have no destination', () => {
+  for (const value of ['0x', '0x10', '0X' + '1'.repeat(39), '0x' + '0'.repeat(39) + 'g', '0x' + 'a'.repeat(65)]) {
+    assert.deepEqual(parse(value), { value });
+    assert.ok(isHexPrefixed(value));
+  }
 });
 
 test('Zcash URIs pass only a recognized address to search', () => {
@@ -200,11 +222,16 @@ test('ordinary ids, addresses, labels, names and page words keep their spelling'
     '3727000', '0000' + 'a'.repeat(60), 'B'.repeat(64), 'abc12345', 'abcdef12..abcd', '123456…abcd',
     address, 't3example', 'tmExample', 'zs123', 'ztestsapling123', 'u1abc', 'utest1abc', 'tex1abc',
     'textest1abc', 'tu1abc', 'zfinv1' + 'a'.repeat(128), 'alice', 'Binance', 'shielded pools', 'fee',
-  ]) assert.deepEqual(parse(' ' + query + ' '), { value: query }, query);
+  ]) {
+    assert.deepEqual(parse(' ' + query + ' '), { value: query }, query);
+    assert.ok(!isHexPrefixed(query), query);
+  }
 });
 
 test('the search box parses both suggestions and submissions', () => {
   const source = fs.readFileSync('components/SearchBar.tsx', 'utf8');
+  assert.match(source, /isHexPrefixed\(value\)/);
+  assert.match(source, /if \(isHexPrefixed\(trimmedQuery\)\) \{\s+setIdSearch\(\{ status: 'message', message: NO_MATCH \}\);\s+return;/);
   assert.match(source.slice(source.indexOf('// Suggest pages'), source.indexOf('const nameOption')), /parseSearchInput\(query, NETWORK\)/);
   assert.match(source.slice(source.indexOf('const handleSearch'), source.indexOf('const renderSuggestions')),
     /parseSearchInput\(query, NETWORK\);\s+if \(href\) \{[\s\S]+?navigate\(href\)[\s\S]+?const trimmedQuery = value\b/);

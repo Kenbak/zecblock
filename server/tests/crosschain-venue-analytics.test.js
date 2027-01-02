@@ -278,6 +278,19 @@ test("PostgreSQL: indexed venue analytics, charts and cursors preserve their sou
       assert.deepEqual(result.rows, [{ direction: "internal", zec_txid: "source" }, { direction: "outflow", zec_txid: null }]);
     });
 
+    await t.test("Maya and THORChain accept mixed-case 0x sender and hash searches", async () => {
+      for (const venue of ["maya", "thorchain"]) {
+        const row = seeds.find(seed => seed.venue === venue);
+        const hash = "0x" + "ab".repeat(32);
+        const sender = "0x" + "Cd".repeat(20);
+        await upsertAction(pool, { ...row, sourceAddress: sender, sourceTxHashes: [hash] }, NOW.toISOString());
+        for (const search of [sender.toLowerCase(), hash.toUpperCase()]) {
+          const result = await readSwaps(pool, { period: "all", search }, { venue, now: NOW });
+          assert.deepEqual(result.swaps.map(s => s.depositAddress), [sender]);
+        }
+      }
+    });
+
     await t.test("provider medians interpolate numeric amounts exactly instead of introducing binary-float artifacts", async () => {
       await pool.query("DELETE FROM crosschain_venue_actions WHERE venue='thorchain'");
       for (const [id, amount] of [[20, "10000000"], [21, "20000000"]]) {

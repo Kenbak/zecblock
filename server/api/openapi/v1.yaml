@@ -7941,8 +7941,12 @@ paths:
           schema:
             type: string
             maxLength: 200
-            description: Exact deposit, recipient or sender address, or source/destination transaction hash.
-          description: Exact deposit, recipient or sender address, or source/destination transaction hash.
+            description: >-
+              Exact deposit, recipient or sender address, or source/destination transaction hash.
+              Values starting with 0x or 0X ignore letter case.
+          description: >-
+            Exact deposit, recipient or sender address, or source/destination transaction hash.
+            Values starting with 0x or 0X ignore letter case.
         - name: sourceAsset
           in: query
           required: false
@@ -8467,8 +8471,12 @@ paths:
           schema:
             type: string
             maxLength: 200
-            description: Exact deposit, recipient or sender address, or source/destination transaction hash.
-          description: Exact deposit, recipient or sender address, or source/destination transaction hash.
+            description: >-
+              Exact deposit, recipient or sender address, or source/destination transaction hash.
+              Values starting with 0x or 0X ignore letter case.
+          description: >-
+            Exact deposit, recipient or sender address, or source/destination transaction hash.
+            Values starting with 0x or 0X ignore letter case.
         - name: sourceAsset
           in: query
           required: false

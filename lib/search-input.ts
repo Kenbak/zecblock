@@ -31,9 +31,15 @@ function explorerHref(input: string, network: NavigationNetwork): string | null 
   }
 }
 
-/** The text the search rules already understand, plus the page to open when the visitor pasted one of our links. */
+export const isHexPrefixed = (value: string) => /^0x/i.test(value);
+
+/** Normalize the input and resolve direct destinations before the search box tries other lookups. */
 export function parseSearchInput(query: string, network: NavigationNetwork): { value: string; href?: string } {
   const value = query.trim();
+  // An address has 40 or 64 digits; a hash can lose leading zeros on some chains.
+  if (network === 'mainnet' && /^0x[a-f0-9]{40,64}$/i.test(value))
+    return { value, href: `/crosschain?period=all&search=${value}#swaps` };
+
   const height = value.replace(/^#[ \u00a0\u202f]*/, '');
   if (/^\d+$/.test(height)) return { value: height };
   if (/^\d{1,3}([, \u00a0\u202f])\d{3}(?:\1\d{3})*$/.test(height) || /^\d{1,3}(?:\.\d{3}){2,}$/.test(height)) {
